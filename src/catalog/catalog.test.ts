@@ -1,0 +1,297 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { canonicalProject, SessionCatalog } from "./catalog.js";
+import type { AddSession } from "./catalog.js";
+
+const ID = "00000000-0000-4000-8000-000000000001";
+const OTHER_ID = "00000000-0000-4000-8000-000000000002";
+const INITIAL_TIME = "2026-11-11T12:00:00.000Z";
+
+describe("SessionCatalog", () => {
+  let temporary: string;
+  let file: string;
+  let project: string;
+  let catalog: SessionCatalog;
+  let input: AddSession;
+  let now: string;
+
+  beforeEach(async () => {
+    temporary = await fs.mkdtemp(path.join(os.tmpdir(), "mirante-catalog-test-"));
+    project = await fs.realpath(temporary);
+    file = path.join(project, "private", "catalog.json");
+    now = INITIAL_TIME;
+    catalog = new SessionCatalog(file, { newId: () => ID, now: () => new Date(now) });
+    input = { provider: "codex", nativeSessionId: "opaque native id", projectPath: project, title: "Auth repair", purpose: "Repair login" };
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await fs.rm(temporary, { recursive: true, force: true });
+  });
+
+  it("reads a missing catalog as empty without creating files or directories", async () => {
+    expect(await catalog.list()).toEqual([]);
+    await expect(fs.stat(path.dirname(file))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("registers metadata with distinct IDs, private permissions and no leftover artifacts", async () => {
+    const entry = await catalog.add(input);
+    expect(entry).toEqual({ ...input, id: ID, createdAt: INITIAL_TIME, updatedAt: INITIAL_TIME, archived: false });
+    expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
+    expect((await fs.stat(path.dirname(file))).mode & 0o777).toBe(0o700);
+    expect(await fs.readdir(path.dirname(file))).toEqual(["catalog.json"]);
+    expect(await catalog.show(ID)).toEqual(entry);
+  });
+
+  it("canonicalizes project aliases and paths with spaces", async () => {
+    const actual = path.join(project, "project with spaces");
+    const alias = path.join(project, "alias");
+    await fs.mkdir(actual);
+    await fs.symlink(actual, alias);
+    expect(await canonicalProject("alias", project)).toBe(actual);
+    expect((await catalog.add({ ...input, projectPath: alias })).projectPath).toBe(actual);
+  });
+
+  it("rejects a project that is missing or is a regular file", async () => {
+    await expect(catalog.add({ ...input, projectPath: path.join(project, "missing") })).rejects.toThrow();
+    const plainFile = path.join(project, "plain");
+    await fs.writeFile(plainFile, "text");
+    await expect(catalog.add({ ...input, projectPath: plainFile })).rejects.toThrow("existing directory");
+  });
+
+  it("returns duplicate references unchanged, including archived metadata", async () => {
+    await catalog.add(input);
+    await catalog.setArchived(ID, true);
+    const before = await fs.readFile(file, "utf8");
+    now = "2026-11-12T12:00:00.000Z";
+    const result = await catalog.add({ ...input, title: "Do not replace", purpose: "Do not replace" });
+    expect(result.title).toBe(input.title);
+    expect(result.archived).toBe(true);
+    expect(await fs.readFile(file, "utf8")).toBe(before);
+  });
+
+  it("refuses to relink a native session to a different project", async () => {
+    await catalog.add(input);
+    const otherProject = path.join(project, "other");
+    await fs.mkdir(otherProject);
+    const before = await fs.readFile(file, "utf8");
+    await expect(catalog.add({ ...input, projectPath: otherProject })).rejects.toThrow("different project");
+    expect(await fs.readFile(file, "utf8")).toBe(before);
+    await expect(fs.stat(`${file}.lock`)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("allows the same native ID for different providers and orders equal timestamps by catalog ID", async () => {
+    await new SessionCatalog(file, { newId: () => OTHER_ID, now: () => new Date(now) }).add(input);
+    await catalog.add({ ...input, provider: "claude-code" });
+    expect((await catalog.list()).map((entry) => entry.id)).toEqual([ID, OTHER_ID]);
+    expect(await catalog.list({ provider: "codex" })).toHaveLength(1);
+  });
+
+  it("searches metadata case-insensitively and filters project/provider", async () => {
+    await catalog.add(input);
+    for (const search of ["AUTH", "LOGIN", "opaque", "codex", project, ID]) {
+      expect(await catalog.list({ search })).toHaveLength(1);
+    }
+    expect(await catalog.list({ search: "not found" })).toEqual([]);
+    expect(await catalog.list({ projectPath: project })).toHaveLength(1);
+    expect(await catalog.list({ projectPath: path.join(project, "other") })).toEqual([]);
+    expect(await catalog.list({ provider: "claude-code" })).toEqual([]);
+  });
+
+  it("renames and archives local metadata only with idempotent timestamps", async () => {
+    const original = await catalog.add(input);
+    now = "2026-11-12T12:00:00.000Z";
+    const renamed = await catalog.rename(ID, "New title");
+    expect(renamed).toMatchObject({ title: "New title", createdAt: original.createdAt, updatedAt: now, nativeSessionId: input.nativeSessionId });
+    now = "2026-11-13T12:00:00.000Z";
+    expect((await catalog.rename(ID, "New title")).updatedAt).toBe(renamed.updatedAt);
+    const archived = await catalog.setArchived(ID, true);
+    expect(await catalog.list()).toEqual([]);
+    expect(await catalog.list({ includeArchived: true })).toEqual([archived]);
+    now = "2026-11-14T12:00:00.000Z";
+    expect((await catalog.setArchived(ID, true)).updatedAt).toBe(archived.updatedAt);
+    expect((await catalog.setArchived(ID, false)).updatedAt).toBe(now);
+    expect(await catalog.list()).toHaveLength(1);
+  });
+
+  it("orders newer catalog metadata edits first", async () => {
+    await catalog.add(input);
+    now = "2026-11-12T12:00:00.000Z";
+    await new SessionCatalog(file, { newId: () => OTHER_ID, now: () => new Date(now) }).add({ ...input, nativeSessionId: "another" });
+    expect((await catalog.list()).map((entry) => entry.id)).toEqual([OTHER_ID, ID]);
+  });
+
+  it.each(["", " ", "--resume", " leading", "trailing ", "bad\nline", "bad\u001b[31m", "bad\u202e", "x".repeat(513)])("rejects unsafe/invalid native ID %j", async (nativeSessionId) => {
+    await expect(catalog.add({ ...input, nativeSessionId })).rejects.toThrow();
+    await expect(fs.stat(file)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it.each(["", "   ", "tab\t", "line\u2028separator", "x".repeat(501)])("rejects invalid local labels %j", async (title) => {
+    await expect(catalog.add({ ...input, title })).rejects.toThrow();
+    await expect(catalog.add({ ...input, purpose: title })).rejects.toThrow();
+  });
+
+  it.each(["rename", "archive", "unarchive"])("fails %s on a missing catalog without creating the data directory or any file", async (operation) => {
+    const run = operation === "rename" ? () => catalog.rename(ID, "Missing") : () => catalog.setArchived(ID, operation === "archive");
+    await expect(run()).rejects.toThrow(`Catalog entry not found: ${ID}`);
+    await expect(fs.stat(path.dirname(file))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("still creates the data directory privately when add targets a missing catalog", async () => {
+    await catalog.add(input);
+    expect((await fs.stat(path.dirname(file))).mode & 0o777).toBe(0o700);
+    expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
+  });
+
+  it("canonicalizes a relative project against the injected cwd, not process.cwd()", async () => {
+    const injected = path.join(project, "injected-cwd");
+    await fs.mkdir(path.join(injected, "app"), { recursive: true });
+    expect(path.resolve(".")).not.toBe(injected);
+    const scoped = new SessionCatalog(file, { newId: () => ID, now: () => new Date(now), cwd: injected });
+    const entry = await scoped.add({ ...input, projectPath: "app" });
+    expect(entry.projectPath).toBe(path.join(injected, "app"));
+  });
+
+  it("resolves a relative catalog path against the injected cwd, not process.cwd()", async () => {
+    const injected = path.join(project, "injected-cwd");
+    await fs.mkdir(injected, { recursive: true });
+    const relative = path.join("relative-data", "catalog.json");
+    const scoped = new SessionCatalog(relative, { newId: () => ID, now: () => new Date(now), cwd: injected });
+    expect(scoped.file).toBe(path.join(injected, relative));
+    await scoped.add(input);
+    expect((await fs.stat(path.join(injected, relative))).isFile()).toBe(true);
+    await expect(fs.stat(path.resolve(relative))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("rejects invalid catalog IDs and unknown entries without creating data", async () => {
+    await expect(catalog.show("native id")).rejects.toThrow();
+    await expect(catalog.rename(OTHER_ID, "Missing")).rejects.toThrow("not found");
+    await expect(fs.stat(file)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it.each([
+    "not json, private transcript must not be echoed",
+    JSON.stringify({ version: 2, entries: [] }),
+    JSON.stringify({ version: 1, entries: [], future: true }),
+    JSON.stringify({ version: 1, entries: [{ title: "partial" }] }),
+  ])("preserves invalid/unsupported catalog bytes and releases the lock", async (content) => {
+    await fs.mkdir(path.dirname(file));
+    await fs.writeFile(file, content);
+    await expect(catalog.list()).rejects.toThrow("invalid or unsupported");
+    await expect(catalog.add(input)).rejects.toThrow("file left unchanged");
+    expect(await fs.readFile(file, "utf8")).toBe(content);
+    expect(await fs.readdir(path.dirname(file))).toEqual(["catalog.json"]);
+  });
+
+  it.each(["duplicate-id", "duplicate-native", "unknown-entry-field", "unsafe-title", "invalid-timestamp"])("rejects stored %s without silently rewriting", async (variant) => {
+    const entry = await catalog.add(input);
+    const other = { ...entry, id: OTHER_ID, nativeSessionId: "other" };
+    const entries = variant === "duplicate-id" ? [entry, { ...other, id: ID }]
+      : variant === "duplicate-native" ? [entry, { ...other, nativeSessionId: entry.nativeSessionId }]
+        : variant === "unknown-entry-field" ? [{ ...entry, future: "keep" }]
+          : variant === "unsafe-title" ? [{ ...entry, title: "unsafe\u001b" }]
+            : [{ ...entry, updatedAt: "yesterday" }];
+    const content = JSON.stringify({ version: 1, entries });
+    await fs.writeFile(file, content);
+    await expect(catalog.rename(ID, "New")).rejects.toThrow("invalid or unsupported");
+    expect(await fs.readFile(file, "utf8")).toBe(content);
+    await expect(fs.stat(`${file}.lock`)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("refuses lock contention without stealing or deleting an existing lock", async () => {
+    await fs.mkdir(path.dirname(file));
+    await fs.writeFile(`${file}.lock`, "owned by another writer", { mode: 0o600 });
+    await expect(catalog.add(input)).rejects.toThrow("Catalog is locked");
+    expect(await fs.readFile(`${file}.lock`, "utf8")).toBe("owned by another writer");
+    await expect(fs.stat(file)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("serializes competing writers rather than losing an accepted update", async () => {
+    const other = new SessionCatalog(file, { newId: () => OTHER_ID });
+    const results = await Promise.allSettled([catalog.add(input), other.add({ ...input, nativeSessionId: "other" })]);
+    const successes = results.filter((result) => result.status === "fulfilled").length;
+    expect(successes).toBeGreaterThanOrEqual(1);
+    for (const result of results) {
+      if (result.status === "rejected") expect(result.reason).toMatchObject({ message: expect.stringContaining("Catalog is locked") });
+    }
+    const stored = await catalog.list();
+    expect(stored).toHaveLength(successes);
+    if (results[0]?.status === "rejected") await catalog.add(input);
+    if (results[1]?.status === "rejected") await other.add({ ...input, nativeSessionId: "other" });
+    expect(await catalog.list()).toHaveLength(2);
+  });
+
+  it("rejects a catalog symlink without reading or modifying its target", async () => {
+    await fs.mkdir(path.dirname(file));
+    const target = path.join(project, "target");
+    await fs.writeFile(target, "secret");
+    await fs.symlink(target, file);
+    await expect(catalog.list()).rejects.toThrow("not a regular file");
+    await expect(catalog.add(input)).rejects.toThrow("not a regular file");
+    expect(await fs.readFile(target, "utf8")).toBe("secret");
+    await expect(fs.stat(`${file}.lock`)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("rejects symlink parents and symlink locks", async () => {
+    await fs.mkdir(path.join(project, "real"));
+    await fs.symlink(path.join(project, "real"), path.dirname(file));
+    await expect(catalog.add(input)).rejects.toThrow("not a symlink");
+    await fs.unlink(path.dirname(file));
+    await fs.mkdir(path.dirname(file));
+    await fs.symlink(path.join(project, "missing-target"), `${file}.lock`);
+    await expect(catalog.add(input)).rejects.toThrow("locked");
+    expect((await fs.lstat(`${file}.lock`)).isSymbolicLink()).toBe(true);
+  });
+
+  it("does not treat a directory target as an empty missing catalog", async () => {
+    await fs.mkdir(file, { recursive: true });
+    await expect(catalog.list()).rejects.toThrow("not a regular file");
+    await expect(catalog.add(input)).rejects.toThrow("not a regular file");
+    expect((await fs.stat(file)).isDirectory()).toBe(true);
+    await expect(fs.stat(`${file}.lock`)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it.each(["create", "write", "rename"])("preserves the published catalog and releases owned artifacts on temp %s failure", async (failure) => {
+    await catalog.add(input);
+    const before = await fs.readFile(file, "utf8");
+    const open = fs.open;
+    const message = `simulated ${failure} failure`;
+    if (failure === "rename") vi.spyOn(fs, "rename").mockRejectedValueOnce(new Error(message));
+    else vi.spyOn(fs, "open").mockImplementation(async (...args: Parameters<typeof fs.open>) => {
+      if (!String(args[0]).endsWith(".tmp")) return open(...args);
+      if (failure === "create") throw new Error(message);
+      const handle = await open(...args);
+      vi.spyOn(handle, "writeFile").mockRejectedValueOnce(new Error(message));
+      return handle;
+    });
+    await expect(catalog.rename(ID, "A changed title")).rejects.toThrow(message);
+    expect(await fs.readFile(file, "utf8")).toBe(before);
+    expect(await fs.readdir(path.dirname(file))).toEqual(["catalog.json"]);
+  });
+
+  it("creates lock and temporary files privately while a mutation is in flight", async () => {
+    const open = fs.open;
+    const modes: number[] = [];
+    vi.spyOn(fs, "open").mockImplementation(async (...args: Parameters<typeof fs.open>) => {
+      const handle = await open(...args);
+      if (String(args[0]).endsWith(".tmp") || String(args[0]).endsWith(".lock")) modes.push((await handle.stat()).mode & 0o777);
+      return handle;
+    });
+    await catalog.add(input);
+    expect(modes).toEqual([0o600, 0o600]);
+  });
+
+  it("does not reinterpret permission errors as an empty catalog", async () => {
+    await catalog.add(input);
+    const open = fs.open;
+    vi.spyOn(fs, "open").mockImplementation(async (...args: Parameters<typeof fs.open>) => {
+      if (args[0] === file) throw Object.assign(new Error("denied"), { code: "EACCES" });
+      return open(...args);
+    });
+    await expect(catalog.list()).rejects.toThrow("denied");
+    await expect(catalog.rename(ID, "Nope")).rejects.toThrow("denied");
+    expect(await fs.readdir(path.dirname(file))).toEqual(["catalog.json"]);
+  });
+});

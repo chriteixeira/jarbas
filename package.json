@@ -1,0 +1,35 @@
+{
+  "name": "mirante",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Session workspace for native coding-agent CLIs",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "mirante": "./dist/bin/mirante.js"
+  },
+  "scripts": {
+    "mirante": "tsx bin/mirante.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint src bin test --max-warnings=0",
+    "audit": "pnpm audit",
+    "check": "pnpm typecheck && pnpm test && pnpm lint && pnpm build && pnpm audit"
+  },
+  "dependencies": {
+    "commander": "^15.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "eslint": "^10.15.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.73.0",
+    "vitest": "^5.1.1"
+  }
+}
