@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canonicalProject, SessionCatalog } from "./catalog.js";
+import { canonicalProject, catalogEntrySchema, displayTitle, SessionCatalog } from "./catalog.js";
 import type { AddSession } from "./catalog.js";
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -38,7 +38,7 @@ describe("SessionCatalog", () => {
 
   it("registers metadata with distinct IDs, private permissions and no leftover artifacts", async () => {
     const entry = await catalog.add(input);
-    expect(entry).toEqual({ ...input, id: ID, createdAt: INITIAL_TIME, updatedAt: INITIAL_TIME, archived: false });
+    expect(entry).toEqual({ ...input, id: ID, source: "manual", missing: false, createdAt: INITIAL_TIME, updatedAt: INITIAL_TIME, archived: false });
     expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
     expect((await fs.stat(path.dirname(file))).mode & 0o777).toBe(0o700);
     expect(await fs.readdir(path.dirname(file))).toEqual(["catalog.json"]);
@@ -173,7 +173,8 @@ describe("SessionCatalog", () => {
 
   it.each([
     "not json, private transcript must not be echoed",
-    JSON.stringify({ version: 2, entries: [] }),
+    JSON.stringify({ version: 3, entries: [] }),
+    JSON.stringify({ version: 2, entries: [], future: true }),
     JSON.stringify({ version: 1, entries: [], future: true }),
     JSON.stringify({ version: 1, entries: [{ title: "partial" }] }),
   ])("preserves invalid/unsupported catalog bytes and releases the lock", async (content) => {
@@ -193,7 +194,7 @@ describe("SessionCatalog", () => {
         : variant === "unknown-entry-field" ? [{ ...entry, future: "keep" }]
           : variant === "unsafe-title" ? [{ ...entry, title: "unsafe\u001b" }]
             : [{ ...entry, updatedAt: "yesterday" }];
-    const content = JSON.stringify({ version: 1, entries });
+    const content = JSON.stringify({ version: 2, entries });
     await fs.writeFile(file, content);
     await expect(catalog.rename(ID, "New")).rejects.toThrow("invalid or unsupported");
     expect(await fs.readFile(file, "utf8")).toBe(content);
@@ -292,6 +293,180 @@ describe("SessionCatalog", () => {
     });
     await expect(catalog.list()).rejects.toThrow("denied");
     await expect(catalog.rename(ID, "Nope")).rejects.toThrow("denied");
+    expect(await fs.readdir(path.dirname(file))).toEqual(["catalog.json"]);
+  });
+});
+
+describe("SessionCatalog version 2", () => {
+  let temporary: string;
+  let file: string;
+  let project: string;
+  let ids: number;
+  let catalog: SessionCatalog;
+  const nextId = (): string => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`;
+  const v1Entry = (id: string, nativeSessionId: string) => ({
+    id, provider: "codex", nativeSessionId, projectPath: "/work/app", title: "Old title",
+    createdAt: INITIAL_TIME, updatedAt: INITIAL_TIME, archived: false,
+  });
+
+  beforeEach(async () => {
+    temporary = await fs.mkdtemp(path.join(os.tmpdir(), "mirante-catalog-v2-test-"));
+    project = await fs.realpath(temporary);
+    file = path.join(project, "private", "catalog.json");
+    ids = 0;
+    catalog = new SessionCatalog(file, { newId: nextId, now: () => new Date(INITIAL_TIME) });
+  });
+
+  afterEach(async () => {
+    await fs.rm(temporary, { recursive: true, force: true });
+  });
+
+  async function writeRaw(content: unknown): Promise<string> {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    const text = typeof content === "string" ? content : JSON.stringify(content, null, 2);
+    await fs.writeFile(file, text);
+    return text;
+  }
+
+  const discovered = (id: string, nativeSessionId: string, native: object) => ({
+    id, provider: "claude-code", nativeSessionId, projectPath: "/work/app", source: "discovered", native, missing: false,
+    createdAt: INITIAL_TIME, updatedAt: INITIAL_TIME, archived: false,
+  });
+
+  it("reads a version 1 catalog as manual, present entries without rewriting the file", async () => {
+    const text = await writeRaw({ version: 1, entries: [v1Entry(ID, "a")] });
+    expect(await catalog.list()).toEqual([{ ...v1Entry(ID, "a"), source: "manual", missing: false }]);
+    expect(await catalog.show(ID)).toMatchObject({ source: "manual", missing: false });
+    expect(await fs.readFile(file, "utf8")).toBe(text);
+  });
+
+  it("migrates a version 1 catalog to version 2 on the first write and keeps every entry", async () => {
+    await writeRaw({ version: 1, entries: [v1Entry(ID, "a"), v1Entry(OTHER_ID, "b")] });
+    await catalog.rename(ID, "Renamed");
+    const stored = JSON.parse(await fs.readFile(file, "utf8"));
+    expect(stored.version).toBe(2);
+    expect(stored.entries).toHaveLength(2);
+    expect(stored.entries.every((entry: { source: string; missing: boolean }) => entry.source === "manual" && entry.missing === false)).toBe(true);
+    expect(stored.entries[0]).toMatchObject({ id: ID, title: "Renamed" });
+    expect(await fs.readdir(path.dirname(file))).toEqual(["catalog.json"]);
+  });
+
+  it("leaves the version 1 original in place when the migrating write fails", async () => {
+    const text = await writeRaw({ version: 1, entries: [v1Entry(ID, "a")] });
+    vi.spyOn(fs, "rename").mockRejectedValueOnce(new Error("simulated rename failure"));
+    await expect(catalog.rename(ID, "Renamed")).rejects.toThrow("simulated rename failure");
+    vi.restoreAllMocks();
+    expect(await fs.readFile(file, "utf8")).toBe(text);
+    expect(await fs.readdir(path.dirname(file))).toEqual(["catalog.json"]);
+  });
+
+  it.each([
+    ["a version 1 entry with a version 2 field", { version: 1, entries: [{ ...v1Entry(ID, "a"), source: "manual" }] }],
+    ["a version 1 entry without a title", { version: 1, entries: [{ ...v1Entry(ID, "a"), title: undefined }] }],
+    ["duplicate version 1 entries", { version: 1, entries: [v1Entry(ID, "a"), v1Entry(OTHER_ID, "a")] }],
+    ["an unknown native field", { version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, extra: 1 })] }],
+    ["an unsafe native title", { version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, title: "bad\u001b[31m" })] }],
+    ["a native title over 200 characters", { version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, title: "x".repeat(201) })] }],
+    ["a version 2 entry without a source", { version: 2, entries: [{ ...v1Entry(ID, "a"), missing: false }] }],
+  ])("rejects %s and leaves the bytes unchanged", async (_name, content) => {
+    const text = await writeRaw(content);
+    await expect(catalog.list()).rejects.toThrow("invalid or unsupported");
+    await expect(catalog.rename(ID, "New")).rejects.toThrow("invalid or unsupported");
+    expect(await fs.readFile(file, "utf8")).toBe(text);
+    await expect(fs.stat(`${file}.lock`)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("shows an untitled entry as Untitled, then the native title, then the user's title", async () => {
+    await writeRaw({ version: 2, entries: [
+      discovered(ID, "a", { updatedAt: INITIAL_TIME }),
+      discovered(OTHER_ID, "b", { updatedAt: INITIAL_TIME, title: "Native name" }),
+    ] });
+    const entries = await catalog.list();
+    const byId = Object.fromEntries(entries.map((entry) => [entry.id, entry]));
+    expect(displayTitle(byId[ID]!)).toBe("Untitled");
+    expect(displayTitle(byId[OTHER_ID]!)).toBe("Native name");
+    expect(displayTitle({ ...byId[OTHER_ID]!, title: "Mine" })).toBe("Mine");
+    await catalog.rename(OTHER_ID, "Mine");
+    expect(displayTitle(await catalog.show(OTHER_ID))).toBe("Mine");
+  });
+
+  it("sorts by native activity when known, else catalog update time, then ID", async () => {
+    const third = "00000000-0000-4000-8000-000000000003";
+    await writeRaw({ version: 2, entries: [
+      { ...discovered(ID, "old-native", { updatedAt: "2026-01-01T00:00:00.000Z" }), updatedAt: "2026-12-01T00:00:00.000Z" },
+      discovered(OTHER_ID, "new-native", { updatedAt: "2026-06-01T00:00:00.000Z" }),
+      { ...v1Entry(third, "manual-only"), source: "manual", missing: false, updatedAt: "2026-09-01T00:00:00.000Z" },
+    ] });
+    expect((await catalog.list()).map((entry) => entry.id)).toEqual([third, OTHER_ID, ID]);
+  });
+
+  it("searches the native title", async () => {
+    await writeRaw({ version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, title: "Payment retries" })] });
+    expect(await catalog.list({ search: "PAYMENT" })).toHaveLength(1);
+    expect(await catalog.list({ search: "refunds" })).toEqual([]);
+  });
+
+  it("transact writes one version 2 file with the new entries and returns the result", async () => {
+    const result = await catalog.transact((entries, context) => {
+      entries.push(catalogEntrySchema.parse({
+        id: context.newId(), provider: "claude-code", nativeSessionId: "n1", projectPath: "/work/app", source: "discovered",
+        native: { updatedAt: context.now }, missing: false, createdAt: context.now, updatedAt: context.now, archived: false,
+      }));
+      return { result: "done", changed: true };
+    });
+    expect(result).toBe("done");
+    const stored = JSON.parse(await fs.readFile(file, "utf8"));
+    expect(stored.version).toBe(2);
+    expect(stored.entries).toHaveLength(1);
+    expect(await fs.readdir(path.dirname(file))).toEqual(["catalog.json"]);
+    expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
+  });
+
+  it("transact applies its change to what is on disk under the lock, so another writer's update is not lost", async () => {
+    await writeRaw({ version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME })] });
+    const other = new SessionCatalog(file, { now: () => new Date(INITIAL_TIME), newId: () => "00000000-0000-4000-8000-0000000000ff" });
+    // The other writer finishes after transact has previewed its change and before it takes the lock.
+    vi.spyOn(fs, "mkdir").mockImplementationOnce(async () => {
+      await other.add({ provider: "claude-code", nativeSessionId: "from-other-writer", projectPath: temporary, title: "Other" });
+      return undefined;
+    });
+    const seen: number[] = [];
+    await catalog.transact((entries, context) => {
+      seen.push(entries.length);
+      entries.push(catalogEntrySchema.parse({
+        id: context.newId(), provider: "claude-code", nativeSessionId: "from-transact", projectPath: "/work/app", source: "discovered",
+        native: { updatedAt: context.now }, missing: false, createdAt: context.now, updatedAt: context.now, archived: false,
+      }));
+      return { result: undefined, changed: true };
+    });
+    expect(seen).toEqual([1, 2]);
+    expect((await catalog.list({ includeArchived: true })).map((entry) => entry.nativeSessionId).sort())
+      .toEqual(["a", "from-other-writer", "from-transact"]);
+  });
+
+  it("transact with no change writes nothing and creates no directory or lock", async () => {
+    expect(await catalog.transact(() => ({ result: 7, changed: false }))).toBe(7);
+    await expect(fs.stat(path.dirname(file))).rejects.toMatchObject({ code: "ENOENT" });
+    const text = await writeRaw({ version: 1, entries: [v1Entry(ID, "a")] });
+    await catalog.transact(() => ({ result: 0, changed: false }));
+    expect(await fs.readFile(file, "utf8")).toBe(text);
+    await expect(fs.stat(`${file}.lock`)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("transact refuses to write while another writer holds the lock", async () => {
+    await writeRaw({ version: 2, entries: [] });
+    await fs.writeFile(`${file}.lock`, "owned by another writer", { mode: 0o600 });
+    await expect(catalog.transact(() => ({ result: 0, changed: true }))).rejects.toThrow("Catalog is locked");
+    expect(await fs.readFile(`${file}.lock`, "utf8")).toBe("owned by another writer");
+  });
+
+  it("transact rejects a change that would make the catalog invalid and keeps the file", async () => {
+    const text = await writeRaw({ version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME })] });
+    await expect(catalog.transact((entries) => {
+      entries[0]!.native = { updatedAt: "not a date" };
+      return { result: 0, changed: true };
+    })).rejects.toThrow();
+    expect(await fs.readFile(file, "utf8")).toBe(text);
     expect(await fs.readdir(path.dirname(file))).toEqual(["catalog.json"]);
   });
 });

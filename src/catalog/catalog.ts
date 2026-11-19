@@ -1,18 +1,49 @@
-import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { mutatePrivateFile, readPrivateFile } from "../storage/private-file.js";
 
-// Reject terminal controls, invisible formatting, and line separators at the boundary.
-const visibleText = z.string().refine((value) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value), "control characters are not allowed");
+/** Rejects terminal controls, invisible formatting, and line separators. Shared with the config path check. */
+export const visibleText = z.string().refine((value) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value), "control characters are not allowed");
 const label = visibleText.min(1).max(500).refine((value) => value === value.trim(), "leading/trailing whitespace is not allowed");
 export const providerSchema = z.enum(["claude-code", "codex"]);
 const nativeId = visibleText.min(1).max(512)
   .refine((value) => value === value.trim() && !value.startsWith("-"), "session ID must not start with '-' or have surrounding whitespace");
 const projectPath = visibleText.min(1).refine(path.isAbsolute, "project path must be absolute");
+const nativeText = visibleText.min(1).max(200).refine((value) => value === value.trim(), "leading/trailing whitespace is not allowed");
+
+/** The catalog's native session ID rules, shared with discovery. */
+export const nativeIdSchema = nativeId;
+/** The catalog's project path rules, shared with discovery. */
+export const projectPathSchema = projectPath;
+export const sourceSchema = z.enum(["manual", "discovered"]);
+
+/** Provider-reported fields, refreshed on every sync. Never holds the first prompt or conversation content. */
+export const nativeSchema = z.object({
+  title: nativeText.optional(),
+  createdAt: z.iso.datetime().optional(),
+  updatedAt: z.iso.datetime(),
+  gitBranch: nativeText.optional(),
+}).strict();
 
 export const catalogEntrySchema = z.object({
+  id: z.uuid(),
+  provider: providerSchema,
+  nativeSessionId: nativeId,
+  projectPath,
+  title: label.optional(),
+  purpose: label.optional(),
+  source: sourceSchema,
+  native: nativeSchema.optional(),
+  missing: z.boolean(),
+  firstSeenAt: z.iso.datetime().optional(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  archived: z.boolean(),
+}).strict();
+
+const entryV1Schema = z.object({
   id: z.uuid(),
   provider: providerSchema,
   nativeSessionId: nativeId,
@@ -24,10 +55,7 @@ export const catalogEntrySchema = z.object({
   archived: z.boolean(),
 }).strict();
 
-const catalogSchema = z.object({
-  version: z.literal(1),
-  entries: z.array(catalogEntrySchema),
-}).strict().superRefine(({ entries }, context) => {
+function rejectDuplicates({ entries }: { entries: { id: string; provider: string; nativeSessionId: string }[] }, context: z.RefinementCtx): void {
   const ids = new Set<string>();
   const nativeIds = new Set<string>();
   for (const entry of entries) {
@@ -38,7 +66,23 @@ const catalogSchema = z.object({
     ids.add(entry.id);
     nativeIds.add(key);
   }
-});
+}
+
+const catalogSchema = z.object({
+  version: z.literal(2),
+  entries: z.array(catalogEntrySchema),
+}).strict().superRefine(rejectDuplicates);
+
+// Version 1 catalogs are accepted on read and become version 2 on the next write.
+const catalogV1Schema = z.object({
+  version: z.literal(1),
+  entries: z.array(entryV1Schema),
+}).strict().superRefine(rejectDuplicates).transform((catalog): z.infer<typeof catalogSchema> => ({
+  version: 2,
+  entries: catalog.entries.map((entry) => ({ ...entry, source: "manual" as const, missing: false })),
+}));
+
+const readableCatalogSchema = z.union([catalogSchema, catalogV1Schema]);
 
 export type CatalogEntry = z.infer<typeof catalogEntrySchema>;
 export type Provider = z.infer<typeof providerSchema>;
@@ -63,22 +107,16 @@ export interface CatalogFilter {
   includeArchived?: boolean;
 }
 
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
+export function displayTitle(entry: CatalogEntry): string {
+  return entry.title ?? entry.native?.title ?? "Untitled";
 }
 
-async function unlinkIfPresent(file: string): Promise<void> {
-  try { await fs.unlink(file); } catch (error) {
-    if (!isMissing(error)) throw error;
-  }
+function lastActivity(entry: CatalogEntry): number {
+  return Date.parse(entry.native?.updatedAt ?? entry.updatedAt);
 }
 
-async function assertRegularFileOrMissing(file: string): Promise<void> {
-  try {
-    if (!(await fs.lstat(file)).isFile()) throw new Error(`Catalog target is not a regular file: ${file}`);
-  } catch (error) {
-    if (!isMissing(error)) throw error;
-  }
+function compareEntries(a: CatalogEntry, b: CatalogEntry): number {
+  return lastActivity(b) - lastActivity(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 export async function canonicalProject(directory: string, cwd: string): Promise<string> {
@@ -86,6 +124,16 @@ export async function canonicalProject(directory: string, cwd: string): Promise<
   const canonical = await fs.realpath(path.resolve(cwd, directory));
   if (!(await fs.stat(canonical)).isDirectory()) throw new Error("Project must be an existing directory");
   return projectPath.parse(canonical);
+}
+
+/** What a transaction receives to build new entries: the clock reading and the ID generator. */
+export interface TransactionContext {
+  now: string;
+  newId: () => string;
+}
+export interface Transaction<T> {
+  result: T;
+  changed: boolean;
 }
 
 /** Metadata only: this store never reads a provider's session files or invokes a provider. */
@@ -96,23 +144,17 @@ export class SessionCatalog {
     this.file = path.resolve(deps.cwd ?? process.cwd(), file);
   }
 
-  private async read(): Promise<Catalog> {
-    await assertRegularFileOrMissing(this.file);
-    let handle;
+  private parse(text: string | undefined): Catalog {
+    if (text === undefined) return { version: 2, entries: [] };
     try {
-      handle = await fs.open(this.file, constants.O_RDONLY | constants.O_NOFOLLOW);
-    } catch (error) {
-      if (isMissing(error)) return { version: 1, entries: [] };
-      throw error;
-    }
-    try {
-      const raw: unknown = JSON.parse(await handle.readFile("utf8"));
-      return catalogSchema.parse(raw);
+      return readableCatalogSchema.parse(JSON.parse(text));
     } catch (error) {
       throw new Error(`Cannot read catalog ${this.file}: invalid or unsupported catalog; file left unchanged`, { cause: error });
-    } finally {
-      await handle.close();
     }
+  }
+
+  private async read(): Promise<Catalog> {
+    return this.parse(await readPrivateFile(this.file, "Catalog"));
   }
 
   async list(filter: CatalogFilter = {}): Promise<CatalogEntry[]> {
@@ -121,11 +163,9 @@ export class SessionCatalog {
       (filter.includeArchived || !entry.archived)
       && (!filter.provider || entry.provider === filter.provider)
       && (!filter.projectPath || entry.projectPath === filter.projectPath)
-      && (!query || [entry.id, entry.provider, entry.nativeSessionId, entry.projectPath, entry.title, entry.purpose ?? ""]
+      && (!query || [entry.id, entry.provider, entry.nativeSessionId, entry.projectPath, entry.title ?? "", entry.native?.title ?? "", entry.purpose ?? ""]
         .some((value) => value.toLowerCase().includes(query))),
-    ).sort((a, b) => a.updatedAt === b.updatedAt
-      ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-      : (a.updatedAt > b.updatedAt ? -1 : 1));
+    ).sort(compareEntries);
   }
 
   async show(id: string): Promise<CatalogEntry> {
@@ -142,15 +182,15 @@ export class SessionCatalog {
       const existing = catalog.entries.find((entry) => entry.provider === parsed.provider && entry.nativeSessionId === parsed.nativeSessionId);
       if (existing) {
         if (existing.projectPath !== canonical) throw new Error("Session already registered to a different project; it was not relinked");
-        return { entry: existing, changed: false };
+        return { result: existing, changed: false };
       }
-      const timestamp = (this.deps.now?.() ?? new Date()).toISOString();
+      const timestamp = this.timestamp();
       const entry = catalogEntrySchema.parse({
-        ...parsed, projectPath: canonical, id: this.deps.newId?.() ?? randomUUID(),
+        ...parsed, projectPath: canonical, id: this.newId(), source: "manual", missing: false,
         createdAt: timestamp, updatedAt: timestamp, archived: false,
       });
       catalog.entries.push(entry);
-      return { entry, changed: true };
+      return { result: entry, changed: true };
     });
   }
 
@@ -171,6 +211,26 @@ export class SessionCatalog {
     });
   }
 
+  /**
+   * Applies a change to every entry as one locked write. `change` may mutate `entries` in
+   * place. When it reports no change, nothing is written and no lock or directory is created.
+   * `change` runs once on a copy to decide that, then again under the lock on the current data.
+   */
+  async transact<T>(change: (entries: CatalogEntry[], context: TransactionContext) => Transaction<T>): Promise<T> {
+    const context = (): TransactionContext => ({ now: this.timestamp(), newId: () => this.newId() });
+    const preview = change(structuredClone((await this.read()).entries), context());
+    if (!preview.changed) return preview.result;
+    return this.mutate((catalog) => change(catalog.entries, context()));
+  }
+
+  private timestamp(): string {
+    return (this.deps.now?.() ?? new Date()).toISOString();
+  }
+
+  private newId(): string {
+    return this.deps.newId?.() ?? randomUUID();
+  }
+
   private find(entries: CatalogEntry[], id: string): CatalogEntry {
     z.uuid().parse(id);
     const entry = entries.find((item) => item.id === id);
@@ -184,50 +244,18 @@ export class SessionCatalog {
     return this.mutate((catalog) => {
       const entry = this.find(catalog.entries, id);
       const changed = change(entry);
-      if (changed) entry.updatedAt = (this.deps.now?.() ?? new Date()).toISOString();
-      return { entry, changed };
+      if (changed) entry.updatedAt = this.timestamp();
+      return { result: entry, changed };
     });
   }
 
-  private async mutate(change: (catalog: Catalog) => { entry: CatalogEntry; changed: boolean }): Promise<CatalogEntry> {
-    const directory = path.dirname(this.file);
-    await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-    if (!(await fs.lstat(directory)).isDirectory()) throw new Error("Catalog parent must be a directory, not a symlink");
-    const lock = `${this.file}.lock`;
-    let lockHandle;
-    try {
-      lockHandle = await fs.open(lock, "wx", 0o600);
-    } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "EEXIST") {
-        throw new Error(`Catalog is locked: ${lock}. Retry after the writer finishes; stale locks require manual inspection.`);
-      }
-      throw error;
-    }
-    let temporary: string | undefined;
-    try {
-      const catalog = await this.read();
-      const result = change(catalog);
-      if (!result.changed) return result.entry;
+  private async mutate<T>(change: (catalog: Catalog) => Transaction<T>): Promise<T> {
+    return mutatePrivateFile(this.file, "Catalog", (text) => {
+      const catalog = this.parse(text);
+      const { result, changed } = change(catalog);
+      if (!changed) return { result };
       catalogSchema.parse(catalog);
-      const candidate = path.join(directory, `.${path.basename(this.file)}.${randomUUID()}.tmp`);
-      const handle = await fs.open(candidate, "wx", 0o600);
-      temporary = candidate;
-      try {
-        await handle.writeFile(`${JSON.stringify(catalog, null, 2)}\n`, "utf8");
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      await assertRegularFileOrMissing(this.file);
-      await fs.rename(temporary, this.file);
-      temporary = undefined;
-      return result.entry;
-    } finally {
-      try {
-        if (temporary) await unlinkIfPresent(temporary);
-      } finally {
-        try { await lockHandle.close(); } finally { await unlinkIfPresent(lock); }
-      }
-    }
+      return { result, next: `${JSON.stringify(catalog, null, 2)}\n` };
+    });
   }
 }

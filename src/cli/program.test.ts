@@ -25,7 +25,7 @@ describe("createProgram", () => {
       writeOut: () => undefined,
       writeErr: (text) => { errors += text; },
     });
-    return createProgram({ cwd: temporary, home: path.join(temporary, "fake-home"), write: () => undefined }, root);
+    return createProgram({ cwd: temporary, home: path.join(temporary, "fake-home"), write: () => undefined, writeError: () => undefined, listers: [] }, root);
   }
 
   function parse(...args: string[]): Promise<Command> {

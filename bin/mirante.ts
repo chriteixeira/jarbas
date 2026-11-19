@@ -1,14 +1,29 @@
 #!/usr/bin/env node
 import { createProgram } from "../src/cli/program.js";
 
+/**
+ * Exits with the recorded exit code once stdout and stderr have flushed. The explicit exit is needed
+ * because an abandoned provider listing can keep the event loop alive. Calling process.exit() right
+ * away could cut off output that is still queued on a pipe, which would truncate piped `--json`.
+ * Writes to one stream complete in order, so the callback of an empty write runs only after
+ * everything written before it has been handed to the operating system.
+ */
+function exitAfterFlush(): void {
+  const code = process.exitCode ?? 0;
+  process.stdout.write("", () => {
+    process.stderr.write("", () => process.exit(code));
+  });
+}
+
 const program = createProgram();
 
 // Bare `mirante` prints help and exits 0. The root command has no action so that
 // `mirante bogus` is reported as an unknown command.
 if (process.argv.length <= 2) program.help();
 
-program.parseAsync(process.argv).catch((e: unknown) => {
+program.parseAsync(process.argv).then(exitAfterFlush, (e: unknown) => {
   const msg = e instanceof Error ? e.message : String(e);
   process.stderr.write(`ERROR: ${msg}\n`);
-  process.exit(1);
+  process.exitCode = 1;
+  exitAfterFlush();
 });

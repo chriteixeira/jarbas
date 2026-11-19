@@ -10,7 +10,7 @@ import type { SessionsDeps } from "./sessions.js";
 export function createProgram(deps: SessionsDeps = {}, root: Command = new Command()): Command {
   root
     .name("mirante")
-    .description("Session workspace for native coding-agent CLIs. Early release: manual metadata catalog only.")
+    .description("Session workspace for native coding-agent CLIs. Early release: metadata catalog with Claude Code discovery.")
     .version("0.0.0");
   registerSessions(root, deps);
   return root;

@@ -27,6 +27,7 @@ describe("sessions commands", () => {
     registerSessions(command, {
       cwd: project, home: path.join(project, "fake-home"), newId: () => ID,
       now: () => new Date("2026-11-11T12:00:00.000Z"), write: (text) => { output += text; },
+      writeError: () => undefined, listers: [],
     });
     return command;
   }
