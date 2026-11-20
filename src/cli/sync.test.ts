@@ -2,8 +2,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { listSessions } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CliHarness, discovered, fakeLister, NOW } from "../../test/cli-harness.js";
-import type { ListResult } from "../providers/types.js";
+import { CliHarness, discovered, fakeCodexLister, fakeLister, NOW } from "../../test/cli-harness.js";
+import { ProviderUnavailableError } from "../providers/types.js";
+import type { ListResult, SessionLister } from "../providers/types.js";
 
 const SENTINEL = "SENTINEL fix my secret login flow";
 
@@ -17,7 +18,9 @@ describe("mirante sync", () => {
 
   const entries = async (): Promise<{ nativeSessionId: string; source: string }[]> =>
     (await harness.readJson(harness.catalogFile) as { entries: { nativeSessionId: string; source: string }[] }).entries;
-  const consent = async (): Promise<unknown> => (await harness.readJson(harness.configFile) as { discovery: unknown }).discovery;
+  const discoveryConfig = async (): Promise<{ providers: Record<string, unknown> }> =>
+    (await harness.readJson(harness.configFile) as { discovery: { providers: Record<string, unknown> } }).discovery;
+  const consent = async (provider = "claude-code"): Promise<unknown> => (await discoveryConfig()).providers[provider];
 
   it("does nothing and says why when there is no consent and no terminal", async () => {
     const { lister, list } = fakeLister([discovered("s1")]);
@@ -29,9 +32,9 @@ describe("mirante sync", () => {
   it("grants consent with --yes, syncs, prints counts only, and shows the consent text on stderr", async () => {
     const { lister, list } = fakeLister([discovered("s1", { nativeTitle: "Secret-looking title" }), discovered("s2", { projectPath: "/tmp/scratch" })]);
     const output = await harness.run(["sync", "--yes"], { listers: [lister], tempRoots: undefined });
-    expect(output).toBe("Synced: 1 added, 0 updated, 0 marked missing, 0 skipped, 1 filtered out.\n");
+    expect(output).toBe("claude-code: CLI found, 2 sessions\nSynced: 1 added, 0 updated, 0 marked missing, 0 skipped, 1 filtered out.\n");
     expect(list).toHaveBeenCalledOnce();
-    expect(await consent()).toEqual({ consent: "granted", consentAt: NOW, syncMode: "auto", include: [], exclude: [] });
+    expect(await discoveryConfig()).toEqual({ providers: { "claude-code": { consent: "granted", consentAt: NOW } }, syncMode: "auto", include: [], exclude: [] });
     expect((await entries()).map((entry) => entry.nativeSessionId)).toEqual(["s1"]);
     expect(harness.stderr).toContain(harness.catalogFile);
     expect(harness.stderr).toContain(harness.configFile);
@@ -54,7 +57,7 @@ describe("mirante sync", () => {
     const { lister, list } = fakeLister([discovered("s1")]);
     await harness.run(["sync"], { listers: [lister], isInteractive: () => true, prompt: async () => answer });
     expect(list).toHaveBeenCalledOnce();
-    expect(await consent()).toMatchObject({ consent: "granted", consentAt: NOW });
+    expect(await consent()).toEqual({ consent: "granted", consentAt: NOW });
   });
 
   it.each(["n", "no", "", "maybe", "yes please no"])("stores a declined answer %j without reading anything", async (answer) => {
@@ -62,16 +65,23 @@ describe("mirante sync", () => {
     const output = await harness.run(["sync"], { listers: [lister], isInteractive: () => true, prompt: async () => answer });
     expect(output).toContain("declined");
     expect(list).not.toHaveBeenCalled();
-    expect(await consent()).toMatchObject({ consent: "declined", consentAt: NOW });
+    expect(await consent()).toEqual({ consent: "declined", consentAt: NOW });
     expect(await harness.exists(harness.catalogFile)).toBe(false);
   });
 
-  it("asks again after a decline, and --yes can grant after a decline", async () => {
-    const { lister } = fakeLister([discovered("s1")]);
-    await harness.run(["sync"], { listers: [lister], isInteractive: () => true, prompt: async () => "n" });
-    await expect(harness.run(["sync"], { listers: [lister] })).rejects.toThrow("not a terminal");
-    await harness.run(["sync", "--yes"], { listers: [lister] });
-    expect(await consent()).toMatchObject({ consent: "granted" });
+  it("does not ask again after a decline, and --yes does not override it", async () => {
+    const { lister, list } = fakeLister([discovered("s1")]);
+    const prompt = vi.fn(async () => "n");
+    await harness.run(["sync"], { listers: [lister], isInteractive: () => true, prompt });
+    await expect(harness.run(["sync"], { listers: [lister] })).rejects.toThrow("Run `mirante config consent grant <provider>`");
+    const output = await harness.run(["sync", "--yes"], { listers: [lister], isInteractive: () => true, prompt });
+    expect(output).toBe("claude-code: CLI found, consent declined, skipped (enable with: mirante config consent grant claude-code)\n");
+    expect(prompt).toHaveBeenCalledOnce();
+    expect(list).not.toHaveBeenCalled();
+    expect(await consent()).toMatchObject({ consent: "declined" });
+    await harness.run(["config", "consent", "grant", "claude-code"]);
+    await harness.run(["sync"], { listers: [lister] });
+    expect(list).toHaveBeenCalledOnce();
   });
 
   it("does not ask again once consent is granted, even in a non-interactive shell", async () => {
@@ -94,12 +104,12 @@ describe("mirante sync", () => {
     const { lister } = fakeLister([discovered("s1")]);
     await harness.run(["sync", "--yes"], { listers: [lister] });
     const before = await fs.readFile(harness.catalogFile, "utf8");
-    expect(await harness.run(["sync"], { listers: [lister] })).toBe("Synced: 0 added, 0 updated, 0 marked missing, 0 skipped, 0 filtered out.\n");
+    expect(await harness.run(["sync"], { listers: [lister] })).toBe("claude-code: CLI found, 1 session\nSynced: 0 added, 0 updated, 0 marked missing, 0 skipped, 0 filtered out.\n");
     expect(await fs.readFile(harness.catalogFile, "utf8")).toBe(before);
   });
 
   it("fails with a fixed message and the error name and code, and never prints the provider's error message", async () => {
-    const lister = { provider: "claude-code" as const, list: async (): Promise<ListResult> => { throw Object.assign(new RangeError(SENTINEL), { code: "E_LISTING" }); } };
+    const lister = { provider: "claude-code" as const, detect: async () => ({ cli: "found" as const }), list: async (): Promise<ListResult> => { throw Object.assign(new RangeError(SENTINEL), { code: "E_LISTING" }); } };
     const failure = await harness.run(["sync", "--yes"], { listers: [lister] }).then(() => new Error("did not fail"), (error: unknown) => error as Error);
     expect(failure.message).toBe("claude-code listing failed (RangeError, code E_LISTING)");
     expect(harness.stdout + harness.stderr + failure.message).not.toContain(SENTINEL);
@@ -110,7 +120,7 @@ describe("mirante sync", () => {
     const before = await fs.readFile(harness.catalogFile, "utf8");
     harness.stderr = "";
     const output = await harness.run(["sync"], { listers: [fakeLister([]).lister] });
-    expect(output).toBe("Synced: 0 added, 0 updated, 0 marked missing, 0 skipped, 0 filtered out.\n");
+    expect(output).toBe("claude-code: CLI found, 0 sessions\nSynced: 0 added, 0 updated, 0 marked missing, 0 skipped, 0 filtered out.\n");
     expect(harness.stderr).toBe("mirante: claude-code reported no sessions; existing entries were left unchanged\n");
     expect(await fs.readFile(harness.catalogFile, "utf8")).toBe(before);
   });
@@ -196,7 +206,7 @@ describe("mirante list with discovery", () => {
   it("falls back to the cached list with a one-line fixed warning, never the error message, when the lister fails", async () => {
     await grant();
     await harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister] });
-    const broken = { provider: "claude-code" as const, list: async (): Promise<ListResult> => { throw Object.assign(new Error(`${SENTINEL}\u001b[31m\nsecond line`), { code: "E_LISTING" }); } };
+    const broken = { provider: "claude-code" as const, detect: async () => ({ cli: "found" as const }), list: async (): Promise<ListResult> => { throw Object.assign(new Error(`${SENTINEL}\u001b[31m\nsecond line`), { code: "E_LISTING" }); } };
     const output = await harness.run(["list", "--json"], { listers: [broken] });
     expect(JSON.parse(output).map((entry: { nativeSessionId: string }) => entry.nativeSessionId)).toEqual(["s1"]);
     expect(harness.stderr).toBe("mirante: sync skipped, claude-code listing failed (Error, code E_LISTING)\n");
@@ -214,7 +224,7 @@ describe("mirante list with discovery", () => {
   it("falls back to the cached list when the lister times out", async () => {
     await grant();
     await harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister] });
-    const hung = { provider: "claude-code" as const, list: () => new Promise<ListResult>(() => undefined) };
+    const hung = { provider: "claude-code" as const, detect: async () => ({ cli: "found" as const }), list: () => new Promise<ListResult>(() => undefined) };
     const entries = await json([], { listers: [hung], syncTimeoutMs: 20 });
     expect(entries).toHaveLength(1);
     expect(harness.stderr).toContain("timed out");
@@ -242,7 +252,7 @@ describe("mirante list with discovery", () => {
 
   it("keeps stdout parseable under --json when a warning is printed", async () => {
     await grant();
-    const broken = { provider: "claude-code" as const, list: async (): Promise<ListResult> => { throw new Error("boom"); } };
+    const broken = { provider: "claude-code" as const, detect: async () => ({ cli: "found" as const }), list: async (): Promise<ListResult> => { throw new Error("boom"); } };
     const output = await harness.run(["list", "--json"], { listers: [broken] });
     expect(JSON.parse(output)).toEqual([]);
     expect(harness.stderr).toContain("claude-code listing failed (Error)");
@@ -291,5 +301,303 @@ describe("mirante list with discovery", () => {
 
   it("rejects an empty --config path", async () => {
     await expect(harness.run(["--config", "", "list"])).rejects.toThrow("Config path must not be empty");
+  });
+});
+
+describe("mirante sync with several providers", () => {
+  const harness = new CliHarness();
+  beforeEach(async () => { await harness.setup(); });
+  afterEach(async () => {
+    expect(vi.mocked(listSessions)).not.toHaveBeenCalled();
+    await harness.teardown();
+  });
+
+  const COUNTS = "Synced: 1 added, 0 updated, 0 marked missing, 0 skipped, 0 filtered out.\n";
+  const codexSession = (id: string) => discovered(id, { provider: "codex" });
+  const providers = async (): Promise<Record<string, unknown>> =>
+    (await harness.readJson(harness.configFile) as { discovery: { providers: Record<string, unknown> } }).discovery.providers;
+  const failing = (provider: "claude-code" | "codex", error: Error, cli: "found" | "not-found" = "found"): SessionLister =>
+    ({ provider, detect: async () => ({ cli }), list: async () => { throw error; } });
+
+  it("reports each provider with its CLI state, then the totals", async () => {
+    await harness.run(["config", "consent", "grant"]);
+    const claude = fakeLister([discovered("s1"), discovered("s2")]);
+    const codex = fakeCodexLister([codexSession("c1")]);
+    const output = await harness.run(["sync"], { listers: [claude.lister, codex.lister] });
+    expect(output).toBe(`claude-code: CLI found, 2 sessions\ncodex: CLI found, 1 session\nSynced: 3 added, 0 updated, 0 marked missing, 0 skipped, 0 filtered out.\n`);
+    expect(harness.stderr).toBe("");
+  });
+
+  it("still lists Claude Code, and still asks, when its CLI is not found", async () => {
+    const prompt = vi.fn(async () => "y");
+    const { lister, list } = fakeLister([discovered("s1")], "not-found");
+    const output = await harness.run(["sync"], { listers: [lister], isInteractive: () => true, prompt });
+    expect(output).toBe(`claude-code: CLI not found, 1 session\n${COUNTS}`);
+    expect(prompt).toHaveBeenCalledOnce();
+    expect(list).toHaveBeenCalledOnce();
+  });
+
+  it("skips Codex without asking when its CLI is not found, and does not store an answer", async () => {
+    const prompt = vi.fn(async () => "y");
+    const claude = fakeLister([discovered("s1")]);
+    const codex = fakeCodexLister([codexSession("c1")], "not-found");
+    const output = await harness.run(["sync"], { listers: [claude.lister, codex.lister], isInteractive: () => true, prompt });
+    expect(output).toBe(`claude-code: CLI found, 1 session\ncodex: CLI not found, skipped\n${COUNTS}`);
+    expect(prompt).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Claude Code"));
+    expect(codex.list).not.toHaveBeenCalled();
+    expect(Object.keys(await providers())).toEqual(["claude-code"]);
+    expect(harness.stderr).not.toContain("codex program");
+  });
+
+  it("does not fail, and does not ask, when the only provider is Codex and it is not found", async () => {
+    const prompt = vi.fn(async () => "y");
+    const output = await harness.run(["sync"], { listers: [fakeCodexLister([], "not-found").lister], isInteractive: () => true, prompt });
+    expect(output).toBe("codex: CLI not found, skipped\n");
+    expect(prompt).not.toHaveBeenCalled();
+    expect(await harness.exists(harness.configFile)).toBe(false);
+  });
+
+  it("asks once per provider with that provider's own text and question, and stores each answer", async () => {
+    const answers = ["y", "n"];
+    const asked: string[] = [];
+    const prompt = async (question: string): Promise<string> => { asked.push(question); return answers.shift() ?? ""; };
+    const claude = fakeLister([discovered("s1")]);
+    const codex = fakeCodexLister([codexSession("c1")]);
+    const output = await harness.run(["sync"], { listers: [claude.lister, codex.lister], isInteractive: () => true, prompt });
+    expect(asked).toEqual([
+      "Allow Mirante to read Claude Code session metadata? [y/N] ", "Allow Mirante to start the local codex program to list session metadata? [y/N] ",
+    ]);
+    for (const phrase of [
+      "starts the local `codex` program", "app-server mode", "plugins switched off", "does not read conversation files itself",
+      "housekeeping files in ~/.codex", "No prompt is sent and no model is called", "never saves the preview or prompt text",
+      "session ID, project path, title, times, and git branch", harness.catalogFile, harness.configFile,
+    ]) expect(harness.stderr).toContain(phrase);
+    expect(await providers()).toEqual({ "claude-code": { consent: "granted", consentAt: NOW }, codex: { consent: "declined", consentAt: NOW } });
+    expect(output).toBe(`claude-code: CLI found, 1 session\ncodex: CLI found, consent declined, skipped (enable with: mirante config consent grant codex)\n${COUNTS}`);
+    expect(codex.list).not.toHaveBeenCalled();
+  });
+
+  it("does not ask again about a stored decline, and --yes grants only providers without an answer", async () => {
+    await harness.run(["config", "consent", "revoke", "codex"]);
+    const prompt = vi.fn(async () => "y");
+    const claude = fakeLister([discovered("s1")]);
+    const codex = fakeCodexLister([codexSession("c1")]);
+    const output = await harness.run(["sync", "--yes"], { listers: [claude.lister, codex.lister], isInteractive: () => true, prompt });
+    expect(prompt).not.toHaveBeenCalled();
+    expect(output).toContain("codex: CLI found, consent declined, skipped (enable with: mirante config consent grant codex)\n");
+    expect(codex.list).not.toHaveBeenCalled();
+    expect(await providers()).toMatchObject({ "claude-code": { consent: "granted" }, codex: { consent: "declined" } });
+  });
+
+  it("--yes grants every available provider that has no answer", async () => {
+    const claude = fakeLister([discovered("s1")]);
+    const codex = fakeCodexLister([codexSession("c1")]);
+    await harness.run(["sync", "--yes"], { listers: [claude.lister, codex.lister] });
+    expect(await providers()).toMatchObject({ "claude-code": { consent: "granted" }, codex: { consent: "granted" } });
+    expect(codex.list).toHaveBeenCalledOnce();
+  });
+
+  it("without a terminal or --yes, syncs the granted providers and says which were skipped", async () => {
+    await harness.run(["config", "consent", "grant", "claude-code"]);
+    const codex = fakeCodexLister([codexSession("c1")]);
+    const output = await harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister, codex.lister] });
+    expect(output).toBe(`claude-code: CLI found, 1 session\ncodex: CLI found, no consent yet, skipped\n${COUNTS}`);
+    expect(codex.list).not.toHaveBeenCalled();
+    expect(await providers()).not.toHaveProperty("codex");
+  });
+
+  it("without a terminal or --yes, and with nothing granted, reports, does nothing, and fails", async () => {
+    const codex = fakeCodexLister([codexSession("c1")]);
+    await expect(harness.run(["sync"], { listers: [codex.lister] })).rejects.toThrow("not a terminal");
+    expect(harness.stdout).toBe("codex: CLI found, no consent yet, skipped\n");
+    expect(codex.list).not.toHaveBeenCalled();
+    expect(await harness.exists(path.join(harness.home, ".mirante"))).toBe(false);
+  });
+
+  it("reports a failed listing with the fixed error text only, and still fails the command", async () => {
+    await harness.run(["config", "consent", "grant"]);
+    const error = Object.assign(new RangeError(SENTINEL), { code: "E_LISTING" });
+    const failure = await harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister, failing("codex", error)] }).then(() => new Error("did not fail"), (caught: unknown) => caught as Error);
+    expect(harness.stdout).toBe(`claude-code: CLI found, 1 session\ncodex: CLI found, listing failed (RangeError, code E_LISTING)\n${COUNTS}`);
+    expect(failure.message).toBe("codex listing failed (RangeError, code E_LISTING)");
+    expect(harness.stdout + harness.stderr + failure.message).not.toContain(SENTINEL);
+  });
+
+  it("treats a CLI that disappears after detection as not installed: not a failure, entries kept", async () => {
+    await harness.run(["config", "consent", "grant"]);
+    await harness.run(["sync"], { listers: [fakeCodexLister([codexSession("c1")]).lister] });
+    const output = await harness.run(["sync"], { listers: [failing("codex", new ProviderUnavailableError())] });
+    expect(output).toBe("codex: CLI not found, skipped\n");
+    const entry = JSON.parse(await harness.run(["list", "--json", "--no-sync"]))[0];
+    expect(entry).toMatchObject({ nativeSessionId: "c1", missing: false });
+  });
+
+  it("reports a provider whose detection throws as not found", async () => {
+    const odd: SessionLister = { ...fakeCodexLister([]).lister, detect: async () => { throw new Error(SENTINEL); } };
+    const output = await harness.run(["sync", "--yes"], { listers: [odd] });
+    expect(output).toBe("codex: CLI not found, skipped\n");
+    expect(output + harness.stderr).not.toContain(SENTINEL);
+  });
+
+  describe("--json", () => {
+    const parse = (): { providers: { provider: string; cli: string; status: string; sessions?: number; detail?: string }[]; counts: Record<string, number>; warnings: string[] } => JSON.parse(harness.stdout);
+
+    it("prints one JSON object with the provider report and the counts, and nothing else on stdout", async () => {
+      await harness.run(["config", "consent", "grant", "claude-code"]);
+      await harness.run(["sync", "--json"], { listers: [fakeLister([discovered("s1")]).lister, fakeCodexLister([]).lister] });
+      expect(parse()).toEqual({
+        providers: [{ provider: "claude-code", cli: "found", status: "synced", sessions: 1 }, { provider: "codex", cli: "found", status: "no-consent" }],
+        counts: { added: 1, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 },
+        warnings: [],
+      });
+    });
+
+    it("uses the statuses synced, not-installed, declined, no-consent, and failed", async () => {
+      await harness.run(["config", "consent", "grant", "claude-code"]);
+      await harness.run(["config", "consent", "revoke", "codex"]);
+      await harness.run(["sync", "--json"], { listers: [fakeLister([]).lister, fakeCodexLister([], "not-found").lister] });
+      expect(parse().providers).toEqual([{ provider: "claude-code", cli: "found", status: "synced", sessions: 0 }, { provider: "codex", cli: "not-found", status: "not-installed" }]);
+      await harness.run(["sync", "--json"], { listers: [failing("claude-code", new Error("x"), "not-found"), fakeCodexLister([]).lister] }).catch(() => undefined);
+      expect(parse().providers).toEqual([{ provider: "claude-code", cli: "not-found", status: "failed", detail: "Error" }, { provider: "codex", cli: "found", status: "declined" }]);
+    });
+
+    it("keeps stdout parseable when consent is asked and warnings are printed, which both go to stderr", async () => {
+      const prompt = vi.fn(async () => "y");
+      await harness.run(["sync", "--json"], { listers: [fakeLister([discovered("s1")]).lister], isInteractive: () => true, prompt });
+      expect(parse().providers).toEqual([{ provider: "claude-code", cli: "found", status: "synced", sessions: 1 }]);
+      expect(harness.stderr).toContain("Mirante can find your existing sessions");
+      await harness.run(["sync", "--json"], { listers: [fakeLister([]).lister] });
+      expect(parse().providers).toEqual([{ provider: "claude-code", cli: "found", status: "synced", sessions: 0 }]);
+      expect(harness.stderr).toContain("reported no sessions");
+    });
+
+    it("still prints the report, then fails, when nothing can be asked", async () => {
+      await expect(harness.run(["sync", "--json"], { listers: [fakeLister([]).lister] })).rejects.toThrow("not a terminal");
+      expect(parse()).toEqual({
+        providers: [{ provider: "claude-code", cli: "found", status: "no-consent" }],
+        counts: { added: 0, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 },
+        warnings: [],
+      });
+    });
+
+    it("gives a failed provider its fixed detail text, and no other provider a detail", async () => {
+      await harness.run(["config", "consent", "grant"]);
+      const broken = failing("codex", Object.assign(new RangeError(SENTINEL), { code: "E_LISTING" }));
+      await harness.run(["sync", "--json"], { listers: [fakeLister([discovered("s1")]).lister, broken] }).catch(() => undefined);
+      expect(parse().providers).toEqual([
+        { provider: "claude-code", cli: "found", status: "synced", sessions: 1 },
+        { provider: "codex", cli: "found", status: "failed", detail: "RangeError, code E_LISTING" },
+      ]);
+      expect(harness.stdout).not.toContain(SENTINEL);
+    });
+
+    it("lists the fixed warning texts, the same ones that go to stderr, and keeps stdout parseable", async () => {
+      await harness.run(["config", "consent", "grant"]);
+      const partial: SessionLister = { ...fakeCodexLister([]).lister, list: async () => ({ sessions: [codexSession("c1")], skipped: 0, complete: false }) };
+      await harness.run(["sync", "--json"], { listers: [fakeLister([]).lister, partial] });
+      const warning = "codex returned more sessions than Mirante reads; missing sessions were not checked";
+      expect(parse().warnings).toEqual([warning]);
+      expect(harness.stderr).toBe(`mirante: ${warning}\n`);
+    });
+  });
+
+  describe("detection", () => {
+    it("counts a detection that takes longer than the limit as not found, in sync", async () => {
+      const hung: SessionLister = { ...fakeCodexLister([]).lister, detect: () => new Promise(() => undefined) };
+      const output = await harness.run(["sync", "--yes"], { listers: [hung], detectTimeoutMs: 20 });
+      expect(output).toBe("codex: CLI not found, skipped\n");
+    });
+
+    it("uses a 2 second limit when none is injected", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const hung: SessionLister = { ...fakeCodexLister([]).lister, detect: () => new Promise(() => undefined) };
+        let output: string | undefined;
+        const run = harness.run(["sync", "--yes"], { listers: [hung] }).then((text) => { output = text; });
+        await vi.advanceTimersByTimeAsync(1999);
+        expect(output).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(1);
+        await run;
+        expect(output).toBe("codex: CLI not found, skipped\n");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+});
+
+describe("mirante list with several providers", () => {
+  const harness = new CliHarness();
+  beforeEach(async () => { await harness.setup(); });
+  afterEach(async () => {
+    expect(vi.mocked(listSessions)).not.toHaveBeenCalled();
+    await harness.teardown();
+  });
+
+  it("lists only granted providers and never prints the detection report", async () => {
+    await harness.run(["config", "consent", "grant", "claude-code"]);
+    const claude = fakeLister([discovered("s1")]);
+    const codex = fakeCodexLister([discovered("c1", { provider: "codex" })]);
+    const output = await harness.run(["list", "--json"], { listers: [claude.lister, codex.lister] });
+    expect(JSON.parse(output).map((entry: { nativeSessionId: string }) => entry.nativeSessionId)).toEqual(["s1"]);
+    expect(codex.list).not.toHaveBeenCalled();
+    expect(harness.stderr).toBe("");
+  });
+
+  it("silently skips a granted Codex whose CLI is not found, and lists the rest", async () => {
+    await harness.run(["config", "consent", "grant"]);
+    const codex = fakeCodexLister([discovered("c1", { provider: "codex" })], "not-found");
+    const output = await harness.run(["list", "--json"], { listers: [fakeLister([discovered("s1")], "not-found").lister, codex.lister] });
+    expect(JSON.parse(output).map((entry: { nativeSessionId: string }) => entry.nativeSessionId)).toEqual(["s1"]);
+    expect(codex.list).not.toHaveBeenCalled();
+    expect(harness.stderr).toBe("");
+  });
+
+  it("does not run detection for a provider that does not need its CLI", async () => {
+    await harness.run(["config", "consent", "grant"]);
+    const claude = fakeLister([discovered("s1")]);
+    const detect = vi.fn(async () => ({ cli: "found" as const }));
+    const codex = fakeCodexLister([discovered("c1", { provider: "codex" })]);
+    await harness.run(["list", "--json"], { listers: [{ ...claude.lister, detect }, codex.lister] });
+    expect(detect).not.toHaveBeenCalled();
+    expect(claude.list).toHaveBeenCalledOnce();
+    expect(codex.list).toHaveBeenCalledOnce();
+  });
+
+  it("does not detect a provider that has no consent, even when it needs its CLI", async () => {
+    await harness.run(["config", "consent", "grant", "claude-code"]);
+    const detect = vi.fn(async () => ({ cli: "found" as const }));
+    const codex = fakeCodexLister([]);
+    await harness.run(["list", "--json"], { listers: [fakeLister([]).lister, { ...codex.lister, detect }] });
+    expect(detect).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["takes longer than the limit", () => new Promise<never>(() => undefined)],
+    ["throws", async () => { throw new Error(SENTINEL); }],
+  ])("treats a Codex detection that %s as not found: skipped silently, listing continues", async (_name, detect) => {
+    await harness.run(["config", "consent", "grant"]);
+    const codex = fakeCodexLister([discovered("c1", { provider: "codex" })]);
+    const output = await harness.run(["list", "--json"], { listers: [fakeLister([discovered("s1")]).lister, { ...codex.lister, detect }], detectTimeoutMs: 20 });
+    expect(JSON.parse(output).map((entry: { nativeSessionId: string }) => entry.nativeSessionId)).toEqual(["s1"]);
+    expect(codex.list).not.toHaveBeenCalled();
+    expect(harness.stderr).toBe("");
+  });
+
+  it("is quiet when a granted Codex disappears between detection and start", async () => {
+    await harness.run(["config", "consent", "grant"]);
+    const gone: SessionLister = { provider: "codex", needsCli: true, detect: async () => ({ cli: "found" }), list: async () => { throw new ProviderUnavailableError(); } };
+    await harness.run(["list", "--json"], { listers: [gone] });
+    expect(harness.stderr).toBe("");
+  });
+
+  it("shows the hint only when no provider has a stored answer", async () => {
+    const listers = [fakeLister([]).lister];
+    await harness.run(["list", "--json"], { listers });
+    expect(harness.stderr).toContain("mirante sync");
+    harness.stderr = "";
+    await harness.run(["config", "consent", "revoke", "codex"]);
+    await harness.run(["list", "--json"], { listers });
+    expect(harness.stderr).toBe("");
   });
 });

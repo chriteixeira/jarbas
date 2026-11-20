@@ -12,7 +12,7 @@ describe("mirante config", () => {
     JSON.parse(await harness.run([...global, "config", "show"]));
 
   it("shows the defaults without creating the config file or the data directory", async () => {
-    expect(await show()).toEqual({ version: 1, discovery: { syncMode: "auto", include: [], exclude: [] } });
+    expect(await show()).toEqual({ version: 2, discovery: { syncMode: "auto", include: [], exclude: [], providers: {} } });
     expect(await harness.exists(path.join(harness.home, ".mirante"))).toBe(false);
   });
 
@@ -23,12 +23,36 @@ describe("mirante config", () => {
     expect((await show()).discovery.syncMode).toBe("manual");
   });
 
-  it("grants and revokes consent with a timestamp", async () => {
-    expect(await harness.run(["config", "consent", "grant"])).toBe("consent: granted\n");
-    expect((await show()).discovery).toMatchObject({ consent: "granted", consentAt: NOW });
-    expect(await harness.run(["config", "consent", "revoke"])).toBe("consent: declined\n");
-    expect((await show()).discovery).toMatchObject({ consent: "declined", consentAt: NOW });
+  const providers = async (): Promise<unknown> => (await show()).discovery.providers;
+
+  it("grants and revokes consent for every provider with a timestamp when no provider is named", async () => {
+    expect(await harness.run(["config", "consent", "grant"])).toBe("claude-code consent: granted\ncodex consent: granted\n");
+    expect(await providers()).toEqual({ "claude-code": { consent: "granted", consentAt: NOW }, codex: { consent: "granted", consentAt: NOW } });
+    expect(await harness.run(["config", "consent", "revoke"])).toBe("claude-code consent: declined\ncodex consent: declined\n");
+    expect(await providers()).toEqual({ "claude-code": { consent: "declined", consentAt: NOW }, codex: { consent: "declined", consentAt: NOW } });
     await expect(harness.run(["config", "consent", "maybe"])).rejects.toThrow();
+  });
+
+  it("changes only the named provider", async () => {
+    expect(await harness.run(["config", "consent", "grant", "codex"])).toBe("codex consent: granted\n");
+    expect(await providers()).toEqual({ codex: { consent: "granted", consentAt: NOW } });
+    await harness.run(["config", "consent", "revoke", "claude-code"]);
+    expect(await providers()).toEqual({ codex: { consent: "granted", consentAt: NOW }, "claude-code": { consent: "declined", consentAt: NOW } });
+  });
+
+  it("rejects an unknown provider without writing", async () => {
+    await expect(harness.run(["config", "consent", "grant", "gemini"])).rejects.toThrow("claude-code, codex");
+    expect(await harness.exists(harness.configFile)).toBe(false);
+  });
+
+  it("migrates a version 1 consent to the claude-code entry and writes version 2", async () => {
+    await fs.mkdir(path.dirname(harness.configFile), { recursive: true });
+    await fs.writeFile(harness.configFile, JSON.stringify({ version: 1, discovery: { consent: "granted", consentAt: NOW, syncMode: "auto", include: [], exclude: [] } }));
+    expect(await providers()).toEqual({ "claude-code": { consent: "granted", consentAt: NOW } });
+    await harness.run(["config", "consent", "grant", "codex"]);
+    expect(await harness.readJson(harness.configFile)).toEqual({
+      version: 2, discovery: { syncMode: "auto", include: [], exclude: [], providers: { "claude-code": { consent: "granted", consentAt: NOW }, codex: { consent: "granted", consentAt: NOW } } },
+    });
   });
 
   it.each(["include", "exclude"])("adds, de-duplicates, and removes a %s path, stored absolute", async (list) => {
@@ -61,6 +85,7 @@ describe("mirante config", () => {
     await harness.run(["config", "consent", "grant"]);
     const granted = await fs.readFile(harness.configFile, "utf8");
     await harness.run(["config", "consent", "grant"]);
+    await harness.run(["config", "consent", "grant", "codex"]);
     expect(await fs.readFile(harness.configFile, "utf8")).toBe(granted);
     expect(JSON.parse(before).discovery.exclude).toEqual(["/x"]);
   });

@@ -1,11 +1,16 @@
+import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionCatalog } from "../catalog/catalog.js";
 import type { CatalogEntry } from "../catalog/catalog.js";
-import { defaultTempRoots, passesFilters, syncCatalog } from "./sync.js";
+import { FakeChild, fakeSpawn } from "../../test/fake-codex.js";
+import { DEADLINE_MS, GRACE_MS } from "../providers/codex/app-server.js";
+import { createCodexLister } from "../providers/codex/lister.js";
+import { defaultTempRoots, LISTER_TIMEOUT_MS, passesFilters, syncCatalog } from "./sync.js";
 import type { SyncOptions } from "./sync.js";
+import { ProviderUnavailableError } from "../providers/types.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../providers/types.js";
 
 const NOW = "2026-11-18T12:00:00.000Z";
@@ -17,7 +22,7 @@ function session(id: string, overrides: Partial<DiscoveredSession> = {}): Discov
 }
 
 function lister(sessions: DiscoveredSession[], extra: Partial<ListResult> = {}, provider: SessionLister["provider"] = "claude-code"): SessionLister {
-  return { provider, list: async () => ({ sessions, skipped: 0, ...extra }) };
+  return { provider, detect: async () => ({ cli: "found" as const }), list: async () => ({ sessions, skipped: 0, ...extra }) };
 }
 
 describe("syncCatalog", () => {
@@ -180,7 +185,7 @@ describe("syncCatalog", () => {
     it("times out a provider whose project canonicalisation never settles", async () => {
       hangRealpathFor("/hung/project");
       const outcome = await sync([lister([session("p", { projectPath: "/hung/project" })])], { timeoutMs: 20 });
-      expect(outcome.failures).toEqual([{ provider: "claude-code", message: "claude-code listing timed out after 20 ms" }]);
+      expect(outcome.failures).toEqual([{ provider: "claude-code", message: "claude-code listing timed out after 20 ms", detail: "timed out after 20 ms" }]);
       await expect(fs.stat(path.dirname(file))).rejects.toMatchObject({ code: "ENOENT" });
     });
 
@@ -192,7 +197,7 @@ describe("syncCatalog", () => {
 
     it("reports the provider failures, not a rejection, when every provider fails while filters are still resolving", async () => {
       hangRealpathFor(os.tmpdir());
-      const outcome = await sync([{ provider: "claude-code", list: async () => { throw new Error("down"); } }], { tempRoots: undefined, timeoutMs: 20 });
+      const outcome = await sync([{ provider: "claude-code", detect: async () => ({ cli: "found" as const }), list: async () => { throw new Error("down"); } }], { tempRoots: undefined, timeoutMs: 20 });
       expect(outcome.failures).toHaveLength(1);
       await new Promise((resolve) => setTimeout(resolve, 40));
     });
@@ -236,6 +241,17 @@ describe("syncCatalog", () => {
       expect(outcome.counts.markedMissing).toBe(1);
     });
 
+    it("does not apply when a Codex result holds only archived threads: no warning, and an unlisted entry is marked missing", async () => {
+      await sync([lister([session("c1", { provider: "codex" }), session("c2", { provider: "codex" })], {}, "codex")]);
+      now = LATER;
+      const archivedOnly = lister([], { skippedIds: ["c1"] }, "codex");
+      const outcome = await sync([archivedOnly]);
+      expect(outcome.warnings).toEqual([]);
+      expect(outcome.counts.markedMissing).toBe(1);
+      expect((await byNative("c1")).missing).toBe(false);
+      expect((await byNative("c2")).missing).toBe(true);
+    });
+
     it("protects only the provider that listed nothing", async () => {
       await sync([lister([session("s1")]), lister([session("c1", { provider: "codex" })], {}, "codex")]);
       const outcome = await sync([lister([]), lister([session("c2", { provider: "codex" })], {}, "codex")]);
@@ -246,10 +262,67 @@ describe("syncCatalog", () => {
     });
   });
 
+  describe("incomplete listings", () => {
+    const WARNING = { provider: "codex", message: "codex returned more sessions than Mirante reads; missing sessions were not checked" };
+    const codex = (id: string, overrides: Partial<DiscoveredSession> = {}): DiscoveredSession => session(id, { provider: "codex", ...overrides });
+
+    it("adds and refreshes entries, marks nothing missing, and warns with fixed text", async () => {
+      await sync([lister([codex("a"), codex("b")], {}, "codex")]);
+      now = LATER;
+      const outcome = await sync([lister([codex("a", { nativeTitle: "New title" }), codex("c")], { complete: false }, "codex")]);
+      expect(outcome.counts).toEqual({ added: 1, updated: 1, markedMissing: 0, skipped: 0, filteredOut: 0 });
+      expect(outcome.warnings).toEqual([WARNING]);
+      expect((await byNative("b")).missing).toBe(false);
+      expect((await byNative("a")).native?.title).toBe("New title");
+      expect((await byNative("c")).missing).toBe(false);
+    });
+
+    it("marks missing again once a complete listing follows, and a result with complete true is complete", async () => {
+      await sync([lister([codex("a"), codex("b")], {}, "codex")]);
+      expect((await sync([lister([codex("a")], { complete: true }, "codex")])).counts.markedMissing).toBe(1);
+      expect((await byNative("b")).missing).toBe(true);
+    });
+
+    it("does not stop other providers from marking their own entries missing", async () => {
+      await sync([lister([session("s1"), session("s2")]), lister([codex("a")], {}, "codex")]);
+      const outcome = await sync([lister([session("s1")]), lister([codex("a")], { complete: false }, "codex")]);
+      expect(outcome.counts.markedMissing).toBe(1);
+      expect((await byNative("s2")).missing).toBe(true);
+    });
+
+    it("does not add the empty-listing warning on top, for an incomplete empty result", async () => {
+      await sync([lister([codex("a")], {}, "codex")]);
+      expect((await sync([lister([], { complete: false }, "codex")])).warnings).toEqual([WARNING]);
+    });
+  });
+
+  describe("a Codex that never answers", () => {
+    beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("reports the client's own fixed timeout, not the outer one, and kills the child before the budget ends", async () => {
+      const child = new FakeChild();
+      child.exitOnStdinEnd = false;
+      child.ignored.add("SIGTERM");
+      const hook = new EventEmitter();
+      const codex = createCodexLister({
+        spawnProcess: fakeSpawn(child).spawnProcess, processHook: hook,
+        cli: { env: { PATH: "/opt/mirante-test/bin" }, isExecutable: async (file) => file === "/opt/mirante-test/bin/codex" },
+      });
+      const pending = sync([codex], { timeoutMs: undefined });
+      await vi.advanceTimersByTimeAsync(DEADLINE_MS + GRACE_MS);
+      expect(child.signals).toEqual(["SIGTERM", "SIGKILL"]);
+      expect(DEADLINE_MS + GRACE_MS).toBeLessThan(LISTER_TIMEOUT_MS);
+      const outcome = await pending;
+      expect(outcome.failures).toEqual([{ provider: "codex", message: "codex listing failed (AppServerError, code E_TIMEOUT)", detail: "AppServerError, code E_TIMEOUT" }]);
+      expect(hook.listenerCount("exit")).toBe(0);
+    });
+  });
+
   describe("provider error text", () => {
     const SENTINEL = "SENTINEL fix my secret login flow";
     const failureFor = async (error: unknown): Promise<string | undefined> =>
-      (await sync([{ provider: "claude-code", list: async () => { throw error; } }])).failures[0]?.message;
+      (await sync([{ provider: "claude-code", detect: async () => ({ cli: "found" as const }), list: async () => { throw error; } }])).failures[0]?.message;
 
     it("reports only a fixed message and the error name, never the error message", async () => {
       expect(await failureFor(new TypeError(SENTINEL))).toBe("claude-code listing failed (TypeError)");
@@ -337,8 +410,8 @@ describe("syncCatalog", () => {
 
     it("does not mark entries missing for a provider whose listing failed", async () => {
       await sync([lister([session("s1")])]);
-      const outcome = await sync([{ provider: "claude-code", list: async () => { throw new Error("sdk down"); } }]);
-      expect(outcome.failures).toEqual([{ provider: "claude-code", message: "claude-code listing failed (Error)" }]);
+      const outcome = await sync([{ provider: "claude-code", detect: async () => ({ cli: "found" as const }), list: async () => { throw new Error("sdk down"); } }]);
+      expect(outcome.failures).toEqual([{ provider: "claude-code", message: "claude-code listing failed (Error)", detail: "Error" }]);
       expect(outcome.counts.markedMissing).toBe(0);
       expect((await byNative("s1")).missing).toBe(false);
     });
@@ -438,32 +511,49 @@ describe("syncCatalog", () => {
 
   describe("provider failures", () => {
     it("reports a failing provider and writes nothing", async () => {
-      const outcome = await sync([{ provider: "claude-code", list: async () => { throw new Error("boom"); } }]);
+      const outcome = await sync([{ provider: "claude-code", detect: async () => ({ cli: "found" as const }), list: async () => { throw new Error("boom"); } }]);
       expect(outcome).toEqual({
         counts: { added: 0, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 },
-        failures: [{ provider: "claude-code", message: "claude-code listing failed (Error)" }], warnings: [],
+        listed: [], unavailable: [],
+        failures: [{ provider: "claude-code", message: "claude-code listing failed (Error)", detail: "Error" }], warnings: [],
       });
       await expect(fs.stat(path.dirname(file))).rejects.toMatchObject({ code: "ENOENT" });
     });
 
     it("times out a listing that never settles", async () => {
-      const outcome = await sync([{ provider: "claude-code", list: () => new Promise<ListResult>(() => undefined) }], { timeoutMs: 20 });
-      expect(outcome.failures).toEqual([{ provider: "claude-code", message: expect.stringContaining("timed out after 20 ms") }]);
+      const outcome = await sync([{ provider: "claude-code", detect: async () => ({ cli: "found" as const }), list: () => new Promise<ListResult>(() => undefined) }], { timeoutMs: 20 });
+      expect(outcome.failures).toEqual([{ provider: "claude-code", message: expect.stringContaining("timed out after 20 ms"), detail: "timed out after 20 ms" }]);
     });
 
     it("merges the providers that succeeded when another fails", async () => {
       const outcome = await sync([
-        { provider: "codex", list: async () => { throw new Error("codex missing"); } },
+        { provider: "codex", detect: async () => ({ cli: "found" as const }), list: async () => { throw new Error("codex missing"); } },
         lister([session("s1")]),
       ]);
       expect(outcome.counts.added).toBe(1);
-      expect(outcome.failures).toEqual([{ provider: "codex", message: "codex listing failed (Error)" }]);
+      expect(outcome.failures).toEqual([{ provider: "codex", message: "codex listing failed (Error)", detail: "Error" }]);
+    });
+
+    it("reports how many sessions each provider listed, before filters", async () => {
+      const outcome = await sync([lister([session("s1"), session("s2", { projectPath: "/nowhere-temporary/x" })]), lister([], {}, "codex")]);
+      expect(outcome.listed).toEqual([{ provider: "claude-code", sessions: 2 }, { provider: "codex", sessions: 0 }]);
+    });
+
+    it("treats a provider that turns out to be missing as unavailable, not as a failure, and keeps its entries", async () => {
+      await sync([lister([session("c1", { provider: "codex" })], {}, "codex")]);
+      now = LATER;
+      const missing: SessionLister = { provider: "codex", detect: async () => ({ cli: "found" }), list: async () => { throw new ProviderUnavailableError(); } };
+      const outcome = await sync([missing, lister([session("s1")])]);
+      expect(outcome.unavailable).toEqual(["codex"]);
+      expect(outcome.failures).toEqual([]);
+      expect(outcome.listed).toEqual([{ provider: "claude-code", sessions: 1 }]);
+      expect((await catalog.list({ includeArchived: true })).find((entry) => entry.nativeSessionId === "c1")?.missing).toBe(false);
     });
 
     it("does not leak an unhandled rejection when a timed-out listing later fails", async () => {
       let reject: (error: Error) => void = () => undefined;
       const slow = new Promise<ListResult>((_, fail) => { reject = fail; });
-      await sync([{ provider: "claude-code", list: () => slow }], { timeoutMs: 10 });
+      await sync([{ provider: "claude-code", detect: async () => ({ cli: "found" as const }), list: () => slow }], { timeoutMs: 10 });
       reject(new Error("late failure"));
       await new Promise((resolve) => setTimeout(resolve, 10));
     });

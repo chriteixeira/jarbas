@@ -2,7 +2,7 @@ import { listSessions } from "@anthropic-ai/claude-agent-sdk";
 import type { SDKSessionInfo } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { catalogEntrySchema } from "../../catalog/catalog.js";
-import { cleanText, createClaudeLister, mapClaudeSession, nativeTitle } from "./lister.js";
+import { createClaudeLister, mapClaudeSession, nativeTitle } from "./lister.js";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const MODIFIED = Date.parse("2026-11-17T10:00:00.000Z");
@@ -100,24 +100,6 @@ describe("nativeTitle", () => {
   });
 });
 
-describe("cleanText", () => {
-  it("removes control sequences and characters, collapses whitespace, and trims", () => {
-    expect(cleanText("\u001b[31mred\u001b[0m\u0007 \n\n text‮​")).toBe("red text");
-    expect(cleanText("line1 line2\r\nline3")).toBe("line1 line2 line3");
-  });
-
-  it("caps at 200 units without splitting a surrogate pair", () => {
-    expect(cleanText("a".repeat(250))).toHaveLength(200);
-    const capped = cleanText("a".repeat(199) + "\u{1F600}");
-    expect(capped).toBe("a".repeat(199));
-    expect(cleanText("\u{1F600}".repeat(150))).toBe("\u{1F600}".repeat(100));
-  });
-
-  it("returns an empty string when nothing visible is left", () => {
-    expect(cleanText(" ​\n\t ")).toBe("");
-  });
-});
-
 describe("createClaudeLister", () => {
   it("calls the SDK function with includeProgrammatic false and no directory, and counts skipped sessions", async () => {
     const list = vi.fn(async () => [info(), info({ sessionId: "other", cwd: undefined }), info({ sessionId: "-bad" })]);
@@ -137,6 +119,15 @@ describe("createClaudeLister", () => {
     const result = await createClaudeLister().list();
     expect(vi.mocked(listSessions)).toHaveBeenLastCalledWith({ includeProgrammatic: false });
     expect(result.sessions).toHaveLength(1);
+  });
+
+  it("detects the claude program on the injected PATH, and does not need it to list", async () => {
+    const lister = createClaudeLister(async () => [info()], { env: { PATH: "/a:/b" }, isExecutable: async (file) => file === "/b/claude" });
+    expect(await lister.detect()).toEqual({ cli: "found", path: "/b/claude" });
+    expect(lister.needsCli).toBeUndefined();
+    const missing = createClaudeLister(async () => [info()], { env: { PATH: "/a" }, isExecutable: async () => false });
+    expect(await missing.detect()).toEqual({ cli: "not-found" });
+    expect((await missing.list()).sessions).toHaveLength(1);
   });
 
   it("reports the provider as claude-code", () => {

@@ -1,21 +1,49 @@
+import type { Provider } from "../catalog/catalog.js";
+
 export interface ConsentLocations {
   catalogFile: string;
   configFile: string;
 }
 
-export const CONSENT_QUESTION = "Allow Mirante to read Claude Code session metadata? [y/N] ";
+const QUESTIONS: Record<Provider, string> = {
+  "claude-code": "Allow Mirante to read Claude Code session metadata? [y/N] ",
+  codex: "Allow Mirante to start the local codex program to list session metadata? [y/N] ",
+};
 
-/** What the user is told before discovery runs for the first time. */
-export function consentText(locations: ConsentLocations): string {
+export function consentQuestion(provider: Provider): string {
+  return QUESTIONS[provider];
+}
+
+const INTRO = "Mirante can find your existing sessions so that you do not have to add them by hand.";
+
+const CLAUDE_READ = [
+  "Provider read: Claude Code. Mirante calls the official Claude Agent SDK listing function (listSessions).",
+  "To build its metadata, that function may read the beginning and end of your Claude Code conversation files.",
+  "",
+  "Mirante saves metadata only: session ID, project path, title, times, and git branch.",
+  "The saved title is the session's title as Claude Code reports it. It is either the one you set with /rename",
+  "or one that Claude generated from the conversation. Mirante does not save prompts or other conversation content.",
+];
+
+const CODEX_READ = [
+  "Provider read: Codex. Mirante starts the local `codex` program in its app-server mode with plugins switched off.",
+  "It asks Codex for its session index and does not read conversation files itself.",
+  "Codex may update its own housekeeping files in ~/.codex when it is started.",
+  "No prompt is sent and no model is called.",
+  "",
+  "Mirante saves metadata only: session ID, project path, title, times, and git branch.",
+  "It never saves the preview or prompt text. A title that only repeats the first prompt is dropped.",
+  "Archived Codex sessions are not imported.",
+];
+
+const READS: Record<Provider, string[]> = { "claude-code": CLAUDE_READ, codex: CODEX_READ };
+
+/** What the user is told, for one provider, before discovery runs for the first time. */
+export function consentText(provider: Provider, locations: ConsentLocations): string {
   return [
-    "Mirante can find your existing sessions so that you do not have to add them by hand.",
+    INTRO,
     "",
-    "Provider read: Claude Code. Mirante calls the official Claude Agent SDK listing function (listSessions).",
-    "To build its metadata, that function may read the beginning and end of your Claude Code conversation files.",
-    "",
-    "Mirante saves metadata only: session ID, project path, title, times, and git branch.",
-    "The saved title is the session's title as Claude Code reports it. It is either the one you set with /rename",
-    "or one that Claude generated from the conversation. Mirante does not save prompts or other conversation content.",
+    ...READS[provider],
     "",
     `Metadata is saved in ${locations.catalogFile}`,
     `Your choice and your project filters are saved in ${locations.configFile}`,

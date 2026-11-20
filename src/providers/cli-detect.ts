@@ -1,0 +1,44 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import type { CliDetection } from "./types.js";
+
+export interface CliLookup {
+  /** Environment to read PATH from (default: process.env). */
+  env?: NodeJS.ProcessEnv;
+  /** True when the file is an executable regular file (default: checks the real file system). */
+  isExecutable?: (file: string) => Promise<boolean>;
+}
+
+async function isExecutableFile(file: string): Promise<boolean> {
+  try {
+    if (!(await fs.stat(file)).isFile()) return false;
+    await fs.access(file, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Only absolute PATH entries are searched. Empty and relative entries (including `.`) are skipped:
+ * POSIX reads them as the current directory, which Mirante never searches, so a program planted in
+ * the working directory cannot be found or run.
+ */
+function searchDirectories(pathValue: string | undefined): string[] {
+  return (pathValue ?? "").split(path.delimiter).filter((entry) => path.isAbsolute(entry));
+}
+
+/**
+ * Finds `command` on PATH by looking for an executable file in each absolute PATH directory.
+ * Nothing is spawned. On success it returns the absolute path that was found, so that the caller
+ * runs exactly that file. A name with a path separator is never searched for.
+ */
+export async function detectCli(command: string, lookup: CliLookup = {}): Promise<CliDetection> {
+  if (command === "" || command.includes("/") || command.includes(path.sep)) return { cli: "not-found" };
+  const isExecutable = lookup.isExecutable ?? isExecutableFile;
+  for (const directory of searchDirectories((lookup.env ?? process.env).PATH)) {
+    const candidate = path.resolve(directory, command);
+    if (await isExecutable(candidate)) return { cli: "found", path: candidate };
+  }
+  return { cli: "not-found" };
+}

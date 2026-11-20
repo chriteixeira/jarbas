@@ -1,13 +1,35 @@
 import type { Command } from "commander";
-import { CONSENT_QUESTION, consentText, isYes } from "../discovery/consent.js";
+import type { Provider } from "../catalog/catalog.js";
+import { consentOf, setConsent } from "../config/config.js";
+import type { DiscoveryConfig } from "../config/config.js";
+import { consentQuestion, consentText, isYes } from "../discovery/consent.js";
 import { syncCatalog } from "../discovery/sync.js";
 import type { SyncCounts, SyncFailure, SyncOutcome, SyncWarning } from "../discovery/sync.js";
-import type { DiscoveryConfig } from "../config/config.js";
+import type { CliDetection, SessionLister } from "../providers/types.js";
 import type { CliContext } from "./context.js";
 import { terminalSafe } from "./context.js";
 
 const NON_INTERACTIVE = "Discovery needs your consent and this is not a terminal. Run `mirante sync` in a terminal, or pass --yes to grant it.";
+const NO_ENABLED_PROVIDER = "No provider has consent, so nothing was read. Run `mirante config consent grant <provider>` to enable one.";
 const HINT = "mirante: discovery is off until you consent. Run `mirante sync` to review and enable it, or pass --no-sync to hide this hint.";
+/** One detection may take this long. A slower one counts as not found. */
+const DETECT_TIMEOUT_MS = 2000;
+const NO_COUNTS: SyncCounts = { added: 0, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 };
+
+export type ProviderStatus = "synced" | "not-installed" | "declined" | "no-consent" | "failed";
+/** One provider's line in the `sync` report. `detail` is fixed text, set only for a failed provider. */
+export interface ProviderReport {
+  provider: Provider;
+  cli: CliDetection["cli"];
+  status: ProviderStatus;
+  sessions?: number;
+  detail?: string;
+}
+interface Detected {
+  lister: SessionLister;
+  cli: CliDetection["cli"];
+}
+type Decision = { status: "sync" } | { status: Exclude<ProviderStatus, "synced" | "failed"> };
 
 function formatCounts(counts: SyncCounts): string {
   return `Synced: ${counts.added} added, ${counts.updated} updated, ${counts.markedMissing} marked missing, ${counts.skipped} skipped, ${counts.filteredOut} filtered out.`;
@@ -22,54 +44,156 @@ function formatWarning(warning: SyncWarning): string {
   return terminalSafe(warning.message);
 }
 
-async function runDiscovery(context: CliContext, command: Command, discovery: DiscoveryConfig): Promise<SyncOutcome> {
-  return syncCatalog(context.catalog(command), context.listers, {
+function reportDetail(report: ProviderReport): string {
+  switch (report.status) {
+    case "synced": return `${report.sessions ?? 0} session${report.sessions === 1 ? "" : "s"}`;
+    case "not-installed": return "skipped";
+    case "declined": return `consent declined, skipped (enable with: mirante config consent grant ${report.provider})`;
+    case "no-consent": return "no consent yet, skipped";
+    case "failed": return `listing failed (${terminalSafe(report.detail ?? "unknown error")})`;
+  }
+}
+
+function formatReport(report: ProviderReport): string {
+  return `${report.provider}: ${report.cli === "found" ? "CLI found" : "CLI not found"}, ${reportDetail(report)}`;
+}
+
+/** The detected `cli` of one lister. A detection that throws or takes longer than `timeoutMs` counts as not found. */
+async function detectOne(lister: SessionLister, timeoutMs: number): Promise<Detected> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<CliDetection>((resolve) => { timer = setTimeout(() => { resolve({ cli: "not-found" }); }, timeoutMs); });
+  try {
+    const detection = await Promise.race([Promise.resolve().then(() => lister.detect()), timeout]);
+    return { lister, cli: detection.cli };
+  } catch {
+    return { lister, cli: "not-found" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function detectAll(context: CliContext, listers: SessionLister[]): Promise<Detected[]> {
+  const timeoutMs = context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS;
+  return Promise.all(listers.map((lister) => detectOne(lister, timeoutMs)));
+}
+
+async function runDiscovery(context: CliContext, command: Command, discovery: DiscoveryConfig, listers: SessionLister[]): Promise<SyncOutcome> {
+  return syncCatalog(context.catalog(command), listers, {
     include: discovery.include, exclude: discovery.exclude,
     tempRoots: context.deps.tempRoots, timeoutMs: context.deps.syncTimeoutMs,
   });
 }
 
-async function storeConsent(context: CliContext, command: Command, consent: "granted" | "declined"): Promise<void> {
-  await context.config(command).update((discovery, now) => {
-    discovery.consent = consent;
-    discovery.consentAt = now;
-    return true;
-  });
-}
-
-/** Returns true when discovery may run. Stores the answer. Throws when it cannot ask. */
-async function ensureConsent(context: CliContext, command: Command, yes: boolean | undefined): Promise<boolean> {
-  if ((await context.config(command).read()).discovery.consent === "granted") return true;
-  if (!yes && !context.isInteractive()) throw new Error(NON_INTERACTIVE);
+/** Shows one provider's consent text, asks unless `yes`, and stores the answer. Returns true when granted. */
+async function askConsent(context: CliContext, command: Command, provider: Provider, yes: boolean | undefined): Promise<boolean> {
   const locations = { catalogFile: terminalSafe(context.catalog(command).file), configFile: terminalSafe(context.config(command).file) };
-  context.writeError(`${consentText(locations)}\n`);
-  const granted = yes === true || isYes(await context.prompt(CONSENT_QUESTION));
-  await storeConsent(context, command, granted ? "granted" : "declined");
+  context.writeError(`${consentText(provider, locations)}\n`);
+  const granted = yes === true || isYes(await context.prompt(consentQuestion(provider)));
+  await context.config(command).update((discovery, now) => setConsent(discovery, provider, granted ? "granted" : "declined", now));
   return granted;
 }
 
-async function syncCommand(context: CliContext, command: Command, yes: boolean | undefined): Promise<void> {
-  if (!(await ensureConsent(context, command, yes))) {
-    context.write("Discovery declined. Nothing was read. Run `mirante config consent grant` to change your mind.\n");
+/**
+ * A provider that needs its CLI and has none is skipped before any question. A stored answer is
+ * never overridden, not even by `--yes`, and a stored decline is not asked again.
+ */
+async function decide(context: CliContext, command: Command, found: Detected, discovery: DiscoveryConfig, yes: boolean | undefined): Promise<Decision> {
+  const { provider, needsCli } = found.lister;
+  if (needsCli && found.cli === "not-found") return { status: "not-installed" };
+  const stored = consentOf(discovery, provider);
+  if (stored === "granted") return { status: "sync" };
+  if (stored === "declined") return { status: "declined" };
+  if (!yes && !context.isInteractive()) return { status: "no-consent" };
+  return (await askConsent(context, command, provider, yes)) ? { status: "sync" } : { status: "declined" };
+}
+
+async function decideAll(context: CliContext, command: Command, detected: Detected[], yes: boolean | undefined): Promise<{ reports: ProviderReport[]; toSync: SessionLister[] }> {
+  const { discovery } = await context.config(command).read();
+  const reports: ProviderReport[] = [];
+  const toSync: SessionLister[] = [];
+  for (const found of detected) { // One at a time: each may ask a question.
+    const decision = await decide(context, command, found, discovery, yes);
+    if (decision.status === "sync") { toSync.push(found.lister); continue; }
+    reports.push({ provider: found.lister.provider, cli: found.cli, status: decision.status });
+  }
+  return { reports, toSync };
+}
+
+function applyOutcome(reports: ProviderReport[], detected: Detected[], outcome: SyncOutcome): void {
+  const cliOf = (provider: Provider): CliDetection["cli"] => detected.find((found) => found.lister.provider === provider)?.cli ?? "not-found";
+  for (const item of outcome.listed) reports.push({ provider: item.provider, cli: cliOf(item.provider), status: "synced", sessions: item.sessions });
+  for (const failure of outcome.failures) reports.push({ provider: failure.provider, cli: cliOf(failure.provider), status: "failed", detail: failure.detail });
+  for (const provider of outcome.unavailable) reports.push({ provider, cli: "not-found", status: "not-installed" });
+}
+
+function inListerOrder(reports: ProviderReport[], listers: SessionLister[]): ProviderReport[] {
+  const order = listers.map((lister) => lister.provider);
+  return [...reports].sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider));
+}
+
+function printReport(context: CliContext, reports: ProviderReport[], counts: SyncCounts, warnings: string[], listedAny: boolean, json: boolean | undefined): void {
+  if (json) {
+    const providers = reports.map(({ provider, cli, status, sessions, detail }) => ({
+      provider, cli, status, ...(sessions !== undefined ? { sessions } : {}), ...(status === "failed" && detail !== undefined ? { detail } : {}),
+    }));
+    context.write(`${JSON.stringify({ providers, counts, warnings }, null, 2)}\n`);
     return;
   }
-  const { counts, failures, warnings } = await runDiscovery(context, command, (await context.config(command).read()).discovery);
-  if (failures.length < context.listers.length) context.write(`${formatCounts(counts)}\n`);
-  for (const warning of warnings) context.writeError(`mirante: ${formatWarning(warning)}\n`);
-  if (failures.length > 0) throw new Error(failures.map(formatFailure).join("; "));
+  for (const report of reports) context.write(`${formatReport(report)}\n`);
+  if (listedAny) context.write(`${formatCounts(counts)}\n`);
+}
+
+/** Nothing could be asked and nothing is enabled: that is an error, as before. */
+function refusal(reports: ProviderReport[], yes: boolean | undefined, interactive: boolean): string | undefined {
+  if (yes || interactive) return undefined;
+  if (reports.some((report) => report.status === "no-consent")) return NON_INTERACTIVE;
+  return reports.some((report) => report.status === "declined") ? NO_ENABLED_PROVIDER : undefined;
+}
+
+async function syncCommand(context: CliContext, command: Command, opts: { yes?: boolean; json?: boolean }): Promise<void> {
+  const detected = await detectAll(context, context.listers);
+  const { reports, toSync } = await decideAll(context, command, detected, opts.yes);
+  const none = toSync.length === 0;
+  const refused = none ? refusal(reports, opts.yes, context.isInteractive()) : undefined;
+  const outcome = none ? undefined : await runDiscovery(context, command, (await context.config(command).read()).discovery, toSync);
+  if (outcome) applyOutcome(reports, detected, outcome);
+  const warnings = (outcome?.warnings ?? []).map(formatWarning);
+  printReport(context, inListerOrder(reports, context.listers), outcome?.counts ?? NO_COUNTS, warnings, (outcome?.listed.length ?? 0) > 0, opts.json);
+  for (const warning of warnings) context.writeError(`mirante: ${warning}\n`);
+  if (refused) throw new Error(refused);
+  if (outcome && outcome.failures.length > 0) throw new Error(outcome.failures.map(formatFailure).join("; "));
+}
+
+function hasAnyAnswer(discovery: DiscoveryConfig): boolean {
+  return Object.keys(discovery.providers).length > 0;
+}
+
+/**
+ * Granted providers that can be listed. Only a provider that needs its CLI is checked for it, and
+ * one without the CLI is left out silently. The others are not detected at all.
+ */
+async function listable(context: CliContext, discovery: DiscoveryConfig): Promise<SessionLister[]> {
+  const granted = context.listers.filter((lister) => consentOf(discovery, lister.provider) === "granted");
+  const missing = new Set<SessionLister>();
+  const detected = await detectAll(context, granted.filter((lister) => lister.needsCli));
+  for (const found of detected) if (found.cli === "not-found") missing.add(found.lister);
+  return granted.filter((lister) => !missing.has(lister));
 }
 
 /**
  * Runs before `list`. Never prompts and never throws: any problem becomes a one-line warning
- * on stderr, so the cached catalog is still listed.
+ * on stderr, so the cached catalog is still listed. It says nothing about detection, and detection
+ * runs only for providers that need their CLI.
  */
 export async function syncBeforeList(context: CliContext, command: Command): Promise<void> {
   const store = context.config(command); // A bad --config is a usage error, not a sync problem.
   try {
     const { discovery } = await store.read();
-    if (discovery.consent === undefined) { context.writeError(`${HINT}\n`); return; }
-    if (discovery.consent !== "granted" || discovery.syncMode !== "auto") return;
-    const { failures, warnings } = await runDiscovery(context, command, discovery);
+    if (!hasAnyAnswer(discovery)) { context.writeError(`${HINT}\n`); return; }
+    if (discovery.syncMode !== "auto") return;
+    const listers = await listable(context, discovery);
+    if (listers.length === 0) return;
+    const { failures, warnings } = await runDiscovery(context, command, discovery, listers);
     for (const failure of failures) context.writeError(`mirante: sync skipped, ${formatFailure(failure)}\n`);
     for (const warning of warnings) context.writeError(`mirante: sync warning, ${formatWarning(warning)}\n`);
   } catch (error) {
@@ -79,9 +203,10 @@ export async function syncBeforeList(context: CliContext, command: Command): Pro
 
 export function registerSync(program: Command, context: CliContext): void {
   program.command("sync")
-    .description("Find native Claude Code sessions and add them to the catalog. Asks for consent the first time.")
-    .option("--yes", "grant consent without asking")
-    .action(context.action(async (opts: { yes?: boolean }, command: Command) => {
-      await syncCommand(context, command, opts.yes);
+    .description("Find native Claude Code and Codex sessions and add them to the catalog. Reports each provider. Asks for consent per provider the first time.")
+    .option("--yes", "grant consent to every provider that has no stored answer, without asking")
+    .option("--json", "print the provider report, counts, and warnings as one JSON object")
+    .action(context.action(async (opts: { yes?: boolean; json?: boolean }, command: Command) => {
+      await syncCommand(context, command, opts);
     }));
 }

@@ -2,6 +2,7 @@ import os from "node:os";
 import { catalogEntrySchema, nativeSchema, projectPathSchema } from "../catalog/catalog.js";
 import type { CatalogEntry, Provider, SessionCatalog, Transaction, TransactionContext } from "../catalog/catalog.js";
 import { canonicalIfExists, isInside } from "../storage/paths.js";
+import { ProviderUnavailableError } from "../providers/types.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../providers/types.js";
 
 export const LISTER_TIMEOUT_MS = 5000;
@@ -24,6 +25,13 @@ export interface SyncCounts {
 export interface SyncFailure {
   provider: Provider;
   message: string;
+  /** The reason alone, as fixed text: the error name and code, or the timeout. Safe to print. */
+  detail: string;
+}
+/** A provider that listed successfully, with the number of sessions that passed mapping (before filters). */
+export interface ProviderListing {
+  provider: Provider;
+  sessions: number;
 }
 /** A provider that listed successfully but whose result was not applied in full. */
 export interface SyncWarning {
@@ -32,7 +40,10 @@ export interface SyncWarning {
 }
 export interface SyncOutcome {
   counts: SyncCounts;
+  listed: ProviderListing[];
   failures: SyncFailure[];
+  /** Providers whose CLI went missing between detection and start. Not a failure. */
+  unavailable: Provider[];
   warnings: SyncWarning[];
 }
 interface Merged {
@@ -45,6 +56,11 @@ interface Listed {
   sessions: DiscoveredSession[];
   skipped: number;
   skippedIds: string[];
+  complete: boolean;
+}
+interface Unavailable {
+  provider: Provider;
+  unavailable: true;
 }
 interface FilterRules {
   include: string[];
@@ -86,11 +102,11 @@ const PLAIN_TOKEN = /^[A-Za-z0-9_.-]{1,40}$/;
  * A provider's error message may quote conversation content, so it is never printed. Only a fixed
  * sentence, the error's name, and its code (when each is a short plain token) are reported.
  */
-function describeListingError(provider: Provider, error: unknown): string {
+function describeListingError(error: unknown): string {
   const name = error instanceof Error && PLAIN_TOKEN.test(error.name) ? error.name : "UnknownError";
   const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" && PLAIN_TOKEN.test(error.code)
     ? error.code : undefined;
-  return `${provider} listing failed (${name}${code !== undefined ? `, code ${code}` : ""})`;
+  return `${name}${code !== undefined ? `, code ${code}` : ""}`;
 }
 
 /** Real path when the directory exists, as reported otherwise. */
@@ -111,17 +127,20 @@ async function listAndCanonicalise(lister: SessionLister): Promise<Listed> {
   const result: ListResult = await lister.list();
   return {
     provider: lister.provider, sessions: await canonicaliseProjects(result.sessions),
-    skipped: result.skipped, skippedIds: result.skippedIds ?? [],
+    skipped: result.skipped, skippedIds: result.skippedIds ?? [], complete: result.complete !== false,
   };
 }
 
 /** Listing and project canonicalisation share one time budget per provider. */
-async function listOne(lister: SessionLister, timeoutMs: number): Promise<Listed | SyncFailure> {
+async function listOne(lister: SessionLister, timeoutMs: number): Promise<Listed | SyncFailure | Unavailable> {
+  const provider = lister.provider;
   try {
-    return await withTimeout(listAndCanonicalise(lister), timeoutMs, `${lister.provider} listing timed out after ${timeoutMs} ms`);
+    return await withTimeout(listAndCanonicalise(lister), timeoutMs, `${provider} listing timed out after ${timeoutMs} ms`);
   } catch (error) {
-    const message = error instanceof TimeoutError ? error.message : describeListingError(lister.provider, error);
-    return { provider: lister.provider, message };
+    if (error instanceof ProviderUnavailableError) return { provider, unavailable: true };
+    if (error instanceof TimeoutError) return { provider, message: error.message, detail: `timed out after ${timeoutMs} ms` };
+    const detail = describeListingError(error);
+    return { provider, message: `${provider} listing failed (${detail})`, detail };
   }
 }
 
@@ -186,14 +205,16 @@ function dedupe(sessions: DiscoveredSession[]): Map<string, DiscoveredSession> {
 }
 
 const EMPTY_LISTING = "reported no sessions; existing entries were left unchanged";
+const INCOMPLETE_LISTING = "returned more sessions than Mirante reads; missing sessions were not checked";
 
 /**
- * Providers that listed nothing at all (no sessions, none skipped) while the catalog holds
- * entries of theirs that were seen and are not missing. Such a result is more likely a broken
- * listing than a real clean slate, so those entries are not marked missing.
+ * Providers that listed nothing at all (no sessions, none skipped, no skipped IDs) while the
+ * catalog holds entries of theirs that were seen and are not missing. Such a result is more
+ * likely a broken listing than a real clean slate, so those entries are not marked missing. A
+ * provider that reported skipped IDs did report something, so the guard leaves it alone.
  */
 function emptyListings(entries: CatalogEntry[], listed: Listed[]): Set<Provider> {
-  const guarded = listed.filter((item) => item.sessions.length === 0 && item.skipped === 0
+  const guarded = listed.filter((item) => item.complete && item.sessions.length === 0 && item.skipped === 0 && item.skippedIds.length === 0
     && entries.some((entry) => entry.provider === item.provider && entry.firstSeenAt !== undefined && !entry.missing));
   return new Set(guarded.map((item) => item.provider));
 }
@@ -233,9 +254,14 @@ function merge(entries: CatalogEntry[], context: TransactionContext, listed: Lis
   mergeSessions(entries, context, sessions, rules, counts);
   const guarded = emptyListings(entries, listed);
   const reported = new Set([...sessions.keys(), ...listed.flatMap((item) => item.skippedIds.map((id) => keyOf(item.provider, id)))]);
-  const checked = new Set(listed.map((item) => item.provider).filter((provider) => !guarded.has(provider)));
+  const incomplete = new Set(listed.filter((item) => !item.complete).map((item) => item.provider));
+  // An incomplete listing still adds and refreshes entries above, but cannot tell what is gone.
+  const checked = new Set(listed.map((item) => item.provider).filter((provider) => !guarded.has(provider) && !incomplete.has(provider)));
   counts.markedMissing = markMissing(entries, reported, checked);
-  const warnings = [...guarded].map((provider): SyncWarning => ({ provider, message: `${provider} ${EMPTY_LISTING}` }));
+  const warnings = [
+    ...[...guarded].map((provider): SyncWarning => ({ provider, message: `${provider} ${EMPTY_LISTING}` })),
+    ...[...incomplete].map((provider): SyncWarning => ({ provider, message: `${provider} ${INCOMPLETE_LISTING}` })),
+  ];
   return { result: { counts, warnings }, changed: counts.added + counts.updated + counts.markedMissing > 0 };
 }
 
@@ -253,9 +279,11 @@ export async function syncCatalog(catalog: SessionCatalog, listers: SessionListe
   rulesPending.catch(() => undefined); // Awaited below. This only stops an unhandled rejection when every provider failed first.
   const results = await Promise.all(listers.map((lister) => listOne(lister, timeoutMs)));
   const failures = results.filter((item): item is SyncFailure => "message" in item);
-  const listed = results.filter((item): item is Listed => !("message" in item));
-  if (listed.length === 0) return { counts: { ...NO_COUNTS }, failures, warnings: [] };
+  const unavailable = results.filter((item): item is Unavailable => "unavailable" in item).map((item) => item.provider);
+  const listed = results.filter((item): item is Listed => "sessions" in item);
+  const summary = listed.map((item): ProviderListing => ({ provider: item.provider, sessions: item.sessions.length }));
+  if (listed.length === 0) return { counts: { ...NO_COUNTS }, listed: summary, failures, unavailable, warnings: [] };
   const rules = await rulesPending;
   const { counts, warnings } = await catalog.transact((entries, context) => merge(entries, context, listed, rules));
-  return { counts, failures, warnings };
+  return { counts, listed: summary, failures, unavailable, warnings };
 }

@@ -1,4 +1,5 @@
-import { vi } from "vitest";
+import { afterEach, expect, vi } from "vitest";
+import { spawnCodex } from "../src/providers/codex/spawn.js";
 
 // Automated tests never call providers. Strip credentials so a test that forgets
 // to inject a fake cannot reach a real provider with the developer's login.
@@ -22,3 +23,15 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
     throw new Error("Tests must inject a fake lister: the real Claude SDK listing is never called.");
   }),
 }));
+
+// Same for Codex: the one module that starts a real process is replaced. A test that forgets to
+// inject a fake spawn fails here, before any `codex` can start.
+vi.mock("../src/providers/codex/spawn.js", () => ({
+  spawnCodex: vi.fn(() => {
+    throw new Error("Tests must inject a fake spawn: a real codex process is never started.");
+  }),
+}));
+
+afterEach(() => {
+  expect(vi.mocked(spawnCodex), "a test reached the real codex spawn").not.toHaveBeenCalled();
+});

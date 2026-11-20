@@ -1,7 +1,9 @@
 import path from "node:path";
 import { Argument } from "commander";
 import type { Command } from "commander";
-import { projectPathSchema } from "../catalog/catalog.js";
+import { projectPathSchema, providerSchema } from "../catalog/catalog.js";
+import type { Provider } from "../catalog/catalog.js";
+import { setConsent } from "../config/config.js";
 import type { DiscoveryConfig } from "../config/config.js";
 import { canonicalIfExists } from "../storage/paths.js";
 import type { CliContext } from "./context.js";
@@ -56,16 +58,13 @@ export function registerConfig(program: Command, context: CliContext): void {
       }));
   }
 
-  config.command("consent").description("Grant or revoke consent to read provider session metadata.")
+  config.command("consent").description("Grant or revoke consent to read a provider's session metadata. Without a provider it applies to all.")
     .addArgument(new Argument("<action>").choices(["grant", "revoke"]))
-    .action(context.action(async (action: string, _opts: unknown, command: Command) => {
+    .addArgument(new Argument("[provider]").choices(providerSchema.options))
+    .action(context.action(async (action: string, provider: Provider | undefined, _opts: unknown, command: Command) => {
       const consent = action === "grant" ? "granted" : "declined";
-      await context.config(command).update((discovery, now) => {
-        if (discovery.consent === consent) return false;
-        discovery.consent = consent;
-        discovery.consentAt = now;
-        return true;
-      });
-      context.write(`consent: ${consent}\n`);
+      const providers = provider !== undefined ? [provider] : providerSchema.options;
+      await context.config(command).update((discovery, now) => providers.map((item) => setConsent(discovery, item, consent, now)).includes(true));
+      for (const item of providers) context.write(`${item} consent: ${consent}\n`);
     }));
 }

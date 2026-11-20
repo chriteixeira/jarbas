@@ -5,7 +5,7 @@ import { Command } from "commander";
 import { vi } from "vitest";
 import { registerSessions } from "../src/cli/sessions.js";
 import type { CliDeps } from "../src/cli/context.js";
-import type { DiscoveredSession, ListResult, SessionLister } from "../src/providers/types.js";
+import type { CliDetection, DiscoveredSession, ListResult, SessionLister } from "../src/providers/types.js";
 
 export const NOW = "2026-11-18T12:00:00.000Z";
 
@@ -13,9 +13,16 @@ export function discovered(id: string, overrides: Partial<DiscoveredSession> = {
   return { provider: "claude-code", nativeSessionId: id, projectPath: "/work/app", nativeUpdatedAt: "2026-11-17T10:00:00.000Z", ...overrides };
 }
 
-export function fakeLister(sessions: DiscoveredSession[]) {
+export function fakeLister(sessions: DiscoveredSession[], cli: CliDetection["cli"] = "found") {
   const list = vi.fn(async (): Promise<ListResult> => ({ sessions, skipped: 0 }));
-  const lister: SessionLister = { provider: "claude-code", list };
+  const lister: SessionLister = { provider: "claude-code", detect: async () => ({ cli }), list };
+  return { lister, list };
+}
+
+/** A Codex-like fake: it needs its CLI, so a missing CLI means it is skipped. */
+export function fakeCodexLister(sessions: DiscoveredSession[], cli: CliDetection["cli"] = "found") {
+  const list = vi.fn(async (): Promise<ListResult> => ({ sessions, skipped: 0 }));
+  const lister: SessionLister = { provider: "codex", needsCli: true, detect: async () => ({ cli }), list };
   return { lister, list };
 }
 

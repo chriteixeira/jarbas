@@ -5,6 +5,7 @@ import { SessionCatalog } from "../catalog/catalog.js";
 import type { CatalogDeps } from "../catalog/catalog.js";
 import { ConfigStore } from "../config/config.js";
 import { createClaudeLister } from "../providers/claude/lister.js";
+import { createCodexLister } from "../providers/codex/lister.js";
 import type { SessionLister } from "../providers/types.js";
 import { askLine } from "./prompt.js";
 
@@ -13,7 +14,7 @@ export interface CliDeps extends CatalogDeps {
   write?: (output: string) => void;
   /** Warnings and hints. Never stdout, so `--json` output stays parseable. */
   writeError?: (output: string) => void;
-  /** Provider listers. Defaults to the Claude Code lister; tests inject fakes. */
+  /** Provider listers. Defaults to the Claude Code and Codex listers; tests inject fakes. */
   listers?: SessionLister[];
   /** Asks one question and returns the typed answer. */
   prompt?: (question: string) => Promise<string>;
@@ -23,6 +24,8 @@ export interface CliDeps extends CatalogDeps {
   tempRoots?: string[];
   /** Overrides the provider listing timeout in milliseconds (tests). */
   syncTimeoutMs?: number;
+  /** Overrides the time one CLI detection may take, in milliseconds (tests). */
+  detectTimeoutMs?: number;
 }
 
 export interface CliContext {
@@ -58,7 +61,7 @@ export function createContext(program: Command, deps: CliDeps): CliContext {
 
   return {
     deps, cwd,
-    listers: deps.listers ?? [createClaudeLister()],
+    listers: deps.listers ?? [createClaudeLister(), createCodexLister()],
     write: deps.write ?? ((output) => { process.stdout.write(output); }),
     writeError: deps.writeError ?? ((output) => { process.stderr.write(output); }),
     prompt: deps.prompt ?? ((question) => askLine(question, process.stdin, process.stderr)),

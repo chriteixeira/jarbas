@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ConfigStore, defaultConfig } from "./config.js";
+import { ConfigStore, consentOf, defaultConfig, setConsent } from "./config.js";
 
 const NOW = "2026-11-18T12:00:00.000Z";
 
@@ -23,7 +23,7 @@ describe("ConfigStore", () => {
   });
 
   it("reads a missing file as defaults without creating anything", async () => {
-    expect(await store.read()).toEqual({ version: 1, discovery: { syncMode: "auto", include: [], exclude: [] } });
+    expect(await store.read()).toEqual({ version: 2, discovery: { syncMode: "auto", include: [], exclude: [], providers: {} } });
     expect(await store.read()).toEqual(defaultConfig());
     await expect(fs.stat(path.dirname(file))).rejects.toMatchObject({ code: "ENOENT" });
   });
@@ -37,8 +37,8 @@ describe("ConfigStore", () => {
   });
 
   it("writes privately, atomically, and without leftovers", async () => {
-    const config = await store.update((discovery, now) => { discovery.consent = "granted"; discovery.consentAt = now; return true; });
-    expect(config.discovery).toMatchObject({ consent: "granted", consentAt: NOW, syncMode: "auto" });
+    const config = await store.update((discovery, now) => setConsent(discovery, "claude-code", "granted", now));
+    expect(config.discovery).toMatchObject({ providers: { "claude-code": { consent: "granted", consentAt: NOW } }, syncMode: "auto" });
     expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual(config);
     expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
     expect((await fs.stat(path.dirname(file))).mode & 0o777).toBe(0o700);
@@ -57,6 +57,11 @@ describe("ConfigStore", () => {
   it.each([
     "not json",
     JSON.stringify({ version: 2, discovery: { syncMode: "auto", include: [], exclude: [] } }),
+    JSON.stringify({ version: 3, discovery: { syncMode: "auto", include: [], exclude: [], providers: {} } }),
+    JSON.stringify({ version: 2, discovery: { syncMode: "auto", include: [], exclude: [], providers: { claude: { consent: "granted" } } } }),
+    JSON.stringify({ version: 2, discovery: { syncMode: "auto", include: [], exclude: [], providers: { codex: { consent: "maybe" } } } }),
+    JSON.stringify({ version: 2, discovery: { syncMode: "auto", include: [], exclude: [], consent: "granted", providers: {} } }),
+    JSON.stringify({ version: 1, discovery: { syncMode: "auto", include: [], exclude: [], providers: {} } }),
     JSON.stringify({ version: 1, discovery: { syncMode: "sometimes", include: [], exclude: [] } }),
     JSON.stringify({ version: 1, discovery: { syncMode: "auto", include: ["relative"], exclude: [] } }),
     JSON.stringify({ version: 1, discovery: { syncMode: "auto", include: [], exclude: ["/bad\u001b"] } }),
@@ -70,6 +75,48 @@ describe("ConfigStore", () => {
     await expect(store.update((discovery) => { discovery.syncMode = "manual"; return true; })).rejects.toThrow("file left unchanged");
     expect(await fs.readFile(file, "utf8")).toBe(content);
     expect(await fs.readdir(path.dirname(file))).toEqual(["config.json"]);
+  });
+
+  describe("version 1 files", () => {
+    const write = async (discovery: Record<string, unknown>): Promise<void> => {
+      await fs.mkdir(path.dirname(file));
+      await fs.writeFile(file, JSON.stringify({ version: 1, discovery }));
+    };
+
+    it("reads a version 1 consent as the claude-code answer and leaves the file alone", async () => {
+      await write({ consent: "granted", consentAt: NOW, syncMode: "manual", include: ["/a"], exclude: ["/b"] });
+      const before = await fs.readFile(file, "utf8");
+      const config = await store.read();
+      expect(config).toEqual({
+        version: 2, discovery: { syncMode: "manual", include: ["/a"], exclude: ["/b"], providers: { "claude-code": { consent: "granted", consentAt: NOW } } },
+      });
+      expect(consentOf(config.discovery, "codex")).toBeUndefined();
+      await store.update(() => false);
+      expect(await fs.readFile(file, "utf8")).toBe(before);
+    });
+
+    it("reads a version 1 declined answer, and a version 1 file with no answer, as having no codex answer", async () => {
+      await write({ consent: "declined", consentAt: NOW, syncMode: "auto", include: [], exclude: [] });
+      expect((await store.read()).discovery.providers).toEqual({ "claude-code": { consent: "declined", consentAt: NOW } });
+      await fs.writeFile(file, JSON.stringify({ version: 1, discovery: { syncMode: "auto", include: [], exclude: [] } }));
+      expect((await store.read()).discovery.providers).toEqual({});
+    });
+
+    it("writes version 2 on the next change and keeps the migrated answer", async () => {
+      await write({ consent: "granted", consentAt: NOW, syncMode: "auto", include: [], exclude: [] });
+      await store.update((discovery, now) => setConsent(discovery, "codex", "declined", now));
+      expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual({
+        version: 2,
+        discovery: { syncMode: "auto", include: [], exclude: [], providers: { "claude-code": { consent: "granted", consentAt: NOW }, codex: { consent: "declined", consentAt: NOW } } },
+      });
+    });
+  });
+
+  it("setConsent changes nothing, and reports so, when the answer is already stored", () => {
+    const { discovery } = defaultConfig();
+    expect(setConsent(discovery, "codex", "granted", NOW)).toBe(true);
+    expect(setConsent(discovery, "codex", "granted", "2027-01-01T00:00:00.000Z")).toBe(false);
+    expect(discovery.providers.codex).toEqual({ consent: "granted", consentAt: NOW });
   });
 
   it("refuses a symlinked config file without touching its target", async () => {

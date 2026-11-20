@@ -1,30 +1,69 @@
 import path from "node:path";
 import { z } from "zod";
 import { visibleText } from "../catalog/catalog.js";
+import type { Provider } from "../catalog/catalog.js";
 import { mutatePrivateFile, readPrivateFile } from "../storage/private-file.js";
 
 const absolutePath = z.string().min(1)
   .refine((value) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value), "control characters are not allowed")
   .refine(path.isAbsolute, "path must be absolute");
 
-export const discoveryConfigSchema = z.object({
-  consent: z.enum(["granted", "declined"]).optional(),
+const consentValue = z.enum(["granted", "declined"]);
+const providerConsentSchema = z.object({
+  consent: consentValue,
   consentAt: z.iso.datetime().optional(),
-  syncMode: z.enum(["auto", "manual"]),
-  include: z.array(absolutePath),
-  exclude: z.array(absolutePath),
 }).strict();
 
+const providersSchema = z.object({
+  "claude-code": providerConsentSchema.optional(),
+  codex: providerConsentSchema.optional(),
+}).strict();
+
+const filters = { syncMode: z.enum(["auto", "manual"]), include: z.array(absolutePath), exclude: z.array(absolutePath) };
+
+export const discoveryConfigSchema = z.object({ ...filters, providers: providersSchema }).strict();
+
 export const configSchema = z.object({
-  version: z.literal(1),
+  version: z.literal(2),
   discovery: discoveryConfigSchema,
+}).strict();
+
+/** Version 1 held one consent answer, which only ever covered Claude Code. Read only, never written. */
+const configV1Schema = z.object({
+  version: z.literal(1),
+  discovery: z.object({ consent: consentValue.optional(), consentAt: z.iso.datetime().optional(), ...filters }).strict(),
 }).strict();
 
 export type Config = z.infer<typeof configSchema>;
 export type DiscoveryConfig = z.infer<typeof discoveryConfigSchema>;
+export type ProviderConsent = z.infer<typeof providerConsentSchema>["consent"];
 
 export function defaultConfig(): Config {
-  return { version: 1, discovery: { syncMode: "auto", include: [], exclude: [] } };
+  return { version: 2, discovery: { syncMode: "auto", include: [], exclude: [], providers: {} } };
+}
+
+function migrateV1(old: z.infer<typeof configV1Schema>): Config {
+  const { consent, consentAt, ...rest } = old.discovery;
+  const providers: DiscoveryConfig["providers"] = consent !== undefined
+    ? { "claude-code": { consent, ...(consentAt !== undefined ? { consentAt } : {}) } } : {};
+  return { version: 2, discovery: { ...rest, providers } };
+}
+
+/** The stored answer for a provider, or undefined when it was never asked. */
+export function consentOf(discovery: DiscoveryConfig, provider: Provider): ProviderConsent | undefined {
+  return discovery.providers[provider]?.consent;
+}
+
+/** Stores an answer. Returns false, changing nothing, when the provider already has that answer. */
+export function setConsent(discovery: DiscoveryConfig, provider: Provider, consent: ProviderConsent, now: string): boolean {
+  if (consentOf(discovery, provider) === consent) return false;
+  discovery.providers[provider] = { consent, consentAt: now };
+  return true;
+}
+
+function parseConfig(value: unknown): Config {
+  const old = configV1Schema.safeParse(value);
+  return old.success ? migrateV1(old.data) : configSchema.parse(value);
 }
 
 export interface ConfigDeps {
@@ -44,7 +83,7 @@ export class ConfigStore {
   private parse(text: string | undefined): Config {
     if (text === undefined) return defaultConfig();
     try {
-      return configSchema.parse(JSON.parse(text));
+      return parseConfig(JSON.parse(text));
     } catch (error) {
       throw new Error(`Cannot read config ${this.file}: invalid or unsupported config; file left unchanged`, { cause: error });
     }

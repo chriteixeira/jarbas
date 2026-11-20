@@ -20,9 +20,38 @@ export interface ListResult {
    * must not mark an existing entry for one of them as missing.
    */
   skippedIds?: string[];
+  /**
+   * False when the provider stopped reading before the end of its listing. The sessions are
+   * still added and refreshed, but sync must not mark anything of this provider as missing.
+   * Absent means complete.
+   */
+  complete?: boolean;
+}
+
+/**
+ * Whether the provider's own command-line program resolves on PATH. Nothing is spawned to find out.
+ * `path` is the absolute path that was found. It is for spawning only and is never printed or stored.
+ */
+export interface CliDetection {
+  cli: "found" | "not-found";
+  path?: string;
 }
 
 export interface SessionLister {
   provider: Provider;
+  /** True when listing runs the provider's CLI, so a missing CLI means the provider cannot be listed. */
+  needsCli?: boolean;
+  detect(): Promise<CliDetection>;
   list(): Promise<ListResult>;
+}
+
+/**
+ * Thrown by a lister whose CLI turned out to be missing when it was started, although detection
+ * found it. Sync treats it as "not installed", not as a failure. The message is fixed text.
+ */
+export class ProviderUnavailableError extends Error {
+  constructor() {
+    super("provider CLI is not installed");
+    this.name = "ProviderUnavailableError";
+  }
 }
