@@ -1,0 +1,42 @@
+import path from "node:path";
+import { nativeIdSchema } from "../catalog/catalog.js";
+import type { CatalogEntry, Provider } from "../catalog/catalog.js";
+
+/** Everything needed to start a native CLI: the program, its arguments as an array, and the folder to start in. */
+export interface ResumeCommand {
+  /** Absolute path of the program, as found by CLI detection. Never a bare name such as "claude". */
+  command: string;
+  args: string[];
+  cwd: string;
+}
+
+/** The program name each provider's CLI is found under on PATH. Fixed text, safe to show. */
+export const CLI_NAMES: Record<Provider, string> = { "claude-code": "claude", codex: "codex" };
+
+/** Refusal texts. Fixed, and never carry a path or a session ID. */
+export const REFUSALS = {
+  missing: "Cannot open: this session is marked missing. Run `mirante sync` to check it again.",
+  invalidId: "Cannot open: the session ID is not valid.",
+  notAbsolute: "Cannot open: the program path is not absolute.",
+} as const;
+
+function resumeArgs(provider: Provider, id: string): string[] {
+  switch (provider) {
+    case "claude-code": return ["--resume", id];
+    case "codex": return ["resume", id];
+  }
+}
+
+/**
+ * Builds the command that resumes a session in its native CLI. A plain function: it starts nothing.
+ * Claude Code gets `--resume <id>`, Codex `resume <id>`, and nothing else is ever added. It starts in
+ * the entry's project directory. Throws an Error with a fixed `REFUSALS` text when the program path is
+ * not absolute, the session ID fails the catalog's ID rules (which refuse a leading `-`), or the entry
+ * is marked missing.
+ */
+export function resumeCommand(entry: CatalogEntry, cliPath: string): ResumeCommand {
+  if (entry.missing) throw new Error(REFUSALS.missing);
+  if (!path.isAbsolute(cliPath)) throw new Error(REFUSALS.notAbsolute);
+  if (!nativeIdSchema.safeParse(entry.nativeSessionId).success) throw new Error(REFUSALS.invalidId);
+  return { command: cliPath, args: resumeArgs(entry.provider, entry.nativeSessionId), cwd: entry.projectPath };
+}

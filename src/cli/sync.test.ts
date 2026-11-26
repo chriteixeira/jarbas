@@ -171,6 +171,11 @@ describe("mirante list with discovery", () => {
     expect(await harness.exists(path.join(harness.home, ".mirante"))).toBe(false);
   });
 
+  it("keeps the list hint, which names --no-sync, unchanged", async () => {
+    await json([], { listers: [] });
+    expect(harness.stderr).toBe("mirante: discovery is off until you consent. Run `mirante sync` to review and enable it, or pass --no-sync to hide this hint.\n");
+  });
+
   it("stays quiet after a decline, with --no-sync, and in manual mode", async () => {
     const { lister, list } = fakeLister([discovered("s1")]);
     await harness.run(["config", "consent", "revoke"]);

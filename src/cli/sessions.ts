@@ -6,6 +6,7 @@ import { registerConfig } from "./config.js";
 import { createContext } from "./context.js";
 import type { CliDeps } from "./context.js";
 import { registerSync, syncBeforeList } from "./sync.js";
+import { registerTui } from "./tui.js";
 
 export type SessionsDeps = CliDeps;
 
@@ -25,7 +26,7 @@ function nativeLines(entry: CatalogEntry): string[] {
   if (!native) return [];
   return [
     ...(native.title !== undefined ? [`  nativeTitle: ${JSON.stringify(native.title)}`] : []),
-    `  nativeUpdatedAt: ${native.updatedAt}${native.createdAt ? `; nativeCreatedAt: ${native.createdAt}` : ""}${native.gitBranch ? `; gitBranch: ${JSON.stringify(native.gitBranch)}` : ""}`,
+    `  nativeUpdatedAt: ${native.updatedAt}${native.createdAt ? `; nativeCreatedAt: ${native.createdAt}` : ""}${native.gitBranch ? `; gitBranch: ${JSON.stringify(native.gitBranch)}` : ""}${native.sizeBytes !== undefined ? `; sizeBytes: ${native.sizeBytes}` : ""}`,
   ];
 }
 
@@ -106,4 +107,5 @@ export function registerSessions(program: Command, deps: SessionsDeps = {}): voi
 
   registerSync(program, context);
   registerConfig(program, context);
+  registerTui(program, context);
 }

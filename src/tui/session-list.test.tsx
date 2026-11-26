@@ -1,0 +1,811 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render } from "ink-testing-library";
+import type { CatalogEntry } from "../catalog/catalog.js";
+import { ALT_Q, ARROW_DOWN, ARROW_UP, BACKSPACE, CTRL_A, CTRL_R, ENTER, ESCAPE, PAGE_DOWN, PAGE_UP, entry, press } from "../../test/tui-fixtures.js";
+import { NO_SELECTION } from "./details-box.js";
+import { SessionList } from "./session-list.js";
+import { cellWidth } from "./text.js";
+
+const LIST_KEYS = " enter open · / search · a archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
+const FILTER_KEYS = " enter open · / search · esc clear · a archived · r sync · ↑↓ jk move · q quit";
+const SEARCH_KEYS = " enter keep · esc clear · ↑↓ pgup pgdn move";
+const BUSY_KEYS = " ctrl+c quit";
+import type { SessionListProps } from "./session-list.js";
+
+afterEach(() => { cleanup(); });
+
+const HOME = "/home/me";
+
+/** A line without its side borders and their padding, trailing spaces trimmed. Lines without borders are only trimmed. */
+function inside(line: string): string {
+  return line.replace(/^│ /, "").replace(/ │$/, "").trimEnd();
+}
+
+
+/** `count` sessions titled "Session 01" and so on, in list order (same time, so ordered by catalog ID). */
+function sessions(count: number): CatalogEntry[] {
+  return Array.from({ length: count }, (_, index) => entry({ title: `Session ${String(index + 1).padStart(2, "0")}` }));
+}
+
+function draw(props: Partial<SessionListProps> = {}) {
+  const callbacks = { onOpen: vi.fn(), onReload: vi.fn(), onQuit: vi.fn() };
+  const view = render(<SessionList entries={sessions(3)} height={10} width={80} home={HOME} timeZone="UTC" status="" active {...callbacks} {...props} />);
+  const frame = (): string => view.lastFrame() ?? "";
+  const lines = (): string[] => frame().split("\n");
+  /** The lines with the side borders and their padding taken off, and trailing spaces trimmed. */
+  const content = (): string[] => lines().map(inside);
+  const selected = (): string => content().find((line) => line.startsWith("> ")) ?? "";
+  return { ...view, ...callbacks, frame, selected, lines, content };
+}
+
+describe("SessionList layout", () => {
+  it("fills exactly the given height: Sessions box with header and rows, status line, key hints", () => {
+    const { lines } = draw({ entries: sessions(2), height: 10 });
+    expect(lines()).toHaveLength(10);
+    expect(lines()[0]).toMatch(/^╭─ Sessions ─+ 1\/2 ─╮$/);
+    expect(lines()[1]).toContain("Date");
+    expect(lines()[2]).toBe(`│ ${"─".repeat(76)} │`);
+    expect(lines()[3]).toContain("Session 01");
+    expect(lines()[7]).toMatch(/^╰─+╯$/);
+    expect(lines()[9]).toBe(LIST_KEYS);
+  });
+
+  it("draws only the rows that fit", () => {
+    const { frame } = draw({ entries: sessions(20), height: 10 });
+    expect(frame()).toContain("Session 04");
+    expect(frame()).not.toContain("Session 05");
+  });
+
+  it("keeps every row on one line, however long the title", () => {
+    const { lines } = draw({ entries: [entry({ title: `Long ${"word ".repeat(60).trim()}`, projectPath: `/work/${"p".repeat(60)}` })], height: 7 });
+    expect(lines()).toHaveLength(7);
+    expect(lines()[3]).toContain("…");
+    expect(lines()[3]).toHaveLength(80);
+    expect(lines()[4]).not.toContain("word");
+  });
+
+  it("at height 1 keeps only the key hints, and at height 0 draws nothing", () => {
+    expect(draw({ height: 1, status: "the status" }).lines()).toEqual([LIST_KEYS]);
+    expect(draw({ height: 0, status: "the status" }).frame().trim()).toBe("");
+  });
+
+  it("shows the status line from the shell", () => {
+    expect(draw({ status: "claude exited with code 0." }).frame()).toContain("claude exited with code 0.");
+  });
+
+  it("says so when there are no sessions at all", () => {
+    expect(draw({ entries: [entry({ missing: true })] }).frame()).toContain("No sessions. Quit and run `mirante sync` to find them.");
+  });
+
+  it("points to the archived toggle when every session is archived", () => {
+    expect(draw({ entries: [entry({ archived: true })] }).frame()).toContain("Press a to show archived ones.");
+  });
+});
+
+/** The four sessions of the owner's sketch, newest first. */
+function sketch(): CatalogEntry[] {
+  return [
+    entry({ title: "Fix login", projectPath: "/home/me/shop", native: { updatedAt: "2026-11-24T14:30:00.000Z", gitBranch: "main" } }),
+    entry({ provider: "codex", title: "Docs cleanup", projectPath: "/home/me/site", native: { updatedAt: "2026-11-24T11:02:00.000Z" } }),
+    entry({
+      title: "TUI layout", projectPath: "/home/me/project/chriteixeira/mirante",
+      native: { createdAt: "2026-11-20T10:12:00.000Z", updatedAt: "2026-11-23T18:45:00.000Z", gitBranch: "main", sizeBytes: 1468006 },
+    }),
+    entry({ provider: "codex", projectPath: "/work/api", native: { updatedAt: "2026-11-23T09:10:00.000Z" } }),
+  ];
+}
+
+const pad = (text: string, width: number): string => text + " ".repeat(width - cellWidth(text));
+/** A box line: side borders, one space of padding each side, content padded to the inside width. */
+const boxed = (text: string, width: number): string => `│ ${pad(text, width - 4)} │`;
+
+describe("SessionList boxes", () => {
+  it("draws the full 80x24 screen: Sessions box, Details box, status line, key hints", async () => {
+    const view = draw({ entries: sketch(), height: 24, width: 80, status: "the status" });
+    await press(view.stdin, "j", "j");
+    const blank = Array.from({ length: 8 }, () => boxed("", 80));
+    await vi.waitFor(() => {
+      expect(view.lines()).toEqual([
+        `╭─ Sessions ${"─".repeat(61)} 3/4 ─╮`,
+        boxed("  Date            Agent   Title                                      Folder", 80),
+        boxed("─".repeat(76), 80),
+        boxed("  24/11/26 14:30  Claude  Fix login                                  shop", 80),
+        boxed("  24/11/26 11:02  Codex   Docs cleanup                               site", 80),
+        boxed("> 23/11/26 18:45  Claude  TUI layout                                 mirante", 80),
+        boxed("  23/11/26 09:10  Codex   Untitled                                   api", 80),
+        ...blank,
+        `╰${"─".repeat(78)}╯`,
+        `╭─ Details ${"─".repeat(68)}╮`,
+        boxed("Title    TUI layout", 80),
+        boxed("Folder   ~/project/chriteixeira/mirante", 80),
+        boxed("Created  20/11/26 10:12   Updated 23/11/26 18:45", 80),
+        boxed("Size     1.4 MB           Agent   Claude         Branch  main", 80),
+        `╰${"─".repeat(78)}╯`,
+        "the status",
+        LIST_KEYS,
+      ]);
+    });
+  });
+
+  it("fills a 100x30 terminal: 18 list rows and every line of a box 100 cells wide", () => {
+    const { lines } = draw({ entries: sessions(40), height: 30, width: 100 });
+    expect(lines()).toHaveLength(30);
+    expect(lines()[0]).toMatch(/^╭─ Sessions ─+ 1\/40 ─╮$/);
+    expect(lines()[20]).toContain("Session 18");
+    expect(lines()[21]).toMatch(/^╰─+╯$/);
+    expect(lines()[22]).toMatch(/^╭─ Details ─+╮$/);
+    expect(lines()[27]).toMatch(/^╰─+╯$/);
+    for (const line of lines().slice(0, 28)) expect(cellWidth(line)).toBe(100);
+  });
+
+  it("keeps every line of a narrow terminal at its width", () => {
+    const { lines } = draw({ entries: sketch(), height: 20, width: 20 });
+    expect(lines()).toHaveLength(20);
+    expect(lines()[0]).toBe("╭─ Sessions ─ 1/4 ─╮");
+    for (const line of lines().slice(0, 18)) expect(cellWidth(line)).toBe(20);
+    expect(lines().slice(12, 18)).toEqual([
+      `╭─ Details ${"─".repeat(8)}╮`, boxed("Title    Fix lo…", 20), boxed("Folder   ~/shop", 20),
+      boxed("Created  -", 20), boxed("Size     -", 20), `╰${"─".repeat(18)}╯`,
+    ]);
+  });
+
+  it("drops the Details box on a short terminal and keeps the list", () => {
+    const { lines, frame } = draw({ entries: sketch(), height: 8, width: 80, status: "the status" });
+    expect(lines()).toEqual([
+      `╭─ Sessions ${"─".repeat(61)} 1/4 ─╮`,
+      boxed("  Date            Agent   Title                                       Folder", 80),
+      boxed("─".repeat(76), 80),
+      boxed("> 24/11/26 14:30  Claude  Fix login                                   shop", 80),
+      boxed("  24/11/26 11:02  Codex   Docs cleanup                                site", 80),
+      `╰${"─".repeat(78)}╯`,
+      "the status",
+      LIST_KEYS,
+    ]);
+    expect(frame()).not.toContain("Details");
+  });
+
+  it("shows the kept search and the archived toggle before the counter in the top border", async () => {
+    const view = draw({ entries: [entry({ title: "Fix login" }), entry({ title: "Login page", archived: true }), entry({ title: "Docs" })] });
+    await press(view.stdin, "a", "/", "l", "o", "g", ENTER);
+    await vi.waitFor(() => {
+      expect(view.lines()[0]).toMatch(/^╭─ Sessions ─+ search: log {2}archived shown {2}1\/2 ─╮$/);
+    });
+  });
+
+  it("shows the search line in the status line's place while searching", async () => {
+    const view = draw({ entries: sketch(), height: 24, width: 80, status: "the status" });
+    await press(view.stdin, "/", "d", "o");
+    await vi.waitFor(() => {
+      expect(view.lines()[22]).toBe("/do_");
+      expect(view.lines()[23]).toBe(SEARCH_KEYS);
+    });
+  });
+});
+
+describe("SessionList details", () => {
+  it("follows the selection", async () => {
+    const view = draw({ entries: sketch(), height: 24, width: 80 });
+    expect(inside(view.lines()[17] ?? "")).toBe("Title    Fix login");
+    await press(view.stdin, "j");
+    await vi.waitFor(() => {
+      expect(inside(view.lines()[17] ?? "")).toBe("Title    Docs cleanup");
+      expect(inside(view.lines()[18] ?? "")).toBe("Folder   ~/site");
+      expect(inside(view.lines()[20] ?? "")).toBe("Size     -                Agent   Codex");
+    });
+    await press(view.stdin, "G");
+    await vi.waitFor(() => {
+      expect(inside(view.lines()[17] ?? "")).toBe("Title    Untitled");
+      expect(inside(view.lines()[18] ?? "")).toBe("Folder   /work/api");
+    });
+    await press(view.stdin, "k");
+    await vi.waitFor(() => {
+      expect(inside(view.lines()[19] ?? "")).toBe("Created  20/11/26 10:12   Updated 23/11/26 18:45");
+      expect(inside(view.lines()[20] ?? "")).toBe("Size     1.4 MB           Agent   Claude         Branch  main");
+    });
+  });
+
+  it("shows Branch for Claude sessions only: the branch, detached for HEAD, a dash when none; never for Codex", async () => {
+    const at = (updatedAt: string, gitBranch?: string) => ({ updatedAt, gitBranch });
+    const view = draw({
+      entries: [
+        entry({ title: "One", native: at("2026-11-24T14:00:00.000Z", "feature/x") }),
+        entry({ title: "Two", native: at("2026-11-24T13:00:00.000Z", "HEAD") }),
+        entry({ title: "Three", native: at("2026-11-24T12:00:00.000Z") }),
+        entry({ title: "Four", provider: "codex", native: at("2026-11-24T11:00:00.000Z", "main") }),
+      ],
+      height: 24, width: 80,
+    });
+    const last = (): string => inside(view.lines()[20] ?? "");
+    await vi.waitFor(() => { expect(last()).toBe("Size     -                Agent   Claude         Branch  feature/x"); });
+    await press(view.stdin, "j");
+    await vi.waitFor(() => { expect(last()).toBe("Size     -                Agent   Claude         Branch  detached"); });
+    await press(view.stdin, "j");
+    await vi.waitFor(() => { expect(last()).toBe("Size     -                Agent   Claude         Branch  -"); });
+    await press(view.stdin, "j");
+    await vi.waitFor(() => {
+      expect(last()).toBe("Size     -                Agent   Codex");
+      expect(view.frame()).not.toContain("Branch");
+    });
+  });
+
+  it("searches the branch of a session, and the Folder column does not show it", async () => {
+    const view = draw({ entries: sketch(), height: 24, width: 80 });
+    await press(view.stdin, "/", "m", "a", "i", "n");
+    await vi.waitFor(() => {
+      expect(view.lines()[3]).toContain("Fix login");
+      expect(view.lines()[4]).toContain("TUI layout");
+      expect(view.lines()[3]).not.toContain("(main)");
+      expect(view.lines()[5]).toBe(boxed("", 80));
+    });
+  });
+
+  it("follows the search to the first match", async () => {
+    const view = draw({ entries: sketch(), height: 24, width: 80 });
+    await press(view.stdin, "/", "t", "u", "i");
+    await vi.waitFor(() => {
+      expect(inside(view.lines()[17] ?? "")).toBe("Title    TUI layout");
+    });
+  });
+
+  it("shows one dim line and keeps its height when nothing is selected", () => {
+    const { lines } = draw({ entries: [], height: 24, width: 80 });
+    expect(lines()).toHaveLength(24);
+    expect(lines().slice(16, 21).map(inside)).toEqual([`╭─ Details ${"─".repeat(68)}╮`, NO_SELECTION, "", "", ""]);
+    expect(lines()[21]).toMatch(/^╰─+╯$/);
+  });
+
+  it("makes provider text printable in the details", () => {
+    const { frame } = draw({ entries: [entry({ title: "a\u001b[31mb", projectPath: "/work/x\u0007y" })], height: 24, width: 80 });
+    expect(frame()).not.toContain("\u001b[31m");
+    expect(frame()).toContain("Folder   /work/x�y");
+  });
+});
+
+describe("SessionList small terminals", () => {
+  const status = "the status";
+
+  it.each([20, 30, 80])("lays out every height from 0 to 20 in exactly that many lines at width %i, none wider", (width) => {
+    for (let height = 0; height <= 20; height += 1) {
+      const { lines, frame, unmount } = draw({ entries: sessions(30), height, width, status });
+      if (height === 0) expect(frame().trim()).toBe("");
+      else expect(lines()).toHaveLength(height);
+      for (const line of lines()) expect(cellWidth(line)).toBeLessThanOrEqual(width);
+      unmount();
+    }
+  });
+
+  it("drops the Details box first, then the rule, then the header, then the borders, then the status line, then the last row", () => {
+    const shown = (height: number) => {
+      const { frame, lines, unmount } = draw({ entries: sessions(30), height, width: 80, status });
+      const text = frame();
+      const result = {
+        details: text.includes("Details"), rule: lines().includes(`│ ${"─".repeat(76)} │`), header: text.includes("Date"), borders: text.includes("╭─ Sessions"),
+        status: text.includes(status), row: text.includes("Session 01"), hints: lines().at(-1) === LIST_KEYS,
+      };
+      unmount();
+      return result;
+    };
+    const all = { details: true, rule: true, header: true, borders: true, status: true, row: true, hints: true };
+    const none = { details: false, rule: false, header: false };
+    expect(shown(15)).toEqual(all);
+    expect(shown(14)).toEqual({ ...all, details: false });
+    expect(shown(7)).toEqual({ ...all, details: false });
+    expect(shown(6)).toEqual({ ...all, details: false, rule: false });
+    expect(shown(5)).toEqual({ ...all, ...none });
+    expect(shown(4)).toEqual({ ...all, ...none, borders: false });
+    expect(shown(3)).toEqual({ ...all, ...none, borders: false });
+    expect(shown(2)).toEqual({ ...none, borders: false, status: false, row: true, hints: true });
+    expect(shown(1)).toEqual({ ...none, borders: false, status: false, row: false, hints: true });
+  });
+
+  it("draws the rows full width without borders below 5 lines", () => {
+    expect(draw({ entries: sessions(3), height: 4, status }).lines()).toEqual([
+      `> 17/11/26 10:00  Claude  Session 01${" ".repeat(36)}  app`,
+      `  17/11/26 10:00  Claude  Session 02${" ".repeat(36)}  app`,
+      status,
+      LIST_KEYS,
+    ]);
+  });
+});
+
+describe("SessionList columns", () => {
+  const mixed = (): CatalogEntry[] => [
+    entry({ title: "Fix login", projectPath: "/work/shop", native: { updatedAt: "2026-11-24T14:30:00.000Z", gitBranch: "main" } }),
+    entry({ provider: "codex", title: "Docs", projectPath: "/work/site", native: { updatedAt: "2025-03-04T05:06:00.000Z" } }),
+  ];
+
+  it("lines up the header, the rule, and two rows: date, agent, title, folder", () => {
+    const { lines, content } = draw({ entries: mixed() });
+    expect(content().slice(1, 5)).toEqual([
+      "  Date            Agent   Title                                       Folder",
+      "─".repeat(76),
+      "> 24/11/26 14:30  Claude  Fix login                                   shop",
+      "  04/03/25 05:06  Codex   Docs                                        site",
+    ]);
+    const [header, , first, second] = lines().slice(1, 5) as [string, string, string, string];
+    for (const [name, text] of [["Agent", "Claude"], ["Title", "Fix login"], ["Folder", "shop"]] as const) {
+      expect(first.indexOf(text)).toBe(header.indexOf(name));
+    }
+    expect(second.indexOf("Codex")).toBe(header.indexOf("Agent"));
+    expect(second.indexOf("site")).toBe(header.indexOf("Folder"));
+  });
+
+  it("keeps the columns in place when the title is long, and keeps every row one line of at most the width", () => {
+    const { lines } = draw({ entries: [entry({ title: "t".repeat(200), projectPath: "/work/shop" }), entry({ title: "short", projectPath: "/work/shop" })] });
+    const [header, , first, second] = lines().slice(1, 5) as [string, string, string, string];
+    expect(first.indexOf("shop")).toBe(header.indexOf("Folder"));
+    expect(second.indexOf("shop")).toBe(header.indexOf("Folder"));
+    expect(first).toHaveLength(80);
+    expect(first).toContain("…");
+  });
+
+  it("shows the date of the last native activity in the given zone", () => {
+    const { frame } = draw({ entries: [entry({ native: { updatedAt: "2026-11-24T02:30:00.000Z" } })], timeZone: "America/Sao_Paulo" });
+    expect(frame()).toContain("23/11/26 23:30");
+  });
+
+  it("shows a blank date for an unparseable time and still draws the row", () => {
+    const { lines } = draw({ entries: [entry({ title: "Odd", native: { updatedAt: "garbage" } })] });
+    expect(inside(lines()[3] ?? "")).toBe(`> ${" ".repeat(14)}  Claude  Odd${" ".repeat(39)}  app`);
+  });
+
+  it("keeps the archived mark at the end of the title column, even when the title is cut", async () => {
+    const view = draw({ entries: [entry({ title: "Old one", archived: true }), entry({ title: "x".repeat(100), archived: true })] });
+    await press(view.stdin, "a");
+    await vi.waitFor(() => {
+      expect(view.content().find((line) => line.includes("Old one"))).toMatch(/Old one {25}\[archived\] {2}app$/);
+      expect(view.content().find((line) => line.includes("xxx"))).toMatch(/x… \[archived\] {2}app$/);
+    });
+  });
+
+  it("does not show the stored provider name", () => {
+    expect(draw({ entries: mixed() }).frame()).not.toContain("claude-code");
+  });
+});
+
+describe("key hints", () => {
+  it("draw the list hints as the last line at 80 columns", () => {
+    const { lines } = draw();
+    expect(lines().at(-1)).toBe(LIST_KEYS);
+    expect(cellWidth(LIST_KEYS)).toBeLessThanOrEqual(80);
+  });
+
+  it("show how to clear a kept search, and drop only what does not fit", async () => {
+    const view = draw();
+    await press(view.stdin, "/", "l", ENTER);
+    await vi.waitFor(() => {
+      expect(view.lines().at(-1)).toBe(FILTER_KEYS);
+    });
+    expect(cellWidth(FILTER_KEYS)).toBeLessThanOrEqual(80);
+  });
+
+  it("say hide archived once archived sessions are shown", async () => {
+    const view = draw();
+    await press(view.stdin, "a");
+    await vi.waitFor(() => {
+      expect(view.lines().at(-1)).toBe(" enter open · / search · a hide archived · r sync · ↑↓ jk move · q quit");
+    });
+  });
+
+  it("show only the search keys while searching", async () => {
+    const view = draw();
+    await press(view.stdin, "/");
+    await vi.waitFor(() => {
+      expect(view.lines().at(-1)).toBe(SEARCH_KEYS);
+    });
+  });
+
+  it("show only Ctrl+C while the shell is busy", () => {
+    expect(draw({ active: false }).lines().at(-1)).toBe(BUSY_KEYS);
+  });
+
+  const LIST_SHORT = " enter open · / search · a archived · r sync · ↑↓ jk move · q quit";
+  const ARCHIVED_SHORT = " enter open · / search · a hide archived · r sync · ↑↓ jk move · q quit";
+  const ARCHIVED_LONG = " enter open · / search · a hide archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
+  const FILTER_LONG = " enter open · / search · esc clear · a archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
+
+  it.each([
+    ["list", 80, [], LIST_KEYS],
+    ["list", 100, [], LIST_KEYS],
+    ["list with archived shown", 80, ["a"], ARCHIVED_SHORT],
+    ["list with archived shown", 100, ["a"], ARCHIVED_LONG],
+    ["list with a kept search", 80, ["/", "l", ENTER], FILTER_KEYS],
+    ["list with a kept search", 100, ["/", "l", ENTER], FILTER_LONG],
+    ["search", 80, ["/"], SEARCH_KEYS],
+    ["search", 100, ["/"], SEARCH_KEYS],
+  ])("draw the %s hints at %i columns", async (_mode, width, keys, expected) => {
+    const view = draw({ width });
+    await press(view.stdin, ...keys);
+    await vi.waitFor(() => {
+      expect(view.lines().at(-1)).toBe(expected);
+    });
+    expect(cellWidth(expected)).toBeLessThanOrEqual(width);
+  });
+
+  it("fall back to the short movement form at 79 columns", () => {
+    expect(draw({ width: 79 }).lines().at(-1)).toBe(LIST_SHORT);
+  });
+
+  it("drop the least useful hints on a narrow terminal and never wrap", () => {
+    const { lines } = draw({ width: 40 });
+    expect(lines().at(-1)).toBe(" enter open · / search · q quit");
+    for (const line of lines()) expect(cellWidth(line)).toBeLessThanOrEqual(40);
+  });
+});
+
+describe("SessionList navigation", () => {
+  it("starts on the first row", () => {
+    expect(draw().selected()).toContain("Session 01");
+  });
+
+  it("moves the selection down with the down arrow and with j", async () => {
+    const view = draw();
+    await press(view.stdin, ARROW_DOWN);
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 02");
+    });
+    await press(view.stdin, "j");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 03");
+      expect(view.frame()).toContain("3/3 ─╮");
+    });
+  });
+
+  it("moves the selection up with the up arrow and with k", async () => {
+    const view = draw();
+    await press(view.stdin, "G", ARROW_UP);
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 02");
+    });
+    await press(view.stdin, "k");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 01");
+    });
+  });
+
+  it("keeps the selection on the last row when down is pressed there, and on the first when up is pressed there", async () => {
+    const view = draw();
+    await press(view.stdin, "j", "j", "j", "j");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 03");
+    });
+    await press(view.stdin, "g", "k", ARROW_UP);
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 01");
+    });
+  });
+
+  it("jumps to the last row with G and to the first with g", async () => {
+    const view = draw({ entries: sessions(20) });
+    await press(view.stdin, "G");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 20");
+      expect(view.frame()).toContain("20/20 ─╮");
+    });
+    await press(view.stdin, "g");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 01");
+    });
+  });
+
+  it("moves a page at a time with PageDown and PageUp, stopping at the ends", async () => {
+    const view = draw({ entries: sessions(12), height: 10 });
+    await press(view.stdin, PAGE_DOWN);
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 05");
+    });
+    await press(view.stdin, PAGE_DOWN, PAGE_DOWN);
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 12");
+    });
+    await press(view.stdin, PAGE_UP);
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 08");
+    });
+    await press(view.stdin, PAGE_UP, PAGE_UP);
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 01");
+    });
+  });
+
+  it("scrolls the window only when the selection leaves it", async () => {
+    const view = draw({ entries: sessions(10), height: 10 });
+    await press(view.stdin, "j", "j", "j");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 04");
+      expect(view.lines()[3]).toContain("Session 01");
+    });
+    await press(view.stdin, "j");
+    await vi.waitFor(() => {
+      expect(view.lines()[3]).toContain("Session 02");
+      expect(view.selected()).toContain("Session 05");
+    });
+    await press(view.stdin, "k", "k", "k");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 02");
+      expect(view.lines()[3]).toContain("Session 02");
+    });
+    await press(view.stdin, "k");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 01");
+      expect(view.lines()[3]).toContain("Session 01");
+    });
+  });
+
+  it("keeps the window full at the end of the list", async () => {
+    const view = draw({ entries: sessions(10), height: 10 });
+    await press(view.stdin, "G");
+    await vi.waitFor(() => {
+      expect(view.lines()[3]).toContain("Session 07");
+      expect(view.lines()[6]).toContain("Session 10");
+    });
+  });
+
+  it("reacts to a new height and keeps the selection in view", async () => {
+    const items = sessions(10);
+    const view = draw({ entries: items, height: 10 });
+    await press(view.stdin, "k");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 01");
+    });
+    await press(view.stdin, "j", "j", "j", "j");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 05");
+    });
+    view.rerender(<SessionList entries={items} height={8} width={80} home={HOME} timeZone="UTC" status="" active onOpen={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} />);
+    await vi.waitFor(() => {
+      expect(view.lines()).toHaveLength(8);
+      expect(view.lines()[3]).toContain("Session 04");
+      expect(view.lines()[4]).toMatch(/^│ > .*Session 05/);
+    });
+  });
+
+  it("ignores Ctrl and Alt combinations in the list: Ctrl+R, Ctrl+A, Alt+q", async () => {
+    const view = draw();
+    await press(view.stdin, CTRL_R, CTRL_A, ALT_Q, "j");
+    await vi.waitFor(() => { expect(view.selected()).toContain("Session 02"); });
+    expect(view.onReload).not.toHaveBeenCalled();
+    expect(view.onQuit).not.toHaveBeenCalled();
+    expect(view.frame()).not.toContain("archived shown");
+  });
+
+  it("ignores keys that arrive as one multi-character string, such as a paste", async () => {
+    const view = draw({ entries: sessions(5) });
+    await press(view.stdin, "jj", "qq", "rr", "aa", "G\r", "j");
+    await vi.waitFor(() => { expect(view.selected()).toContain("Session 02"); });
+    expect(view.onQuit).not.toHaveBeenCalled();
+    expect(view.onReload).not.toHaveBeenCalled();
+    expect(view.onOpen).not.toHaveBeenCalled();
+    expect(view.frame()).not.toContain("archived shown");
+  });
+
+  it("ignores keys while inactive", async () => {
+    const items = sessions(3);
+    const view = draw({ entries: items, active: false });
+    await press(view.stdin, "j", "q", ENTER);
+    expect(view.frame()).toContain(BUSY_KEYS);
+    // Active again, one j moves from the first row to the second only if the earlier j was ignored.
+    view.rerender(<SessionList entries={items} height={10} width={80} home={HOME} timeZone="UTC" status="" active onOpen={view.onOpen} onReload={view.onReload} onQuit={view.onQuit} />);
+    await press(view.stdin, "j");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Session 02");
+    });
+    expect(view.onQuit).not.toHaveBeenCalled();
+    expect(view.onOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe("SessionList search", () => {
+  const named = (): CatalogEntry[] => [
+    entry({ title: "Fix login" }), entry({ title: "Write docs" }), entry({ title: "Login page" }), entry({ title: "Jaguar kit", projectPath: "/work/quagga" }),
+  ];
+
+  it("filters rows while typing after /", async () => {
+    const view = draw({ entries: named() });
+    await press(view.stdin, "/", "l", "o", "g");
+    await vi.waitFor(() => {
+      expect(view.frame()).toContain("/log_");
+      expect(view.frame()).toContain("Fix login");
+      expect(view.frame()).toContain("Login page");
+      expect(view.frame()).not.toContain("Write docs");
+      expect(view.frame()).toContain("1/2 ─╮");
+    });
+  });
+
+  it("treats j, k, q, a, g, G, r, and / as text while searching", async () => {
+    const view = draw({ entries: named() });
+    await press(view.stdin, "/", "j", "k", "q", "a", "g", "G", "r", "/");
+    await vi.waitFor(() => {
+      expect(view.frame()).toContain("/jkqagGr/_");
+      expect(view.onQuit).not.toHaveBeenCalled();
+      expect(view.onReload).not.toHaveBeenCalled();
+      expect(view.frame()).not.toContain("archived shown");
+    });
+  });
+
+  it("still moves with the arrows while searching", async () => {
+    const view = draw({ entries: named() });
+    await press(view.stdin, "/", "l", "o", "g", "i", "n", ARROW_DOWN);
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Login page");
+    });
+    await press(view.stdin, ARROW_UP);
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Fix login");
+    });
+  });
+
+  it("edits the search with Backspace", async () => {
+    const view = draw({ entries: named() });
+    await press(view.stdin, "/", "d", "o", "x", BACKSPACE);
+    await vi.waitFor(() => {
+      expect(view.frame()).toContain("/do_");
+      expect(view.frame()).toContain("Write docs");
+    });
+  });
+
+  it("leaves search on Enter, keeps the filter, and gives the letter keys back", async () => {
+    const view = draw({ entries: named() });
+    await press(view.stdin, "/", "l", "o", "g", ENTER);
+    await vi.waitFor(() => {
+      expect(view.frame()).toContain("search: log");
+      expect(view.frame()).not.toContain("Write docs");
+      expect(view.onOpen).not.toHaveBeenCalled();
+    });
+    await press(view.stdin, "j");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Login page");
+    });
+    await press(view.stdin, "q");
+    await vi.waitFor(() => {
+      expect(view.onQuit).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("clears the search on Escape", async () => {
+    const view = draw({ entries: named() });
+    await press(view.stdin, "/", "d", "o", "c", ESCAPE);
+    await vi.waitFor(() => {
+      expect(view.frame()).not.toContain("/doc");
+      expect(view.frame()).toContain("Fix login");
+      expect(view.frame()).toContain("1/4 ─╮");
+      expect(view.frame()).toContain(LIST_KEYS);
+    });
+  });
+
+  it("clears a kept filter with Escape outside search mode", async () => {
+    const view = draw({ entries: named() });
+    await press(view.stdin, "/", "d", "o", "c", ENTER);
+    await vi.waitFor(() => {
+      expect(view.frame()).toContain(FILTER_KEYS);
+    });
+    await press(view.stdin, ESCAPE);
+    await vi.waitFor(() => {
+      expect(view.frame()).toContain("1/4 ─╮");
+    });
+  });
+
+  it("puts the selection back on the first row when the search text changes", async () => {
+    const view = draw({ entries: named() });
+    await press(view.stdin, "G", "/", "i");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Fix login");
+    });
+  });
+
+  it("matches the project folder name but not the rest of the path", async () => {
+    const view = draw({ entries: named() });
+    await press(view.stdin, "/", "q", "u", "a", "g");
+    await vi.waitFor(() => {
+      expect(view.frame()).toContain("Jaguar kit");
+    });
+    await press(view.stdin, ESCAPE, "/", "w", "o", "r", "k", "/");
+    await vi.waitFor(() => {
+      expect(view.frame()).toContain("No session matches the search.");
+    });
+  });
+
+  it("drops control characters from typed text", async () => {
+    const view = draw({ entries: named() });
+    await press(view.stdin, "/", "d\u0007o");
+    await vi.waitFor(() => {
+      expect(view.frame()).toContain("/do_");
+    });
+  });
+
+  it.each([["claude", "Alpha"], ["Claude", "Alpha"], ["claude-code", "Alpha"], ["codex", "Beta"], ["Codex", "Beta"]])(
+    "finds sessions by the stored provider name and by the agent label: %s",
+    async (query, expected) => {
+      const view = draw({ entries: [entry({ title: "Alpha" }), entry({ title: "Beta", provider: "codex" })] });
+      await press(view.stdin, "/", ...query);
+      await vi.waitFor(() => {
+        expect(view.frame()).toContain(`/${query}_`);
+        expect(view.frame()).toContain(expected);
+        expect(view.frame()).not.toContain(expected === "Alpha" ? "Beta" : "Alpha");
+      });
+    },
+  );
+
+  it("shows the keys that work in search mode", async () => {
+    const view = draw();
+    await press(view.stdin, "/");
+    await vi.waitFor(() => {
+      expect(view.lines().at(-1)).toBe(SEARCH_KEYS);
+      expect(view.frame()).not.toContain("q quit");
+    });
+  });
+});
+
+describe("SessionList actions", () => {
+  it("shows archived sessions after a is pressed and hides them when pressed again", async () => {
+    const view = draw({ entries: [entry({ title: "Open one" }), entry({ title: "Old one", archived: true }), entry({ title: "Lost one", missing: true })] });
+    expect(view.frame()).not.toContain("Old one");
+    await press(view.stdin, "a");
+    await vi.waitFor(() => {
+      expect(view.frame()).toContain("Old one");
+      expect(view.frame()).toContain("archived shown");
+      expect(view.frame()).not.toContain("Lost one");
+    });
+    await press(view.stdin, "a");
+    await vi.waitFor(() => {
+      expect(view.frame()).not.toContain("Old one");
+    });
+  });
+
+  it("keeps the selected session selected when archived ones appear above it", async () => {
+    const items = [entry({ title: "Hidden first", archived: true }), entry({ title: "Second" }), entry({ title: "Third" })];
+    const view = draw({ entries: items });
+    await press(view.stdin, "j");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Third");
+    });
+    await press(view.stdin, "a");
+    await vi.waitFor(() => {
+      expect(view.frame()).toContain("archived shown");
+      expect(view.selected()).toContain("Third");
+    });
+  });
+
+  it("clamps the selection when the selected session disappears", async () => {
+    const items = [entry({ title: "First" }), entry({ title: "Last old", archived: true })];
+    const view = draw({ entries: items });
+    await press(view.stdin, "a", "j");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("Last old");
+    });
+    await press(view.stdin, "a");
+    await vi.waitFor(() => {
+      expect(view.selected()).toContain("First");
+    });
+  });
+
+  it("asks to open the selected session on Enter", async () => {
+    const items = sessions(3);
+    const view = draw({ entries: items });
+    await press(view.stdin, "j", ENTER);
+    await vi.waitFor(() => {
+      expect(view.onOpen).toHaveBeenCalledExactlyOnceWith(items[1]);
+    });
+  });
+
+  it("does nothing on Enter when no row is shown", async () => {
+    const view = draw({ entries: [] });
+    await press(view.stdin, ENTER, "/");
+    await vi.waitFor(() => {
+      expect(view.frame()).toContain(SEARCH_KEYS);
+    });
+    expect(view.onOpen).not.toHaveBeenCalled();
+  });
+
+  it("asks to sync again on r and to quit on q", async () => {
+    const view = draw();
+    await press(view.stdin, "r");
+    await vi.waitFor(() => {
+      expect(view.onReload).toHaveBeenCalledOnce();
+    });
+    await press(view.stdin, "q");
+    await vi.waitFor(() => {
+      expect(view.onQuit).toHaveBeenCalledOnce();
+    });
+  });
+});

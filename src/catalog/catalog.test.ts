@@ -360,6 +360,22 @@ describe("SessionCatalog version 2", () => {
     expect(await fs.readdir(path.dirname(file))).toEqual(["catalog.json"]);
   });
 
+  it("loads a version 2 file whose native fields have no size", async () => {
+    const text = await writeRaw({ version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, gitBranch: "main" })] });
+    expect((await catalog.show(ID)).native).toEqual({ updatedAt: INITIAL_TIME, gitBranch: "main" });
+    expect(await fs.readFile(file, "utf8")).toBe(text);
+  });
+
+  it("keeps a stored size through a read and a write", async () => {
+    await writeRaw({ version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, sizeBytes: 1468006 })] });
+    expect((await catalog.show(ID)).native?.sizeBytes).toBe(1468006);
+    await catalog.rename(ID, "Renamed");
+    const stored = JSON.parse(await fs.readFile(file, "utf8"));
+    expect(stored.version).toBe(2);
+    expect(stored.entries[0].native).toEqual({ updatedAt: INITIAL_TIME, sizeBytes: 1468006 });
+    expect((await catalog.show(ID)).native?.sizeBytes).toBe(1468006);
+  });
+
   it.each([
     ["a version 1 entry with a version 2 field", { version: 1, entries: [{ ...v1Entry(ID, "a"), source: "manual" }] }],
     ["a version 1 entry without a title", { version: 1, entries: [{ ...v1Entry(ID, "a"), title: undefined }] }],
@@ -367,6 +383,9 @@ describe("SessionCatalog version 2", () => {
     ["an unknown native field", { version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, extra: 1 })] }],
     ["an unsafe native title", { version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, title: "bad\u001b[31m" })] }],
     ["a native title over 200 characters", { version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, title: "x".repeat(201) })] }],
+    ["a negative size", { version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, sizeBytes: -1 })] }],
+    ["a fractional size", { version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, sizeBytes: 1.5 })] }],
+    ["a size given as text", { version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, sizeBytes: "12" })] }],
     ["a version 2 entry without a source", { version: 2, entries: [{ ...v1Entry(ID, "a"), missing: false }] }],
   ])("rejects %s and leaves the bytes unchanged", async (_name, content) => {
     const text = await writeRaw(content);

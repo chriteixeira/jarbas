@@ -9,6 +9,8 @@ export interface DiscoveredSession {
   nativeCreatedAt?: string;
   nativeUpdatedAt: string;
   gitBranch?: string;
+  /** Size of the session's native file in bytes, when the provider reports it (Claude Code only). Metadata only. */
+  sizeBytes?: number;
 }
 
 export interface ListResult {

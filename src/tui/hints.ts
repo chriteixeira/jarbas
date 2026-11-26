@@ -1,0 +1,87 @@
+import { cellWidth } from "./text.js";
+
+/**
+ * One key hint: the key as the user presses it, and what it does. `shortKeys` is the form used when the
+ * long one does not fit the width: the same label with fewer keys.
+ */
+export interface HintItem {
+  keys: string;
+  shortKeys?: string;
+  label: string;
+}
+
+/** What decides the hints: whether the shell is busy, the search mode, a kept search, and the archived toggle. */
+export interface HintState {
+  active: boolean;
+  searching: boolean;
+  query: string;
+  showArchived: boolean;
+}
+
+/** Between two hints: a dim middle dot with a space each side. */
+export const HINT_SEPARATOR = " · ";
+/** One space before the first hint, so the line starts at the box content. */
+export const HINT_INDENT = " ";
+
+/**
+ * The keys in the order they are dropped when the line is too narrow: the first is the first to go,
+ * the last (`q`, and `ctrl+c` while busy) the last. Movement goes before open and search. An item is
+ * ranked by its short keys when it has them, because it is dropped only after it has been shortened
+ * (`↑↓ jk` in the list, `↑↓` while searching). A key that is not listed is never dropped before a listed one.
+ */
+export const HINT_DROP_ORDER: readonly string[] = ["↑↓ jk", "↑↓", "r", "a", "esc", "/", "enter", "q", "ctrl+c"];
+
+const MOVE_LIST: HintItem = { keys: "↑↓ jk pgup pgdn g/G", shortKeys: "↑↓ jk", label: "move" };
+/** While searching letters are text, so only the arrows and the page keys move the selection. */
+const MOVE_SEARCH: HintItem = { keys: "↑↓ pgup pgdn", shortKeys: "↑↓", label: "move" };
+
+/** The hints that apply in the current mode. */
+export function hintItems({ active, searching, query, showArchived }: HintState): HintItem[] {
+  if (!active) return [{ keys: "ctrl+c", label: "quit" }];
+  if (searching) {
+    return [
+      { keys: "enter", label: "keep" },
+      { keys: "esc", label: "clear" },
+      MOVE_SEARCH,
+    ];
+  }
+  return [
+    { keys: "enter", label: "open" },
+    { keys: "/", label: "search" },
+    ...(query !== "" ? [{ keys: "esc", label: "clear" }] : []),
+    { keys: "a", label: showArchived ? "hide archived" : "archived" },
+    { keys: "r", label: "sync" },
+    MOVE_LIST,
+    { keys: "q", label: "quit" },
+  ];
+}
+
+function dropRank(item: HintItem): number {
+  const index = HINT_DROP_ORDER.indexOf(item.shortKeys ?? item.keys);
+  return index === -1 ? HINT_DROP_ORDER.length : index;
+}
+
+/** The plain text of the line: the indent, then `keys label` items joined by the separator. */
+export function hintText(items: readonly HintItem[]): string {
+  return HINT_INDENT + items.map((item) => `${item.keys} ${item.label}`).join(HINT_SEPARATOR);
+}
+
+function shortForm(item: HintItem): HintItem {
+  return item.shortKeys === undefined ? item : { keys: item.shortKeys, label: item.label };
+}
+
+/**
+ * The items that fit in `width` cells, in their original order. The long forms are used when the whole
+ * line fits. If not, every item takes its short form. Only then are items dropped one at a time, lowest
+ * priority first (see HINT_DROP_ORDER), until the line fits, so an item is never cut in the middle.
+ * With no room for even one item the result is empty.
+ */
+export function fitHints(items: readonly HintItem[], width: number): HintItem[] {
+  if (cellWidth(hintText(items)) <= width) return [...items];
+  const kept = items.map(shortForm);
+  while (kept.length > 0 && cellWidth(hintText(kept)) > width) {
+    const first = kept.reduce((lowest, item) => (dropRank(item) < dropRank(lowest) ? item : lowest));
+    kept.splice(kept.indexOf(first), 1);
+  }
+  return kept;
+}

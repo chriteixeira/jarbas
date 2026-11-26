@@ -1,0 +1,140 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import type { CatalogEntry } from "../catalog/catalog.js";
+import type { CliDetection, SessionLister } from "../providers/types.js";
+import { CLI_NAMES, REFUSALS, resumeCommand } from "./command.js";
+import type { ResumeCommand } from "./command.js";
+import type { ChildOutcome } from "./spawn.js";
+
+/** One detection may take this long. A slower one counts as not found, as before `list`. */
+const DETECT_TIMEOUT_MS = 2000;
+/**
+ * How long the no-op signal handlers stay after the child exits. A Ctrl+C (or Ctrl+\) that reached
+ * Mirante while `spawnSync` blocked the event loop is dispatched only afterwards, and must still
+ * find the handler.
+ */
+const SIGINT_SETTLE_MS = 50;
+
+/**
+ * Hands the terminal to `run` and takes it back afterwards. In the TUI this is Ink's `suspendTerminal`.
+ */
+export type Handoff = (run: () => Promise<void>) => Promise<void>;
+
+/** Opens one session in its native CLI and resolves with one fixed-format status line. Never throws. */
+export type OpenSession = (entry: CatalogEntry, handoff: Handoff) => Promise<string>;
+
+/** The terminal signals that reach the whole process group while the child runs. */
+export const GUARDED_SIGNALS = ["SIGINT", "SIGQUIT"] as const;
+export type GuardedSignal = (typeof GUARDED_SIGNALS)[number];
+
+/** The part of `process` used for the signal guard. */
+export interface SignalTarget {
+  on(event: GuardedSignal, listener: () => void): unknown;
+  off(event: GuardedSignal, listener: () => void): unknown;
+}
+
+export interface LauncherDeps {
+  /** Provider listers. Their `detect()` finds the CLI; a provider without a lister counts as not found. */
+  listers: SessionLister[];
+  /** Starts the child and blocks until it exits. Defaults to `spawnNative` in the CLI; tests inject a fake. */
+  spawn: (command: ResumeCommand) => ChildOutcome;
+  /** True when the path is an existing directory (default: checks the real file system). */
+  isDirectory?: (directory: string) => Promise<boolean>;
+  /** Where the no-op SIGINT and SIGQUIT handlers are installed (default: `process`). */
+  signals?: SignalTarget;
+  detectTimeoutMs?: number;
+  settleMs?: number;
+}
+
+export const OPEN_TEXTS = {
+  notFound: (program: string): string => `Cannot open: ${program} was not found on PATH.`,
+  noDirectory: "Cannot open: the project directory no longer exists or is not a directory.",
+  handoffFailed: "Cannot open: the terminal could not be handed over.",
+} as const;
+
+async function isExistingDirectory(directory: string): Promise<boolean> {
+  try {
+    return (await fs.stat(directory)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** The absolute path of the provider's CLI, or undefined. A throw, a timeout, or a non-absolute path counts as not found. */
+async function findCli(lister: SessionLister | undefined, timeoutMs: number): Promise<string | undefined> {
+  if (!lister) return undefined;
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<CliDetection>((resolve) => { timer = setTimeout(() => { resolve({ cli: "not-found" }); }, timeoutMs); });
+  try {
+    const detection = await Promise.race([Promise.resolve().then(() => lister.detect()), timeout]);
+    return detection.cli === "found" && detection.path !== undefined && path.isAbsolute(detection.path) ? detection.path : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The one line shown after the child ends: the exit code or the signal, nothing else. */
+export function describeOutcome(program: string, outcome: ChildOutcome): string {
+  if (outcome.failed) return `${program} could not be started.`;
+  if (outcome.signal !== null) return `${program} ended by signal ${outcome.signal}.`;
+  return `${program} exited with code ${String(outcome.status)}.`;
+}
+
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Runs the child with no-op SIGINT and SIGQUIT handlers in place. Ctrl+C and Ctrl+\ while the child
+ * runs reach the whole process group, and without the handlers Mirante would die with the child's
+ * signal (SIGQUIT would also dump core).
+ */
+async function runGuarded(command: ResumeCommand, deps: LauncherDeps): Promise<ChildOutcome> {
+  const signals = deps.signals ?? process;
+  const ignore = (): void => undefined;
+  for (const signal of GUARDED_SIGNALS) signals.on(signal, ignore);
+  try {
+    return deps.spawn(command);
+  } catch {
+    // The reason is dropped: it can quote the path.
+    return { status: null, signal: null, failed: true };
+  } finally {
+    await delay(deps.settleMs ?? SIGINT_SETTLE_MS);
+    for (const signal of GUARDED_SIGNALS) signals.off(signal, ignore);
+  }
+}
+
+/** Every check that can refuse runs here, before the terminal is handed over. */
+async function prepare(entry: CatalogEntry, deps: LauncherDeps): Promise<{ command: ResumeCommand } | { refusal: string }> {
+  const program = CLI_NAMES[entry.provider];
+  if (entry.missing) return { refusal: REFUSALS.missing };
+  const lister = deps.listers.find((candidate) => candidate.provider === entry.provider);
+  const cliPath = await findCli(lister, deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS);
+  if (cliPath === undefined) return { refusal: OPEN_TEXTS.notFound(program) };
+  if (!(await (deps.isDirectory ?? isExistingDirectory)(entry.projectPath))) return { refusal: OPEN_TEXTS.noDirectory };
+  try {
+    return { command: resumeCommand(entry, cliPath) };
+  } catch (error) {
+    // resumeCommand throws only fixed REFUSALS texts.
+    return { refusal: error instanceof Error ? error.message : REFUSALS.invalidId };
+  }
+}
+
+/**
+ * Builds the opener the TUI uses. It refuses with a fixed message when the entry is marked missing,
+ * the CLI is not found, or the project directory is gone; otherwise it hands the terminal to the
+ * native CLI and reports how it ended. The CLI path is used for spawning only, never shown.
+ */
+export function createOpener(deps: LauncherDeps): OpenSession {
+  return async (entry, handoff) => {
+    const prepared = await prepare(entry, deps);
+    if ("refusal" in prepared) return prepared.refusal;
+    let outcome: ChildOutcome | undefined;
+    try {
+      await handoff(async () => { outcome = await runGuarded(prepared.command, deps); });
+    } catch {
+      return OPEN_TEXTS.handoffFailed;
+    }
+    return outcome ? describeOutcome(CLI_NAMES[entry.provider], outcome) : OPEN_TEXTS.handoffFailed;
+  };
+}

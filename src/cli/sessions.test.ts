@@ -61,6 +61,18 @@ describe("sessions commands", () => {
     expect(rootAction).not.toHaveBeenCalled();
   });
 
+  it("shows the stored size with the other native fields, in text and JSON", async () => {
+    const native = { updatedAt: "2026-11-10T09:00:00.000Z", gitBranch: "main", sizeBytes: 1468006 };
+    await fs.mkdir(path.join(project, "data"));
+    await fs.writeFile(path.join(project, "data", "catalog.json"), JSON.stringify({ version: 2, entries: [{
+      id: ID, provider: "claude-code", nativeSessionId: "native-123", projectPath: project, source: "discovered", native,
+      missing: false, createdAt: "2026-11-10T10:00:00.000Z", updatedAt: "2026-11-10T10:00:00.000Z", archived: false,
+    }] }));
+    expect(await run("show", ID)).toContain(`  nativeUpdatedAt: 2026-11-10T09:00:00.000Z; gitBranch: "main"; sizeBytes: 1468006\n`);
+    expect(JSON.parse(await run("show", ID, "--json")).native).toEqual(native);
+    expect(JSON.parse(await run("list", "--json", "--no-sync"))[0].native.sizeBytes).toBe(1468006);
+  });
+
   it("filters metadata by search, provider, and canonical project", async () => {
     await add();
     expect(JSON.parse(await run("list", "--search", "LOGIN", "--project", ".", "--provider", "codex", "--json"))).toHaveLength(1);

@@ -93,6 +93,29 @@ describe("bin/mirante entry point", () => {
     expect(await fs.stat(decoyMarker).then(() => true, () => false)).toBe(false);
   }, 30_000);
 
+  it("prints help and exits 0 for bare mirante (with only global options) when not on a terminal", async () => {
+    const result = await run([]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Usage: mirante");
+    expect(result.stdout).toContain("tui");
+    expect(await fs.readdir(home)).toEqual([]);
+  }, 30_000);
+
+  it("refuses mirante tui when not on a terminal, before syncing or starting anything", async () => {
+    const result = await run(["tui"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe("ERROR: mirante tui needs an interactive terminal\n");
+    expect(result.stdout).toBe("");
+    expect(await fs.readdir(home)).toEqual([]);
+    expect(await fs.stat(decoyMarker).then(() => true, () => false)).toBe(false);
+  }, 30_000);
+
+  it("still reports an unknown command as unknown", async () => {
+    const result = await run(["bogus"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("unknown command 'bogus'");
+  }, 30_000);
+
   it("detects codex on PATH without starting it, and asks nothing and reads nothing without consent", async () => {
     const result = await run(["sync", "--json"]);
     expect(result.code).toBe(1);

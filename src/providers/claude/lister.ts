@@ -20,6 +20,14 @@ export function nativeTitle(info: SDKSessionInfo): string | undefined {
   return cleanTitle(info.customTitle, info.firstPrompt);
 }
 
+/**
+ * The SDK's `fileSize` (bytes, from a stat of the session file) when it is a whole, non-negative,
+ * safe number. Anything else is ignored, so an odd size never makes the session unstorable.
+ */
+export function sessionSize(fileSize: unknown): number | undefined {
+  return typeof fileSize === "number" && Number.isSafeInteger(fileSize) && fileSize >= 0 ? fileSize : undefined;
+}
+
 /** Returns undefined when the session cannot be stored safely. */
 export function mapClaudeSession(info: SDKSessionInfo): DiscoveredSession | undefined {
   const id = nativeIdSchema.safeParse(info.sessionId);
@@ -34,6 +42,7 @@ export function mapClaudeSession(info: SDKSessionInfo): DiscoveredSession | unde
     nativeCreatedAt: isoFromMilliseconds(info.createdAt),
     nativeUpdatedAt: updated,
     gitBranch: cleanText(info.gitBranch ?? "") || undefined,
+    sizeBytes: sessionSize(info.fileSize),
   };
 }
 

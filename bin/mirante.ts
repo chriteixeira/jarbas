@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { createProgram } from "../src/cli/program.js";
+import { stdioIsTerminal } from "../src/cli/context.js";
+import { createProgram, entryArgs } from "../src/cli/program.js";
 
 /**
  * Exits with the recorded exit code once stdout and stderr have flushed. The explicit exit is needed
@@ -17,11 +18,12 @@ function exitAfterFlush(): void {
 
 const program = createProgram();
 
-// Bare `mirante` prints help and exits 0. The root command has no action so that
-// `mirante bogus` is reported as an unknown command.
-if (process.argv.length <= 2) program.help();
+// Without a command, a terminal opens the TUI and anything else prints help and exits 0. The root
+// command has no action so that `mirante bogus` is reported as an unknown command.
+const args = entryArgs(process.argv.slice(2), stdioIsTerminal());
+if (args === undefined) program.help();
 
-program.parseAsync(process.argv).then(exitAfterFlush, (e: unknown) => {
+program.parseAsync(args, { from: "user" }).then(exitAfterFlush, (e: unknown) => {
   const msg = e instanceof Error ? e.message : String(e);
   process.stderr.write(`ERROR: ${msg}\n`);
   process.exitCode = 1;

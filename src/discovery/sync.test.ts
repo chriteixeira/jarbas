@@ -354,6 +354,23 @@ describe("syncCatalog", () => {
       });
     });
 
+    it("stores the reported size and refreshes it when only the size changes", async () => {
+      await sync([lister([session("s1", { sizeBytes: 812 })])]);
+      expect((await byNative("s1")).native?.sizeBytes).toBe(812);
+      now = LATER;
+      const outcome = await sync([lister([session("s1", { sizeBytes: 14540 })])]);
+      expect(outcome.counts).toMatchObject({ updated: 1 });
+      expect((await byNative("s1")).native?.sizeBytes).toBe(14540);
+      const unchanged = await sync([lister([session("s1", { sizeBytes: 14540 })])]);
+      expect(unchanged.counts).toMatchObject({ updated: 0 });
+    });
+
+    it("drops a stored size when the provider no longer reports one", async () => {
+      await sync([lister([session("s1", { sizeBytes: 812 })])]);
+      await sync([lister([session("s1")])]);
+      expect((await byNative("s1")).native).toEqual({ updatedAt: "2026-11-17T10:00:00.000Z" });
+    });
+
     it("keeps a hand-added entry as one entry rather than adding a duplicate", async () => {
       await catalog.add({ provider: "claude-code", nativeSessionId: "s1", projectPath: temporary, title: "By hand" });
       await sync([lister([session("s1")])]);

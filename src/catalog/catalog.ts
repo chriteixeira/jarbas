@@ -25,6 +25,8 @@ export const nativeSchema = z.object({
   createdAt: z.iso.datetime().optional(),
   updatedAt: z.iso.datetime(),
   gitBranch: nativeText.optional(),
+  /** Size of the native session file in bytes. Optional, so files written before it existed stay valid. */
+  sizeBytes: z.int().nonnegative().optional(),
 }).strict();
 
 export const catalogEntrySchema = z.object({
@@ -115,7 +117,8 @@ function lastActivity(entry: CatalogEntry): number {
   return Date.parse(entry.native?.updatedAt ?? entry.updatedAt);
 }
 
-function compareEntries(a: CatalogEntry, b: CatalogEntry): number {
+/** Newest last activity first, then by catalog ID so the order is stable. Shared with the TUI. */
+export function compareEntries(a: CatalogEntry, b: CatalogEntry): number {
   return lastActivity(b) - lastActivity(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 

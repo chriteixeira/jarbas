@@ -6,7 +6,10 @@ import type { CatalogDeps } from "../catalog/catalog.js";
 import { ConfigStore } from "../config/config.js";
 import { createClaudeLister } from "../providers/claude/lister.js";
 import { createCodexLister } from "../providers/codex/lister.js";
+import type { ResumeCommand } from "../launch/command.js";
+import type { ChildOutcome } from "../launch/spawn.js";
 import type { SessionLister } from "../providers/types.js";
+import type { TuiProps } from "../tui/app.js";
 import { askLine } from "./prompt.js";
 
 export interface CliDeps extends CatalogDeps {
@@ -20,12 +23,18 @@ export interface CliDeps extends CatalogDeps {
   prompt?: (question: string) => Promise<string>;
   /** True when a person can answer a question. */
   isInteractive?: () => boolean;
+  /** True when the TUI can read keys and draw: stdin and stdout are both terminals. */
+  isTerminal?: () => boolean;
   /** Overrides the always-excluded temporary roots (tests). */
   tempRoots?: string[];
   /** Overrides the provider listing timeout in milliseconds (tests). */
   syncTimeoutMs?: number;
   /** Overrides the time one CLI detection may take, in milliseconds (tests). */
   detectTimeoutMs?: number;
+  /** Draws the TUI and resolves when the user quits. Defaults to the Ink screen; tests inject a fake. */
+  runTui?: (props: TuiProps) => Promise<void>;
+  /** Starts a native CLI and blocks until it exits. Defaults to `spawnNative`; tests inject a fake. */
+  launchSpawn?: (command: ResumeCommand) => ChildOutcome;
 }
 
 export interface CliContext {
@@ -36,10 +45,16 @@ export interface CliContext {
   writeError: (output: string) => void;
   prompt: (question: string) => Promise<string>;
   isInteractive: () => boolean;
+  isTerminal: () => boolean;
   catalog: (command: Command) => SessionCatalog;
   config: (command: Command) => ConfigStore;
   /** Wraps a command handler so that error messages cannot carry terminal controls. */
   action: <T extends unknown[]>(handler: (...args: T) => Promise<void>) => (...args: T) => Promise<void>;
+}
+
+/** The real terminal check behind `isTerminal`. Shared with the entry point, which decides what bare `mirante` does. */
+export function stdioIsTerminal(): boolean {
+  return Boolean(process.stdin.isTTY && process.stdout.isTTY);
 }
 
 // Also protects error messages containing filesystem paths or invalid user input.
@@ -66,6 +81,7 @@ export function createContext(program: Command, deps: CliDeps): CliContext {
     writeError: deps.writeError ?? ((output) => { process.stderr.write(output); }),
     prompt: deps.prompt ?? ((question) => askLine(question, process.stdin, process.stderr)),
     isInteractive: deps.isInteractive ?? (() => Boolean(process.stdin.isTTY && process.stderr.isTTY)),
+    isTerminal: deps.isTerminal ?? stdioIsTerminal,
     catalog: (command) => {
       const { catalog } = command.optsWithGlobals<{ catalog?: string }>();
       return new SessionCatalog(resolveFile(catalog, "catalog.json", "Catalog"), { ...deps, cwd });

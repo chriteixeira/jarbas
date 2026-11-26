@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { render } from "ink-testing-library";
+import { HINT_KEY_STYLE, HintLine } from "./hint-line.js";
+import { hintItems, hintText } from "./hints.js";
+import { CYAN, HEADER_STYLE } from "./row.js";
+
+describe("HintLine", () => {
+  it("draws the plain text of the items on one line", () => {
+    const items = hintItems({ active: true, searching: false, query: "", showArchived: false });
+    const view = render(<HintLine items={items} />);
+    expect(view.lastFrame()).toBe(hintText(items));
+    view.unmount();
+  });
+
+  it("draws the keys in the same bold cyan as the list header", () => {
+    expect(HINT_KEY_STYLE).toEqual({ bold: true, color: CYAN });
+    expect(HINT_KEY_STYLE).toEqual(HEADER_STYLE);
+  });
+});

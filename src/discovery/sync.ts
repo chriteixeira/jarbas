@@ -170,12 +170,14 @@ function toNative(session: DiscoveredSession): Native | undefined {
     ...(session.nativeCreatedAt !== undefined ? { createdAt: session.nativeCreatedAt } : {}),
     updatedAt: session.nativeUpdatedAt,
     ...(session.gitBranch !== undefined ? { gitBranch: session.gitBranch } : {}),
+    ...(session.sizeBytes !== undefined ? { sizeBytes: session.sizeBytes } : {}),
   });
   return parsed.success ? parsed.data : undefined;
 }
 
 function sameNative(a: CatalogEntry["native"], b: Native): boolean {
-  return a !== undefined && a.title === b.title && a.createdAt === b.createdAt && a.updatedAt === b.updatedAt && a.gitBranch === b.gitBranch;
+  return a !== undefined && a.title === b.title && a.createdAt === b.createdAt && a.updatedAt === b.updatedAt && a.gitBranch === b.gitBranch
+    && a.sizeBytes === b.sizeBytes;
 }
 
 /**

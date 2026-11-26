@@ -2,7 +2,7 @@ import { listSessions } from "@anthropic-ai/claude-agent-sdk";
 import type { SDKSessionInfo } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { catalogEntrySchema } from "../../catalog/catalog.js";
-import { createClaudeLister, mapClaudeSession, nativeTitle } from "./lister.js";
+import { createClaudeLister, mapClaudeSession, nativeTitle, sessionSize } from "./lister.js";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const MODIFIED = Date.parse("2026-11-17T10:00:00.000Z");
@@ -14,9 +14,9 @@ function info(overrides: Partial<SDKSessionInfo> = {}): SDKSessionInfo {
 
 describe("mapClaudeSession", () => {
   it("maps ID, project, times, branch, and the custom title", () => {
-    expect(mapClaudeSession(info({ customTitle: "Fix login", createdAt: CREATED, gitBranch: "feat/login" }))).toEqual({
+    expect(mapClaudeSession(info({ customTitle: "Fix login", createdAt: CREATED, gitBranch: "feat/login", fileSize: 1468006 }))).toEqual({
       provider: "claude-code", nativeSessionId: ID, projectPath: "/work/app", nativeTitle: "Fix login",
-      nativeCreatedAt: "2026-11-16T09:00:00.000Z", nativeUpdatedAt: "2026-11-17T10:00:00.000Z", gitBranch: "feat/login",
+      nativeCreatedAt: "2026-11-16T09:00:00.000Z", nativeUpdatedAt: "2026-11-17T10:00:00.000Z", gitBranch: "feat/login", sizeBytes: 1468006,
     });
   });
 
@@ -25,6 +25,13 @@ describe("mapClaudeSession", () => {
     expect(mapped?.nativeTitle).toBeUndefined();
     expect(mapped?.nativeCreatedAt).toBeUndefined();
     expect(mapped?.gitBranch).toBeUndefined();
+    expect(mapped?.sizeBytes).toBeUndefined();
+  });
+
+  it.each([NaN, Infinity, -Infinity, -1, 1.5, 2 ** 53])("ignores an unusable file size %s but keeps the session", (fileSize) => {
+    const mapped = mapClaudeSession(info({ fileSize }));
+    expect(mapped?.nativeSessionId).toBe(ID);
+    expect(mapped?.sizeBytes).toBeUndefined();
   });
 
   it.each([undefined, "", "relative/path", "bad\u001b[31m/path", "/bad\npath"])("skips a session whose cwd is %j", (cwd) => {
@@ -44,14 +51,24 @@ describe("mapClaudeSession", () => {
   });
 
   it("produces fields that the catalog schema accepts, even for a long emoji title", () => {
-    const mapped = mapClaudeSession(info({ customTitle: "\u{1F600}".repeat(150), gitBranch: "\u{1F600}".repeat(150), createdAt: CREATED }));
+    const mapped = mapClaudeSession(info({ customTitle: "\u{1F600}".repeat(150), gitBranch: "\u{1F600}".repeat(150), createdAt: CREATED, fileSize: 4096 }));
     expect(mapped?.nativeTitle?.length).toBeLessThanOrEqual(200);
     const entry = catalogEntrySchema.safeParse({
       id: "00000000-0000-4000-8000-000000000001", provider: "claude-code", nativeSessionId: ID, projectPath: "/work/app", source: "discovered",
-      native: { title: mapped?.nativeTitle, updatedAt: mapped?.nativeUpdatedAt, gitBranch: mapped?.gitBranch }, missing: false,
+      native: { title: mapped?.nativeTitle, updatedAt: mapped?.nativeUpdatedAt, gitBranch: mapped?.gitBranch, sizeBytes: mapped?.sizeBytes }, missing: false,
       createdAt: mapped?.nativeUpdatedAt, updatedAt: mapped?.nativeUpdatedAt, archived: false,
     });
     expect(entry.success).toBe(true);
+  });
+});
+
+describe("sessionSize", () => {
+  it.each([[0, 0], [1, 1], [1468006, 1468006], [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]])("keeps the whole size %s", (input, expected) => {
+    expect(sessionSize(input)).toBe(expected);
+  });
+
+  it.each([NaN, Infinity, -Infinity, -1, -0.5, 0.5, 1.5, 2 ** 53, "12", null, undefined, {}])("ignores %s", (input) => {
+    expect(sessionSize(input)).toBeUndefined();
   });
 });
 

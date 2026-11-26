@@ -1,0 +1,130 @@
+import path from "node:path";
+import { displayTitle } from "../catalog/catalog.js";
+import type { CatalogEntry, Provider } from "../catalog/catalog.js";
+import { DATE_WIDTH, formatDate } from "./date.js";
+import { cellWidth, fit, printable } from "./text.js";
+
+/** The words of one list row, before any padding or colour. Every text field is safe to print. */
+export interface RowParts {
+  provider: Provider;
+  date: string;
+  agent: string;
+  title: string;
+  /** Folder name only, shown under the label `Folder`. The branch is in the Details box and the search. */
+  project: string;
+  archived: boolean;
+}
+
+/** One padded or cut cell per column. The title cell already holds the archived mark. */
+export interface RowCells {
+  date: string;
+  agent: string;
+  title: string;
+  project: string;
+}
+
+/** The UI says "Agent". The word "provider" stays in code and stored data. */
+const AGENT_LABELS: Record<Provider, string> = { "claude-code": "Claude", codex: "Codex" };
+export const AGENT_WIDTH = 6;
+export const ARCHIVED_MARK = " [archived]";
+export const GAP = "  ";
+/** Columns taken by the selection marker, the date, the agent, and the gaps after them and before the project. */
+const FIXED_WIDTH = 2 + DATE_WIDTH + GAP.length + AGENT_WIDTH + GAP.length * 2;
+/** The Folder column takes at most this share of the row's inner width, and never more than `MAX_FOLDER_WIDTH` cells. */
+const FOLDER_SHARE = 0.4;
+const MAX_FOLDER_WIDTH = 40;
+/** The title keeps this many cells when the width allows. */
+const MIN_TITLE_WIDTH = 20;
+/** The Folder column keeps at least this many cells (the label `Folder` is 6) before the title may go below its minimum. */
+const MIN_FOLDER_WIDTH = 8;
+
+export const HEADER_PARTS: Omit<RowParts, "provider"> = { date: "Date", agent: "Agent", title: "Title", project: "Folder", archived: false };
+
+export function agentLabel(provider: Provider): string {
+  return AGENT_LABELS[provider];
+}
+
+/**
+ * The words of one row: last activity date (in `timeZone`), agent label, display
+ * title, and project. Provider text passes through `printable`, so nothing in it can control the terminal.
+ */
+export function rowParts(entry: CatalogEntry, timeZone?: string): RowParts {
+  return {
+    provider: entry.provider,
+    date: formatDate(entry.native?.updatedAt ?? entry.updatedAt, timeZone),
+    agent: agentLabel(entry.provider),
+    title: printable(displayTitle(entry)),
+    project: printable(path.basename(entry.projectPath)),
+    archived: entry.archived,
+  };
+}
+
+/**
+ * Widths of the two flexible columns for a line `width` cells wide. `longestProject` is the widest
+ * folder text on screen: the column is never wider than that or than its label. It takes up to 40
+ * percent of `width`, at most 40 cells, and leaves the title at least 20 cells when the width allows
+ * (a line too narrow for that splits what is left in half, the title keeping the larger half). The title gets the rest.
+ */
+export function columnWidths(width: number, longestProject = Number.POSITIVE_INFINITY): { title: number; project: number } {
+  const remaining = Math.max(0, width - FIXED_WIDTH);
+  const titleFloor = remaining <= 2 * MIN_FOLDER_WIDTH ? Math.ceil(remaining / 2) : Math.min(MIN_TITLE_WIDTH, remaining - MIN_FOLDER_WIDTH);
+  const wanted = Math.min(MAX_FOLDER_WIDTH, Math.floor(width * FOLDER_SHARE), Math.max(longestProject, cellWidth(HEADER_PARTS.project)));
+  const project = Math.max(0, Math.min(wanted, remaining - titleFloor));
+  return { title: remaining - project, project };
+}
+
+/** The widest folder text of these rows, in cells. */
+export function longestProject(rows: Pick<RowParts, "project">[]): number {
+  return rows.reduce((longest, row) => Math.max(longest, cellWidth(row.project)), 0);
+}
+
+/** The title cut to its column. The archived mark is kept whole when the column is wide enough for it. */
+function titleCell(parts: Omit<RowParts, "provider">, width: number): string {
+  if (!parts.archived) return fit(parts.title, width);
+  if (width < cellWidth(ARCHIVED_MARK) + 4) return fit(`${parts.title}${ARCHIVED_MARK}`, width);
+  return fit(parts.title, width - cellWidth(ARCHIVED_MARK)) + ARCHIVED_MARK;
+}
+
+/**
+ * Cuts and pads every column to a line `width` cells wide, after the 2-cell marker. The last cell is
+ * cut, never padded. `longest` is the widest folder text on screen (see `columnWidths`).
+ */
+export function rowCells(parts: Omit<RowParts, "provider">, width: number, longest?: number): RowCells {
+  const widths = columnWidths(width, longest);
+  return {
+    date: fit(parts.date, DATE_WIDTH),
+    agent: fit(parts.agent, AGENT_WIDTH),
+    title: titleCell(parts, widths.title),
+    project: fit(parts.project, widths.project, false),
+  };
+}
+
+/** Claude's brand orange. */
+export const CLAUDE_ORANGE = "#D97757";
+
+/** Text colour of the Agent cell on an unselected row. Undefined means the terminal's default. */
+export function agentColor(provider: Provider): string | undefined {
+  return provider === "claude-code" ? CLAUDE_ORANGE : undefined;
+}
+
+/** The accent colour of the screen (the column header and the keys in the hint line). Cyan reads on light and dark themes. */
+export const CYAN = "cyan";
+
+/** How the column header is drawn: bold cyan. */
+export const HEADER_STYLE = { bold: true, color: CYAN } as const;
+
+export interface RowStyle {
+  inverse: boolean;
+  /** Whether the project is dimmed. Not on the selected row, where dim text would be hard to read. */
+  dimProject: boolean;
+}
+
+/**
+ * How a row is drawn, the same for both agents: the selected row is inverted, the others are plain
+ * with a dim project. The selected row has no agent colour, because an orange name under inverse
+ * would turn into orange text on the terminal's own background colour, or orange blocks, and that
+ * is not reliably readable.
+ */
+export function rowStyle(selected: boolean): RowStyle {
+  return selected ? { inverse: true, dimProject: false } : { inverse: false, dimProject: true };
+}

@@ -11,7 +11,7 @@ import { terminalSafe } from "./context.js";
 
 const NON_INTERACTIVE = "Discovery needs your consent and this is not a terminal. Run `mirante sync` in a terminal, or pass --yes to grant it.";
 const NO_ENABLED_PROVIDER = "No provider has consent, so nothing was read. Run `mirante config consent grant <provider>` to enable one.";
-const HINT = "mirante: discovery is off until you consent. Run `mirante sync` to review and enable it, or pass --no-sync to hide this hint.";
+const LIST_HINT = "discovery is off until you consent. Run `mirante sync` to review and enable it, or pass --no-sync to hide this hint.";
 /** One detection may take this long. A slower one counts as not found. */
 const DETECT_TIMEOUT_MS = 2000;
 const NO_COUNTS: SyncCounts = { added: 0, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 };
@@ -181,24 +181,32 @@ async function listable(context: CliContext, discovery: DiscoveryConfig): Promis
 }
 
 /**
- * Runs before `list`. Never prompts and never throws: any problem becomes a one-line warning
- * on stderr, so the cached catalog is still listed. It says nothing about detection, and detection
- * runs only for providers that need their CLI.
+ * Syncs the way `list` does and returns its notices instead of writing them: `hint` when no provider
+ * has an answer yet, one line per failure and warning otherwise. Never prompts and never throws, so
+ * the cached catalog can still be shown. It says nothing about detection, and detection runs only for
+ * providers that need their CLI. The TUI shows these lines on its status line.
  */
-export async function syncBeforeList(context: CliContext, command: Command): Promise<void> {
+export async function syncNotices(context: CliContext, command: Command, hint: string): Promise<string[]> {
   const store = context.config(command); // A bad --config is a usage error, not a sync problem.
   try {
     const { discovery } = await store.read();
-    if (!hasAnyAnswer(discovery)) { context.writeError(`${HINT}\n`); return; }
-    if (discovery.syncMode !== "auto") return;
+    if (!hasAnyAnswer(discovery)) return [hint];
+    if (discovery.syncMode !== "auto") return [];
     const listers = await listable(context, discovery);
-    if (listers.length === 0) return;
+    if (listers.length === 0) return [];
     const { failures, warnings } = await runDiscovery(context, command, discovery, listers);
-    for (const failure of failures) context.writeError(`mirante: sync skipped, ${formatFailure(failure)}\n`);
-    for (const warning of warnings) context.writeError(`mirante: sync warning, ${formatWarning(warning)}\n`);
+    return [
+      ...failures.map((failure) => `sync skipped, ${formatFailure(failure)}`),
+      ...warnings.map((warning) => `sync warning, ${formatWarning(warning)}`),
+    ];
   } catch (error) {
-    context.writeError(`mirante: sync skipped, ${terminalSafe(error instanceof Error ? error.message : String(error))}\n`);
+    return [`sync skipped, ${terminalSafe(error instanceof Error ? error.message : String(error))}`];
   }
+}
+
+/** Runs before `list`: `syncNotices` with the `list` hint, each notice as one `mirante:` line on stderr. */
+export async function syncBeforeList(context: CliContext, command: Command): Promise<void> {
+  for (const notice of await syncNotices(context, command, LIST_HINT)) context.writeError(`mirante: ${notice}\n`);
 }
 
 export function registerSync(program: Command, context: CliContext): void {

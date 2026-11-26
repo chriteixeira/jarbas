@@ -1,4 +1,5 @@
 import { afterEach, expect, vi } from "vitest";
+import { spawnNative } from "../src/launch/spawn.js";
 import { spawnCodex } from "../src/providers/codex/spawn.js";
 
 // Automated tests never call providers. Strip credentials so a test that forgets
@@ -32,6 +33,15 @@ vi.mock("../src/providers/codex/spawn.js", () => ({
   }),
 }));
 
+// And for opening a session: the one module that starts a native CLI is replaced, so a test that
+// forgets to inject a fake launch spawn fails before any `claude` or `codex` can start.
+vi.mock("../src/launch/spawn.js", () => ({
+  spawnNative: vi.fn(() => {
+    throw new Error("Tests must inject a fake launch spawn: a real native CLI is never started.");
+  }),
+}));
+
 afterEach(() => {
   expect(vi.mocked(spawnCodex), "a test reached the real codex spawn").not.toHaveBeenCalled();
+  expect(vi.mocked(spawnNative), "a test reached the real launch spawn").not.toHaveBeenCalled();
 });

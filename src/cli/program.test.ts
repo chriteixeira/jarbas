@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { Command, CommanderError } from "commander";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createProgram } from "./program.js";
+import { createProgram, entryArgs } from "./program.js";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 
@@ -50,5 +50,44 @@ describe("createProgram", () => {
 
   it("rejects a second positional after archive", async () => {
     await expect(parse("archive", ID, ID)).rejects.toThrow("too many arguments");
+  });
+});
+
+describe("entryArgs", () => {
+  it("opens the TUI for bare mirante on a terminal", () => {
+    expect(entryArgs([], true)).toEqual(["tui"]);
+  });
+
+  it("prints help for bare mirante without a terminal", () => {
+    expect(entryArgs([], false)).toBeUndefined();
+  });
+
+  it("keeps --catalog and --config when only they are given", () => {
+    expect(entryArgs(["--catalog", "c.json", "--config", "k.json"], true)).toEqual(["--catalog", "c.json", "--config", "k.json", "tui"]);
+    expect(entryArgs(["--catalog=c.json"], true)).toEqual(["--catalog=c.json", "tui"]);
+    expect(entryArgs(["--config", "k.json"], false)).toBeUndefined();
+  });
+
+  it("leaves arguments with a command unchanged, on a terminal or not", () => {
+    for (const terminal of [true, false]) {
+      expect(entryArgs(["tui"], terminal)).toEqual(["tui"]);
+      expect(entryArgs(["--catalog", "c.json", "list"], terminal)).toEqual(["--catalog", "c.json", "list"]);
+      expect(entryArgs(["bogus"], terminal)).toEqual(["bogus"]);
+    }
+  });
+
+  it("leaves other flags to Commander", () => {
+    expect(entryArgs(["--help"], true)).toEqual(["--help"]);
+    expect(entryArgs(["--version"], true)).toEqual(["--version"]);
+    expect(entryArgs(["--catalog", "c.json", "--bogus"], true)).toEqual(["--catalog", "c.json", "--bogus"]);
+  });
+
+  it("leaves a value option without its value to Commander, so `tui` never becomes the value", () => {
+    expect(entryArgs(["--catalog"], true)).toEqual(["--catalog"]);
+    expect(entryArgs(["--config", "k.json", "--catalog"], true)).toEqual(["--config", "k.json", "--catalog"]);
+  });
+
+  it("treats a value that looks like a command as the option's value", () => {
+    expect(entryArgs(["--catalog", "list"], true)).toEqual(["--catalog", "list", "tui"]);
   });
 });
