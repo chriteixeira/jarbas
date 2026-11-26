@@ -10,13 +10,15 @@ export interface HintItem {
   label: string;
 }
 
-/** What decides the hints: whether the shell is busy, whether the "Open in" menu is open, the search mode, a kept search, and the archived toggle. */
+/** What decides the hints: whether the shell is busy, whether the "Open in" menu is open, the search mode, a kept search, the archived toggle, and whether the list shows a folder (`s` then goes to the whole machine) or the whole machine. */
 export interface HintState {
   active: boolean;
   menu: boolean;
   searching: boolean;
   query: string;
   showArchived: boolean;
+  /** True while the list is scoped to a folder, false while it shows the whole machine. */
+  scoped: boolean;
 }
 
 /** Between two hints: a dim middle dot with a space each side. */
@@ -26,11 +28,13 @@ export const HINT_INDENT = " ";
 
 /**
  * The keys in the order they are dropped when the line is too narrow: the first is the first to go,
- * the last (`q`, and `ctrl+c` while busy) the last. Movement goes before open and search. An item is
- * ranked by its short keys when it has them, because it is dropped only after it has been shortened
- * (`↑↓ jk` in the list, `↑↓` while searching). A key that is not listed is never dropped before a listed one.
+ * the last (`q`, and `ctrl+c` while busy) the last. The movement hint is shortened first, then `r`,
+ * `s`, and `a` go, and only then the movement hint (so movement stays visible at 80 columns), then
+ * `o`, `esc`, `/`, and `enter`. In the menu `1-9` goes before its movement hint. An item is ranked by
+ * its short keys when it has them, because it is dropped only after it has been shortened (`↑↓ jk` in
+ * the list and the menu, `↑↓` while searching). A key that is not listed is never dropped before a listed one.
  */
-export const HINT_DROP_ORDER: readonly string[] = ["↑↓ jk", "↑↓", "1-9", "r", "a", "o", "esc", "/", "enter", "q", "ctrl+c"];
+export const HINT_DROP_ORDER: readonly string[] = ["r", "s", "a", "1-9", "↑↓ jk", "↑↓", "o", "esc", "/", "enter", "q", "ctrl+c"];
 
 const MOVE_LIST: HintItem = { keys: "↑↓ jk pgup pgdn g/G", shortKeys: "↑↓ jk", label: "move" };
 /** While searching letters are text, so only the arrows and the page keys move the selection. */
@@ -45,7 +49,7 @@ const MENU_HINTS: readonly HintItem[] = [
 ];
 
 /** The hints that apply in the current mode. */
-export function hintItems({ active, menu, searching, query, showArchived }: HintState): HintItem[] {
+export function hintItems({ active, menu, searching, query, showArchived, scoped }: HintState): HintItem[] {
   if (!active) return [{ keys: "ctrl+c", label: "quit" }];
   if (menu) return [...MENU_HINTS];
   if (searching) {
@@ -61,6 +65,7 @@ export function hintItems({ active, menu, searching, query, showArchived }: Hint
     { keys: "/", label: "search" },
     ...(query !== "" ? [{ keys: "esc", label: "clear" }] : []),
     { keys: "a", label: showArchived ? "hide archived" : "archived" },
+    { keys: "s", label: scoped ? "global" : "scoped" },
     { keys: "r", label: "sync" },
     MOVE_LIST,
     { keys: "q", label: "quit" },

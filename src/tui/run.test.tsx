@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink";
 import { runTui } from "./run.js";
 import type { TuiProps } from "./app.js";
+import { GLOBAL_SCOPE } from "../../test/tui-fixtures.js";
 
 vi.mock("ink", () => ({ render: vi.fn(() => ({ waitUntilExit: async () => undefined })) }));
 
 const props: TuiProps = {
-  entries: [], notices: [], reload: async () => ({ entries: [], notices: [] }), open: async () => "", prepare: async () => ({ refusal: "x" }), home: "/home/me",
+  entries: [], notices: [], reload: async () => ({ entries: [], notices: [] }), open: async () => "", prepare: async () => ({ refusal: "x" }), home: "/home/me", scope: GLOBAL_SCOPE,
   tmux: { available: false, reason: "not inside tmux" }, openTmux: async () => "",
   iterm: { available: false, reason: "not in iTerm2" }, openIterm: async () => "",
 };

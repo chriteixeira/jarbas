@@ -7,6 +7,8 @@ import type { OpenInTmux, TmuxAvailability, TmuxMode } from "../launch/tmux.js";
 import { newTabTarget, openTargets } from "./open-targets.js";
 import type { OpenTarget, OpenTargetId } from "./open-targets.js";
 import type { TuiResult } from "./result.js";
+import { startingView } from "./scope.js";
+import type { ScopeStart } from "./scope.js";
 import { SessionList } from "./session-list.js";
 
 /** What the screen shows: the catalog entries and the notices from the sync that loaded them. */
@@ -37,7 +39,9 @@ export interface TuiProps extends TuiData {
   width?: number;
   /** Time zone of the date column. Defaults to the system zone. */
   timeZone?: string;
-  /** Home directory, shown as `~` in the Details box. The CLI passes its injected home. */
+  /** The scope folder and how it was asked for. The screen starts on it, or on the whole machine (see `startingView`). */
+  scope: ScopeStart;
+  /** Home directory, shown as `~` in the Details box and the Sessions title. The CLI passes its injected home. */
   home: string;
   /** How long quitting waits for a reload that is still writing, in milliseconds. Defaults to `QUIT_WAIT_MS`; tests pass a small number. */
   quitWaitMs?: number;
@@ -63,6 +67,7 @@ export const STATUS = {
   synced: "Sync finished.",
   reloadFailed: "Sync again failed: the catalog could not be read.",
   noNewTab: "No new-tab target is available here.",
+  noneHere: "No sessions in this folder, so all sessions are shown.",
 } as const;
 
 const joinNotices = (notices: string[]): string => notices.join("  ");
@@ -80,11 +85,13 @@ interface MenuState {
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Mirante.
  */
-export function App({ entries: initialEntries, notices, reload, open, prepare, tmux, openTmux, iterm, openIterm, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, reload, open, prepare, tmux, openTmux, iterm, openIterm, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
-  const [status, setStatus] = useState(joinNotices(notices));
+  // Decided once, from the entries the screen starts with: a later reload never moves the view.
+  const [view] = useState(() => startingView(initialEntries, scope));
+  const [status, setStatus] = useState(() => joinNotices(view.fellBack ? [STATUS.noneHere, ...notices] : notices));
   const [busy, setBusy] = useState<string | undefined>(undefined);
   const [menu, setMenu] = useState<MenuState | undefined>(undefined);
   // Set and cleared with the menu state, synchronously. Keys that arrive in the same tick as `o` still
@@ -254,6 +261,7 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
   return (
     <SessionList
       entries={entries}
+      scope={{ folder: scope.folder, global: view.global }}
       height={height ?? rows}
       width={width ?? columns}
       home={home}

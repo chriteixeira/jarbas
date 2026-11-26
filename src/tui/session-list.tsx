@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { Key } from "ink";
 import type { CatalogEntry } from "../catalog/catalog.js";
@@ -15,6 +15,7 @@ import { screenLayout } from "./layout.js";
 import { OpenMenu } from "./open-menu.js";
 import type { OpenTarget } from "./open-targets.js";
 import { PANEL_FRAME_WIDTH, Panel } from "./panel.js";
+import { hasSessionsIn, scopeLabel } from "./scope.js";
 import { scrollTop } from "./window.js";
 
 /** The "Open in" menu while it is open. Its presence turns the list's keys off and shows the menu where the Details box would be. */
@@ -24,9 +25,18 @@ export interface MenuView {
   onClose: () => void;
 }
 
+/** The scope the list starts in. The list keeps the current one itself and `s` switches it. */
+export interface ScopeView {
+  /** The scope folder, as a real path. The list shows it, and its sessions, while it is scoped. */
+  folder: string;
+  /** True to start on the whole machine. */
+  global: boolean;
+}
+
 export interface SessionListProps {
   /** Every catalog entry. The screen decides which ones to show. */
   entries: CatalogEntry[];
+  scope: ScopeView;
   /** Rows the whole screen may use: the Sessions and Details boxes, the status line, and the key hints. */
   height: number;
   /** Columns of the terminal. The boxes take the full width and the rows are cut and padded to fit inside. */
@@ -52,8 +62,9 @@ export interface SessionListProps {
   onQuit: () => void;
 }
 
-function emptyText(entries: CatalogEntry[], query: string): string {
+function emptyText(entries: CatalogEntry[], query: string, scopedFolder: string | undefined): string {
   if (!entries.some((entry) => !entry.missing)) return "No sessions. Quit and run `mirante sync` to find them.";
+  if (scopedFolder !== undefined && !hasSessionsIn(entries, scopedFolder)) return "No sessions in this folder. Press s to show all.";
   if (query !== "") return "No session matches the search.";
   return "No sessions to show. Press a to show archived ones.";
 }
@@ -81,14 +92,19 @@ function Cells({ cells, agentTint, projectDim }: { cells: RowCells; agentTint?: 
  * The session list screen. It owns its selection, its scroll window, its search, and its keys.
  * Only the rows that fit are drawn, and every row is exactly one line.
  */
-export function SessionList({ entries, height, width, home, timeZone, status, active, menu, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onReload, onQuit }: SessionListProps) {
+export function SessionList({ entries, scope, height, width, home, timeZone, status, active, menu, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onReload, onQuit }: SessionListProps) {
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [global, setGlobal] = useState(scope.global);
+  // The view as the last `s` left it. State only changes after a render, so two presses that arrive
+  // before it would both read the same value and cancel into one switch.
+  const globalNow = useRef(scope.global);
   const [selection, setSelection] = useState<Selection>({ index: 0 });
   const [storedTop, setStoredTop] = useState(0);
 
-  const items = visibleEntries(entries, { query, showArchived });
+  const folder = global ? undefined : scope.folder;
+  const items = visibleEntries(entries, { query, showArchived, folder });
   const layout = screenLayout(height, menu?.targets.length);
   const listHeight = layout.rows;
   /** Columns inside the boxes. */
@@ -109,6 +125,24 @@ export function SessionList({ entries, height, width, home, timeZone, status, ac
     setQuery(next);
     setSelection({ index: 0 });
     setStoredTop(0);
+  }
+
+  /**
+   * `s`: switches between the scope folder and the whole machine. The search and the archived toggle
+   * stay. The selection stays on the same session when it is still shown, otherwise it goes to the first row.
+   */
+  function toggleScope(current: CatalogEntry | undefined): void {
+    const wasGlobal = globalNow.current;
+    const nextFolder = wasGlobal ? scope.folder : undefined;
+    const stays = current !== undefined && visibleEntries(entries, { query, showArchived, folder: nextFolder }).some((item) => item.id === current.id);
+    if (stays) {
+      setSelection({ id: current.id, index: selected });
+    } else {
+      setSelection({ index: 0 });
+      setStoredTop(0);
+    }
+    globalNow.current = !wasGlobal;
+    setGlobal(!wasGlobal);
   }
 
   function searchKey(input: string, key: Key): void {
@@ -148,6 +182,7 @@ export function SessionList({ entries, height, width, home, timeZone, status, ac
     else if (input === "o") { if (current) onOpenMenu(current); }
     else if (input === "/") setSearching(true);
     else if (input === "a") setShowArchived((shown) => !shown);
+    else if (input === "s") toggleScope(current);
     else if (input === "r") onReload();
     else if (input === "q") onQuit();
   }
@@ -169,10 +204,10 @@ export function SessionList({ entries, height, width, home, timeZone, status, ac
   const right = printable(borderRight(selected, items.length, showArchived, query, searching));
   return (
     <Box flexDirection="column" width={width} height={Math.max(0, height)}>
-      <Panel title="Sessions" right={right} width={width} rows={listHeight + Number(layout.header) + Number(layout.rule)} framed={layout.borders}>
+      <Panel title="Sessions" detail={printable(scopeLabel(scope.folder, global, home))} right={right} width={width} rows={listHeight + Number(layout.header) + Number(layout.rule)} framed={layout.borders}>
         {layout.header && <Text bold={HEADER_STYLE.bold} color={HEADER_STYLE.color} wrap="truncate">{"  "}<Cells cells={rowCells(HEADER_PARTS, inner, longest)} projectDim={false} /></Text>}
         {layout.rule && <Text dimColor wrap="truncate">{"─".repeat(inner)}</Text>}
-        {rows.length === 0 && listHeight > 0 && <Text dimColor wrap="truncate">{emptyText(entries, query)}</Text>}
+        {rows.length === 0 && listHeight > 0 && <Text dimColor wrap="truncate">{emptyText(entries, query, folder)}</Text>}
         {rows.map(({ entry, parts }, offset) => {
           const isSelected = top + offset === selected;
           const style = rowStyle(isSelected);
@@ -192,7 +227,7 @@ export function SessionList({ entries, height, width, home, timeZone, status, ac
         </Panel>
       )}
       {layout.status && <Text wrap="truncate" dimColor={!searching}>{searching ? `/${printable(query)}_` : printable(status) || " "}</Text>}
-      {layout.hints && <HintLine items={fitHints(hintItems({ active, menu: menu !== undefined, searching, query, showArchived }), width)} />}
+      {layout.hints && <HintLine items={fitHints(hintItems({ active, menu: menu !== undefined, searching, query, showArchived, scoped: !global }), width)} />}
     </Box>
   );
 }

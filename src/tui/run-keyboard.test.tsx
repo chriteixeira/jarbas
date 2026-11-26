@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Text, render, useApp, useInput } from "ink";
 import { RENDER_OPTIONS, enterRawMode, runTui } from "./run.js";
 import type { TuiProps } from "./app.js";
+import { GLOBAL_SCOPE } from "../../test/tui-fixtures.js";
 
 /**
  * Pins what Ink 8 does with the kitty keyboard protocol under the options the real screen uses, so an
@@ -96,7 +97,7 @@ function start() {
 
 const props: TuiProps = {
   entries: [], notices: [], reload: async () => ({ entries: [], notices: [] }), open: async () => "", prepare: async () => ({ refusal: "x" }),
-  home: "/home/me", height: 24, width: 80, tmux: { available: false, reason: "not inside tmux" }, openTmux: async () => "",
+  home: "/home/me", scope: GLOBAL_SCOPE, height: 24, width: 80, tmux: { available: false, reason: "not inside tmux" }, openTmux: async () => "",
   iterm: { available: false, reason: "not in iTerm2" }, openIterm: async () => "",
 };
 

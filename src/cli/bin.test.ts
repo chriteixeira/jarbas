@@ -101,6 +101,29 @@ describe("bin/mirante entry point", () => {
     expect(await fs.readdir(home)).toEqual([]);
   }, 30_000);
 
+  it("prints help for bare mirante with only the tui options when not on a terminal", async () => {
+    for (const args of [["--global"], ["--path", "."]]) {
+      const result = await run(args);
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain("Usage: mirante");
+      expect(await fs.readdir(home)).toEqual([]);
+    }
+  }, 30_000);
+
+  it("reports a --path without a value as a missing argument, also when not on a terminal", async () => {
+    const result = await run(["--path"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe("error: option '--path <folder>' argument missing\n");
+    expect(await fs.readdir(home)).toEqual([]);
+  }, 30_000);
+
+  it("refuses --global together with --path, before the terminal check, with a fixed one-line error", async () => {
+    const result = await run(["tui", "--global", "--path", "/some/where"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe("ERROR: --global and --path cannot be used together\n");
+    expect(await fs.readdir(home)).toEqual([]);
+  }, 30_000);
+
   it("refuses mirante tui when not on a terminal, before syncing or starting anything", async () => {
     const result = await run(["tui"]);
     expect(result.code).toBe(1);

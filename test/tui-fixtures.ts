@@ -2,8 +2,12 @@ import { EventEmitter } from "node:events";
 import { render as inkRender } from "ink";
 import type { ReactElement } from "react";
 import type { CatalogEntry } from "../src/catalog/catalog.js";
+import type { ScopeStart } from "../src/tui/scope.js";
 
 let counter = 0;
+
+/** The whole machine, with `/work` as the folder `s` goes back to: the scope most TUI tests draw, so every entry is shown. */
+export const GLOBAL_SCOPE: ScopeStart = { folder: "/work", mode: "global" };
 
 /** A valid catalog entry for tests. Every call gets a new id. Pass only the fields the test cares about. */
 export function entry(overrides: Partial<CatalogEntry> = {}): CatalogEntry {

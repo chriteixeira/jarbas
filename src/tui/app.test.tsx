@@ -10,7 +10,7 @@ import { tmuxAvailability } from "../launch/tmux.js";
 import type { OpenInTmux, TmuxAvailability } from "../launch/tmux.js";
 import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { ARROW_DOWN, ARROW_UP, CTRL_C, ENTER, ESCAPE, cleanupUntilExit, entry, press, renderUntilExit, tick } from "../../test/tui-fixtures.js";
+import { ARROW_DOWN, ARROW_UP, CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, cleanupUntilExit, entry, press, renderUntilExit, tick } from "../../test/tui-fixtures.js";
 import { App, STATUS } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 import { isTuiResult } from "./result.js";
@@ -44,7 +44,7 @@ function draw(props: Partial<TuiProps> = {}) {
   const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "the test did not expect a check" }));
   const openTmux = vi.fn<OpenInTmux>(async () => "the test did not expect a tmux open");
   const openIterm = vi.fn<OpenInIterm>(async () => "the test did not expect an iTerm2 open");
-  const view = render(<App entries={[]} notices={[]} reload={reload} open={open} prepare={prepare} tmux={OUTSIDE} openTmux={openTmux} iterm={NOT_ITERM} openIterm={openIterm} height={8} width={80} timeZone="UTC" home="/home/me" {...props} />);
+  const view = render(<App entries={[]} notices={[]} reload={reload} open={open} prepare={prepare} tmux={OUTSIDE} openTmux={openTmux} iterm={NOT_ITERM} openIterm={openIterm} height={8} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />);
   const frame = (): string => view.lastFrame() ?? "";
   const selected = (): string => /^│ > .*$/m.exec(frame())?.[0] ?? "";
   return { ...view, reload, open, prepare, openTmux, openIterm, frame, selected };
@@ -94,6 +94,88 @@ describe("App", () => {
     await vi.waitFor(() => {
       expect(view.stdin.listenerCount("readable")).toBe(0);
     });
+  });
+});
+
+describe("App scope", () => {
+  const FOLDER = "/home/me/project/mirante";
+  const here = entry({ title: "Here", projectPath: FOLDER });
+  const elsewhere = entry({ title: "Elsewhere", projectPath: "/work/api" });
+  const title = (view: { frame: () => string }): string => view.frame().split("\n")[0] ?? "";
+
+  it("starts on the scope folder when it has sessions, without a status text", () => {
+    const view = draw({ entries: [here, elsewhere], scope: { folder: FOLDER, mode: "here" }, height: 10 });
+    expect(title(view)).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/1 ─╮$/);
+    expect(view.frame()).not.toContain(STATUS.noneHere);
+    expect(view.frame()).not.toContain("Elsewhere");
+  });
+
+  it("starts on the whole machine, and says so once on the status line, when the default scope has nothing", async () => {
+    const view = draw({ entries: [elsewhere], scope: { folder: FOLDER, mode: "here" }, height: 10 });
+    expect(title(view)).toMatch(/^╭─ Sessions · all ─+ 1\/1 ─╮$/);
+    expect(view.frame()).toContain(STATUS.noneHere);
+    expect(view.frame()).toContain("Elsewhere");
+    // Once: the next status replaces it, and the view stays where it is.
+    await press(view.stdin, "r");
+    await vi.waitFor(() => { expect(view.frame()).toContain(STATUS.synced); });
+    expect(view.frame()).not.toContain(STATUS.noneHere);
+    expect(title(view)).toContain("Sessions · all");
+  });
+
+  it("shows the fixed text before the sync notices", () => {
+    const view = draw({ entries: [elsewhere], scope: { folder: FOLDER, mode: "here" }, notices: ["Discovery is off until you consent."] });
+    expect(view.frame()).toContain(`${STATUS.noneHere}  Discovery is off until you consent.`.slice(0, 78));
+  });
+
+  it("does not claim sessions are shown when the catalog has none, and keeps the sync notice whole", () => {
+    const view = draw({ entries: [], scope: { folder: FOLDER, mode: "here" }, notices: ["Discovery is off until you consent."] });
+    expect(title(view)).toContain("Sessions · all");
+    expect(view.frame()).not.toContain(STATUS.noneHere);
+    expect(view.frame()).toContain("Discovery is off until you consent.");
+  });
+
+  it("treats a folder with only missing sessions as empty", () => {
+    const view = draw({ entries: [entry({ title: "Gone", projectPath: FOLDER, missing: true }), elsewhere], scope: { folder: FOLDER, mode: "here" }, height: 10 });
+    expect(view.frame()).toContain(STATUS.noneHere);
+  });
+
+  it("counts a folder with only archived sessions as having sessions", () => {
+    const view = draw({ entries: [entry({ title: "Old", projectPath: FOLDER, archived: true }), elsewhere], scope: { folder: FOLDER, mode: "here" }, height: 10 });
+    expect(view.frame()).not.toContain(STATUS.noneHere);
+    expect(view.frame()).toContain("No sessions to show. Press a to show archived ones.");
+  });
+
+  it("stays scoped for --path even when the folder has nothing, without the text", () => {
+    const view = draw({ entries: [elsewhere], scope: { folder: FOLDER, mode: "path" }, height: 10 });
+    expect(title(view)).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 0\/0 ─╮$/);
+    expect(view.frame()).not.toContain(STATUS.noneHere);
+    expect(view.frame()).toContain("No sessions in this folder. Press s to show all.");
+  });
+
+  it("starts on the whole machine for --global, without the text, and s goes to the folder", async () => {
+    const view = draw({ entries: [here, elsewhere], scope: { folder: FOLDER, mode: "global" }, height: 10 });
+    expect(title(view)).toMatch(/^╭─ Sessions · all ─+ 1\/2 ─╮$/);
+    expect(view.frame()).not.toContain(STATUS.noneHere);
+    await press(view.stdin, "s");
+    await vi.waitFor(() => { expect(title(view)).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/1 ─╮$/); });
+  });
+
+  it("keeps the view when a reload brings sessions to a folder that had none", async () => {
+    const reload = vi.fn(async (): Promise<TuiData> => ({ entries: [here, elsewhere], notices: [] }));
+    const view = draw({ entries: [elsewhere], scope: { folder: FOLDER, mode: "here" }, reload, height: 10 });
+    await press(view.stdin, "r");
+    await vi.waitFor(() => { expect(view.frame()).toContain(STATUS.synced); });
+    expect(title(view)).toMatch(/^╭─ Sessions · all ─+ 1\/2 ─╮$/);
+  });
+
+  it("keeps the whole catalog behind the scope: a reload shows new sessions of both views", async () => {
+    const later = entry({ title: "Later", projectPath: `${FOLDER}/sub` });
+    const reload = vi.fn(async (): Promise<TuiData> => ({ entries: [here, elsewhere, later], notices: [] }));
+    const view = draw({ entries: [here, elsewhere], scope: { folder: FOLDER, mode: "here" }, reload, height: 10 });
+    await press(view.stdin, "r");
+    await vi.waitFor(() => { expect(title(view)).toMatch(/1\/2 ─╮$/); });
+    expect(view.frame()).toContain("Later");
+    expect(view.frame()).not.toContain("Elsewhere");
   });
 });
 
@@ -531,7 +613,7 @@ describe("App Open in menu", () => {
 function drawExiting(props: Partial<TuiProps> = {}) {
   const items = props.entries ?? [entry({ title: "Alpha", nativeSessionId: "alpha-id", projectPath: "/work/alpha" }), entry({ title: "Beta", nativeSessionId: "beta-id", projectPath: "/work/beta" })];
   const view = renderUntilExit(
-    <App entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })} tmux={OUTSIDE} openTmux={async () => ""} iterm={NOT_ITERM} openIterm={async () => ""} height={24} width={80} timeZone="UTC" home="/home/me" {...props} />,
+    <App entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })} tmux={OUTSIDE} openTmux={async () => ""} iterm={NOT_ITERM} openIterm={async () => ""} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />,
   );
   let exited: { value: unknown } | undefined;
   const done = view.waitUntilExit().then((value) => { exited = { value }; });

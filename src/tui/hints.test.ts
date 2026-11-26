@@ -3,11 +3,11 @@ import { HINT_DROP_ORDER, fitHints, hintItems, hintText } from "./hints.js";
 import type { HintState } from "./hints.js";
 import { cellWidth } from "./text.js";
 
-const list: HintState = { active: true, menu: false, searching: false, query: "", showArchived: false };
+const list: HintState = { active: true, menu: false, searching: false, query: "", showArchived: false, scoped: true };
 
 describe("hintItems", () => {
   it("lists the list keys, with enter open and o open in first and q quit last", () => {
-    expect(hintText(hintItems(list))).toBe(" enter open · o open in · / search · a archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit");
+    expect(hintText(hintItems(list))).toBe(" enter open · o open in · / search · a archived · s global · r sync · ↑↓ jk pgup pgdn g/G move · q quit");
   });
 
   it("says hide archived while archived sessions are shown", () => {
@@ -16,7 +16,7 @@ describe("hintItems", () => {
 
   it("adds how to clear a kept search", () => {
     expect(hintText(hintItems({ ...list, query: "log" }))).toBe(
-      " enter open · o open in · / search · esc clear · a archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit",
+      " enter open · o open in · / search · esc clear · a archived · s global · r sync · ↑↓ jk pgup pgdn g/G move · q quit",
     );
   });
 
@@ -45,6 +45,14 @@ describe("hintItems", () => {
     }
   });
 
+  it("drops r, then s, then a, and only then the movement hint, then o", () => {
+    const rank = (key: string): number => HINT_DROP_ORDER.indexOf(key);
+    expect(rank("r")).toBeLessThan(rank("s"));
+    expect(rank("s")).toBeLessThan(rank("a"));
+    expect(rank("a")).toBeLessThan(rank("↑↓ jk"));
+    expect(rank("↑↓ jk")).toBeLessThan(rank("o"));
+  });
+
   it("drops o open in after r and a but before search", () => {
     const rank = (key: string): number => HINT_DROP_ORDER.indexOf(key);
     expect(rank("o")).toBeGreaterThan(rank("r"));
@@ -53,7 +61,7 @@ describe("hintItems", () => {
   });
 
   it("uses each key once per mode, because the line is keyed by it", () => {
-    for (const state of [list, { ...list, query: "x" }, { ...list, searching: true }, { ...list, menu: true }]) {
+    for (const state of [list, { ...list, scoped: false }, { ...list, query: "x" }, { ...list, searching: true }, { ...list, menu: true }]) {
       const keys = hintItems(state).map((item) => item.keys);
       expect(new Set(keys).size).toBe(keys.length);
     }
@@ -69,10 +77,10 @@ describe("fitHints", () => {
         " ",
         " enter open · q quit",
         " enter open · / search · q quit",
-        " enter open · o open in · / search · a archived · q quit",
-        " enter open · o open in · / search · a archived · r sync · ↑↓ jk move · q quit",
-        " enter open · o open in · / search · a archived · r sync · ↑↓ jk move · q quit",
-        " enter open · o open in · / search · a archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit",
+        " enter open · o open in · / search · ↑↓ jk move · q quit",
+        " enter open · o open in · / search · a archived · ↑↓ jk move · q quit",
+        " enter open · o open in · / search · a archived · s global · ↑↓ jk move · q quit",
+        " enter open · o open in · / search · a archived · s global · r sync · ↑↓ jk move · q quit",
       ],
     },
     "archived shown": {
@@ -81,10 +89,10 @@ describe("fitHints", () => {
         " ",
         " enter open · q quit",
         " enter open · / search · q quit",
-        " enter open · o open in · / search · q quit",
-        " enter open · o open in · / search · a hide archived · r sync · q quit",
-        " enter open · o open in · / search · a hide archived · r sync · q quit",
-        " enter open · o open in · / search · a hide archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit",
+        " enter open · o open in · / search · ↑↓ jk move · q quit",
+        " enter open · o open in · / search · a hide archived · ↑↓ jk move · q quit",
+        " enter open · o open in · / search · a hide archived · ↑↓ jk move · q quit",
+        " enter open · o open in · / search · a hide archived · s global · r sync · ↑↓ jk move · q quit",
       ],
     },
     "kept search": {
@@ -94,9 +102,9 @@ describe("fitHints", () => {
         " enter open · q quit",
         " enter open · / search · q quit",
         " enter open · o open in · / search · esc clear · q quit",
-        " enter open · o open in · / search · esc clear · a archived · r sync · q quit",
-        " enter open · o open in · / search · esc clear · a archived · r sync · q quit",
-        " enter open · o open in · / search · esc clear · a archived · r sync · ↑↓ jk move · q quit",
+        " enter open · o open in · / search · esc clear · ↑↓ jk move · q quit",
+        " enter open · o open in · / search · esc clear · ↑↓ jk move · q quit",
+        " enter open · o open in · / search · esc clear · a archived · s global · ↑↓ jk move · q quit",
       ],
     },
     searching: {
@@ -116,7 +124,7 @@ describe("fitHints", () => {
       expected: [
         " ",
         " enter open",
-        " enter open · 1-9 pick · esc close",
+        " enter open · esc close · ↑↓ jk move",
         " enter open · 1-9 pick · esc close · ↑↓ jk move",
         " enter open · 1-9 pick · esc close · ↑↓ jk move",
         " enter open · 1-9 pick · esc close · ↑↓ jk move",
@@ -135,30 +143,62 @@ describe("fitHints", () => {
     });
   });
 
-  it("uses the long movement form when the whole line fits, exactly 92 cells in the list", () => {
-    const line = " enter open · o open in · / search · a archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
-    expect(cellWidth(line)).toBe(92);
-    expect(hintText(fitHints(hintItems(list), 92))).toBe(line);
-    expect(hintText(fitHints(hintItems(list), 91))).toContain("↑↓ jk move");
+  it("uses the long movement form when the whole line fits, exactly 103 cells in the list", () => {
+    const line = " enter open · o open in · / search · a archived · s global · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
+    expect(cellWidth(line)).toBe(103);
+    expect(hintText(fitHints(hintItems(list), 103))).toBe(line);
+    expect(hintText(fitHints(hintItems(list), 102))).toContain("↑↓ jk move");
   });
 
-  it("keeps every list hint in the short form at 80 columns: the line is 78 cells", () => {
-    const line = " enter open · o open in · / search · a archived · r sync · ↑↓ jk move · q quit";
-    expect(cellWidth(line)).toBe(78);
+  it("keeps the short movement form while the short line fits: 89 cells in the list", () => {
+    const line = " enter open · o open in · / search · a archived · s global · r sync · ↑↓ jk move · q quit";
+    expect(cellWidth(line)).toBe(89);
+    expect(hintText(fitHints(hintItems(list), 89))).toBe(line);
+  });
+
+  it("drops r first and keeps the movement hint at 80 columns: the line is exactly 80 cells", () => {
+    const line = " enter open · o open in · / search · a archived · s global · ↑↓ jk move · q quit";
+    expect(cellWidth(line)).toBe(80);
     expect(hintText(fitHints(hintItems(list), 80))).toBe(line);
+    expect(hintText(fitHints(hintItems(list), 88))).toBe(line);
   });
 
-  it("falls back to the short form before dropping anything, then drops movement first and quit last", () => {
+  it("keeps the short movement hint down to 56 columns in the list, dropping r, then s, then a", () => {
+    const shown = (width: number): string => hintText(fitHints(hintItems(list), width));
+    expect(shown(80)).toBe(" enter open · o open in · / search · a archived · s global · ↑↓ jk move · q quit");
+    expect(shown(70)).toBe(" enter open · o open in · / search · a archived · ↑↓ jk move · q quit");
+    expect(shown(60)).toBe(" enter open · o open in · / search · ↑↓ jk move · q quit");
+    expect(shown(56)).toBe(" enter open · o open in · / search · ↑↓ jk move · q quit");
+    expect(shown(55)).toBe(" enter open · o open in · / search · q quit");
+  });
+
+  it("says scoped instead of global while the list shows the whole machine", () => {
+    expect(hintText(hintItems({ ...list, scoped: false }))).toContain("a archived · s scoped · r sync");
+    expect(hintText(hintItems(list))).toContain("a archived · s global · r sync");
+  });
+
+  it("has no s hint while searching, in the menu, or while busy, because s is text or off there", () => {
+    for (const state of [{ ...list, searching: true }, { ...list, menu: true }, { ...list, active: false }]) {
+      expect(hintItems(state).map((item) => item.keys)).not.toContain("s");
+    }
+  });
+
+  it("falls back to the short form before dropping anything, then drops r, s, a, movement, and quit last", () => {
     const full = hintItems({ ...list, query: "log", showArchived: true });
     const seen: string[][] = [];
     for (let width = 120; width >= 0; width -= 1) {
       const keys = fitHints(full, width).map((item) => item.keys);
       if (JSON.stringify(seen.at(-1)) !== JSON.stringify(keys)) seen.push(keys);
     }
-    expect(seen.map((keys) => keys.length)).toEqual([8, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+    expect(seen.map((keys) => keys.length)).toEqual([9, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
     expect(seen[0]).toContain("↑↓ jk pgup pgdn g/G");
     expect(seen[1]).toContain("↑↓ jk");
-    expect(seen[2]).not.toContain("↑↓ jk");
+    expect(seen[2]).not.toContain("r");
+    expect(seen[3]).not.toContain("s");
+    expect(seen[4]).not.toContain("a");
+    expect(seen[4]).toContain("↑↓ jk");
+    expect(seen[5]).not.toContain("↑↓ jk");
+    expect(seen[6]).not.toContain("o");
     expect(seen.at(-2)).toEqual(["q"]);
     expect(seen.at(-3)).toEqual(["enter", "q"]);
   });
@@ -169,6 +209,11 @@ describe("fitHints", () => {
         expect(cellWidth(hintText(fitHints(hintItems(state), width)))).toBeLessThanOrEqual(Math.max(width, 1));
       }
     }
+  });
+
+  it("keeps the movement hint in the menu until `1-9` is gone, and in search mode as before", () => {
+    expect(hintText(fitHints(hintItems({ ...list, menu: true }), 36))).toBe(" enter open · esc close · ↑↓ jk move");
+    expect(hintText(fitHints(hintItems({ ...list, searching: true }), 33))).toBe(" enter keep · esc clear · ↑↓ move");
   });
 
   it("keeps the original order and returns nothing when nothing fits", () => {

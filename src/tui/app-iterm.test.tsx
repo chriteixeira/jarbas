@@ -12,7 +12,7 @@ import type { ItermAvailability, OsascriptSpawn } from "../launch/iterm.js";
 import { encodePayload } from "../launch/native-payload.js";
 import type { NativeRequest } from "../launch/native-payload.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { ENTER, entry, press } from "../../test/tui-fixtures.js";
+import { ENTER, GLOBAL_SCOPE, entry, press } from "../../test/tui-fixtures.js";
 import { App } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 
@@ -49,7 +49,7 @@ function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
   const props: TuiProps = {
     entries: items, notices: [], reload: async (): Promise<TuiData> => ({ entries: items, notices: [] }), open,
     prepare: env.prepare, tmux: { available: false, reason: "not inside tmux" }, openTmux,
-    iterm: env.iterm, openIterm: env.openIterm, height: 24, width: 80, timeZone: "UTC", home: "/home/me",
+    iterm: env.iterm, openIterm: env.openIterm, height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
   };
   const view = render(<App {...props} />);
   const frame = (): string => view.lastFrame() ?? "";

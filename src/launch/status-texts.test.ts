@@ -46,6 +46,12 @@ describe("fixed status texts", () => {
     expect(texts.length).toBeGreaterThan(40);
   });
 
+  it("has the text for a start in the whole machine, without a path", () => {
+    expect(STATUS.noneHere).toBe("No sessions in this folder, so all sessions are shown.");
+    expect(texts.map(([name]) => name)).toContain("STATUS.noneHere");
+    expect(STATUS.noneHere).not.toMatch(/[/~\\]/);
+  });
+
   it.each(texts)("fits an 80 column status line: %s", (_name, text) => {
     expect(text.length).toBeLessThanOrEqual(MAX_STATUS_WIDTH);
   });

@@ -90,4 +90,60 @@ describe("entryArgs", () => {
   it("treats a value that looks like a command as the option's value", () => {
     expect(entryArgs(["--catalog", "list"], true)).toEqual(["--catalog", "list", "tui"]);
   });
+
+  describe("with the tui options", () => {
+    it("routes bare --global and --path to tui, with the command in front of its options", () => {
+      expect(entryArgs(["--global"], true)).toEqual(["tui", "--global"]);
+      expect(entryArgs(["--path", "x"], true)).toEqual(["tui", "--path", "x"]);
+      expect(entryArgs(["--path=x"], true)).toEqual(["tui", "--path=x"]);
+    });
+
+    it("keeps --catalog and --config in front of the command, in any order", () => {
+      expect(entryArgs(["--catalog", "c.json", "--global"], true)).toEqual(["--catalog", "c.json", "tui", "--global"]);
+      expect(entryArgs(["--global", "--catalog", "c.json", "--config=k.json"], true)).toEqual(["--catalog", "c.json", "--config=k.json", "tui", "--global"]);
+      expect(entryArgs(["--path", "x", "--config", "k.json"], true)).toEqual(["--config", "k.json", "tui", "--path", "x"]);
+    });
+
+    it("leaves both together to the command, which reports the conflict", () => {
+      expect(entryArgs(["--global", "--path", "x"], true)).toEqual(["tui", "--global", "--path", "x"]);
+    });
+
+    it("takes the word after --path as its value, even when it looks like a command or an option", () => {
+      expect(entryArgs(["--path", "list"], true)).toEqual(["tui", "--path", "list"]);
+      expect(entryArgs(["--path", "--global"], true)).toEqual(["tui", "--path", "--global"]);
+    });
+
+    it("lets Commander report a --path without a value, with tui in front of it", () => {
+      expect(entryArgs(["--path"], true)).toEqual(["tui", "--path"]);
+      expect(entryArgs(["--catalog", "c.json", "--path"], true)).toEqual(["--catalog", "c.json", "tui", "--path"]);
+    });
+
+    it("prints help without a terminal, as for bare mirante", () => {
+      expect(entryArgs(["--global"], false)).toBeUndefined();
+      expect(entryArgs(["--path", "x"], false)).toBeUndefined();
+      expect(entryArgs(["--path=x", "--catalog", "c.json"], false)).toBeUndefined();
+    });
+
+    it("reaches Commander for a --path without a value, also without a terminal", () => {
+      expect(entryArgs(["--path"], false)).toEqual(["tui", "--path"]);
+      expect(entryArgs(["--catalog", "c.json", "--path"], false)).toEqual(["--catalog", "c.json", "tui", "--path"]);
+      expect(entryArgs(["--global", "--path"], false)).toEqual(["tui", "--global", "--path"]);
+    });
+
+    it("leaves a command, another flag, or a misspelt option unchanged", () => {
+      for (const terminal of [true, false]) {
+        expect(entryArgs(["tui", "--global"], terminal)).toEqual(["tui", "--global"]);
+        expect(entryArgs(["list", "--path", "x"], terminal)).toEqual(["list", "--path", "x"]);
+        expect(entryArgs(["--global", "list"], terminal)).toEqual(["--global", "list"]);
+        expect(entryArgs(["--global", "--bogus"], terminal)).toEqual(["--global", "--bogus"]);
+        expect(entryArgs(["--global=yes"], terminal)).toEqual(["--global=yes"]);
+        expect(entryArgs(["--here"], terminal)).toEqual(["--here"]);
+        expect(entryArgs(["--catalog", "c.json", "--global", "--help"], terminal)).toEqual(["--catalog", "c.json", "--global", "--help"]);
+      }
+    });
+
+    it("still leaves a global option without a value alone, also next to a tui option", () => {
+      expect(entryArgs(["--global", "--catalog"], true)).toEqual(["--global", "--catalog"]);
+    });
+  });
 });

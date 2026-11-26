@@ -43,6 +43,8 @@ During development you can run the TypeScript source with `pnpm mirante <command
 
 Run `mirante` on a terminal to open the terminal UI. It is the same as `mirante tui`.
 
+The UI shows the sessions of the folder you started it in and everything below it. If that folder has none, it starts with all sessions and says so on the status line. `mirante --global` (or `mirante tui --global`) shows the entire machine, and `mirante --path <folder>` shows another folder and below. Press `s` to switch between that folder and all sessions. Sync is always for the whole machine; the folder only filters what the screen shows.
+
 The first time, run `mirante sync`. It asks for your consent for each provider, then adds the sessions it finds to the catalog. After that, `mirante list` and the UI start-up sync on their own while sync mode is `auto`. IDs for the CLI commands come from `mirante list`.
 
 ### Keys
@@ -56,6 +58,7 @@ The first time, run `mirante sync`. It asks for your consent for each provider, 
 | Enter | Open the session here, then return to the list |
 | `o` | Open the "Open in" menu (here, here and quit, tmux window or split, iTerm2 tab or window) |
 | `a` | Show or hide archived sessions |
+| `s` | Switch between the folder and all sessions. The search and the archived toggle stay |
 | `r` | Sync and reload the list, also in manual sync mode |
 | `q`, Ctrl+C | Quit. While `r` is syncing, Ctrl+C waits up to 6 seconds for the write to finish; press it again to quit at once. |
 
@@ -67,7 +70,7 @@ Ctrl+Enter (open here and quit) and Shift+Enter (open in a new tmux window or iT
 
 | Command | What it does |
 | --- | --- |
-| `mirante tui` | Open the terminal UI. Bare `mirante` on a terminal does the same. |
+| `mirante tui` | Open the terminal UI for the current folder and below. Bare `mirante` on a terminal does the same, also with `--global` or `--path`. |
 | `mirante sync` | Find Claude Code and Codex sessions and add them to the catalog. Asks for consent once per provider. Never imports projects in temporary directories. |
 | `mirante list` | List catalog entries. Archived ones are hidden unless you use `--all`. Syncs first when sync mode is `auto`. |
 | `mirante show <id>` | Show one entry by its Mirante ID. |
@@ -90,6 +93,8 @@ Providers are `claude-code` and `codex`.
 | --- | --- | --- |
 | `--catalog <path>` | all commands | Use another catalog file. Default `~/.mirante/catalog.json`. |
 | `--config <path>` | all commands | Use another config file. Default `~/.mirante/config.json`. It does not follow `--catalog`. |
+| `--global` | `tui` | Show the sessions of the entire machine, not only the current folder. Cannot be used with `--path`. |
+| `--path <folder>` | `tui` | Show the sessions of this folder and below. The folder must exist. |
 | `--search <text>` | `list` | Match text in the Mirante ID, provider, native session ID, project path, your title, the provider title, or the purpose. Ignores case. It does not match the branch. |
 | `--provider <provider>` | `list` | Show only `claude-code` or `codex`. |
 | `--project <dir>` | `list` | Show only one project. The directory must exist. |

@@ -11,7 +11,8 @@ import type { ChildOutcome } from "../launch/spawn.js";
 import type { SessionLister } from "../providers/types.js";
 import type { TuiProps } from "../tui/app.js";
 import type { TuiResult } from "../tui/result.js";
-import { NOT_A_TERMINAL, TUI_HINT } from "./tui.js";
+import { entryArgs } from "./program.js";
+import { NOT_A_TERMINAL, PATH_NOT_A_DIRECTORY, SCOPE_CONFLICT, TUI_HINT } from "./tui.js";
 
 const harness = new CliHarness();
 beforeEach(async () => {
@@ -377,5 +378,117 @@ describe("mirante tui, iTerm2 targets", () => {
     const props = await openTui({ osascriptSpawn, self: built, isFile: async () => true });
     expect(await props.openIterm(REQUEST, "window")).toBe("Cannot open in iTerm2: the new window could not be created.");
     expect(osascriptSpawn).not.toHaveBeenCalled();
+  });
+});
+
+describe("mirante tui, scope", () => {
+  /** Runs `tui` with its own options after the command and returns the props the screen received. */
+  async function openScoped(deps: Parameters<CliHarness["program"]>[0], ...tuiArgs: string[]): Promise<TuiProps> {
+    const runTui = vi.fn<(props: TuiProps) => Promise<TuiResult | undefined>>(async () => undefined);
+    await run({ runTui, isTerminal: () => true, ...deps }, "tui", ...tuiArgs);
+    const props = runTui.mock.calls[0]?.[0];
+    if (!props) throw new Error("the screen was not started");
+    return props;
+  }
+
+  async function folder(name: string): Promise<string> {
+    const directory = path.join(harness.project, name);
+    await fs.mkdir(directory, { recursive: true });
+    return fs.realpath(directory);
+  }
+
+  it("starts on the invocation folder by default", async () => {
+    expect((await openScoped({})).scope).toEqual({ folder: harness.project, mode: "here" });
+  });
+
+  it("resolves the invocation folder to its real path, once", async () => {
+    const real = await folder("real");
+    const link = path.join(harness.project, "link");
+    await fs.symlink(real, link);
+    expect((await openScoped({ cwd: link })).scope).toEqual({ folder: real, mode: "here" });
+  });
+
+  it("--global starts on the whole machine and keeps the invocation folder for the s key", async () => {
+    expect((await openScoped({}, "--global")).scope).toEqual({ folder: harness.project, mode: "global" });
+  });
+
+  it("--path takes a folder relative to the invocation directory, as a real path", async () => {
+    const sub = await folder("sub/deeper");
+    expect((await openScoped({}, "--path", "sub/deeper")).scope).toEqual({ folder: sub, mode: "path" });
+    expect((await openScoped({}, `--path=${sub}`)).scope).toEqual({ folder: sub, mode: "path" });
+    expect((await openScoped({}, "--path", ".")).scope).toEqual({ folder: harness.project, mode: "path" });
+    expect((await openScoped({}, "--path", "sub/../sub/deeper/")).scope).toEqual({ folder: sub, mode: "path" });
+  });
+
+  it("--path follows a symbolic link to the real folder", async () => {
+    const real = await folder("real");
+    await fs.symlink(real, path.join(harness.project, "link"));
+    expect((await openScoped({}, "--path", "link")).scope).toEqual({ folder: real, mode: "path" });
+  });
+
+  it("refuses --path for a missing folder, a file, or an empty value, before syncing, with a fixed text", async () => {
+    await grant();
+    await fs.writeFile(path.join(harness.project, "a-file"), "x");
+    for (const value of ["missing-folder", "a-file", "", "bad\u001b[31mname"]) {
+      const runTui = vi.fn(async () => undefined);
+      const { lister, list } = fakeLister([discovered("s1")]);
+      const failure = await run({ runTui, isTerminal: () => true, listers: [lister] }, "tui", "--path", value).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(Error);
+      expect((failure as Error).message).toBe(PATH_NOT_A_DIRECTORY);
+      expect(runTui).not.toHaveBeenCalled();
+      expect(list).not.toHaveBeenCalled();
+    }
+  });
+
+  it("refuses --global with --path, in either order, before the terminal check and any sync", async () => {
+    await grant();
+    for (const args of [["--global", "--path", "."], ["--path", ".", "--global"]]) {
+      const runTui = vi.fn(async () => undefined);
+      const { lister, list } = fakeLister([discovered("s1")]);
+      await expect(run({ runTui, isTerminal: () => false, listers: [lister] }, "tui", ...args)).rejects.toThrow(SCOPE_CONFLICT);
+      expect(runTui).not.toHaveBeenCalled();
+      expect(list).not.toHaveBeenCalled();
+    }
+  });
+
+  it("reports --path without a value as a missing argument", async () => {
+    await expect(run({ runTui: vi.fn(), isTerminal: () => true }, "tui", "--path")).rejects.toThrow("argument missing");
+  });
+
+  it("still syncs globally and hands the screen every entry, whatever the scope", async () => {
+    await grant();
+    const inside = await folder("inside");
+    const { lister, list } = fakeLister([discovered("in", { projectPath: inside }), discovered("out", { projectPath: harness.project })]);
+    for (const args of [[], ["--global"], ["--path", "inside"]]) {
+      const props = await openScoped({ listers: [lister] }, ...args);
+      expect(props.entries.map((item) => item.nativeSessionId).sort()).toEqual(["in", "out"]);
+    }
+    expect(list).toHaveBeenCalledTimes(3);
+    const again = await (await openScoped({ listers: [lister] }, "--path", "inside")).reload();
+    expect(again.entries).toHaveLength(2);
+  });
+
+  it("works on bare mirante: the entry arguments run the same command", async () => {
+    const sub = await folder("sub");
+    for (const [words, scope] of [
+      [["--global"], { folder: harness.project, mode: "global" }],
+      [["--path", "sub"], { folder: sub, mode: "path" }],
+      [["--catalog", "other.json", "--global"], { folder: harness.project, mode: "global" }],
+    ] as const) {
+      const routed = entryArgs([...words], true) ?? [];
+      const runTui = vi.fn<(props: TuiProps) => Promise<TuiResult | undefined>>(async () => undefined);
+      await run({ runTui, isTerminal: () => true }, ...routed);
+      expect(runTui.mock.calls[0]?.[0].scope).toEqual(scope);
+    }
+  });
+
+  it("is a tui option only: list and the other commands do not take it", async () => {
+    await expect(run({}, "list", "--global")).rejects.toThrow("unknown option '--global'");
+    await expect(run({}, "list", "--path", ".")).rejects.toThrow("unknown option '--path'");
+    await expect(run({}, "sync", "--global")).rejects.toThrow("unknown option '--global'");
+  });
+
+  it("has no --here option", async () => {
+    await expect(run({ runTui: vi.fn(), isTerminal: () => true }, "tui", "--here")).rejects.toThrow("unknown option '--here'");
   });
 });

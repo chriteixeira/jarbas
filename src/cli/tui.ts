@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import type { Command } from "commander";
+import { canonicalProject } from "../catalog/catalog.js";
 import { DETECT_TIMEOUT_MS, createOpener, createPreparer, describeOutcome, exitCodeFor, runGuarded } from "../launch/open.js";
 import type { LauncherDeps } from "../launch/open.js";
 import { OSASCRIPT_PATH, createItermOpener, itermAvailability } from "../launch/iterm.js";
@@ -10,7 +11,9 @@ import { spawnNative } from "../launch/spawn.js";
 import { TMUX_PROGRAM, createTmuxOpener, detectTmux } from "../launch/tmux.js";
 import { spawnTmux } from "../launch/tmux-spawn.js";
 import { detectCli } from "../providers/cli-detect.js";
+import { canonicalIfExists } from "../storage/paths.js";
 import type { TuiData } from "../tui/app.js";
+import type { ScopeStart } from "../tui/scope.js";
 import { runTui } from "../tui/run.js";
 import type { CliContext } from "./context.js";
 import { syncNotices } from "./sync.js";
@@ -18,6 +21,31 @@ import { syncNotices } from "./sync.js";
 export const NOT_A_TERMINAL = "mirante tui needs an interactive terminal";
 /** The no-consent hint inside the TUI. `tui` has no --no-sync, so unlike the `list` hint it does not mention it. */
 export const TUI_HINT = "Discovery is off until you consent. Quit and run `mirante sync` to enable it.";
+
+/** Fixed texts for the scope options. They never carry the path the user typed. */
+export const SCOPE_CONFLICT = "--global and --path cannot be used together";
+export const PATH_NOT_A_DIRECTORY = "--path must be an existing directory";
+
+interface TuiOptions {
+  global?: boolean;
+  path?: string;
+}
+
+/**
+ * The scope folder the screen starts with, as a real path. `--path` is checked like a project directory
+ * (it must exist and be a directory, a relative path resolves from the invocation directory). Without it
+ * the invocation directory is used, also for `--global`, where it is the folder `s` switches to.
+ */
+async function resolveScope(context: CliContext, opts: TuiOptions): Promise<ScopeStart> {
+  if (opts.path !== undefined) {
+    try {
+      return { folder: await canonicalProject(opts.path, context.cwd), mode: "path" };
+    } catch (error) {
+      throw new Error(PATH_NOT_A_DIRECTORY, { cause: error });
+    }
+  }
+  return { folder: await canonicalIfExists(context.cwd), mode: opts.global ? "global" : "here" };
+}
 
 /**
  * The iTerm2 availability. osascript is looked for only on macOS inside iTerm2, and the files that
@@ -32,15 +60,20 @@ async function detectIterm(context: CliContext): Promise<{ iterm: ItermAvailabil
 
 /**
  * `mirante tui`, also what bare `mirante` runs on a terminal: syncs the same way `list` does, then
- * shows the session list until the user quits. Sync notices go to the status line, never to stderr,
+ * shows the session list until the user quits. The list shows the sessions of the folder it was started
+ * in and everything below it, `--path` picks another folder, `--global` the whole machine. The sync is global either way. Sync notices go to the status line, never to stderr,
  * because the screen owns the terminal. When the user opens a session with "quit Mirante after", the
  * native CLI runs here, after the screen has gone, and its exit code becomes Mirante's.
  */
 export function registerTui(program: Command, context: CliContext): void {
   program.command("tui")
-    .description("Open the session workspace screen: search sessions and open one in its native CLI. Needs an interactive terminal.")
-    .action(context.action(async (_opts: unknown, command: Command) => {
+    .description("Open the session workspace screen: search sessions and open one in its native CLI. Shows the sessions of the current folder and below (press s for all of them). Needs an interactive terminal.")
+    .option("--global", "show the sessions of the entire machine, not only this folder")
+    .option("--path <folder>", "show the sessions of this folder and below (must exist; relative to invocation directory)")
+    .action(context.action(async (opts: TuiOptions, command: Command) => {
+      if (opts.global && opts.path !== undefined) throw new Error(SCOPE_CONFLICT);
       if (!context.isTerminal()) throw new Error(NOT_A_TERMINAL);
+      const scope = await resolveScope(context, opts);
       // The start-up sync obeys the sync mode. `r` is an explicit request, so it syncs in manual mode too.
       const load = async (explicit: boolean): Promise<TuiData> => {
         const notices = await syncNotices(context, command, TUI_HINT, explicit);
@@ -53,7 +86,7 @@ export function registerTui(program: Command, context: CliContext): void {
       const tmux = await detectTmux(context.env, () => detectCli(TMUX_PROGRAM, { env: context.env }), context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS);
       const { iterm, selfWords } = await detectIterm(context);
       const result = await (context.deps.runTui ?? runTui)({
-        ...(await load(false)), reload: () => load(true), open: createOpener(launcher), prepare: createPreparer(launcher), home,
+        ...(await load(false)), reload: () => load(true), open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),
       });

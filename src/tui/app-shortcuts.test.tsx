@@ -12,7 +12,7 @@ import { encodePayload } from "../launch/native-payload.js";
 import { createTmuxOpener, tmuxAvailability } from "../launch/tmux.js";
 import type { TmuxAvailability, TmuxSpawn } from "../launch/tmux.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { ALT_Q, ARROW_DOWN, BACKSPACE, CTRL_C, ENTER, ESCAPE, KITTY, PAGE_DOWN, PAGE_UP, cleanupUntilExit, entry, press, renderUntilExit } from "../../test/tui-fixtures.js";
+import { ALT_Q, ARROW_DOWN, BACKSPACE, CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, KITTY, PAGE_DOWN, PAGE_UP, cleanupUntilExit, entry, press, renderUntilExit } from "../../test/tui-fixtures.js";
 import { App, STATUS } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 import { isTuiResult } from "./result.js";
@@ -43,7 +43,7 @@ function setup(tmux: TmuxAvailability, iterm: ItermAvailability, deps: Partial<L
   const props: Omit<TuiProps, "entries"> = {
     notices: [], reload: async (): Promise<TuiData> => ({ entries: [], notices: [] }), open, prepare: vi.fn(createPreparer(launcher)),
     tmux, openTmux: createTmuxOpener(tmux, tmuxSpawn), iterm, openIterm: createItermOpener(iterm, WORDS, osascriptSpawn, undefined),
-    height: 24, width: 80, timeZone: "UTC", home: "/home/me",
+    height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
   };
   return { props, open, nativeSpawn, tmuxSpawn, osascriptSpawn };
 }

@@ -86,4 +86,42 @@ describe("visibleEntries", () => {
     const shown = visibleEntries([claude, codex], { ...all, query });
     expect(titles(shown)).toEqual([query.toLowerCase().startsWith("claude") ? "One" : "Two"]);
   });
+
+  describe("with a scope folder", () => {
+    const entries = [
+      entry({ title: "Exact", projectPath: "/a/proj" }),
+      entry({ title: "Nested", projectPath: "/a/proj/src" }),
+      entry({ title: "Sibling", projectPath: "/a/proj-2" }),
+      entry({ title: "Parent", projectPath: "/a" }),
+      entry({ title: "Elsewhere", projectPath: "/b/proj" }),
+    ];
+    const inFolder = (folder: string | undefined, rest = {}): (string | undefined)[] =>
+      titles(visibleEntries(entries, { ...all, folder, ...rest })).sort();
+
+    it("keeps the folder itself and what is below it, not a sibling that shares the name start", () => {
+      expect(inFolder("/a/proj")).toEqual(["Exact", "Nested"]);
+    });
+
+    it("shows everything when there is no folder", () => {
+      expect(inFolder(undefined)).toEqual(["Elsewhere", "Exact", "Nested", "Parent", "Sibling"]);
+    });
+
+    it("shows everything below the root folder", () => {
+      expect(inFolder("/")).toEqual(["Elsewhere", "Exact", "Nested", "Parent", "Sibling"]);
+    });
+
+    it("combines with the search, the archived toggle, and the hidden missing sessions", () => {
+      const more = [
+        ...entries,
+        entry({ title: "Old nested", projectPath: "/a/proj/old", archived: true }),
+        entry({ title: "Gone nested", projectPath: "/a/proj/gone", missing: true }),
+      ];
+      const shown = (options: Partial<Parameters<typeof visibleEntries>[1]>): (string | undefined)[] =>
+        titles(visibleEntries(more, { ...all, folder: "/a/proj", ...options })).sort();
+      expect(shown({})).toEqual(["Exact", "Nested"]);
+      expect(shown({ showArchived: true })).toEqual(["Exact", "Nested", "Old nested"]);
+      expect(shown({ query: "nest" })).toEqual(["Nested"]);
+      expect(shown({ showArchived: true, query: "nest" })).toEqual(["Nested", "Old nested"]);
+    });
+  });
 });

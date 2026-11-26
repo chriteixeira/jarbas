@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
 import type { CatalogEntry } from "../catalog/catalog.js";
-import { ALT_Q, ARROW_DOWN, ARROW_UP, BACKSPACE, CTRL_A, CTRL_R, ENTER, ESCAPE, KITTY, PAGE_DOWN, PAGE_UP, entry, press } from "../../test/tui-fixtures.js";
+import { ALT_Q, GLOBAL_SCOPE, ARROW_DOWN, ARROW_UP, BACKSPACE, CTRL_A, CTRL_R, ENTER, ESCAPE, KITTY, PAGE_DOWN, PAGE_UP, entry, press } from "../../test/tui-fixtures.js";
 import { NO_SELECTION } from "./details-box.js";
 import { layoutLines, screenLayout } from "./layout.js";
 import { openTargets } from "./open-targets.js";
@@ -9,9 +9,11 @@ import type { OpenTarget } from "./open-targets.js";
 import { SessionList } from "./session-list.js";
 import { cellWidth } from "./text.js";
 
-const LIST_KEYS = " enter open · o open in · / search · a archived · r sync · ↑↓ jk move · q quit";
-const LIST_LONG = " enter open · o open in · / search · a archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
-const FILTER_KEYS = " enter open · o open in · / search · esc clear · a archived · r sync · q quit";
+// The tests draw the whole machine unless they say otherwise, so the hint for `s` is "scoped".
+const LIST_KEYS = " enter open · o open in · / search · a archived · s scoped · ↑↓ jk move · q quit";
+const LIST_100 = " enter open · o open in · / search · a archived · s scoped · r sync · ↑↓ jk move · q quit";
+const LIST_LONG = " enter open · o open in · / search · a archived · s scoped · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
+const FILTER_KEYS = " enter open · o open in · / search · esc clear · ↑↓ jk move · q quit";
 const SEARCH_KEYS = " enter keep · esc clear · ↑↓ pgup pgdn move";
 const BUSY_KEYS = " ctrl+c quit";
 import type { SessionListProps } from "./session-list.js";
@@ -19,6 +21,7 @@ import type { SessionListProps } from "./session-list.js";
 afterEach(() => { cleanup(); });
 
 const HOME = "/home/me";
+const GLOBAL_VIEW = { folder: GLOBAL_SCOPE.folder, global: true };
 
 /** A line without its side borders and their padding, trailing spaces trimmed. Lines without borders are only trimmed. */
 function inside(line: string): string {
@@ -33,7 +36,7 @@ function sessions(count: number): CatalogEntry[] {
 
 function draw(props: Partial<SessionListProps> = {}) {
   const callbacks = { onOpen: vi.fn(), onOpenMenu: vi.fn(), onOpenAndQuit: vi.fn(), onOpenNewTab: vi.fn(), onReload: vi.fn(), onQuit: vi.fn() };
-  const view = render(<SessionList entries={sessions(3)} height={10} width={80} home={HOME} timeZone="UTC" status="" active {...callbacks} {...props} />);
+  const view = render(<SessionList entries={sessions(3)} scope={GLOBAL_VIEW} height={10} width={80} home={HOME} timeZone="UTC" status="" active {...callbacks} {...props} />);
   const frame = (): string => view.lastFrame() ?? "";
   const lines = (): string[] => frame().split("\n");
   /** The lines with the side borders and their padding taken off, and trailing spaces trimmed. */
@@ -46,7 +49,7 @@ describe("SessionList layout", () => {
   it("fills exactly the given height: Sessions box with header and rows, status line, key hints", () => {
     const { lines } = draw({ entries: sessions(2), height: 10 });
     expect(lines()).toHaveLength(10);
-    expect(lines()[0]).toMatch(/^╭─ Sessions ─+ 1\/2 ─╮$/);
+    expect(lines()[0]).toMatch(/^╭─ Sessions · all ─+ 1\/2 ─╮$/);
     expect(lines()[1]).toContain("Date");
     expect(lines()[2]).toBe(`│ ${"─".repeat(76)} │`);
     expect(lines()[3]).toContain("Session 01");
@@ -110,7 +113,7 @@ describe("SessionList boxes", () => {
     const blank = Array.from({ length: 8 }, () => boxed("", 80));
     await vi.waitFor(() => {
       expect(view.lines()).toEqual([
-        `╭─ Sessions ${"─".repeat(61)} 3/4 ─╮`,
+        `╭─ Sessions · all ${"─".repeat(55)} 3/4 ─╮`,
         boxed("  Date            Agent   Title                                      Folder", 80),
         boxed("─".repeat(76), 80),
         boxed("  24/11/26 14:30  Claude  Fix login                                  shop", 80),
@@ -134,7 +137,7 @@ describe("SessionList boxes", () => {
   it("fills a 100x30 terminal: 18 list rows and every line of a box 100 cells wide", () => {
     const { lines } = draw({ entries: sessions(40), height: 30, width: 100 });
     expect(lines()).toHaveLength(30);
-    expect(lines()[0]).toMatch(/^╭─ Sessions ─+ 1\/40 ─╮$/);
+    expect(lines()[0]).toMatch(/^╭─ Sessions · all ─+ 1\/40 ─╮$/);
     expect(lines()[20]).toContain("Session 18");
     expect(lines()[21]).toMatch(/^╰─+╯$/);
     expect(lines()[22]).toMatch(/^╭─ Details ─+╮$/);
@@ -156,7 +159,7 @@ describe("SessionList boxes", () => {
   it("drops the Details box on a short terminal and keeps the list", () => {
     const { lines, frame } = draw({ entries: sketch(), height: 8, width: 80, status: "the status" });
     expect(lines()).toEqual([
-      `╭─ Sessions ${"─".repeat(61)} 1/4 ─╮`,
+      `╭─ Sessions · all ${"─".repeat(55)} 1/4 ─╮`,
       boxed("  Date            Agent   Title                                       Folder", 80),
       boxed("─".repeat(76), 80),
       boxed("> 24/11/26 14:30  Claude  Fix login                                   shop", 80),
@@ -172,7 +175,7 @@ describe("SessionList boxes", () => {
     const view = draw({ entries: [entry({ title: "Fix login" }), entry({ title: "Login page", archived: true }), entry({ title: "Docs" })] });
     await press(view.stdin, "a", "/", "l", "o", "g", ENTER);
     await vi.waitFor(() => {
-      expect(view.lines()[0]).toMatch(/^╭─ Sessions ─+ search: log {2}archived shown {2}1\/2 ─╮$/);
+      expect(view.lines()[0]).toMatch(/^╭─ Sessions · all ─+ search: log {2}archived shown {2}1\/2 ─╮$/);
     });
   });
 
@@ -403,13 +406,13 @@ describe("key hints", () => {
     expect(draw({ active: false }).lines().at(-1)).toBe(BUSY_KEYS);
   });
 
-  const ARCHIVED_SHORT = " enter open · o open in · / search · a hide archived · r sync · q quit";
-  const ARCHIVED_LONG = " enter open · o open in · / search · a hide archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
-  const FILTER_LONG = " enter open · o open in · / search · esc clear · a archived · r sync · ↑↓ jk move · q quit";
+  const ARCHIVED_SHORT = " enter open · o open in · / search · a hide archived · ↑↓ jk move · q quit";
+  const ARCHIVED_LONG = " enter open · o open in · / search · a hide archived · s scoped · r sync · ↑↓ jk move · q quit";
+  const FILTER_LONG = " enter open · o open in · / search · esc clear · a archived · s scoped · ↑↓ jk move · q quit";
 
   it.each([
     ["list", 80, [], LIST_KEYS],
-    ["list", 100, [], LIST_LONG],
+    ["list", 100, [], LIST_100],
     ["list with archived shown", 80, ["a"], ARCHIVED_SHORT],
     ["list with archived shown", 100, ["a"], ARCHIVED_LONG],
     ["list with a kept search", 80, ["/", "l", ENTER], FILTER_KEYS],
@@ -425,9 +428,9 @@ describe("key hints", () => {
     expect(cellWidth(expected)).toBeLessThanOrEqual(width);
   });
 
-  it("fall back to the short movement form below 92 columns, and keep the long one from 92", () => {
-    expect(draw({ width: 91 }).lines().at(-1)).toBe(LIST_KEYS);
-    expect(draw({ width: 92 }).lines().at(-1)).toBe(LIST_LONG);
+  it("fall back to the short movement form below 103 columns, and keep the long one from 103", () => {
+    expect(draw({ width: 102 }).lines().at(-1)).toBe(LIST_100);
+    expect(draw({ width: 103 }).lines().at(-1)).toBe(LIST_LONG);
   });
 
   it("drop the least useful hints on a narrow terminal and never wrap", () => {
@@ -556,7 +559,7 @@ describe("SessionList navigation", () => {
     await vi.waitFor(() => {
       expect(view.selected()).toContain("Session 05");
     });
-    view.rerender(<SessionList entries={items} height={8} width={80} home={HOME} timeZone="UTC" status="" active onOpen={vi.fn()} onOpenMenu={vi.fn()} onOpenAndQuit={vi.fn()} onOpenNewTab={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} />);
+    view.rerender(<SessionList entries={items} scope={GLOBAL_VIEW} height={8} width={80} home={HOME} timeZone="UTC" status="" active onOpen={vi.fn()} onOpenMenu={vi.fn()} onOpenAndQuit={vi.fn()} onOpenNewTab={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} />);
     await vi.waitFor(() => {
       expect(view.lines()).toHaveLength(8);
       expect(view.lines()[3]).toContain("Session 04");
@@ -589,7 +592,7 @@ describe("SessionList navigation", () => {
     await press(view.stdin, "j", "q", ENTER);
     expect(view.frame()).toContain(BUSY_KEYS);
     // Active again, one j moves from the first row to the second only if the earlier j was ignored.
-    view.rerender(<SessionList entries={items} height={10} width={80} home={HOME} timeZone="UTC" status="" active onOpen={view.onOpen} onOpenMenu={view.onOpenMenu} onOpenAndQuit={view.onOpenAndQuit} onOpenNewTab={view.onOpenNewTab} onReload={view.onReload} onQuit={view.onQuit} />);
+    view.rerender(<SessionList entries={items} scope={GLOBAL_VIEW} height={10} width={80} home={HOME} timeZone="UTC" status="" active onOpen={view.onOpen} onOpenMenu={view.onOpenMenu} onOpenAndQuit={view.onOpenAndQuit} onOpenNewTab={view.onOpenNewTab} onReload={view.onReload} onQuit={view.onQuit} />);
     await press(view.stdin, "j");
     await vi.waitFor(() => {
       expect(view.selected()).toContain("Session 02");
@@ -928,5 +931,227 @@ describe("SessionList direct keys", () => {
 
   it("does not list them in the key hints, which show only keys that work in every terminal", () => {
     expect(draw().lines().at(-1)).not.toMatch(/ctrl\+enter|shift\+enter/);
+  });
+});
+
+describe("SessionList scope", () => {
+  const FOLDER = "/home/me/project/mirante";
+  const scoped = { folder: FOLDER, global: false };
+  /** Two sessions in the folder (one in a subfolder), a sibling with a common name start, and two elsewhere. */
+  function scopeEntries(): CatalogEntry[] {
+    return [
+      entry({ title: "Root work", projectPath: FOLDER, native: { updatedAt: "2026-11-24T10:00:00.000Z" } }),
+      entry({ title: "Sibling work", projectPath: `${FOLDER}-2`, native: { updatedAt: "2026-11-24T09:00:00.000Z" } }),
+      entry({ title: "Nested work", projectPath: `${FOLDER}/packages/ui`, native: { updatedAt: "2026-11-24T08:00:00.000Z" } }),
+      entry({ title: "Other work", projectPath: "/home/me/other", native: { updatedAt: "2026-11-24T07:00:00.000Z" } }),
+      entry({ title: "Api work", projectPath: "/work/api", native: { updatedAt: "2026-11-24T06:00:00.000Z" } }),
+    ];
+  }
+  /** Tall enough for five rows and no Details box. */
+  const show = (props: Partial<SessionListProps>) => draw({ height: 12, ...props });
+  const titlesShown = (view: { content: () => string[] }): string[] =>
+    view.content().filter((line) => /work/.test(line) && /^[> ] /.test(line)).map((line) => /(\w+ work)/.exec(line)?.[1] ?? "");
+
+  it("shows the folder with the home as ~ in the Sessions title, and the position within the scope", () => {
+    const view = draw({ entries: scopeEntries(), scope: scoped });
+    expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/2 ─╮$/);
+    expect(titlesShown(view)).toEqual(["Root work", "Nested work"]);
+  });
+
+  it("does not show a sibling whose name starts like the folder, or the parent folder", () => {
+    const view = draw({ entries: [...scopeEntries(), entry({ title: "Parent work", projectPath: "/home/me/project" })], scope: scoped });
+    expect(view.frame()).not.toContain("Sibling work");
+    expect(view.frame()).not.toContain("Parent work");
+  });
+
+  it("says all in the title and counts every session while global", () => {
+    const view = draw({ entries: scopeEntries(), scope: { ...scoped, global: true } });
+    expect(view.lines()[0]).toMatch(/^╭─ Sessions · all ─+ 1\/5 ─╮$/);
+  });
+
+  it("hints s global while scoped and s scoped while global", async () => {
+    const view = draw({ entries: scopeEntries(), scope: scoped, width: 100 });
+    expect(view.lines().at(-1)).toContain("a archived · s global · r sync");
+    await press(view.stdin, "s");
+    await vi.waitFor(() => { expect(view.lines().at(-1)).toContain("a archived · s scoped · r sync"); });
+  });
+
+  it("switches between the scope folder and the whole machine with s", async () => {
+    const view = show({ entries: scopeEntries(), scope: scoped });
+    await press(view.stdin, "s");
+    await vi.waitFor(() => {
+      expect(view.lines()[0]).toMatch(/^╭─ Sessions · all ─+ 1\/5 ─╮$/);
+      expect(titlesShown(view)).toEqual(["Root work", "Sibling work", "Nested work", "Other work", "Api work"]);
+    });
+    await press(view.stdin, "s");
+    await vi.waitFor(() => {
+      expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/2 ─╮$/);
+    });
+  });
+
+  it("started global, s goes to the scope folder and back", async () => {
+    const view = draw({ entries: scopeEntries(), scope: { ...scoped, global: true } });
+    await press(view.stdin, "s");
+    await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/2 ─╮$/); });
+    await press(view.stdin, "s");
+    await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/^╭─ Sessions · all ─+ 1\/5 ─╮$/); });
+  });
+
+  it("keeps the kept search and the archived toggle when it switches", async () => {
+    const items = [...scopeEntries(), entry({ title: "Old work", projectPath: FOLDER, archived: true, native: { updatedAt: "2026-11-20T00:00:00.000Z" } })];
+    const view = draw({ entries: items, scope: scoped });
+    await press(view.stdin, "a", "/", "w", "o", "r", "k", ENTER);
+    await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/search: work {2}archived shown {2}1\/3 ─╮$/); });
+    await press(view.stdin, "s");
+    await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/^╭─ Sessions · all ─+ search: work {2}archived shown {2}1\/6 ─╮$/); });
+  });
+
+  it("keeps the selection on the same session when it is still shown", async () => {
+    const view = draw({ entries: scopeEntries(), scope: scoped });
+    await press(view.stdin, "j");
+    await vi.waitFor(() => { expect(view.selected()).toContain("Nested work"); });
+    await press(view.stdin, "s");
+    await vi.waitFor(() => {
+      expect(view.lines()[0]).toContain("all");
+      expect(view.selected()).toContain("Nested work");
+      expect(view.lines()[0]).toMatch(/3\/5 ─╮$/);
+    });
+  });
+
+  it("keeps the selection on the first session too, when nothing was moved and the order changes", async () => {
+    const items = [
+      entry({ title: "Elsewhere newest", projectPath: "/work/api", native: { updatedAt: "2026-11-25T00:00:00.000Z" } }),
+      entry({ title: "Here work", projectPath: FOLDER, native: { updatedAt: "2026-11-24T00:00:00.000Z" } }),
+    ];
+    const view = draw({ entries: items, scope: scoped });
+    expect(view.selected()).toContain("Here work");
+    await press(view.stdin, "s");
+    await vi.waitFor(() => {
+      expect(view.lines()[0]).toContain("all");
+      expect(view.selected()).toContain("Here work");
+      expect(view.lines()[0]).toMatch(/2\/2 ─╮$/);
+    });
+  });
+
+  it("selects the first row when the selected session is no longer shown", async () => {
+    const view = draw({ entries: scopeEntries(), scope: { ...scoped, global: true } });
+    await press(view.stdin, "j", "j", "j", "j");
+    await vi.waitFor(() => { expect(view.selected()).toContain("Api work"); });
+    await press(view.stdin, "s");
+    await vi.waitFor(() => {
+      expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/2 ─╮$/);
+      expect(view.selected()).toContain("Root work");
+    });
+  });
+
+  it("ends in the original view when two s presses arrive before the next render", async () => {
+    const view = show({ entries: scopeEntries(), scope: scoped });
+    await press(view.stdin, "j");
+    await vi.waitFor(() => { expect(view.selected()).toContain("Nested work"); });
+    view.stdin.write("s");
+    view.stdin.write("s");
+    await press(view.stdin, "j");
+    await vi.waitFor(() => {
+      expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 2\/2 ─╮$/);
+      expect(view.selected()).toContain("Nested work");
+    });
+    // A third press, on its own, switches again, so the pair really cancelled.
+    await press(view.stdin, "s");
+    await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/^╭─ Sessions · all ─+ 3\/5 ─╮$/); });
+  });
+
+  it.each([
+    ["scoped to global", { folder: FOLDER, global: false }, "Sibling work", /Sessions · all/],
+    ["global to scoped", { folder: FOLDER, global: true }, "Nested work", /Sessions · ~\/project\/mirante/],
+  ])("opens the session shown as selected after s and a move, switching from %s", async (_name, start, title, header) => {
+    const items = scopeEntries();
+    const view = show({ entries: items, scope: start });
+    await press(view.stdin, "s", "j");
+    await vi.waitFor(() => {
+      expect(view.lines()[0]).toMatch(header);
+      expect(view.selected()).toContain(title);
+    });
+    await press(view.stdin, ENTER);
+    await vi.waitFor(() => { expect(view.onOpen).toHaveBeenCalledOnce(); });
+    expect(view.onOpen).toHaveBeenCalledWith(items.find((item) => item.title === title));
+  });
+
+  it("takes s as text while searching, and does not switch", async () => {
+    const view = draw({ entries: [entry({ title: "Sessions page", projectPath: FOLDER }), entry({ title: "Other", projectPath: "/work/api" })], scope: scoped, status: "" });
+    await press(view.stdin, "/", "s");
+    await vi.waitFor(() => { expect(view.frame()).toContain("/s_"); });
+    expect(view.lines()[0]).toContain("~/project/mirante");
+    expect(view.lines().at(-1)).toBe(SEARCH_KEYS);
+    await press(view.stdin, ENTER);
+    await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/search: s {2}1\/1 ─╮$/); });
+    expect(view.lines()[0]).toContain("~/project/mirante");
+  });
+
+  it("ignores s while the shell is busy and while the menu is open", async () => {
+    const busy = draw({ entries: scopeEntries(), scope: scoped, active: false });
+    await press(busy.stdin, "s");
+    expect(busy.lines()[0]).toContain("~/project/mirante");
+    const menu = draw({ entries: scopeEntries(), scope: scoped, height: 24, menu: { targets: openTargets({ available: false, reason: "not inside tmux" }, { available: false, reason: "not in iTerm2" }), onPick: vi.fn(), onClose: vi.fn() } });
+    await press(menu.stdin, "s");
+    expect(menu.lines()[0]).toContain("~/project/mirante");
+  });
+
+  it("shows the empty state with the scope in the title when the folder has no sessions", async () => {
+    const view = draw({ entries: scopeEntries(), scope: { folder: "/home/me/empty", global: false } });
+    expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/empty ─+ 0\/0 ─╮$/);
+    expect(view.frame()).toContain("No sessions in this folder. Press s to show all.");
+    expect(view.selected()).toBe("");
+    await press(view.stdin, "s");
+    await vi.waitFor(() => {
+      expect(view.lines()[0]).toMatch(/^╭─ Sessions · all ─+ 1\/5 ─╮$/);
+      expect(view.frame()).not.toContain("No sessions in this folder");
+    });
+  });
+
+  it("empties the list when s leaves nothing to show, with the scope still in the title", async () => {
+    const view = draw({ entries: [entry({ title: "Api work", projectPath: "/work/api" })], scope: { folder: "/work/api", global: true } });
+    await press(view.stdin, "s");
+    await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/^╭─ Sessions · \/work\/api ─+ 1\/1 ─╮$/); });
+    const other = draw({ entries: [entry({ title: "Api work", projectPath: "/work/api" })], scope: { folder: "/home/me/none", global: true } });
+    await press(other.stdin, "s");
+    await vi.waitFor(() => {
+      expect(other.lines()[0]).toMatch(/^╭─ Sessions · ~\/none ─+ 0\/0 ─╮$/);
+      expect(other.frame()).toContain("No sessions in this folder. Press s to show all.");
+    });
+  });
+
+  it("keeps the archived hint when the folder has only archived sessions", () => {
+    const view = draw({ entries: [entry({ title: "Old", projectPath: FOLDER, archived: true })], scope: scoped });
+    expect(view.frame()).toContain("No sessions to show. Press a to show archived ones.");
+  });
+
+  it("keeps the search message when a search matches nothing in the folder", async () => {
+    const view = draw({ entries: scopeEntries(), scope: scoped });
+    await press(view.stdin, "/", "z", "z", ENTER);
+    await vi.waitFor(() => { expect(view.frame()).toContain("No session matches the search."); });
+  });
+
+  it("neutralises control characters in the folder name", () => {
+    const view = draw({ entries: [], scope: { folder: "/home/me/a\u001b[31mb\nc", global: false }, width: 80 });
+    expect(view.lines()[0]).toBe(`╭─ Sessions · ~/a�[31mb�c ${"─".repeat(80 - 3 - "Sessions · ~/a�[31mb�c".length - 1 - 1 - 3 - 3)} 0/0 ─╮`);
+    expect(view.frame()).not.toContain("\u001b");
+  });
+
+  it("cuts the folder from its start first on a narrow terminal, and keeps the counter", () => {
+    const view = draw({ entries: [entry({ projectPath: "/home/me/project/mirante" })], scope: scoped, width: 30, height: 12 });
+    expect(view.lines()[0]).toBe("╭─ Sessions · …irante ─ 1/1 ─╮");
+    expect(cellWidth(view.lines()[0] ?? "")).toBe(30);
+  });
+
+  it("keeps the counter and drops the scope on a very narrow terminal, without overlap", () => {
+    const view = draw({ entries: [entry({ projectPath: "/home/me/project/mirante" })], scope: scoped, width: 22, height: 12 });
+    expect(view.lines()[0]).toBe("╭─ Sessions ─── 1/1 ─╮");
+  });
+
+  it("draws every line at the terminal width, whatever the scope", () => {
+    for (const width of [20, 30, 40, 60, 80, 100]) {
+      const view = draw({ entries: scopeEntries(), scope: scoped, width, height: 24 });
+      for (const line of view.lines()) expect(cellWidth(line)).toBeLessThanOrEqual(width);
+    }
   });
 });
