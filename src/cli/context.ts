@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 import { homedir } from "node:os";
 import type { Command } from "commander";
@@ -8,8 +9,12 @@ import { createClaudeLister } from "../providers/claude/lister.js";
 import { createCodexLister } from "../providers/codex/lister.js";
 import type { ResumeCommand } from "../launch/command.js";
 import type { ChildOutcome } from "../launch/spawn.js";
+import type { OsascriptSpawn } from "../launch/iterm.js";
+import type { SelfInvocation } from "../launch/self-command.js";
+import type { TmuxSpawn } from "../launch/tmux.js";
 import type { SessionLister } from "../providers/types.js";
 import type { TuiProps } from "../tui/app.js";
+import type { TuiResult } from "../tui/result.js";
 import { askLine } from "./prompt.js";
 
 export interface CliDeps extends CatalogDeps {
@@ -31,21 +36,43 @@ export interface CliDeps extends CatalogDeps {
   syncTimeoutMs?: number;
   /** Overrides the time one CLI detection may take, in milliseconds (tests). */
   detectTimeoutMs?: number;
-  /** Draws the TUI and resolves when the user quits. Defaults to the Ink screen; tests inject a fake. */
-  runTui?: (props: TuiProps) => Promise<void>;
+  /**
+   * Draws the TUI and resolves when the user quits, once the screen is gone. A result carries a command
+   * to run after that. Defaults to the Ink screen; tests inject a fake.
+   */
+  runTui?: (props: TuiProps) => Promise<TuiResult | undefined>;
   /** Starts a native CLI and blocks until it exits. Defaults to `spawnNative`; tests inject a fake. */
   launchSpawn?: (command: ResumeCommand) => ChildOutcome;
+  /** Starts tmux for the tmux open targets. Defaults to `spawnTmux`; tests inject a fake. */
+  tmuxSpawn?: TmuxSpawn;
+  /** The environment: `PATH` for finding tmux, `TMUX` and `TMUX_PANE` for the tmux targets. Defaults to `process.env`; tests inject their own. */
+  env?: NodeJS.ProcessEnv;
+  /** Starts osascript for the iTerm2 open targets. Defaults to `spawnOsascript`; tests inject a fake. */
+  osascriptSpawn?: OsascriptSpawn;
+  /** The operating system, for the iTerm2 targets (macOS only). Defaults to `process.platform`. */
+  platform?: NodeJS.Platform;
+  /** How this Mirante was started, so a new iTerm2 tab can start it again. Defaults to `process.execPath`, `argv[1]`, and `execArgv`. */
+  self?: SelfInvocation;
+  /** True when the path is an existing regular file (osascript, node, the entry script). Defaults to the real file system. */
+  isFile?: (file: string) => Promise<boolean>;
+  /** Sets the exit code of the process. Defaults to `process.exitCode`; tests inject a fake so the test process keeps its own. */
+  setExitCode?: (code: number) => void;
 }
 
 export interface CliContext {
   deps: CliDeps;
   cwd: string;
+  env: NodeJS.ProcessEnv;
   listers: SessionLister[];
   write: (output: string) => void;
   writeError: (output: string) => void;
   prompt: (question: string) => Promise<string>;
   isInteractive: () => boolean;
   isTerminal: () => boolean;
+  setExitCode: (code: number) => void;
+  platform: NodeJS.Platform;
+  self: SelfInvocation;
+  isFile: (file: string) => Promise<boolean>;
   catalog: (command: Command) => SessionCatalog;
   config: (command: Command) => ConfigStore;
   /** Wraps a command handler so that error messages cannot carry terminal controls. */
@@ -55,6 +82,14 @@ export interface CliContext {
 /** The real terminal check behind `isTerminal`. Shared with the entry point, which decides what bare `mirante` does. */
 export function stdioIsTerminal(): boolean {
   return Boolean(process.stdin.isTTY && process.stdout.isTTY);
+}
+
+async function isRegularFile(file: string): Promise<boolean> {
+  try {
+    return (await fs.stat(file)).isFile();
+  } catch {
+    return false;
+  }
 }
 
 // Also protects error messages containing filesystem paths or invalid user input.
@@ -76,12 +111,17 @@ export function createContext(program: Command, deps: CliDeps): CliContext {
 
   return {
     deps, cwd,
+    env: deps.env ?? process.env,
     listers: deps.listers ?? [createClaudeLister(), createCodexLister()],
     write: deps.write ?? ((output) => { process.stdout.write(output); }),
     writeError: deps.writeError ?? ((output) => { process.stderr.write(output); }),
     prompt: deps.prompt ?? ((question) => askLine(question, process.stdin, process.stderr)),
     isInteractive: deps.isInteractive ?? (() => Boolean(process.stdin.isTTY && process.stderr.isTTY)),
     isTerminal: deps.isTerminal ?? stdioIsTerminal,
+    setExitCode: deps.setExitCode ?? ((code) => { process.exitCode = code; }),
+    platform: deps.platform ?? process.platform,
+    self: deps.self ?? { execPath: process.execPath, entry: process.argv[1], execArgv: process.execArgv },
+    isFile: deps.isFile ?? isRegularFile,
     catalog: (command) => {
       const { catalog } = command.optsWithGlobals<{ catalog?: string }>();
       return new SessionCatalog(resolveFile(catalog, "catalog.json", "Catalog"), { ...deps, cwd });

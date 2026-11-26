@@ -9,7 +9,8 @@ export interface CliLookup {
   isExecutable?: (file: string) => Promise<boolean>;
 }
 
-async function isExecutableFile(file: string): Promise<boolean> {
+/** True when `file` is a regular file (after following links) that this user may execute. Never throws. */
+export async function isExecutableFile(file: string): Promise<boolean> {
   try {
     if (!(await fs.stat(file)).isFile()) return false;
     await fs.access(file, fs.constants.X_OK);

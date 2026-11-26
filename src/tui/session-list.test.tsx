@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
 import type { CatalogEntry } from "../catalog/catalog.js";
-import { ALT_Q, ARROW_DOWN, ARROW_UP, BACKSPACE, CTRL_A, CTRL_R, ENTER, ESCAPE, PAGE_DOWN, PAGE_UP, entry, press } from "../../test/tui-fixtures.js";
+import { ALT_Q, ARROW_DOWN, ARROW_UP, BACKSPACE, CTRL_A, CTRL_R, ENTER, ESCAPE, KITTY, PAGE_DOWN, PAGE_UP, entry, press } from "../../test/tui-fixtures.js";
 import { NO_SELECTION } from "./details-box.js";
+import { layoutLines, screenLayout } from "./layout.js";
+import { openTargets } from "./open-targets.js";
+import type { OpenTarget } from "./open-targets.js";
 import { SessionList } from "./session-list.js";
 import { cellWidth } from "./text.js";
 
-const LIST_KEYS = " enter open · / search · a archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
-const FILTER_KEYS = " enter open · / search · esc clear · a archived · r sync · ↑↓ jk move · q quit";
+const LIST_KEYS = " enter open · o open in · / search · a archived · r sync · ↑↓ jk move · q quit";
+const LIST_LONG = " enter open · o open in · / search · a archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
+const FILTER_KEYS = " enter open · o open in · / search · esc clear · a archived · r sync · q quit";
 const SEARCH_KEYS = " enter keep · esc clear · ↑↓ pgup pgdn move";
 const BUSY_KEYS = " ctrl+c quit";
 import type { SessionListProps } from "./session-list.js";
@@ -28,7 +32,7 @@ function sessions(count: number): CatalogEntry[] {
 }
 
 function draw(props: Partial<SessionListProps> = {}) {
-  const callbacks = { onOpen: vi.fn(), onReload: vi.fn(), onQuit: vi.fn() };
+  const callbacks = { onOpen: vi.fn(), onOpenMenu: vi.fn(), onOpenAndQuit: vi.fn(), onOpenNewTab: vi.fn(), onReload: vi.fn(), onQuit: vi.fn() };
   const view = render(<SessionList entries={sessions(3)} height={10} width={80} home={HOME} timeZone="UTC" status="" active {...callbacks} {...props} />);
   const frame = (): string => view.lastFrame() ?? "";
   const lines = (): string[] => frame().split("\n");
@@ -383,7 +387,7 @@ describe("key hints", () => {
     const view = draw();
     await press(view.stdin, "a");
     await vi.waitFor(() => {
-      expect(view.lines().at(-1)).toBe(" enter open · / search · a hide archived · r sync · ↑↓ jk move · q quit");
+      expect(view.lines().at(-1)).toBe(ARCHIVED_SHORT);
     });
   });
 
@@ -399,14 +403,13 @@ describe("key hints", () => {
     expect(draw({ active: false }).lines().at(-1)).toBe(BUSY_KEYS);
   });
 
-  const LIST_SHORT = " enter open · / search · a archived · r sync · ↑↓ jk move · q quit";
-  const ARCHIVED_SHORT = " enter open · / search · a hide archived · r sync · ↑↓ jk move · q quit";
-  const ARCHIVED_LONG = " enter open · / search · a hide archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
-  const FILTER_LONG = " enter open · / search · esc clear · a archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
+  const ARCHIVED_SHORT = " enter open · o open in · / search · a hide archived · r sync · q quit";
+  const ARCHIVED_LONG = " enter open · o open in · / search · a hide archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
+  const FILTER_LONG = " enter open · o open in · / search · esc clear · a archived · r sync · ↑↓ jk move · q quit";
 
   it.each([
     ["list", 80, [], LIST_KEYS],
-    ["list", 100, [], LIST_KEYS],
+    ["list", 100, [], LIST_LONG],
     ["list with archived shown", 80, ["a"], ARCHIVED_SHORT],
     ["list with archived shown", 100, ["a"], ARCHIVED_LONG],
     ["list with a kept search", 80, ["/", "l", ENTER], FILTER_KEYS],
@@ -422,8 +425,9 @@ describe("key hints", () => {
     expect(cellWidth(expected)).toBeLessThanOrEqual(width);
   });
 
-  it("fall back to the short movement form at 79 columns", () => {
-    expect(draw({ width: 79 }).lines().at(-1)).toBe(LIST_SHORT);
+  it("fall back to the short movement form below 92 columns, and keep the long one from 92", () => {
+    expect(draw({ width: 91 }).lines().at(-1)).toBe(LIST_KEYS);
+    expect(draw({ width: 92 }).lines().at(-1)).toBe(LIST_LONG);
   });
 
   it("drop the least useful hints on a narrow terminal and never wrap", () => {
@@ -552,7 +556,7 @@ describe("SessionList navigation", () => {
     await vi.waitFor(() => {
       expect(view.selected()).toContain("Session 05");
     });
-    view.rerender(<SessionList entries={items} height={8} width={80} home={HOME} timeZone="UTC" status="" active onOpen={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} />);
+    view.rerender(<SessionList entries={items} height={8} width={80} home={HOME} timeZone="UTC" status="" active onOpen={vi.fn()} onOpenMenu={vi.fn()} onOpenAndQuit={vi.fn()} onOpenNewTab={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} />);
     await vi.waitFor(() => {
       expect(view.lines()).toHaveLength(8);
       expect(view.lines()[3]).toContain("Session 04");
@@ -585,7 +589,7 @@ describe("SessionList navigation", () => {
     await press(view.stdin, "j", "q", ENTER);
     expect(view.frame()).toContain(BUSY_KEYS);
     // Active again, one j moves from the first row to the second only if the earlier j was ignored.
-    view.rerender(<SessionList entries={items} height={10} width={80} home={HOME} timeZone="UTC" status="" active onOpen={view.onOpen} onReload={view.onReload} onQuit={view.onQuit} />);
+    view.rerender(<SessionList entries={items} height={10} width={80} home={HOME} timeZone="UTC" status="" active onOpen={view.onOpen} onOpenMenu={view.onOpenMenu} onOpenAndQuit={view.onOpenAndQuit} onOpenNewTab={view.onOpenNewTab} onReload={view.onReload} onQuit={view.onQuit} />);
     await press(view.stdin, "j");
     await vi.waitFor(() => {
       expect(view.selected()).toContain("Session 02");
@@ -807,5 +811,122 @@ describe("SessionList actions", () => {
     await vi.waitFor(() => {
       expect(view.onQuit).toHaveBeenCalledOnce();
     });
+  });
+});
+
+describe("SessionList with the Open in menu", () => {
+  const TARGETS: OpenTarget[] = openTargets({ available: false, reason: "not inside tmux" }, { available: false, reason: "not in iTerm2" });
+  const MENU_KEYS = " enter open · 1-9 pick · esc close · ↑↓ jk move";
+
+  function drawWithMenu(props: Partial<SessionListProps> = {}) {
+    const menu = { targets: TARGETS, onPick: vi.fn(), onClose: vi.fn() };
+    return { ...draw({ menu, height: 24, ...props }), menu };
+  }
+
+  it("calls onOpenMenu with the selected session on o, and only in the list", async () => {
+    const view = draw();
+    await press(view.stdin, "j", "o");
+    await vi.waitFor(() => { expect(view.onOpenMenu).toHaveBeenCalledOnce(); });
+    expect(view.onOpenMenu.mock.calls[0]?.[0].title).toBe("Session 02");
+    expect(view.onOpen).not.toHaveBeenCalled();
+    await press(view.stdin, "/", "o");
+    await vi.waitFor(() => { expect(view.frame()).toContain("/o_"); });
+    expect(view.onOpenMenu).toHaveBeenCalledOnce();
+  });
+
+  it("does not call onOpenMenu on o when there is no session", async () => {
+    const view = draw({ entries: [] });
+    await press(view.stdin, "o", "q");
+    await vi.waitFor(() => { expect(view.onQuit).toHaveBeenCalledOnce(); });
+    expect(view.onOpenMenu).not.toHaveBeenCalled();
+  });
+
+  it("shows the menu where the Details box was, with the menu's keys, and turns the list's keys off", async () => {
+    const view = drawWithMenu();
+    expect(view.frame()).toContain("╭─ Open in ");
+    expect(view.frame()).not.toContain("Details");
+    expect(view.lines().at(-1)).toBe(MENU_KEYS);
+    await press(view.stdin, "j", "q", "r", "/", "a", ENTER);
+    await vi.waitFor(() => { expect(view.menu.onClose).toHaveBeenCalledOnce(); });
+    expect(view.selected()).toContain("Session 01");
+    expect(view.onQuit).not.toHaveBeenCalled();
+    expect(view.onReload).not.toHaveBeenCalled();
+    expect(view.onOpen).not.toHaveBeenCalled();
+    expect(view.frame()).not.toContain("archived shown");
+  });
+
+  it("gives the list the lines the menu leaves: two fewer than the Details box leaves, with six targets", () => {
+    expect(drawWithMenu({ entries: sessions(30) }).frame()).toContain("Session 10");
+    expect(drawWithMenu({ entries: sessions(30) }).frame()).not.toContain("Session 11");
+    expect(draw({ entries: sessions(30), height: 24 }).frame()).not.toContain("Session 13");
+  });
+
+  it("shows the busy hint instead of the menu's while the shell is busy", () => {
+    expect(drawWithMenu({ active: false }).lines().at(-1)).toBe(BUSY_KEYS);
+  });
+
+  it.each([20, 80])("lays out every height from 0 to 20 with the menu open in exactly that many lines at width %i, nothing overlapping", (width) => {
+    const status = "the status";
+    for (let height = 0; height <= 20; height += 1) {
+      const view = drawWithMenu({ entries: sessions(30), height, width, status });
+      const lines = view.lines();
+      const layout = screenLayout(height, TARGETS.length);
+      if (height === 0) {
+        expect(view.frame().trim()).toBe("");
+      } else {
+        expect(lines, `height ${height}`).toHaveLength(height);
+        expect(layoutLines(layout)).toBe(height);
+      }
+      for (const line of lines) expect(cellWidth(line)).toBeLessThanOrEqual(width);
+      const text = view.frame();
+      // Each part is drawn exactly as often as the layout says, so no two parts share a line.
+      expect(lines.filter((line) => /(^|│ )[> ] [1-6] (Here, |New tmux |New iTerm2 )/.test(line)), `menu lines at ${height}`).toHaveLength(layout.menuRows);
+      expect(text.includes("╭─ Open in"), `menu frame at ${height}`).toBe(layout.menuFrame);
+      expect(text.includes("Details"), `details at ${height}`).toBe(false);
+      expect(text.includes(status), `status at ${height}`).toBe(layout.status);
+      expect(lines.some((line) => line.startsWith("╭") && !line.includes("Open in")), `borders at ${height}`).toBe(layout.borders);
+      expect(text.includes("Date"), `header at ${height}`).toBe(layout.header);
+      expect(lines.filter((line) => line.includes("17/11/26")), `rows at ${height}`).toHaveLength(layout.rows);
+      if (layout.hints) expect(lines.at(-1)).toContain("enter open");
+      view.unmount();
+    }
+  });
+
+  it("keeps the selected target on screen when only one menu line fits", async () => {
+    const view = drawWithMenu({ height: 2 });
+    expect(view.lines()).toHaveLength(2);
+    expect(view.lines()).toEqual(["> 1 Here, return to Mirante after", " enter open"].map((line, index) => (index === 1 ? MENU_KEYS : line)));
+  });
+});
+
+describe("SessionList direct keys", () => {
+  it("calls onOpenAndQuit on Ctrl+Enter and onOpenNewTab on Shift+Enter with the selected session", async () => {
+    const view = draw();
+    await press(view.stdin, "j", KITTY.ctrlEnter, "j", KITTY.shiftEnter);
+    await vi.waitFor(() => { expect(view.onOpenNewTab).toHaveBeenCalledOnce(); });
+    expect(view.onOpenAndQuit).toHaveBeenCalledOnce();
+    expect(view.onOpenAndQuit.mock.calls[0]?.[0].title).toBe("Session 02");
+    expect(view.onOpenNewTab.mock.calls[0]?.[0].title).toBe("Session 03");
+    expect(view.onOpen).not.toHaveBeenCalled();
+  });
+
+  it("never calls them for a plain Enter, in either form", async () => {
+    const view = draw();
+    await press(view.stdin, ENTER, KITTY.enter);
+    await vi.waitFor(() => { expect(view.onOpen).toHaveBeenCalledTimes(2); });
+    expect(view.onOpenAndQuit).not.toHaveBeenCalled();
+    expect(view.onOpenNewTab).not.toHaveBeenCalled();
+  });
+
+  it("does nothing for them with no session to open", async () => {
+    const view = draw({ entries: [] });
+    await press(view.stdin, KITTY.ctrlEnter, KITTY.shiftEnter, "a");
+    await vi.waitFor(() => { expect(view.frame()).toContain("archived shown"); });
+    expect(view.onOpenAndQuit).not.toHaveBeenCalled();
+    expect(view.onOpenNewTab).not.toHaveBeenCalled();
+  });
+
+  it("does not list them in the key hints, which show only keys that work in every terminal", () => {
+    expect(draw().lines().at(-1)).not.toMatch(/ctrl\+enter|shift\+enter/);
   });
 });

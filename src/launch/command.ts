@@ -8,14 +8,23 @@ export interface ResumeCommand {
   command: string;
   args: string[];
   cwd: string;
+  /**
+   * The whole environment to start the program with, only when it must differ from Mirante's own. Only
+   * `open-native` sets it, to its own environment with `PATH` replaced (see `NativeRequest.pathEnv`).
+   * Left out, the child inherits the environment untouched.
+   */
+  env?: NodeJS.ProcessEnv;
 }
+
+/** The parts of a catalog entry that a resume command needs. A whole entry fits, and so does a request rebuilt by `open-native`. */
+export type ResumeTarget = Pick<CatalogEntry, "provider" | "nativeSessionId" | "projectPath" | "missing">;
 
 /** The program name each provider's CLI is found under on PATH. Fixed text, safe to show. */
 export const CLI_NAMES: Record<Provider, string> = { "claude-code": "claude", codex: "codex" };
 
 /** Refusal texts. Fixed, and never carry a path or a session ID. */
 export const REFUSALS = {
-  missing: "Cannot open: this session is marked missing. Run `mirante sync` to check it again.",
+  missing: "Cannot open: this session is marked missing. Run `mirante sync` again.",
   invalidId: "Cannot open: the session ID is not valid.",
   notAbsolute: "Cannot open: the program path is not absolute.",
 } as const;
@@ -34,7 +43,7 @@ function resumeArgs(provider: Provider, id: string): string[] {
  * not absolute, the session ID fails the catalog's ID rules (which refuse a leading `-`), or the entry
  * is marked missing.
  */
-export function resumeCommand(entry: CatalogEntry, cliPath: string): ResumeCommand {
+export function resumeCommand(entry: ResumeTarget, cliPath: string): ResumeCommand {
   if (entry.missing) throw new Error(REFUSALS.missing);
   if (!path.isAbsolute(cliPath)) throw new Error(REFUSALS.notAbsolute);
   if (!nativeIdSchema.safeParse(entry.nativeSessionId).success) throw new Error(REFUSALS.invalidId);

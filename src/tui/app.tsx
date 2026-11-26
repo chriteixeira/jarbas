@@ -1,7 +1,12 @@
 import { useRef, useState } from "react";
 import { useApp, useInput, useWindowSize } from "ink";
 import type { CatalogEntry } from "../catalog/catalog.js";
-import type { Handoff, OpenSession } from "../launch/open.js";
+import type { Handoff, OpenSession, PrepareOpen } from "../launch/open.js";
+import type { ItermAvailability, ItermMode, OpenInIterm } from "../launch/iterm.js";
+import type { OpenInTmux, TmuxAvailability, TmuxMode } from "../launch/tmux.js";
+import { newTabTarget, openTargets } from "./open-targets.js";
+import type { OpenTarget, OpenTargetId } from "./open-targets.js";
+import type { TuiResult } from "./result.js";
 import { SessionList } from "./session-list.js";
 
 /** What the screen shows: the catalog entries and the notices from the sync that loaded them. */
@@ -16,6 +21,16 @@ export interface TuiProps extends TuiData {
   reload: () => Promise<TuiData>;
   /** Opens one session in its native CLI and returns one status line. */
   open: OpenSession;
+  /** Runs the checks of an open without starting anything: for "Here, quit Mirante after", which opens after the screen is gone. */
+  prepare: PrepareOpen;
+  /** Whether the tmux targets can be used, decided once at start from the environment and tmux detection. */
+  tmux: TmuxAvailability;
+  /** Starts a checked command in a new tmux window or split, without handing over the terminal, and returns one status line. */
+  openTmux: OpenInTmux;
+  /** Whether the iTerm2 targets can be used, decided once at start from the platform, the environment, and osascript. */
+  iterm: ItermAvailability;
+  /** Asks iTerm2 for a new tab or window that resumes a checked request, without handing over the terminal, and returns one status line. */
+  openIterm: OpenInIterm;
   /** Rows to draw. Defaults to the terminal height; tests pass a small number. */
   height?: number;
   /** Columns to draw. Defaults to the terminal width; tests pass a number. */
@@ -31,21 +46,34 @@ export const STATUS = {
   opening: "Opening...",
   synced: "Sync finished.",
   reloadFailed: "Sync again failed: the catalog could not be read.",
+  noNewTab: "No new-tab target is available here.",
 } as const;
 
 const joinNotices = (notices: string[]): string => notices.join("  ");
 
+/** The open "Open in" menu: the session it is for and its targets. */
+interface MenuState {
+  entry: CatalogEntry;
+  targets: OpenTarget[];
+}
+
 /**
- * The shell: it decides which screen is shown (only the session list today), owns the global keys
+ * The shell: it decides which screen is shown (only the session list today) and whether the "Open
+ * in" menu is open (the list's keys are then off and the menu's are on), owns the global keys
  * (Ctrl+C quits from anywhere), the status line text, and the slow work (sync, open) that the
- * screen asks for. While that work runs the screen ignores its keys.
+ * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
+ * when the user opens a session in a way that leaves Mirante.
  */
-export function App({ entries: initialEntries, notices, reload, open, height, width, timeZone, home }: TuiProps) {
+export function App({ entries: initialEntries, notices, reload, open, prepare, tmux, openTmux, iterm, openIterm, height, width, timeZone, home }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
   const [status, setStatus] = useState(joinNotices(notices));
   const [busy, setBusy] = useState<string | undefined>(undefined);
+  const [menu, setMenu] = useState<MenuState | undefined>(undefined);
+  // Set and cleared with the menu state, synchronously. Keys that arrive in the same tick as `o` still
+  // reach the list's handlers, which would act on a list that the menu has taken over.
+  const menuRef = useRef<MenuState | undefined>(undefined);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
   // Set and checked synchronously by open and sync. `active` only changes after a render, so two
@@ -55,6 +83,11 @@ export function App({ entries: initialEntries, notices, reload, open, height, wi
   function quit(): void {
     quitting.current = true;
     exit();
+  }
+
+  function showMenu(next: MenuState | undefined): void {
+    menuRef.current = next;
+    setMenu(next);
   }
 
   useInput((input, key) => {
@@ -76,6 +109,96 @@ export function App({ entries: initialEntries, notices, reload, open, height, wi
       working.current = false;
       setBusy(undefined);
     }
+  }
+
+  /** Checks the open, then leaves Ink with the command. The CLI starts it once the terminal is free. */
+  async function openAndQuit(entry: CatalogEntry): Promise<void> {
+    if (working.current) return;
+    working.current = true;
+    setBusy(STATUS.opening);
+    let leaving = false;
+    try {
+      const prepared = await prepare(entry);
+      if ("refusal" in prepared) {
+        setStatus(prepared.refusal);
+      } else if (!quitting.current) {
+        // Nothing may draw after this: Ink unmounts at once and the CLI takes the terminal.
+        leaving = true;
+        quitting.current = true;
+        exit({ launch: prepared } satisfies TuiResult);
+      }
+    } finally {
+      if (!leaving) {
+        working.current = false;
+        setBusy(undefined);
+      }
+    }
+  }
+
+  /**
+   * Checks the open like the others, then asks tmux for a new window or split. The terminal stays with
+   * Mirante and the list stays on screen, so there is no handoff and nothing to wait for but tmux.
+   */
+  async function openInTmux(entry: CatalogEntry, mode: TmuxMode): Promise<void> {
+    if (working.current) return;
+    working.current = true;
+    setBusy(STATUS.opening);
+    try {
+      const prepared = await prepare(entry);
+      if ("refusal" in prepared) setStatus(prepared.refusal);
+      else if (!quitting.current) setStatus(await openTmux(prepared.command, mode));
+    } finally {
+      working.current = false;
+      setBusy(undefined);
+    }
+  }
+
+  /**
+   * Checks the open like the others, then asks iTerm2 (through osascript) for a new tab or window that
+   * runs `mirante open-native`. As with tmux the terminal stays with Mirante and the list stays on screen.
+   */
+  async function openInIterm(entry: CatalogEntry, mode: ItermMode): Promise<void> {
+    if (working.current) return;
+    working.current = true;
+    setBusy(STATUS.opening);
+    try {
+      const prepared = await prepare(entry);
+      if ("refusal" in prepared) setStatus(prepared.refusal);
+      else if (!quitting.current) {
+        const { command } = prepared;
+        setStatus(await openIterm({ cwd: command.cwd, provider: entry.provider, id: entry.nativeSessionId, cliPath: command.command }, mode));
+      }
+    } finally {
+      working.current = false;
+      setBusy(undefined);
+    }
+  }
+
+  /** Starts one target for one entry: the menu's pick and the list's direct keys both come here. */
+  function start(id: OpenTargetId, entry: CatalogEntry): void {
+    switch (id) {
+      case "here": void openEntry(entry); break;
+      case "here-quit": void openAndQuit(entry); break;
+      case "tmux-window": void openInTmux(entry, "window"); break;
+      case "tmux-split": void openInTmux(entry, "split"); break;
+      case "iterm-tab": void openInIterm(entry, "tab"); break;
+      case "iterm-window": void openInIterm(entry, "window"); break;
+    }
+  }
+
+  function pick(target: OpenTarget): void {
+    const open = menuRef.current;
+    if (!open) return;
+    showMenu(undefined);
+    start(target.id, open.entry);
+  }
+
+  /** Shift+Enter: the first available new-tab target, or a fixed status when there is none. */
+  function openNewTab(entry: CatalogEntry): void {
+    if (menuRef.current || working.current) return;
+    const target = newTabTarget(openTargets(tmux, iterm));
+    if (target) start(target.id, entry);
+    else setStatus(STATUS.noNewTab);
   }
 
   async function resync(): Promise<void> {
@@ -103,9 +226,13 @@ export function App({ entries: initialEntries, notices, reload, open, height, wi
       timeZone={timeZone}
       status={busy ?? status}
       active={busy === undefined}
-      onOpen={(entry) => { void openEntry(entry); }}
-      onReload={() => { void resync(); }}
-      onQuit={quit}
+      menu={menu && { targets: menu.targets, onPick: pick, onClose: () => { showMenu(undefined); } }}
+      onOpen={(entry) => { if (!menuRef.current) void openEntry(entry); }}
+      onOpenMenu={(entry) => { if (!menuRef.current && !working.current) showMenu({ entry, targets: openTargets(tmux, iterm) }); }}
+      onOpenAndQuit={(entry) => { if (!menuRef.current) void openAndQuit(entry); }}
+      onOpenNewTab={openNewTab}
+      onReload={() => { if (!menuRef.current) void resync(); }}
+      onQuit={() => { if (!menuRef.current) quit(); }}
     />
   );
 }

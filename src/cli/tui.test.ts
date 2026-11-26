@@ -1,10 +1,16 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CliHarness, discovered, fakeLister } from "../../test/cli-harness.js";
 import type { ResumeCommand } from "../launch/command.js";
+import { osascriptArgv } from "../launch/iterm.js";
+import type { OsascriptSpawn } from "../launch/iterm.js";
+import { encodePayload } from "../launch/native-payload.js";
+import type { SelfInvocation } from "../launch/self-command.js";
 import type { ChildOutcome } from "../launch/spawn.js";
 import type { SessionLister } from "../providers/types.js";
 import type { TuiProps } from "../tui/app.js";
+import type { TuiResult } from "../tui/result.js";
 import { NOT_A_TERMINAL, TUI_HINT } from "./tui.js";
 
 const harness = new CliHarness();
@@ -23,7 +29,7 @@ async function run(deps: Parameters<CliHarness["program"]>[0], ...args: string[]
 
 /** Runs `mirante tui` with a fake screen and returns the props the screen received. */
 async function openTui(deps: Parameters<CliHarness["program"]>[0] = {}, ...args: string[]): Promise<TuiProps> {
-  const runTui = vi.fn<(props: TuiProps) => Promise<void>>(async () => undefined);
+  const runTui = vi.fn<(props: TuiProps) => Promise<TuiResult | undefined>>(async () => undefined);
   await run({ runTui, isTerminal: () => true, ...deps }, ...args, "tui");
   const props = runTui.mock.calls[0]?.[0];
   if (!props) throw new Error("the screen was not started");
@@ -114,5 +120,213 @@ describe("mirante tui", () => {
     expect(await props.open(entry, async (handOver) => { await handOver(); })).toBe("Cannot open: codex was not found on PATH.");
     expect(spawn).not.toHaveBeenCalled();
     expect(path.isAbsolute(entry.projectPath)).toBe(true);
+  });
+});
+
+describe("mirante tui, Here quit Mirante after", () => {
+  const launch = { command: { command: CLAUDE, args: ["--resume", "native-7"], cwd: "/work/app" }, program: "claude" };
+  const lister: SessionLister = { provider: "claude-code", detect: async () => ({ cli: "found", path: CLAUDE }), list: async () => ({ sessions: [], skipped: 0 }) };
+
+  /** Runs `tui` where the screen exits with `result`, and records the order of events and the exit code. */
+  async function quitAfter(outcome: ChildOutcome | (() => ChildOutcome), result: TuiResult | null = { launch }) {
+    const events: string[] = [];
+    const codes: number[] = [];
+    const spawn = vi.fn((): ChildOutcome => {
+      events.push("spawn");
+      return typeof outcome === "function" ? outcome() : outcome;
+    });
+    const runTui = vi.fn(async (): Promise<TuiResult | undefined> => {
+      events.push("screen");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      events.push("screen gone");
+      return result ?? undefined;
+    });
+    await run({ runTui, isTerminal: () => true, launchSpawn: spawn, listers: [lister], setExitCode: (code) => { codes.push(code); } }, "tui");
+    return { events, codes, spawn };
+  }
+
+  it("starts the command only after the screen has gone, with the exact command, and exits with the child's code", async () => {
+    const { events, codes, spawn } = await quitAfter({ status: 3, signal: null, failed: false });
+    expect(events).toEqual(["screen", "screen gone", "spawn"]);
+    expect(spawn).toHaveBeenCalledExactlyOnceWith(launch.command);
+    expect(codes).toEqual([3]);
+  });
+
+  it.each<[string, ChildOutcome, number]>([
+    ["0 for a clean end", { status: 0, signal: null, failed: false }, 0],
+    ["the child's own code", { status: 42, signal: null, failed: false }, 42],
+    ["130 for SIGINT", { status: null, signal: "SIGINT", failed: false }, 130],
+    ["143 for SIGTERM", { status: null, signal: "SIGTERM", failed: false }, 143],
+    ["137 for SIGKILL", { status: null, signal: "SIGKILL", failed: false }, 137],
+  ])("exits with %s", async (_label, outcome, code) => {
+    expect((await quitAfter(outcome)).codes).toEqual([code]);
+  });
+
+  it("prints nothing of its own when the child ends, whatever the code", async () => {
+    await quitAfter({ status: 9, signal: null, failed: false });
+    await quitAfter({ status: null, signal: "SIGTERM", failed: false });
+    expect(harness.stdout).toBe("");
+    expect(harness.stderr).toBe("");
+  });
+
+  it("says that the program could not be started, with a fixed text, and exits with 1", async () => {
+    const { codes } = await quitAfter(() => { throw new Error(`cannot run ${CLAUDE} native-7`); });
+    expect(codes).toEqual([1]);
+    expect(harness.stderr).toBe("claude could not be started.\n");
+    expect(harness.stderr).not.toContain("native-7");
+    expect(harness.stdout).toBe("");
+  });
+
+  it("keeps the no-op SIGINT and SIGQUIT handlers in place while the child runs, and removes them after", async () => {
+    const before = process.listenerCount("SIGINT") + process.listenerCount("SIGQUIT");
+    let during = -1;
+    await quitAfter(() => { during = process.listenerCount("SIGINT") + process.listenerCount("SIGQUIT"); return { status: 0, signal: null, failed: false }; });
+    expect(during).toBe(before + 2);
+    expect(process.listenerCount("SIGINT") + process.listenerCount("SIGQUIT")).toBe(before);
+  });
+
+  it("starts nothing and sets no exit code when the user quits without opening", async () => {
+    const { events, codes, spawn } = await quitAfter({ status: 0, signal: null, failed: false }, null);
+    expect(events).toEqual(["screen", "screen gone"]);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(codes).toEqual([]);
+  });
+
+  it("gives the screen a check that refuses with the same fixed texts and starts nothing", async () => {
+    const spawn = vi.fn((): ChildOutcome => ({ status: 0, signal: null, failed: false }));
+    await run({}, "add", "--provider", "claude-code", "--session-id", "native-7", "--project", ".", "--title", "Open me");
+    const props = await openTui({ listers: [lister], launchSpawn: spawn });
+    const item = props.entries[0];
+    if (!item) throw new Error("no entry");
+    expect(await props.prepare(item)).toEqual({ command: { command: CLAUDE, args: ["--resume", "native-7"], cwd: harness.project }, program: "claude" });
+    expect(await props.prepare({ ...item, missing: true })).toEqual({ refusal: "Cannot open: this session is marked missing. Run `mirante sync` again." });
+    expect(await props.prepare({ ...item, nativeSessionId: "-x" })).toEqual({ refusal: "Cannot open: the session ID is not valid." });
+    expect(await props.prepare({ ...item, projectPath: path.join(harness.project, "gone") })).toEqual({ refusal: "Cannot open: the project directory no longer exists or is not a directory." });
+    expect(spawn).not.toHaveBeenCalled();
+  });
+});
+
+describe("mirante tui, tmux targets", () => {
+  const INSIDE = { TMUX: "/private/tmp/tmux-test/default,1,0", TMUX_PANE: "%7" };
+  const lister: SessionLister = { provider: "claude-code", detect: async () => ({ cli: "found", path: CLAUDE }), list: async () => ({ sessions: [], skipped: 0 }) };
+
+  /** A directory with an executable file named tmux, to be put on the injected PATH. Nothing runs it. */
+  async function binWithTmux(): Promise<{ dir: string; tmux: string }> {
+    const dir = path.join(harness.project, "bin");
+    await fs.mkdir(dir, { recursive: true });
+    const tmux = path.join(dir, "tmux");
+    await fs.writeFile(tmux, "#!/bin/sh\n", { mode: 0o755 });
+    return { dir, tmux };
+  }
+
+  it("passes the tmux targets as unavailable, not inside tmux, when the injected environment has no TMUX", async () => {
+    const props = await openTui({ env: { PATH: (await binWithTmux()).dir } });
+    expect(props.tmux).toEqual({ available: false, reason: "not inside tmux" });
+  });
+
+  it("uses the injected environment and never the real one, which may be a tmux session", async () => {
+    expect((await openTui()).tmux).toEqual({ available: false, reason: "not inside tmux" });
+  });
+
+  it("passes tmux as not found when inside tmux and PATH has no tmux", async () => {
+    const props = await openTui({ env: { ...INSIDE, PATH: path.join(harness.project, "empty") } });
+    expect(props.tmux).toEqual({ available: false, reason: "tmux not found" });
+  });
+
+  it("passes tmux as available with the detected absolute path and the pane when inside tmux and PATH has tmux", async () => {
+    const { dir, tmux } = await binWithTmux();
+    const props = await openTui({ env: { ...INSIDE, PATH: dir } });
+    expect(props.tmux).toEqual({ available: true, tmuxPath: tmux, pane: "%7" });
+  });
+
+  it("gives the screen an opener that starts tmux through the injected spawn with the exact array, and nothing else", async () => {
+    const { dir, tmux } = await binWithTmux();
+    const tmuxSpawn = vi.fn(async () => true);
+    const native = vi.fn((): ChildOutcome => ({ status: 0, signal: null, failed: false }));
+    const props = await openTui({ env: { ...INSIDE, PATH: dir }, tmuxSpawn, launchSpawn: native, listers: [lister] });
+    const command = { command: CLAUDE, args: ["--resume", "native-7"], cwd: "/work/app" };
+    expect(await props.openTmux(command, "window")).toBe("Opened in a new tmux window.");
+    expect(await props.openTmux(command, "split")).toBe("Opened in a new tmux split.");
+    expect(tmuxSpawn.mock.calls).toEqual([
+      [[tmux, "new-window", "-n", "mirante", "-c", "/work/app", "--", CLAUDE, "--resume", "native-7"]],
+      [[tmux, "split-window", "-h", "-t", "%7", "-c", "/work/app", "--", CLAUDE, "--resume", "native-7"]],
+    ]);
+    expect(native).not.toHaveBeenCalled();
+  });
+
+  it("gives the fixed failure text, and starts nothing, when tmux is not available", async () => {
+    const tmuxSpawn = vi.fn(async () => true);
+    const props = await openTui({ tmuxSpawn });
+    expect(await props.openTmux({ command: CLAUDE, args: ["--resume", "x"], cwd: "/work/app" }, "window")).toBe("Cannot open in tmux: the new window could not be created.");
+    expect(tmuxSpawn).not.toHaveBeenCalled();
+  });
+});
+
+describe("mirante tui, iTerm2 targets", () => {
+  const NODE = "/opt/mirante-test/node/bin/node";
+  const ENTRY = "/opt/mirante-test/repo/dist/bin/mirante.js";
+  const DEV_ENTRY = "/opt/mirante-test/repo/bin/mirante.ts";
+  const TSX_LOADER = "/opt/mirante-test/repo/node_modules/tsx/dist/loader.mjs";
+  const IN_ITERM = { LC_TERMINAL: "iTerm2" };
+  const REQUEST = { cwd: "/work/app", provider: "claude-code" as const, id: "native-7", cliPath: CLAUDE };
+  const built: SelfInvocation = { execPath: NODE, entry: ENTRY, execArgv: [] };
+  const dev: SelfInvocation = { execPath: NODE, entry: DEV_ENTRY, execArgv: ["--import", "file:///opt/mirante-test/repo/node_modules/.pnpm/tsx@4.23.15/node_modules/tsx/dist/loader.mjs"] };
+
+  it("passes the iTerm2 targets as available on macOS in iTerm2 with osascript, and checks only osascript then the self files", async () => {
+    const isFile = vi.fn<(file: string) => Promise<boolean>>(async () => true);
+    const props = await openTui({ platform: "darwin", env: IN_ITERM, isFile, self: built });
+    expect(props.iterm).toEqual({ available: true });
+    expect(isFile.mock.calls.map(([file]) => file)).toEqual(["/usr/bin/osascript", NODE, ENTRY]);
+  });
+
+  it.each<[string, Parameters<CliHarness["program"]>[0]]>([
+    ["on Linux", { platform: "linux", env: IN_ITERM }],
+    ["outside iTerm2", { platform: "darwin", env: { TERM_PROGRAM: "Apple_Terminal" } }],
+    ["without osascript", { platform: "darwin", env: IN_ITERM, isFile: async (file: string) => file !== "/usr/bin/osascript" }],
+  ])("passes them as unavailable, not in iTerm2, %s", async (_name, deps) => {
+    const isFile = vi.fn(async () => true);
+    const props = await openTui({ isFile, self: built, ...deps });
+    expect(props.iterm).toEqual({ available: false, reason: "not in iTerm2" });
+  });
+
+  it("never looks at the file system for them outside iTerm2", async () => {
+    const isFile = vi.fn(async () => true);
+    await openTui({ platform: "darwin", env: {}, isFile, self: built });
+    expect(isFile).not.toHaveBeenCalled();
+  });
+
+  it("uses the injected environment and never the real one, which may be iTerm2", async () => {
+    expect((await openTui({ platform: "darwin" })).iterm).toEqual({ available: false, reason: "not in iTerm2" });
+  });
+
+  it.each<[string, SelfInvocation, string]>([
+    ["built", built, `${NODE} ${ENTRY} open-native`],
+    ["dev", dev, `${NODE} --import ${TSX_LOADER} ${DEV_ENTRY} open-native`],
+  ])("gives the screen an opener that sends the %s command text through the injected osascript spawn", async (_name, self, prefix) => {
+    const osascriptSpawn = vi.fn<OsascriptSpawn>(async () => "ok");
+    const props = await openTui({ platform: "darwin", env: IN_ITERM, isFile: async () => true, self, osascriptSpawn });
+    expect(await props.openIterm(REQUEST, "tab")).toBe("Opened in a new iTerm2 tab.");
+    expect(await props.openIterm(REQUEST, "window")).toBe("Opened in a new iTerm2 window.");
+    const hex = encodePayload(REQUEST) ?? "";
+    expect(osascriptSpawn.mock.calls).toEqual([[osascriptArgv("tab", `${prefix} ${hex}`)], [osascriptArgv("window", `${prefix} ${hex}`)]]);
+  });
+
+  it("refuses with the install path text when a file that starts Mirante again is missing or its path is unsafe", async () => {
+    for (const deps of [
+      { self: dev, isFile: async (file: string) => file !== TSX_LOADER },
+      { self: { ...built, entry: "/Users/me/My Apps/mirante/dist/bin/mirante.js" }, isFile: async () => true },
+    ]) {
+      const osascriptSpawn = vi.fn<OsascriptSpawn>(async () => "ok");
+      const props = await openTui({ platform: "darwin", env: IN_ITERM, osascriptSpawn, ...deps });
+      expect(await props.openIterm(REQUEST, "tab")).toBe("Cannot open in iTerm2: Mirante's install path is not supported.");
+      expect(osascriptSpawn).not.toHaveBeenCalled();
+    }
+  });
+
+  it("gives the fixed failure text, and starts nothing, when iTerm2 is not available", async () => {
+    const osascriptSpawn = vi.fn<OsascriptSpawn>(async () => "ok");
+    const props = await openTui({ osascriptSpawn, self: built, isFile: async () => true });
+    expect(await props.openIterm(REQUEST, "window")).toBe("Cannot open in iTerm2: the new window could not be created.");
+    expect(osascriptSpawn).not.toHaveBeenCalled();
   });
 });

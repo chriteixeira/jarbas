@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { constants as osConstants } from "node:os";
 import path from "node:path";
 import type { CatalogEntry } from "../catalog/catalog.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
@@ -7,7 +8,7 @@ import type { ResumeCommand } from "./command.js";
 import type { ChildOutcome } from "./spawn.js";
 
 /** One detection may take this long. A slower one counts as not found, as before `list`. */
-const DETECT_TIMEOUT_MS = 2000;
+export const DETECT_TIMEOUT_MS = 2000;
 /**
  * How long the no-op signal handlers stay after the child exits. A Ctrl+C (or Ctrl+\) that reached
  * Mirante while `spawnSync` blocked the event loop is dispatched only afterwards, and must still
@@ -22,6 +23,19 @@ export type Handoff = (run: () => Promise<void>) => Promise<void>;
 
 /** Opens one session in its native CLI and resolves with one fixed-format status line. Never throws. */
 export type OpenSession = (entry: CatalogEntry, handoff: Handoff) => Promise<string>;
+
+/** A command that passed every check, with the fixed program name to name it in texts. Nothing is started yet. */
+export interface LaunchRequest {
+  command: ResumeCommand;
+  /** `claude` or `codex`. Fixed text, safe to show. */
+  program: string;
+}
+
+/** The result of the checks that come before opening: what to run, or the fixed refusal text. */
+export type Prepared = LaunchRequest | { refusal: string };
+
+/** Runs every check that can refuse, without handing over the terminal or starting anything. Never throws. */
+export type PrepareOpen = (entry: CatalogEntry) => Promise<Prepared>;
 
 /** The terminal signals that reach the whole process group while the child runs. */
 export const GUARDED_SIGNALS = ["SIGINT", "SIGQUIT"] as const;
@@ -52,7 +66,8 @@ export const OPEN_TEXTS = {
   handoffFailed: "Cannot open: the terminal could not be handed over.",
 } as const;
 
-async function isExistingDirectory(directory: string): Promise<boolean> {
+/** True when `directory` is an existing directory (after following links). Never throws. */
+export async function isExistingDirectory(directory: string): Promise<boolean> {
   try {
     return (await fs.stat(directory)).isDirectory();
   } catch {
@@ -60,19 +75,24 @@ async function isExistingDirectory(directory: string): Promise<boolean> {
   }
 }
 
-/** The absolute path of the provider's CLI, or undefined. A throw, a timeout, or a non-absolute path counts as not found. */
-async function findCli(lister: SessionLister | undefined, timeoutMs: number): Promise<string | undefined> {
-  if (!lister) return undefined;
+/** Runs one detection under a timeout. A throw or a timeout counts as not found. */
+export async function detectWithTimeout(detect: () => Promise<CliDetection>, timeoutMs: number): Promise<CliDetection> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<CliDetection>((resolve) => { timer = setTimeout(() => { resolve({ cli: "not-found" }); }, timeoutMs); });
   try {
-    const detection = await Promise.race([Promise.resolve().then(() => lister.detect()), timeout]);
-    return detection.cli === "found" && detection.path !== undefined && path.isAbsolute(detection.path) ? detection.path : undefined;
+    return await Promise.race([Promise.resolve().then(detect), timeout]);
   } catch {
-    return undefined;
+    return { cli: "not-found" };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The absolute path of the provider's CLI, or undefined. A throw, a timeout, or a non-absolute path counts as not found. */
+async function findCli(lister: SessionLister | undefined, timeoutMs: number): Promise<string | undefined> {
+  if (!lister) return undefined;
+  const detection = await detectWithTimeout(() => lister.detect(), timeoutMs);
+  return detection.cli === "found" && detection.path !== undefined && path.isAbsolute(detection.path) ? detection.path : undefined;
 }
 
 /** The one line shown after the child ends: the exit code or the signal, nothing else. */
@@ -89,7 +109,7 @@ const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  * runs reach the whole process group, and without the handlers Mirante would die with the child's
  * signal (SIGQUIT would also dump core).
  */
-async function runGuarded(command: ResumeCommand, deps: LauncherDeps): Promise<ChildOutcome> {
+export async function runGuarded(command: ResumeCommand, deps: LauncherDeps): Promise<ChildOutcome> {
   const signals = deps.signals ?? process;
   const ignore = (): void => undefined;
   for (const signal of GUARDED_SIGNALS) signals.on(signal, ignore);
@@ -105,7 +125,7 @@ async function runGuarded(command: ResumeCommand, deps: LauncherDeps): Promise<C
 }
 
 /** Every check that can refuse runs here, before the terminal is handed over. */
-async function prepare(entry: CatalogEntry, deps: LauncherDeps): Promise<{ command: ResumeCommand } | { refusal: string }> {
+async function prepare(entry: CatalogEntry, deps: LauncherDeps): Promise<Prepared> {
   const program = CLI_NAMES[entry.provider];
   if (entry.missing) return { refusal: REFUSALS.missing };
   const lister = deps.listers.find((candidate) => candidate.provider === entry.provider);
@@ -113,11 +133,39 @@ async function prepare(entry: CatalogEntry, deps: LauncherDeps): Promise<{ comma
   if (cliPath === undefined) return { refusal: OPEN_TEXTS.notFound(program) };
   if (!(await (deps.isDirectory ?? isExistingDirectory)(entry.projectPath))) return { refusal: OPEN_TEXTS.noDirectory };
   try {
-    return { command: resumeCommand(entry, cliPath) };
+    return { command: resumeCommand(entry, cliPath), program };
   } catch (error) {
     // resumeCommand throws only fixed REFUSALS texts.
     return { refusal: error instanceof Error ? error.message : REFUSALS.invalidId };
   }
+}
+
+/**
+ * The checks of the opener alone, for opening in a way that leaves the TUI first: the same refusals
+ * with the same fixed texts, and nothing is started. The CLI path stays inside the command, never shown.
+ */
+export function createPreparer(deps: LauncherDeps): PrepareOpen {
+  return (entry) => prepare(entry, deps);
+}
+
+/** True when `value` is what `createPreparer` returns for an allowed open. */
+export function isLaunchRequest(value: unknown): value is LaunchRequest {
+  if (typeof value !== "object" || value === null || !("command" in value) || !("program" in value)) return false;
+  const { command, program } = value;
+  if (typeof program !== "string" || typeof command !== "object" || command === null) return false;
+  return "command" in command && typeof command.command === "string"
+    && "cwd" in command && typeof command.cwd === "string"
+    && "args" in command && Array.isArray(command.args) && command.args.every((arg) => typeof arg === "string");
+}
+
+/**
+ * The exit code a child's end stands for: its own code, 128 plus the signal number when a signal
+ * ended it (the shell's rule), and 1 when it could not be started.
+ */
+export function exitCodeFor(outcome: ChildOutcome): number {
+  if (outcome.failed) return 1;
+  if (outcome.signal !== null) return 128 + osConstants.signals[outcome.signal];
+  return outcome.status ?? 1;
 }
 
 /**

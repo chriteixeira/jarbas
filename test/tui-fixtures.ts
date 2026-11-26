@@ -1,3 +1,6 @@
+import { EventEmitter } from "node:events";
+import { render as inkRender } from "ink";
+import type { ReactElement } from "react";
 import type { CatalogEntry } from "../src/catalog/catalog.js";
 
 let counter = 0;
@@ -37,11 +40,92 @@ export const CTRL_C = "\u0003";
 export const CTRL_R = "\u0012";
 export const CTRL_A = "\u0001";
 export const ALT_Q = "\u001Bq";
+/**
+ * Keys as a terminal sends them with the kitty keyboard protocol on ("disambiguate escape codes", the
+ * mode the real screen asks for), or through tmux with `extended-keys always` and `extended-keys-format
+ * csi-u`. Letters, digits, arrows, page keys, Backspace, and a plain Enter still arrive in their legacy form.
+ */
+export const KITTY = {
+  ctrlEnter: "\u001B[13;5u",
+  shiftEnter: "\u001B[13;2u",
+  ctrlShiftEnter: "\u001B[13;6u",
+  altEnter: "\u001B[13;3u",
+  enter: "\u001B[13u",
+  escape: "\u001B[27u",
+  ctrlC: "\u001B[99;5u",
+  ctrlR: "\u001B[114;5u",
+  altQ: "\u001B[113;3u",
+} as const;
 
 /** Writes each key and waits after it, longer after a lone Escape. */
 export async function press(stdin: { write: (data: string) => void }, ...keys: string[]): Promise<void> {
   for (const key of keys) {
     stdin.write(key);
     await tick(key === ESCAPE ? 60 : 20);
+  }
+}
+
+/**
+ * ink-testing-library does not expose `waitUntilExit()`, which is the only way to see what an app
+ * passed to `exit(value)`. This renders with the same kind of fake streams and returns it. Streams
+ * are cast once, here: they implement only what Ink calls. Every write calls its callback, because
+ * Ink resolves `waitUntilExit()` from the callback of an empty write after the final frame.
+ */
+class FakeStdout extends EventEmitter {
+  columns = 100;
+  frames: string[] = [];
+  write = (chunk: string, callback?: () => void): boolean => {
+    if (chunk !== "") this.frames.push(chunk);
+    callback?.();
+    return true;
+  };
+}
+
+class FakeStdin extends EventEmitter {
+  isTTY = true;
+  private data: string | null = null;
+  write = (data: string): void => {
+    this.data = data;
+    this.emit("readable");
+    this.emit("data", data);
+  };
+  read = (): string | null => {
+    const { data } = this;
+    this.data = null;
+    return data;
+  };
+  setEncoding(): void { /* the fake reads strings */ }
+  setRawMode(): void { /* no terminal */ }
+  resume(): void { /* no terminal */ }
+  pause(): void { /* no terminal */ }
+  ref(): void { /* no event loop handle */ }
+  unref(): void { /* no event loop handle */ }
+}
+
+const exiting: { unmount: () => void; cleanup: () => void }[] = [];
+
+export function renderUntilExit(tree: ReactElement) {
+  const stdout = new FakeStdout();
+  const stdin = new FakeStdin();
+  const instance = inkRender(tree, {
+    stdout: stdout as unknown as NodeJS.WriteStream,
+    stderr: new FakeStdout() as unknown as NodeJS.WriteStream,
+    stdin: stdin as unknown as NodeJS.ReadStream,
+    debug: true, exitOnCtrlC: false, patchConsole: false,
+  });
+  exiting.push(instance);
+  return {
+    stdin,
+    frames: stdout.frames,
+    lastFrame: (): string => stdout.frames.at(-1) ?? "",
+    waitUntilExit: (): Promise<unknown> => instance.waitUntilExit(),
+  };
+}
+
+/** Unmounts every app made by `renderUntilExit`. Call it in `afterEach`. */
+export function cleanupUntilExit(): void {
+  for (const instance of exiting.splice(0)) {
+    instance.unmount();
+    instance.cleanup();
   }
 }

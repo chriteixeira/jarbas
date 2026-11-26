@@ -55,7 +55,7 @@ export class CliHarness {
       cwd: this.project, home: this.home, now: () => new Date(NOW), tempRoots: ["/nowhere-temporary"], listers: [],
       newId: () => `00000000-0000-4000-8000-${String(++this.counter).padStart(12, "0")}`,
       write: (text) => { this.stdout += text; }, writeError: (text) => { this.stderr += text; },
-      isInteractive: () => false, isTerminal: () => false, prompt: async () => { throw new Error("unexpected prompt"); },
+      env: {}, isInteractive: () => false, isTerminal: () => false, prompt: async () => { throw new Error("unexpected prompt"); },
       ...deps,
     });
     return command;

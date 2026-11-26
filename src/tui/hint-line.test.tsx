@@ -6,7 +6,7 @@ import { CYAN, HEADER_STYLE } from "./row.js";
 
 describe("HintLine", () => {
   it("draws the plain text of the items on one line", () => {
-    const items = hintItems({ active: true, searching: false, query: "", showArchived: false });
+    const items = hintItems({ active: true, menu: false, searching: false, query: "", showArchived: false });
     const view = render(<HintLine items={items} />);
     expect(view.lastFrame()).toBe(hintText(items));
     view.unmount();

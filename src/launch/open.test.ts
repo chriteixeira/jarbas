@@ -5,7 +5,7 @@ import type { CatalogEntry } from "../catalog/catalog.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
 import { REFUSALS } from "./command.js";
 import type { ResumeCommand } from "./command.js";
-import { createOpener, describeOutcome, OPEN_TEXTS } from "./open.js";
+import { createOpener, createPreparer, describeOutcome, detectWithTimeout, exitCodeFor, isLaunchRequest, OPEN_TEXTS, runGuarded } from "./open.js";
 import type { Handoff, LauncherDeps } from "./open.js";
 import type { ChildOutcome } from "./spawn.js";
 
@@ -179,5 +179,123 @@ describe("describeOutcome", () => {
 
   it("says the program could not be started", () => {
     expect(describeOutcome("codex", { status: null, signal: null, failed: true })).toBe("codex could not be started.");
+  });
+});
+
+describe("createPreparer", () => {
+  function prepareWith(overrides: Partial<LauncherDeps> = {}) {
+    const spawn = vi.fn<(command: ResumeCommand) => ChildOutcome>(() => ({ status: 0, signal: null, failed: false }));
+    const signals = new EventEmitter();
+    const prepare = createPreparer({
+      listers: [lister("claude-code", { cli: "found", path: CLAUDE }), lister("codex", { cli: "found", path: CODEX })],
+      spawn, isDirectory: async () => true, signals, settleMs: 0, detectTimeoutMs: 50, ...overrides,
+    });
+    return { spawn, signals, prepare };
+  }
+
+  it("returns the command and the program name, and starts nothing", async () => {
+    const { spawn, signals, prepare } = prepareWith();
+    expect(await prepare(entry({ provider: "claude-code", nativeSessionId: "abc", projectPath: "/work/shop" })))
+      .toEqual({ command: { command: CLAUDE, args: ["--resume", "abc"], cwd: "/work/shop" }, program: "claude" });
+    expect(await prepare(entry({ provider: "codex", nativeSessionId: "019a" })))
+      .toEqual({ command: { command: CODEX, args: ["resume", "019a"], cwd: "/work/app" }, program: "codex" });
+    expect(spawn).not.toHaveBeenCalled();
+    expect(signals.listenerCount("SIGINT")).toBe(0);
+  });
+
+  it("refuses with the same fixed texts as the opener, and never starts anything", async () => {
+    const detect = vi.fn(async (): Promise<CliDetection> => ({ cli: "found", path: CLAUDE }));
+    const { spawn, prepare } = prepareWith({ listers: [lister("claude-code", detect)] });
+    expect(await prepare(entry({ missing: true }))).toEqual({ refusal: REFUSALS.missing });
+    expect(detect).not.toHaveBeenCalled();
+    expect(await prepare(entry({ nativeSessionId: "-x" }))).toEqual({ refusal: REFUSALS.invalidId });
+    expect(spawn).not.toHaveBeenCalled();
+    expect(await prepareWith({ listers: [] }).prepare(entry())).toEqual({ refusal: OPEN_TEXTS.notFound("claude") });
+    expect(await prepareWith({ isDirectory: async () => false }).prepare(entry())).toEqual({ refusal: OPEN_TEXTS.noDirectory });
+  });
+
+  it("keeps the path and the session ID out of every refusal", async () => {
+    const item = entry({ nativeSessionId: "-secret-session", projectPath: "/work/private-project" });
+    for (const prepared of [await prepareWith().prepare(item), await prepareWith({ listers: [] }).prepare(item), await prepareWith({ isDirectory: async () => false }).prepare(item)]) {
+      const text = JSON.stringify(prepared);
+      if ("refusal" in prepared) {
+        expect(text).not.toContain("secret-session");
+        expect(text).not.toContain("private-project");
+        expect(text).not.toContain("/opt/");
+      }
+    }
+  });
+});
+
+describe("runGuarded", () => {
+  it("runs the command with the no-op signal handlers in place and removes them afterwards", async () => {
+    const signals = new EventEmitter();
+    let during = -1;
+    const spawn = vi.fn((): ChildOutcome => { during = signals.listenerCount("SIGINT") + signals.listenerCount("SIGQUIT"); return { status: 5, signal: null, failed: false }; });
+    const command = { command: CLAUDE, args: ["--resume", "abc"], cwd: "/work/app" };
+    expect(await runGuarded(command, { listers: [], spawn, signals, settleMs: 0 })).toEqual({ status: 5, signal: null, failed: false });
+    expect(spawn).toHaveBeenCalledExactlyOnceWith(command);
+    expect(during).toBe(2);
+    expect(signals.listenerCount("SIGINT") + signals.listenerCount("SIGQUIT")).toBe(0);
+  });
+
+  it("reports a spawn that throws as a start failure, and removes the handlers", async () => {
+    const signals = new EventEmitter();
+    const spawn = (): ChildOutcome => { throw new Error(`cannot run ${CLAUDE}`); };
+    expect(await runGuarded({ command: CLAUDE, args: [], cwd: "/work" }, { listers: [], spawn, signals, settleMs: 0 })).toEqual({ status: null, signal: null, failed: true });
+    expect(signals.listenerCount("SIGINT")).toBe(0);
+  });
+});
+
+describe("exitCodeFor", () => {
+  it.each<[ChildOutcome, number]>([
+    [{ status: 0, signal: null, failed: false }, 0],
+    [{ status: 2, signal: null, failed: false }, 2],
+    [{ status: 130, signal: null, failed: false }, 130],
+    [{ status: null, signal: "SIGINT", failed: false }, 130],
+    [{ status: null, signal: "SIGTERM", failed: false }, 143],
+    [{ status: null, signal: "SIGKILL", failed: false }, 137],
+    [{ status: null, signal: "SIGHUP", failed: false }, 129],
+    [{ status: null, signal: null, failed: true }, 1],
+    [{ status: null, signal: null, failed: false }, 1],
+  ])("maps %j to %i", (outcome, code) => {
+    expect(exitCodeFor(outcome)).toBe(code);
+  });
+});
+
+describe("isLaunchRequest", () => {
+  const good = { command: { command: CLAUDE, args: ["--resume", "abc"], cwd: "/work/app" }, program: "claude" };
+
+  it("accepts what the preparer returns", () => {
+    expect(isLaunchRequest(good)).toBe(true);
+  });
+
+  it.each([
+    ["undefined", undefined],
+    ["a string", "claude"],
+    ["no program", { command: good.command }],
+    ["a program that is not text", { ...good, program: 1 }],
+    ["a command that is not an object", { ...good, command: CLAUDE }],
+    ["no cwd", { ...good, command: { command: CLAUDE, args: [] } }],
+    ["arguments that are not an array", { ...good, command: { ...good.command, args: "--resume" } }],
+    ["an argument that is not text", { ...good, command: { ...good.command, args: ["--resume", 1] } }],
+    ["a refusal", { refusal: "no" }],
+  ])("refuses %s", (_label, value) => {
+    expect(isLaunchRequest(value)).toBe(false);
+  });
+});
+
+describe("detectWithTimeout", () => {
+  it("returns what the detection returns when it is in time", async () => {
+    expect(await detectWithTimeout(async () => ({ cli: "found", path: CLAUDE }), 50)).toEqual({ cli: "found", path: CLAUDE });
+  });
+
+  it("counts a throw as not found", async () => {
+    expect(await detectWithTimeout(async () => { throw new Error(`no ${CLAUDE}`); }, 50)).toEqual({ cli: "not-found" });
+    expect(await detectWithTimeout(() => { throw new Error("sync"); }, 50)).toEqual({ cli: "not-found" });
+  });
+
+  it("counts a detection that takes longer than the timeout as not found", async () => {
+    expect(await detectWithTimeout(() => new Promise<CliDetection>(() => undefined), 10)).toEqual({ cli: "not-found" });
   });
 });

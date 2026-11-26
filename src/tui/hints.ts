@@ -10,9 +10,10 @@ export interface HintItem {
   label: string;
 }
 
-/** What decides the hints: whether the shell is busy, the search mode, a kept search, and the archived toggle. */
+/** What decides the hints: whether the shell is busy, whether the "Open in" menu is open, the search mode, a kept search, and the archived toggle. */
 export interface HintState {
   active: boolean;
+  menu: boolean;
   searching: boolean;
   query: string;
   showArchived: boolean;
@@ -29,15 +30,24 @@ export const HINT_INDENT = " ";
  * ranked by its short keys when it has them, because it is dropped only after it has been shortened
  * (`↑↓ jk` in the list, `↑↓` while searching). A key that is not listed is never dropped before a listed one.
  */
-export const HINT_DROP_ORDER: readonly string[] = ["↑↓ jk", "↑↓", "r", "a", "esc", "/", "enter", "q", "ctrl+c"];
+export const HINT_DROP_ORDER: readonly string[] = ["↑↓ jk", "↑↓", "1-9", "r", "a", "o", "esc", "/", "enter", "q", "ctrl+c"];
 
 const MOVE_LIST: HintItem = { keys: "↑↓ jk pgup pgdn g/G", shortKeys: "↑↓ jk", label: "move" };
 /** While searching letters are text, so only the arrows and the page keys move the selection. */
 const MOVE_SEARCH: HintItem = { keys: "↑↓ pgup pgdn", shortKeys: "↑↓", label: "move" };
 
+/** The menu's own keys. `q` and `o` close it as well, but only Escape is listed: it is the one that means close everywhere. */
+const MENU_HINTS: readonly HintItem[] = [
+  { keys: "enter", label: "open" },
+  { keys: "1-9", label: "pick" },
+  { keys: "esc", label: "close" },
+  { keys: "↑↓ jk", label: "move" },
+];
+
 /** The hints that apply in the current mode. */
-export function hintItems({ active, searching, query, showArchived }: HintState): HintItem[] {
+export function hintItems({ active, menu, searching, query, showArchived }: HintState): HintItem[] {
   if (!active) return [{ keys: "ctrl+c", label: "quit" }];
+  if (menu) return [...MENU_HINTS];
   if (searching) {
     return [
       { keys: "enter", label: "keep" },
@@ -47,6 +57,7 @@ export function hintItems({ active, searching, query, showArchived }: HintState)
   }
   return [
     { keys: "enter", label: "open" },
+    { keys: "o", label: "open in" },
     { keys: "/", label: "search" },
     ...(query !== "" ? [{ keys: "esc", label: "clear" }] : []),
     { keys: "a", label: showArchived ? "hide archived" : "archived" },

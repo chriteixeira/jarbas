@@ -3,6 +3,7 @@ import type { Command } from "commander";
 import { canonicalProject, displayTitle, providerSchema } from "../catalog/catalog.js";
 import type { CatalogEntry } from "../catalog/catalog.js";
 import { registerConfig } from "./config.js";
+import { registerOpenNative } from "./open-native.js";
 import { createContext } from "./context.js";
 import type { CliDeps } from "./context.js";
 import { registerSync, syncBeforeList } from "./sync.js";
@@ -108,4 +109,5 @@ export function registerSessions(program: Command, deps: SessionsDeps = {}): voi
   registerSync(program, context);
   registerConfig(program, context);
   registerTui(program, context);
+  registerOpenNative(program, context);
 }

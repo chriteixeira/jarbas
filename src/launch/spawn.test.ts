@@ -29,6 +29,17 @@ describe("spawnNative", () => {
     expect(JSON.stringify(vi.mocked(spawnSync).mock.calls)).not.toContain("env");
   });
 
+  it("passes the command's own environment to the child when it has one, and only then", async () => {
+    vi.mocked(spawnSync).mockReturnValue(result({ status: 0 }));
+    const spawnNative = await realSpawnNative();
+    const env = { HOME: "/home/me", PATH: "/opt/mirante-test/node/bin:/usr/bin" };
+    spawnNative({ ...COMMAND, env });
+    expect(vi.mocked(spawnSync)).toHaveBeenCalledExactlyOnceWith(CLAUDE, ["--resume", "abc"], { cwd: "/work/app", stdio: "inherit", env });
+    vi.mocked(spawnSync).mockClear();
+    spawnNative(COMMAND);
+    expect(vi.mocked(spawnSync).mock.calls[0]?.[2]).not.toHaveProperty("env");
+  });
+
   it("reports the exit code and the signal", async () => {
     const spawnNative = await realSpawnNative();
     vi.mocked(spawnSync).mockReturnValue(result({ status: 3 }));

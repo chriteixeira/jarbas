@@ -4,7 +4,7 @@ Mirante (Portuguese for "lookout point") is a session workspace for native codin
 
 ## Status
 
-Early. Mirante keeps a local metadata catalog. You can register sessions by hand, and it can also find your existing Claude Code and Codex sessions for you (discovery, with your consent for each provider). A terminal UI lists your sessions and opens one in its native CLI, in the same terminal, when you ask it to.
+Early. Mirante keeps a local metadata catalog. You can register sessions by hand, and it can also find your existing Claude Code and Codex sessions for you (discovery, with your consent for each provider). A terminal UI lists your sessions and opens one in its native CLI, in the same terminal, when you ask it to, and either returns to the list afterwards or quits. Inside tmux it can also open a session in a new tmux window or split, and in iTerm2 on macOS in a new iTerm2 tab or window (the iTerm2 part is not yet verified on a real machine).
 
 ## Requirements
 
@@ -122,16 +122,16 @@ The page has two rounded boxes, a status line, and a line with the keys that wor
 │ Size     1.4 MB           Agent   Claude         │
 ╰──────────────────────────────────────────────────╯
  status line, or the search while you type
- enter open · / search · a archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit
+ enter open · o open in · / search · a archived · r sync · ↑↓ jk pgup pgdn g/G move · q quit
 ```
 
 The **Sessions** box takes the full width and all the height the rest leaves. Its top border shows your position (for example `3/102`), and before it the kept search (`search: log`) and `archived shown` when those apply. Under a bold cyan header line with the column names and a dim rule, each row has aligned columns: `Date` (the last activity in your local time zone as `dd/MM/yy HH:mm` on a 24 hour clock, for example `24/11/26 14:30`), `Agent` (`Claude` or `Codex`), `Title` (your title, else the provider's, else `Untitled`), and `Folder` (the project folder name only, never the branch), newest first. The `Folder` column takes up to 40 percent of the row, at most 40 characters and never more than its longest visible value; the title keeps at least 20 characters when the width allows. Apart from the header, only the `Agent` cell is coloured: `Claude` in Claude orange, `Codex` in your terminal's default colour. The selected row, marked with `>`, is drawn inverted for both agents. An archived session shows `[archived]` at the end of its title column. Missing sessions are never shown, archived ones only when you ask. Long rows are cut at the edge of the box, and only the rows that fit are drawn; the list scrolls as you move.
 
 The **Details** box shows the selected session and follows the selection: its title, its full project folder (your home folder shortened to `~`; a long folder is cut at its start so the last folder names stay), when the native session was created and last active, its size (Claude Code only, `-` when unknown), and its agent. For a Claude Code session the last line also ends with `Branch`: the stored branch name, `detached` when git reported `HEAD` (no branch checked out), or `-` when no branch is stored. A Codex session shows no `Branch` label and no value, so the box keeps its four lines for every session. On a wide terminal the last line reads `Size     1.4 MB           Agent   Claude         Branch  main`. Every value stays on one line, and a long branch is cut with `…`. On a narrower terminal `Branch` is left out first (a terminal narrower than about 65 columns, a little less for a short branch), then `Updated` and `Agent` (a terminal narrower than 52 columns).
 
-The status line under the boxes shows sync notices and the result of the last open, and while you search it shows what you type. On a short terminal the parts go in this order: the Details box first (below 14 lines), then the header (below 6), then the borders (below 5), then the status line (below 3), then the last list row (below 2). The key hints stay the longest.
+The status line under the boxes shows sync notices and the result of the last open, and while you search it shows what you type. On a short terminal the parts go in this order (with no menu open): the Details box first (below 15 lines), then the header (below 6), then the borders (below 5), then the status line (below 3), then the last list row (below 2). The key hints stay the longest.
 
-The key hints line shows the keys in bold cyan and what they do in dim text, and only what applies in the current mode: while you search it shows `enter keep · esc clear · ↑↓ pgup pgdn move` (letters are text then, so only the arrows and page keys move), and with a kept search the list line adds `esc clear`. `a` reads `hide archived` while archived sessions are shown. When the full line does not fit, the movement hint shrinks to `↑↓ jk move` (`↑↓ move` while searching) before anything is dropped. On a narrower terminal whole hints are dropped, never cut: movement first, then `r`, `a`, `esc`, `/`, and `enter`, with `q quit` last.
+The key hints line shows the keys in bold cyan and what they do in dim text, and only what applies in the current mode: while you search it shows `enter keep · esc clear · ↑↓ pgup pgdn move` (letters are text then, so only the arrows and page keys move), and with a kept search the list line adds `esc clear`. `a` reads `hide archived` while archived sessions are shown. When the full line does not fit, the movement hint shrinks to `↑↓ jk move` (`↑↓ move` while searching) before anything is dropped. On a narrower terminal whole hints are dropped, never cut: movement first, then `r`, `a`, `o`, `esc`, `/`, and `enter`, with `q quit` last. The full list line is 92 columns wide, so at 80 columns it uses the short movement form.
 
 | Key | In the list | While searching |
 | --- | --- | --- |
@@ -141,7 +141,10 @@ The key hints line shows the keys in bold cyan and what they do in dim text, and
 | `g`, `G` | first, last | typed as text |
 | `/` | start a search | typed as text |
 | Backspace | | delete a character |
-| Enter | open the selected session | leave search, keep the filter |
+| Enter | open the selected session here | leave search, keep the filter |
+| Ctrl+Enter | open here and quit Mirante after (only where the terminal reports it, see below) | ignored |
+| Shift+Enter | open in a new tmux window or iTerm2 tab (only where the terminal reports it, see below) | ignored |
+| `o` | open the "Open in" menu | typed as text |
 | Escape | clear the search | leave search, clear the filter |
 | `a` | show or hide archived sessions | typed as text |
 | `r` | sync again and reload the list | typed as text |
@@ -152,7 +155,7 @@ In the list, only a single key press is a command: several characters that arriv
 
 The search matches, ignoring case, the displayed title, the project folder name, the branch, and the agent (the stored provider name, such as `claude-code`, or the label shown, `Claude` or `Codex`). It never matches the full project path or the session ID.
 
-**What Enter does.** Mirante leaves its screen and runs the session's own CLI in the same terminal, in the session's project directory:
+**What Enter does.** Enter is the same as the first item of the "Open in" menu below. Mirante leaves its screen and runs the session's own CLI in the same terminal, in the session's project directory:
 
 - Claude Code: `claude --resume <session id>`
 - Codex: `codex resume <session id>`
@@ -160,6 +163,44 @@ The search matches, ignoring case, the displayed title, the project folder name,
 The program is the absolute path found on `PATH` (absolute `PATH` entries only, as for discovery). It is started directly with an argument list, never through a shell, with your environment unchanged and no other flags: Mirante never adds a permission flag. Ctrl+C while the CLI runs goes to the CLI, not to Mirante. When the CLI exits you are back in the list, with the same selection and search, and the status line shows its exit code or signal, for example `claude exited with code 0.`. Mirante does not read, capture, or store anything the CLI prints, and it never answers the CLI's own prompts (such as folder trust).
 
 Mirante refuses to open, with a message on the status line, when the CLI is not found on `PATH`, when the project directory no longer exists or is not a directory, or when the session ID is not valid (for example one that starts with `-`). These messages never show the path or the session ID.
+
+**The "Open in" menu.** `o` in the list opens a small menu for the selected session, in a box titled `Open in` that takes the place of the Details box. The list's keys are off while it is open. It has six items:
+
+1. `Here, return to Mirante after`: exactly what Enter does.
+2. `Here, quit Mirante after`: the same checks and the same refusal messages (the status line shows them and Mirante stays open). When they pass, Mirante leaves its screen completely first (the alternate screen, raw mode, and the cursor are restored), then runs the native CLI in the same terminal with the same rules as above, and exits when the CLI exits. You never see the list again, and Mirante prints nothing of its own.
+3. `New tmux window`: opens the session in a new window of the tmux session you are in, named `mirante`, added after your last window, and takes you to it.
+4. `New tmux split`: opens the session in a new pane next to the current one (a horizontal split, side by side), and takes you to it.
+5. `New iTerm2 tab`: opens the session in a new tab of the current iTerm2 window (or a new window when iTerm2 has none). Not yet verified on a real machine, see below.
+6. `New iTerm2 window`: opens the session in a new iTerm2 window. Not yet verified on a real machine, see below.
+
+The two tmux items are available only when Mirante runs inside tmux: the `TMUX` environment variable is set and not empty, `TMUX_PANE` holds a pane ID such as `%3`, and `tmux` is found on `PATH` (absolute `PATH` entries only). Otherwise they are shown dim with the reason, `not inside tmux` or `tmux not found`, and cannot be confirmed. The new window is made in the session Mirante runs in and the new pane next to the pane Mirante runs in, in the session's project directory, and runs `claude --resume <session id>` or `codex resume <session id>` as above. Mirante asks tmux to start the CLI directly with an argument list, not through a shell, so tmux (not Mirante) starts the native CLI. They run the same checks and show the same refusal messages as Enter (CLI not found, project directory missing or not a directory, session ID not valid). The folder check matters here: tmux quietly starts in your home folder when it is given a folder that does not exist.
+
+Mirante stays open on the list when you pick a tmux item, with the menu closed and one line on the status line: `Opened in a new tmux window.` or `Opened in a new tmux split.`. If tmux fails, or does not answer within 3 seconds, the line is `Cannot open in tmux: the new window could not be created.` (or `the new split`). Nothing tmux prints is shown. Mirante does not track the new window or pane: it does not know when the CLI ends, does not show its exit code, and does not close anything. The window or pane belongs to tmux from then on.
+
+**The iTerm2 items (not yet verified on a real machine).** They were built and tested with fakes only: no test has sent an Apple Event to iTerm2 yet, so treat them as untried until you have opened a session with them once. They are available only on macOS inside iTerm2 (`LC_TERMINAL` is `iTerm2` or `TERM_PROGRAM` is `iTerm.app`; inside tmux in iTerm2 `TERM_PROGRAM` is `tmux` but `LC_TERMINAL` stays, so the tmux and iTerm2 items can both be available) and when `/usr/bin/osascript` exists. Otherwise they are shown dim with the reason `not in iTerm2`.
+
+Mirante runs `/usr/bin/osascript` with a fixed AppleScript and two arguments: `tab` or `window`, and the command for the new session. Nothing is written into the script itself. The command is always `<node> <mirante entry> open-native <payload>` (in dev mode `<node> --import <repo>/node_modules/tsx/dist/loader.mjs <repo>/bin/mirante.ts open-native <payload>`), where the payload is the hex of the session's folder, agent, session ID, the absolute path of its CLI, and Mirante's `PATH`. Because iTerm2's command string has no documented quoting rules, that command may contain only letters, digits, `/`, `.`, `_`, `-`, and single spaces. If node or Mirante is installed in a path with any other character (a space, for example), the item refuses with `Cannot open in iTerm2: Mirante's install path is not supported.` In the new tab, `mirante open-native` (a hidden command) checks the request again (valid session ID, existing folder, an executable CLI named `claude` or `codex`) and runs `claude --resume <session id>` or `codex resume <session id>` in the session's folder, the same way as Enter. The tab closes or stays according to your iTerm2 profile when the CLI exits. The same checks and refusal messages as Enter run before anything is sent.
+
+The first time, macOS asks whether your terminal (iTerm2 itself, or the app Mirante runs in) may control iTerm2. Allow it, or turn it on later in System Settings, Privacy & Security, Automation. Mirante stays open on the list after sending, with one line on the status line: `Opened in a new iTerm2 tab.` (or `window`). When osascript does not answer within 10 seconds (usually because the permission question is still waiting for an answer) the line is `Cannot open in iTerm2: allow Automation for iTerm2 in Privacy & Security.` Any other failure is `Cannot open in iTerm2: the new tab could not be created.` (or `window`). That includes a permission you refused earlier, which osascript reports like any other error, so check the Automation setting when you see either text. Nothing osascript prints is shown or read.
+
+The new tab gets iTerm2's environment, not your shell's. Mirante passes the CLI's absolute path, so `PATH` does not matter for finding it, but a CLI installed with npm or nvm is a script that starts with `#!/usr/bin/env node`, and it needs `node` on the `PATH`. So the payload also carries Mirante's own `PATH` (at most 4096 characters, no control characters; a longer or unusual one makes the open fail with the generic failure text), and `mirante open-native` starts the CLI with its own environment where only `PATH` is replaced by that value. Nothing else of Mirante's environment is passed on. This is the one place where Mirante changes the environment of a native CLI.
+
+`mirante open-native` is hidden from the help and accepts exactly one argument, the payload: `-h`, `--help`, any other option (`--catalog` and `--config` included), and any extra argument are refused with the same single line, `Cannot open: the request is not valid.`, and exit code 1. It runs only a program named `claude` or `codex`, with `--resume <session id>` or `resume <session id>`. That is a guard against a damaged or mistyped request, not a security boundary: anyone who can run `mirante open-native` can already run `claude` or `codex` as themselves.
+
+In the menu, Up, Down, `j`, and `k` move, Enter confirms, a digit `1` to `9` picks that item at once, and Escape, `o`, or `q` closes the menu without opening anything (`q` here does not quit Mirante). Ctrl+C still quits. An item that cannot be used is shown dim with the reason and cannot be confirmed (the tmux items outside tmux, the iTerm2 items outside iTerm2). The key hints show the menu's own keys while it is open. On a short terminal the menu is placed before the Details box, the rule, the header, and the borders, so it can be used at any height.
+
+**Direct keys: Ctrl+Enter and Shift+Enter.** In the list (not while searching and not in the menu):
+
+- Ctrl+Enter does what `Here, quit Mirante after` does.
+- Shift+Enter opens the session in a new tab without the menu: a new tmux window when that item is available, else a new iTerm2 tab, else the status line says `No new-tab target is available here.`
+
+Most terminals send the same bytes for Enter, Ctrl+Enter, and Shift+Enter, so these keys work only where the terminal reports the modifier. Elsewhere they arrive as a plain Enter and open the session here, as usual. They are not in the key hints line for that reason. The menu shows them, dim at the right of the row each key opens, when there is room. Mirante asks the terminal for the kitty keyboard protocol when it starts; a terminal that supports it turns it on, and Mirante turns it off again before a native CLI gets the terminal and when it quits. Settings that are needed:
+
+- iTerm2: Settings, Profiles, Keys, enable "Apps can change how keys are reported" (wording varies between versions).
+- Inside tmux: add `set -s extended-keys always` and `set -s extended-keys-format csi-u` to your tmux configuration (tmux 3.5 or newer). With the default settings tmux sends both as a plain Enter.
+- Terminal.app does not report them.
+
+**Exit code of "quit after".** Mirante exits with the exit code of the native CLI. If a signal ended the CLI, the code is 128 plus the signal number (130 for Ctrl+C or SIGINT, 143 for SIGTERM, 137 for SIGKILL), as a shell reports it. If the program cannot be started, Mirante prints `claude could not be started.` (or `codex`) on stderr and exits with 1. Quitting the usual way (`q`, Ctrl+C) exits with 0.
 
 ## Config file
 
@@ -178,7 +219,7 @@ A relative `--catalog` path is resolved from the directory where you run the com
 
 ## Catalog safety
 
-- Metadata only. Mirante never copies conversation content. Only `mirante sync` and an automatic sync before `mirante list` ask a provider for session metadata, and only after you consent for that provider: the Claude Agent SDK for Claude Code, and the local `codex` app-server for Codex. Nothing else reads provider files. The only other program Mirante starts is the native CLI, when you press Enter on a session in the terminal UI.
+- Metadata only. Mirante never copies conversation content. Only `mirante sync` and an automatic sync before `mirante list` ask a provider for session metadata, and only after you consent for that provider: the Claude Agent SDK for Claude Code, and the local `codex` app-server for Codex. Nothing else reads provider files. The only other programs Mirante starts are the native CLI, when you open a session from the terminal UI (Enter, Ctrl+Enter, or the first two `Open in` items, or `mirante open-native` in a new iTerm2 tab), `tmux`, to make a new window or split (the two tmux items, or Shift+Enter inside tmux), and `/usr/bin/osascript`, to ask iTerm2 for a new tab or window (the two iTerm2 items, or Shift+Enter in iTerm2). With tmux, tmux starts the native CLI; with iTerm2, iTerm2 starts `mirante open-native`, which starts the native CLI.
 - Input is validated. Control characters and invisible formatting are rejected, session IDs cannot start with `-`, and project paths must be absolute directories that exist.
 - The data directory is created with mode 0700 and the catalog and config with mode 0600, but only by a command that writes: `add`, a `sync` that changes something, or a `config` change. Commands that change an existing entry fail with "not found" without creating anything when the catalog is missing, and a sync that changes nothing writes nothing.
 - Writes are atomic: a temporary file is written, synced, and renamed over the catalog, under an exclusive lock file. A held lock is never stolen.
@@ -188,11 +229,12 @@ A relative `--catalog` path is resolved from the directory where you run the com
 ## What Mirante never does
 
 - It never copies or stores conversation content, prompts, or what a native CLI prints.
-- It never opens a session on its own: only Enter in the terminal UI starts a native CLI.
-- It never adds permission flags, changes the environment, or answers a native CLI's prompts.
+- It never opens a session on its own: only Enter, Ctrl+Enter, Shift+Enter, or the `Open in` menu in the terminal UI starts a native CLI, or asks tmux or iTerm2 to.
+- It never adds permission flags, changes the environment, or answers a native CLI's prompts. The one exception is `mirante open-native` in a new iTerm2 tab, which replaces `PATH` of the CLI's environment with Mirante's own, see above.
 - It never edits a native CLI's configuration, runs a background daemon, or starts a local server.
 
 ## Not implemented yet
 
 - Rename and archive from inside the terminal UI
-- Opening a session in a new tab or window, tmux, or iTerm2
+- Opening a session in a new tab or window of terminals other than iTerm2 (and tmux)
+- A live check of the iTerm2 items on a real machine

@@ -1,5 +1,7 @@
 import { afterEach, expect, vi } from "vitest";
+import { spawnOsascript } from "../src/launch/osascript-spawn.js";
 import { spawnNative } from "../src/launch/spawn.js";
+import { spawnTmux } from "../src/launch/tmux-spawn.js";
 import { spawnCodex } from "../src/providers/codex/spawn.js";
 
 // Automated tests never call providers. Strip credentials so a test that forgets
@@ -11,6 +13,12 @@ const stripped = [
   "OPENAI_API_KEY",
   "CODEX_API_KEY",
   "CODEX_HOME",
+  // A test run from inside tmux must not see it: the tmux targets read these from an injected environment only.
+  "TMUX",
+  "TMUX_PANE",
+  // And from inside iTerm2: the iTerm2 targets read these from an injected environment only.
+  "LC_TERMINAL",
+  "TERM_PROGRAM",
 ];
 
 for (const key of stripped) {
@@ -41,7 +49,25 @@ vi.mock("../src/launch/spawn.js", () => ({
   }),
 }));
 
+// And for tmux: the one module that starts tmux is replaced, so a test that forgets to inject a fake
+// tmux spawn fails before the user's tmux server can be touched.
+vi.mock("../src/launch/tmux-spawn.js", () => ({
+  spawnTmux: vi.fn(() => {
+    throw new Error("Tests must inject a fake tmux spawn: a real tmux is never started.");
+  }),
+}));
+
+// And for osascript: the one module that starts it is replaced, so a test that forgets to inject a
+// fake osascript spawn fails before any Apple Event can reach iTerm2 or ask for a macOS permission.
+vi.mock("../src/launch/osascript-spawn.js", () => ({
+  spawnOsascript: vi.fn(() => {
+    throw new Error("Tests must inject a fake osascript spawn: a real osascript is never started.");
+  }),
+}));
+
 afterEach(() => {
   expect(vi.mocked(spawnCodex), "a test reached the real codex spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnNative), "a test reached the real launch spawn").not.toHaveBeenCalled();
+  expect(vi.mocked(spawnTmux), "a test reached the real tmux spawn").not.toHaveBeenCalled();
+  expect(vi.mocked(spawnOsascript), "a test reached the real osascript spawn").not.toHaveBeenCalled();
 });

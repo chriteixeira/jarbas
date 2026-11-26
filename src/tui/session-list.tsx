@@ -12,8 +12,17 @@ import { HintLine } from "./hint-line.js";
 import { appendTyped, deleteLast, printable } from "./text.js";
 import { DetailsContent } from "./details-box.js";
 import { screenLayout } from "./layout.js";
+import { OpenMenu } from "./open-menu.js";
+import type { OpenTarget } from "./open-targets.js";
 import { PANEL_FRAME_WIDTH, Panel } from "./panel.js";
 import { scrollTop } from "./window.js";
+
+/** The "Open in" menu while it is open. Its presence turns the list's keys off and shows the menu where the Details box would be. */
+export interface MenuView {
+  targets: OpenTarget[];
+  onPick: (target: OpenTarget) => void;
+  onClose: () => void;
+}
 
 export interface SessionListProps {
   /** Every catalog entry. The screen decides which ones to show. */
@@ -30,7 +39,15 @@ export interface SessionListProps {
   status: string;
   /** False while the shell is busy (syncing, opening): the screen then ignores keys. */
   active: boolean;
+  /** Present while the "Open in" menu is open. */
+  menu?: MenuView;
   onOpen: (entry: CatalogEntry) => void;
+  /** `o`: the user wants the menu for this session. */
+  onOpenMenu: (entry: CatalogEntry) => void;
+  /** Ctrl+Enter, where the terminal reports it: open here and quit Mirante after. */
+  onOpenAndQuit: (entry: CatalogEntry) => void;
+  /** Shift+Enter, where the terminal reports it: open in a new tab. */
+  onOpenNewTab: (entry: CatalogEntry) => void;
   onReload: () => void;
   onQuit: () => void;
 }
@@ -64,7 +81,7 @@ function Cells({ cells, agentTint, projectDim }: { cells: RowCells; agentTint?: 
  * The session list screen. It owns its selection, its scroll window, its search, and its keys.
  * Only the rows that fit are drawn, and every row is exactly one line.
  */
-export function SessionList({ entries, height, width, home, timeZone, status, active, onOpen, onReload, onQuit }: SessionListProps) {
+export function SessionList({ entries, height, width, home, timeZone, status, active, menu, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onReload, onQuit }: SessionListProps) {
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
@@ -72,7 +89,7 @@ export function SessionList({ entries, height, width, home, timeZone, status, ac
   const [storedTop, setStoredTop] = useState(0);
 
   const items = visibleEntries(entries, { query, showArchived });
-  const layout = screenLayout(height);
+  const layout = screenLayout(height, menu?.targets.length);
   const listHeight = layout.rows;
   /** Columns inside the boxes. */
   const inner = layout.borders ? Math.max(0, width - PANEL_FRAME_WIDTH) : width;
@@ -95,16 +112,30 @@ export function SessionList({ entries, height, width, home, timeZone, status, ac
   }
 
   function searchKey(input: string, key: Key): void {
+    // The direct keys Ctrl+Enter and Shift+Enter belong to the list, not to the search: ignored here.
+    if (key.return && (key.ctrl || key.shift)) return;
     if (key.return) setSearching(false);
     else if (key.escape) { setSearching(false); changeQuery(""); }
     else if (key.backspace || key.delete) changeQuery(deleteLast(query));
     else if (!key.ctrl && !key.meta) changeQuery(appendTyped(query, input));
   }
 
+  /**
+   * Ctrl+Enter and Shift+Enter, each with no other modifier. Terminals report them only with the kitty
+   * keyboard protocol (or tmux extended keys); elsewhere they arrive as a plain Enter, which opens here.
+   * Returns true when the key was one of them.
+   */
+  function directKey(key: Key, current: CatalogEntry | undefined): boolean {
+    if (!key.return || key.meta || key.ctrl === key.shift) return false;
+    if (current) (key.ctrl ? onOpenAndQuit : onOpenNewTab)(current);
+    return true;
+  }
+
   function listKey(input: string, key: Key): void {
-    // Ctrl and Alt combinations are not list keys (Ctrl+C is the shell's, in App).
-    if (key.ctrl || key.meta) return;
     const current = items[selected];
+    if (directKey(key, current)) return;
+    // Other Ctrl and Alt combinations are not list keys (Ctrl+C is the shell's, in App).
+    if (key.ctrl || key.meta) return;
     if (key.return) { if (current) onOpen(current); }
     else if (key.escape) changeQuery("");
     // Ink delivers keys that arrive in one read (a paste, or typing faster than it reads) as one
@@ -114,6 +145,7 @@ export function SessionList({ entries, height, width, home, timeZone, status, ac
     else if (input === "k") select(selected - 1);
     else if (input === "g") select(0);
     else if (input === "G") select(items.length - 1);
+    else if (input === "o") { if (current) onOpenMenu(current); }
     else if (input === "/") setSearching(true);
     else if (input === "a") setShowArchived((shown) => !shown);
     else if (input === "r") onReload();
@@ -123,14 +155,14 @@ export function SessionList({ entries, height, width, home, timeZone, status, ac
   useInput((input, key) => {
     // `isActive` only takes effect after a render, so a key that arrives in the same tick as the one
     // that made the shell busy still reaches this handler.
-    if (!active) return;
+    if (!active || menu) return;
     if (key.upArrow) select(selected - 1);
     else if (key.downArrow) select(selected + 1);
     else if (key.pageUp) select(selected - page);
     else if (key.pageDown) select(selected + page);
     else if (searching) searchKey(input, key);
     else listKey(input, key);
-  }, { isActive: active });
+  }, { isActive: active && !menu });
 
   const rows = items.slice(top, top + listHeight).map((entry) => ({ entry, parts: rowParts(entry, timeZone) }));
   const longest = longestProject(rows.map((row) => row.parts));
@@ -151,13 +183,16 @@ export function SessionList({ entries, height, width, home, timeZone, status, ac
           );
         })}
       </Panel>
+      {menu && (
+        <OpenMenu targets={menu.targets} rows={layout.menuRows} framed={layout.menuFrame} width={width} active={active} onPick={menu.onPick} onClose={menu.onClose} />
+      )}
       {layout.details && (
         <Panel title="Details" width={width} rows={4} framed>
           <DetailsContent entry={items[selected]} home={home} width={inner} timeZone={timeZone} />
         </Panel>
       )}
       {layout.status && <Text wrap="truncate" dimColor={!searching}>{searching ? `/${printable(query)}_` : printable(status) || " "}</Text>}
-      {layout.hints && <HintLine items={fitHints(hintItems({ active, searching, query, showArchived }), width)} />}
+      {layout.hints && <HintLine items={fitHints(hintItems({ active, menu: menu !== undefined, searching, query, showArchived }), width)} />}
     </Box>
   );
 }
