@@ -45,6 +45,12 @@ export interface SessionLister {
   needsCli?: boolean;
   detect(): Promise<CliDetection>;
   list(): Promise<ListResult>;
+  /**
+   * Optional. Asks the provider whether one session still exists: true when it does, false only when
+   * the provider definitely has no such session. A throw means "unknown", never "gone". Only the fact
+   * of existence is returned, nothing from the session. A provider without it is never checked.
+   */
+  exists?(nativeSessionId: string, projectPath: string): Promise<boolean>;
 }
 
 /**

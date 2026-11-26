@@ -254,6 +254,21 @@ describe("mirante tui, Here quit Mirante after", () => {
   });
 });
 
+describe("mirante tui, session existence check", () => {
+  it("gives the screen's check the provider's exists, so every open target refuses a session that is gone, and starts nothing", async () => {
+    const spawn = vi.fn((): ChildOutcome => ({ status: 0, signal: null, failed: false }));
+    const exists = vi.fn(async () => false);
+    const gone: SessionLister = { provider: "claude-code", detect: async () => ({ cli: "found", path: CLAUDE }), list: async () => ({ sessions: [], skipped: 0 }), exists };
+    await run({}, "add", "--provider", "claude-code", "--session-id", "native-8", "--project", ".", "--title", "Gone");
+    const props = await openTui({ listers: [gone], launchSpawn: spawn });
+    const item = props.entries[0];
+    if (!item) throw new Error("no entry");
+    expect(await props.prepare(item)).toEqual({ refusal: "Cannot open: this session no longer exists in Claude Code." });
+    expect(exists).toHaveBeenCalledExactlyOnceWith("native-8", harness.project);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+});
+
 describe("mirante tui, tmux targets", () => {
   const INSIDE = { TMUX: "/private/tmp/tmux-test/default,1,0", TMUX_PANE: "%7" };
   const lister: SessionLister = { provider: "claude-code", detect: async () => ({ cli: "found", path: CLAUDE }), list: async () => ({ sessions: [], skipped: 0 }) };

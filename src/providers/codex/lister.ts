@@ -44,7 +44,12 @@ export interface CodexListerDeps extends Omit<AppServerOptions, "command"> {
 
 function pageParams(cursor: string | undefined, archived: boolean): Record<string, unknown> {
   // `useStateDbOnly: true` must stay: without it `nextCursor` ends early and pagination is incomplete.
-  return { limit: PAGE_SIZE, useStateDbOnly: true, sortKey: "created_at", ...(cursor !== undefined ? { cursor } : {}), ...(archived ? { archived: true } : {}) };
+  // `modelProviders: []` means every provider. Left out, app-server lists only the provider that is configured now.
+  // `recency_at` orders by last use, so a stop at the page cap keeps the most recently used threads.
+  return {
+    limit: PAGE_SIZE, useStateDbOnly: true, modelProviders: [], sortKey: "recency_at",
+    ...(cursor !== undefined ? { cursor } : {}), ...(archived ? { archived: true } : {}),
+  };
 }
 
 interface Listing {

@@ -7,6 +7,7 @@ import { SessionCatalog } from "../catalog/catalog.js";
 import type { CatalogEntry } from "../catalog/catalog.js";
 import { FakeChild, fakeSpawn } from "../../test/fake-codex.js";
 import { DEADLINE_MS, GRACE_MS } from "../providers/codex/app-server.js";
+import { createClaudeLister } from "../providers/claude/lister.js";
 import { createCodexLister } from "../providers/codex/lister.js";
 import { defaultTempRoots, LISTER_TIMEOUT_MS, passesFilters, syncCatalog } from "./sync.js";
 import type { SyncOptions } from "./sync.js";
@@ -250,6 +251,17 @@ describe("syncCatalog", () => {
       expect(outcome.counts.markedMissing).toBe(1);
       expect((await byNative("c1")).missing).toBe(false);
       expect((await byNative("c2")).missing).toBe(true);
+    });
+
+    it("treats a natively archived Claude session like an archived Codex thread: not imported, and an existing entry is not marked missing", async () => {
+      const info = (sessionId: string, archived?: boolean) => ({ sessionId, summary: "unused", lastModified: Date.parse("2026-11-17T10:00:00.000Z"), cwd: "/work/app", ...(archived !== undefined ? { archived } : {}) });
+      await sync([createClaudeLister(async () => [info("s1"), info("s2")], {}, async () => undefined)]);
+      now = LATER;
+      const outcome = await sync([createClaudeLister(async () => [info("s1", true), info("s2", false), info("s3", true)], {}, async () => undefined)]);
+      expect(outcome.counts).toEqual({ added: 0, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 });
+      expect(outcome.warnings).toEqual([]);
+      expect((await stored()).map((entry) => entry.nativeSessionId).sort()).toEqual(["s1", "s2"]);
+      expect((await byNative("s1")).missing).toBe(false);
     });
 
     it("protects only the provider that listed nothing", async () => {

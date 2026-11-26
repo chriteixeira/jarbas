@@ -1,8 +1,8 @@
-import { listSessions } from "@anthropic-ai/claude-agent-sdk";
+import { getSessionInfo, listSessions } from "@anthropic-ai/claude-agent-sdk";
 import type { SDKSessionInfo } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { catalogEntrySchema } from "../../catalog/catalog.js";
-import { createClaudeLister, mapClaudeSession, nativeTitle, sessionSize } from "./lister.js";
+import { createClaudeLister, mapClaudeSession, nativeTitle, sessionExists, sessionSize } from "./lister.js";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const MODIFIED = Date.parse("2026-11-17T10:00:00.000Z");
@@ -149,5 +149,65 @@ describe("createClaudeLister", () => {
 
   it("reports the provider as claude-code", () => {
     expect(createClaudeLister(async () => []).provider).toBe("claude-code");
+  });
+});
+
+describe("createClaudeLister archived sessions", () => {
+  it("does not import a natively archived session, and reports its ID so an existing entry is not marked missing", async () => {
+    const list = async () => [info({ archived: true }), info({ sessionId: "22222222-2222-4222-8222-222222222222", archived: false }), info({ sessionId: "33333333-3333-4333-8333-333333333333" })];
+    const result = await createClaudeLister(list).list();
+    expect(result.sessions.map((session) => session.nativeSessionId)).toEqual(["22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"]);
+    expect(result.skippedIds).toEqual([ID]);
+    expect(result.skipped).toBe(0);
+  });
+
+  it("reports an archived session with an unusable project path by ID too, and never one with an invalid ID", async () => {
+    const result = await createClaudeLister(async () => [info({ archived: true, cwd: undefined }), info({ sessionId: "-bad", archived: true })]).list();
+    expect(result.sessions).toEqual([]);
+    expect(result.skippedIds).toEqual([ID]);
+    expect(result.skipped).toBe(0);
+  });
+
+  it("still asks the SDK for exactly the same listing: it has no option for archived sessions", async () => {
+    const list = vi.fn(async () => [info({ archived: true })]);
+    await createClaudeLister(list).list();
+    expect(list).toHaveBeenCalledExactlyOnceWith({ includeProgrammatic: false });
+  });
+});
+
+describe("sessionExists", () => {
+  it("is true when the lookup in the project directory finds the session, without a second lookup", async () => {
+    const lookup = vi.fn(async () => info());
+    expect(await sessionExists(lookup, ID, "/work/app")).toBe(true);
+    expect(lookup).toHaveBeenCalledExactlyOnceWith(ID, { dir: "/work/app" });
+  });
+
+  it("looks in every project directory when the project directory has nothing, and is true when that finds it", async () => {
+    const lookup = vi.fn(async (_id: string, options?: { dir?: string }) => (options?.dir === undefined ? info() : undefined));
+    expect(await sessionExists(lookup, ID, "/work/app")).toBe(true);
+    expect(lookup.mock.calls).toEqual([[ID, { dir: "/work/app" }], [ID]]);
+  });
+
+  it("is false only when both lookups find nothing", async () => {
+    const lookup = vi.fn(async () => undefined);
+    expect(await sessionExists(lookup, ID, "/work/app")).toBe(false);
+    expect(lookup).toHaveBeenCalledTimes(2);
+  });
+
+  it("propagates a lookup error, so that the caller can treat it as unknown", async () => {
+    await expect(sessionExists(async () => { throw new Error("sdk exploded"); }, ID, "/work/app")).rejects.toThrow("sdk exploded");
+  });
+
+  it("is on the Claude lister, uses the injected lookup, and returns only a boolean", async () => {
+    const lookup = vi.fn(async () => info({ customTitle: "secret title", firstPrompt: "secret prompt" }));
+    const lister = createClaudeLister(async () => [], {}, lookup);
+    expect(await lister.exists?.(ID, "/work/app")).toBe(true);
+    expect(lookup).toHaveBeenCalledExactlyOnceWith(ID, { dir: "/work/app" });
+  });
+
+  it("defaults to the SDK lookup (the SDK is mocked in tests)", async () => {
+    vi.mocked(getSessionInfo).mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
+    expect(await createClaudeLister().exists?.(ID, "/work/app")).toBe(false);
+    expect(vi.mocked(getSessionInfo).mock.calls.slice(-2)).toEqual([[ID, { dir: "/work/app" }], [ID]]);
   });
 });

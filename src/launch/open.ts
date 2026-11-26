@@ -9,6 +9,8 @@ import type { ChildOutcome } from "./spawn.js";
 
 /** One detection may take this long. A slower one counts as not found, as before `list`. */
 export const DETECT_TIMEOUT_MS = 2000;
+/** The provider's check that a session still exists may take this long. A slower one counts as unknown and the open goes on. */
+export const EXISTS_TIMEOUT_MS = 2000;
 /**
  * How long the no-op signal handlers stay after the child exits. A Ctrl+C (or Ctrl+\) that reached
  * Mirante while `spawnSync` blocked the event loop is dispatched only afterwards, and must still
@@ -57,6 +59,8 @@ export interface LauncherDeps {
   /** Where the no-op SIGINT and SIGQUIT handlers are installed (default: `process`). */
   signals?: SignalTarget;
   detectTimeoutMs?: number;
+  /** How long the provider's `exists` check may take before the result counts as unknown (default `EXISTS_TIMEOUT_MS`). */
+  existsTimeoutMs?: number;
   settleMs?: number;
 }
 
@@ -64,6 +68,7 @@ export const OPEN_TEXTS = {
   notFound: (program: string): string => `Cannot open: ${program} was not found on PATH.`,
   noDirectory: "Cannot open: the project directory no longer exists or is not a directory.",
   handoffFailed: "Cannot open: the terminal could not be handed over.",
+  sessionGone: "Cannot open: this session no longer exists in Claude Code.",
 } as const;
 
 /** True when `directory` is an existing directory (after following links). Never throws. */
@@ -86,6 +91,29 @@ export async function detectWithTimeout(detect: () => Promise<CliDetection>, tim
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Runs one existence check under a timeout. Resolves true or false only when the provider answered in time; a throw or a timeout is undefined (unknown). */
+export async function existsWithTimeout(check: () => Promise<boolean>, timeoutMs: number): Promise<boolean | undefined> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined); }, timeoutMs); });
+  try {
+    return await Promise.race([Promise.resolve().then(check), timeout]);
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * True only when the provider can check and definitely says the session is gone. A provider without
+ * `exists`, a throw, a timeout, or any answer but `false` counts as unknown, and the open goes on.
+ */
+async function isGone(lister: SessionLister | undefined, entry: CatalogEntry, timeoutMs: number): Promise<boolean> {
+  const check = lister?.exists?.bind(lister);
+  if (check === undefined) return false;
+  return (await existsWithTimeout(() => check(entry.nativeSessionId, entry.projectPath), timeoutMs)) === false;
 }
 
 /** The absolute path of the provider's CLI, or undefined. A throw, a timeout, or a non-absolute path counts as not found. */
@@ -132,12 +160,16 @@ async function prepare(entry: CatalogEntry, deps: LauncherDeps): Promise<Prepare
   const cliPath = await findCli(lister, deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS);
   if (cliPath === undefined) return { refusal: OPEN_TEXTS.notFound(program) };
   if (!(await (deps.isDirectory ?? isExistingDirectory)(entry.projectPath))) return { refusal: OPEN_TEXTS.noDirectory };
+  let command: ResumeCommand;
   try {
-    return { command: resumeCommand(entry, cliPath), program };
+    command = resumeCommand(entry, cliPath);
   } catch (error) {
     // resumeCommand throws only fixed REFUSALS texts.
     return { refusal: error instanceof Error ? error.message : REFUSALS.invalidId };
   }
+  // Last, after the cheap local checks and with a valid ID: the one check that asks the provider.
+  if (await isGone(lister, entry, deps.existsTimeoutMs ?? EXISTS_TIMEOUT_MS)) return { refusal: OPEN_TEXTS.sessionGone };
+  return { command, program };
 }
 
 /**
@@ -170,7 +202,7 @@ export function exitCodeFor(outcome: ChildOutcome): number {
 
 /**
  * Builds the opener the TUI uses. It refuses with a fixed message when the entry is marked missing,
- * the CLI is not found, or the project directory is gone; otherwise it hands the terminal to the
+ * the CLI is not found, the project directory is gone, or the provider says the session no longer exists; otherwise it hands the terminal to the
  * native CLI and reports how it ended. The CLI path is used for spawning only, never shown.
  */
 export function createOpener(deps: LauncherDeps): OpenSession {

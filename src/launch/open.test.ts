@@ -5,7 +5,7 @@ import type { CatalogEntry } from "../catalog/catalog.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
 import { REFUSALS } from "./command.js";
 import type { ResumeCommand } from "./command.js";
-import { createOpener, createPreparer, describeOutcome, detectWithTimeout, exitCodeFor, isLaunchRequest, OPEN_TEXTS, runGuarded } from "./open.js";
+import { createOpener, createPreparer, describeOutcome, detectWithTimeout, existsWithTimeout, exitCodeFor, isLaunchRequest, OPEN_TEXTS, runGuarded } from "./open.js";
 import type { Handoff, LauncherDeps } from "./open.js";
 import type { ChildOutcome } from "./spawn.js";
 
@@ -297,5 +297,93 @@ describe("detectWithTimeout", () => {
 
   it("counts a detection that takes longer than the timeout as not found", async () => {
     expect(await detectWithTimeout(() => new Promise<CliDetection>(() => undefined), 10)).toEqual({ cli: "not-found" });
+  });
+});
+
+describe("the session existence check", () => {
+  type Exists = NonNullable<SessionLister["exists"]>;
+  const withExists = (exists: Exists | undefined, provider: SessionLister["provider"] = "claude-code"): SessionLister[] => [
+    { ...lister(provider, { cli: "found", path: provider === "codex" ? CODEX : CLAUDE }), ...(exists ? { exists } : {}) },
+  ];
+  const item = entry({ provider: "claude-code", nativeSessionId: "abc", projectPath: "/work/shop" });
+  const OPEN = { command: { command: CLAUDE, args: ["--resume", "abc"], cwd: "/work/shop" }, program: "claude" };
+
+  it("asks the provider with the session ID and the project directory, and goes on when it exists", async () => {
+    const exists = vi.fn<Exists>(async () => true);
+    const { spawn, open } = setup({ listers: withExists(exists) });
+    expect(await open(item)).toBe("claude exited with code 0.");
+    expect(exists).toHaveBeenCalledExactlyOnceWith("abc", "/work/shop");
+    expect(spawn).toHaveBeenCalledOnce();
+  });
+
+  it("refuses with the fixed text, before the handoff, when the provider says the session is gone", async () => {
+    const { spawn, handoff, open } = setup({ listers: withExists(async () => false) });
+    expect(await open(item)).toBe(OPEN_TEXTS.sessionGone);
+    expect(handoff).not.toHaveBeenCalled();
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it("gives the same refusal through the preparer, which the here-and-quit, tmux, and iTerm2 targets use", async () => {
+    expect(await createPreparer({ listers: withExists(async () => false), spawn: vi.fn(), isDirectory: async () => true, detectTimeoutMs: 50 })(item))
+      .toEqual({ refusal: OPEN_TEXTS.sessionGone });
+    expect(await createPreparer({ listers: withExists(async () => true), spawn: vi.fn(), isDirectory: async () => true, detectTimeoutMs: 50 })(item)).toEqual(OPEN);
+  });
+
+  it("uses a fixed text without an ID or a path", () => {
+    expect(OPEN_TEXTS.sessionGone).toBe("Cannot open: this session no longer exists in Claude Code.");
+    expect(OPEN_TEXTS.sessionGone).not.toMatch(/[/~\\]/);
+  });
+
+  it("does not block the open when the check throws", async () => {
+    const { spawn, open } = setup({ listers: withExists(async () => { throw new Error("sdk exploded abc /work/shop"); }) });
+    expect(await open(item)).toBe("claude exited with code 0.");
+    expect(spawn).toHaveBeenCalledOnce();
+  });
+
+  it("does not block the open when the check throws before it returns a promise", async () => {
+    const { spawn, open } = setup({ listers: withExists(() => { throw new Error("sync"); }) });
+    expect(await open(item)).toBe("claude exited with code 0.");
+    expect(spawn).toHaveBeenCalledOnce();
+  });
+
+  it("does not block the open when the check never answers, after the bounded wait", async () => {
+    const { spawn, open } = setup({ listers: withExists(() => new Promise<boolean>(() => undefined)), existsTimeoutMs: 20 });
+    const started = Date.now();
+    expect(await open(item)).toBe("claude exited with code 0.");
+    expect(Date.now() - started).toBeLessThan(1500);
+    expect(spawn).toHaveBeenCalledOnce();
+  });
+
+  it("is never asked by a provider that does not implement it, such as Codex", async () => {
+    const { spawn, open } = setup({ listers: withExists(undefined, "codex") });
+    expect(await open(entry({ provider: "codex", nativeSessionId: "019a" }))).toBe("codex exited with code 0.");
+    expect(spawn).toHaveBeenCalledOnce();
+  });
+
+  it("is not asked when an earlier check already refuses", async () => {
+    const exists = vi.fn<Exists>(async () => false);
+    expect(await setup({ listers: withExists(exists) }).open(entry({ missing: true }))).toBe(REFUSALS.missing);
+    expect(await setup({ listers: withExists(exists), isDirectory: async () => false }).open(item)).toBe(OPEN_TEXTS.noDirectory);
+    expect(await setup({ listers: withExists(exists) }).open(entry({ nativeSessionId: "-x" }))).toBe(REFUSALS.invalidId);
+    expect(await setup({ listers: [{ ...lister("claude-code", { cli: "not-found" }), exists }] }).open(item)).toBe(OPEN_TEXTS.notFound("claude"));
+    expect(exists).not.toHaveBeenCalled();
+  });
+
+  it("keeps the ID and the path out of the refusal", async () => {
+    const line = await setup({ listers: withExists(async () => false) }).open(entry({ nativeSessionId: "secret-session", projectPath: "/work/private-project" }));
+    expect(line).not.toContain("secret-session");
+    expect(line).not.toContain("private-project");
+  });
+});
+
+describe("existsWithTimeout", () => {
+  it("returns the answer when it is in time", async () => {
+    expect(await existsWithTimeout(async () => true, 50)).toBe(true);
+    expect(await existsWithTimeout(async () => false, 50)).toBe(false);
+  });
+
+  it("returns undefined (unknown) on a throw or a timeout", async () => {
+    expect(await existsWithTimeout(async () => { throw new Error("x"); }, 50)).toBeUndefined();
+    expect(await existsWithTimeout(() => new Promise<boolean>(() => undefined), 10)).toBeUndefined();
   });
 });

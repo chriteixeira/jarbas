@@ -19,6 +19,7 @@ const texts: [string, string][] = [
   ...Object.entries(REFUSALS),
   ["OPEN_TEXTS.noDirectory", OPEN_TEXTS.noDirectory],
   ["OPEN_TEXTS.handoffFailed", OPEN_TEXTS.handoffFailed],
+  ["OPEN_TEXTS.sessionGone", OPEN_TEXTS.sessionGone],
   ...providerNames.map((name): [string, string] => [`OPEN_TEXTS.notFound(${name})`, OPEN_TEXTS.notFound(name)]),
   ...providerNames.flatMap((name): [string, string][] => [
     [`${name} could not be started`, describeOutcome(name, { status: null, signal: null, failed: true })],

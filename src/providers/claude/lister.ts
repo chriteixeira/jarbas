@@ -1,4 +1,4 @@
-import { listSessions } from "@anthropic-ai/claude-agent-sdk";
+import { getSessionInfo, listSessions } from "@anthropic-ai/claude-agent-sdk";
 import type { SDKSessionInfo } from "@anthropic-ai/claude-agent-sdk";
 import { nativeIdSchema, projectPathSchema } from "../../catalog/catalog.js";
 import { detectCli } from "../cli-detect.js";
@@ -8,6 +8,9 @@ import type { DiscoveredSession, ListResult, SessionLister } from "../types.js";
 
 /** The part of the SDK's listing function that Mirante uses. */
 export type ListSessionsFn = (options?: { includeProgrammatic?: boolean }) => Promise<SDKSessionInfo[]>;
+
+/** The part of the SDK's single-session lookup that Mirante uses. Only whether it found something matters. */
+export type GetSessionInfoFn = (sessionId: string, options?: { dir?: string }) => Promise<SDKSessionInfo | undefined>;
 
 /**
  * The SDK's `customTitle` is the user's /rename title, or else Claude's own generated title.
@@ -47,19 +50,39 @@ export function mapClaudeSession(info: SDKSessionInfo): DiscoveredSession | unde
 }
 
 /**
+ * True when the SDK finds the session. It is looked up in the project directory first. When that
+ * finds nothing it is looked up again in every project directory, because the stored path is the
+ * real path of the folder the SDK reported and Claude Code may have filed the session under another
+ * spelling of it (a link, a moved folder). Only a miss in both counts as gone. A throw propagates:
+ * the caller treats it as unknown. Nothing from the returned info is kept.
+ */
+export async function sessionExists(lookup: GetSessionInfoFn, sessionId: string, projectPath: string): Promise<boolean> {
+  if ((await lookup(sessionId, { dir: projectPath })) !== undefined) return true;
+  return (await lookup(sessionId)) !== undefined;
+}
+
+/**
  * Lists Claude Code sessions through the official SDK function. Programmatic (SDK and
  * headless) sessions are excluded by the SDK, and no directory is passed so every project is listed.
+ * A session the SDK reports as natively archived is not imported, like an archived Codex thread, but
+ * it was reported, so an existing entry is not marked missing (it goes to `skippedIds`, not `skipped`).
+ * The SDK's `listSessions` has no option to leave archived sessions out or to ask for them, so the field is read.
  */
-export function createClaudeLister(list: ListSessionsFn = listSessions, cli: CliLookup = {}): SessionLister {
+export function createClaudeLister(list: ListSessionsFn = listSessions, cli: CliLookup = {}, lookup: GetSessionInfoFn = getSessionInfo): SessionLister {
   return {
     provider: "claude-code",
     // The SDK reads the session files itself, so listing does not need the `claude` program.
     detect: () => detectCli("claude", cli),
+    exists: (sessionId, projectPath) => sessionExists(lookup, sessionId, projectPath),
     async list(): Promise<ListResult> {
       const sessions: DiscoveredSession[] = [];
       const skippedIds: string[] = [];
       let skipped = 0;
       for (const info of await list({ includeProgrammatic: false })) {
+        if (info.archived === true) {
+          if (nativeIdSchema.safeParse(info.sessionId).success) skippedIds.push(info.sessionId);
+          continue;
+        }
         const mapped = mapClaudeSession(info);
         if (mapped) { sessions.push(mapped); continue; }
         skipped += 1;

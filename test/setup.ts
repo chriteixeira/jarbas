@@ -34,6 +34,9 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
   listSessions: vi.fn(async () => {
     throw new Error("Tests must inject a fake lister: the real Claude SDK listing is never called.");
   }),
+  getSessionInfo: vi.fn(async () => {
+    throw new Error("Tests must inject a fake lookup: the real Claude SDK lookup is never called.");
+  }),
 }));
 
 // Same for Codex: the one module that starts a real process is replaced. A test that forgets to

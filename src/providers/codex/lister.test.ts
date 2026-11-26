@@ -57,9 +57,20 @@ describe("createCodexLister protocol", () => {
     expect(child.received.map((message) => message.method)).toEqual(["initialize", "initialized", "thread/list", "thread/list"]);
     expect(child.received[0]).toEqual({ id: 1, method: "initialize", params: { clientInfo: { name: "mirante", version: "0.0.0" } } });
     expect(requests).toEqual([
-      { limit: 100, useStateDbOnly: true, sortKey: "created_at" },
-      { limit: 100, useStateDbOnly: true, sortKey: "created_at", archived: true },
+      { limit: 100, useStateDbOnly: true, modelProviders: [], sortKey: "recency_at" },
+      { limit: 100, useStateDbOnly: true, modelProviders: [], sortKey: "recency_at", archived: true },
     ]);
+  });
+
+  it("sends the same filters and sort key on every page, and the cursor unchanged, in both passes", async () => {
+    const many = Array.from({ length: 250 }, (_, index) => thread({ id: uuid(index + 1) }));
+    const { requests } = await listAll(many, many.slice(0, 120));
+    expect(requests).toHaveLength(5);
+    for (const params of requests) {
+      expect(params).toMatchObject({ limit: 100, useStateDbOnly: true, modelProviders: [], sortKey: "recency_at" });
+    }
+    expect(requests.map((params) => params.cursor)).toEqual([undefined, "100", "200", undefined, "100"]);
+    expect(requests.map((params) => params.archived)).toEqual([undefined, undefined, undefined, true, true]);
   });
 
   it("uses one process, and closes it after the last response", async () => {
