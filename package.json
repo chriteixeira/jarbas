@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "description": "Session workspace for native coding-agent CLIs",
+  "license": "MIT",
+  "packageManager": "pnpm@10.18.2",
   "engines": {
     "node": ">=22.13"
   },

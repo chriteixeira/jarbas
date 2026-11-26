@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Mirante: the corner of a lookout deck high above rolling hills">
+  <defs>
+    <clipPath id="frame">
+      <rect width="512" height="512" rx="96"/>
+    </clipPath>
+    <clipPath id="deck">
+      <path d="M40 512 L300 340 L512 400 V512 Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <!-- sky -->
+    <rect width="512" height="512" fill="#F3E9DC"/>
+    <!-- sun on the high horizon -->
+    <circle cx="296" cy="118" r="46" fill="#F2B544"/>
+    <!-- far range -->
+    <path d="M0 172 L78 150 L152 92 L208 142 L252 126 L330 166 L404 116 L452 152 L512 134 V512 H0 Z" fill="#A9CBA4"/>
+    <!-- small distant hills -->
+    <path d="M0 236 L92 180 L164 228 L232 206 L300 238 L392 176 L462 222 L512 200 V512 H0 Z" fill="#6FA86A"/>
+    <!-- nearer hills, still far below -->
+    <path d="M0 256 L70 294 L172 236 L262 298 L340 272 L420 302 L512 258 V512 H0 Z" fill="#3C7A4C"/>
+    <!-- deck -->
+    <path d="M40 512 L300 340 L512 400 V512 Z" fill="#D97757"/>
+    <g clip-path="url(#deck)" stroke="#F3E9DC" stroke-width="3">
+      <path d="M275 356.5 L512 432.3 M245 376.4 L512 474.5 M190 412.8 L512 563.6 M135 449.2 L512 672 M80 485.5 L512 807"/>
+    </g>
+    <!-- railing -->
+    <g fill="none" stroke="#1F3440" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-10 455 L300 297 L530 347" stroke-width="5"/>
+      <path d="M-10 365 L300 254 L530 291" stroke-width="12"/>
+      <path d="M300 254 V342 M400 269 V368 M500 284 V396" stroke-width="12"/>
+      <path d="M190 293 V412 M80 333 V486" stroke-width="14"/>
+    </g>
+  </g>
+</svg>
