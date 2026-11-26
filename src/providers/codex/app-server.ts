@@ -1,5 +1,7 @@
 import { StringDecoder } from "node:string_decoder";
 import type { Readable, Writable } from "node:stream";
+import { guardChild } from "../../launch/child-guard.js";
+import type { GuardHook } from "../../launch/child-guard.js";
 import { ProviderUnavailableError } from "../types.js";
 import { spawnCodex } from "./spawn.js";
 
@@ -32,11 +34,6 @@ export interface AppServerProcess {
   once(event: "error", listener: (error: NodeJS.ErrnoException) => void): unknown;
   once(event: "exit", listener: () => void): unknown;
 }
-/** Where the exit handler is registered. `process` satisfies it. Injected in tests. */
-export interface ExitHook {
-  once(event: "exit", listener: () => void): unknown;
-  off(event: "exit", listener: () => void): unknown;
-}
 export type SpawnFn = (command: string, args: string[]) => AppServerProcess;
 
 export type AppServerErrorCode = "E_SPAWN" | "E_EXIT" | "E_TIMEOUT" | "E_SERVER_ERROR" | "E_PROTOCOL" | "E_CLOSED";
@@ -68,8 +65,8 @@ export interface AppServerOptions {
   deadlineMs?: number;
   /** Each wait while stopping the child: after closing stdin, after SIGTERM, after SIGKILL (tests). */
   graceMs?: number;
-  /** Where the synchronous exit handler that kills a live child is registered (default: process). */
-  processHook?: ExitHook;
+  /** Where the handlers that kill a live child (exit, SIGHUP, SIGTERM) are registered (default: process). */
+  processHook?: GuardHook;
 }
 
 interface Pending {
@@ -105,16 +102,12 @@ export class AppServerClient {
   private readonly exitWaiters = new Set<() => void>();
   private readonly deadline: NodeJS.Timeout;
   private readonly graceMs: number;
-  private readonly hook: ExitHook;
-  /** Runs when Mirante itself exits while the child is alive. Synchronous, because "exit" handlers cannot wait. */
-  private readonly killOnExit = (): void => {
-    try { this.child.kill("SIGKILL"); } catch { /* The child may already be gone. */ }
-  };
+  /** Removes the handlers that kill the child when Mirante exits or is signalled. Synchronous, because "exit" handlers cannot wait. */
+  private readonly releaseGuard: () => void;
 
   private constructor(private readonly child: AppServerProcess, options: AppServerOptions) {
     this.graceMs = options.graceMs ?? GRACE_MS;
-    this.hook = options.processHook ?? process;
-    this.hook.once("exit", this.killOnExit);
+    this.releaseGuard = guardChild(child, options.processHook ?? process);
     this.deadline = setTimeout(() => { this.abort(new AppServerError("E_TIMEOUT")); }, options.deadlineMs ?? DEADLINE_MS);
     child.stdout.on("data", (chunk: Buffer) => { this.receive(this.decoder.write(chunk)); });
     child.stdout.on("error", () => undefined);
@@ -230,7 +223,7 @@ export class AppServerClient {
 
   private markExited(): void {
     this.exited = true;
-    this.hook.off("exit", this.killOnExit); // The child is gone, so nothing is left to kill.
+    this.releaseGuard(); // The child is gone, so nothing is left to kill.
     for (const wake of this.exitWaiters) wake();
     this.exitWaiters.clear();
   }

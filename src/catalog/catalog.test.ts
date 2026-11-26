@@ -277,7 +277,9 @@ describe("SessionCatalog", () => {
     const modes: number[] = [];
     vi.spyOn(fs, "open").mockImplementation(async (...args: Parameters<typeof fs.open>) => {
       const handle = await open(...args);
-      if (String(args[0]).endsWith(".tmp") || String(args[0]).endsWith(".lock")) modes.push((await handle.stat()).mode & 0o777);
+      // Only the creating opens ("wx"). The release also opens the lock for reading, to check that it is still its own.
+      const creating = typeof args[1] === "string";
+      if (creating && (String(args[0]).endsWith(".tmp") || String(args[0]).endsWith(".lock"))) modes.push((await handle.stat()).mode & 0o777);
       return handle;
     });
     await catalog.add(input);

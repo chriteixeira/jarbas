@@ -99,6 +99,53 @@ describe("mirante tui", () => {
     expect(harness.stderr).toBe("");
   });
 
+  describe("in sync mode manual", () => {
+    const manual = (): Promise<void> => run({}, "config", "sync-mode", "manual");
+
+    it("does not sync at start-up", async () => {
+      await grant();
+      await manual();
+      const { lister, list } = fakeLister([discovered("s1", { projectPath: harness.project })]);
+      const props = await openTui({ listers: [lister] });
+      expect(list).not.toHaveBeenCalled();
+      expect(props.entries).toEqual([]);
+      expect(props.notices).toEqual([]);
+    });
+
+    it("syncs on reload (the r key is an explicit request) and shows what was found", async () => {
+      await grant();
+      await manual();
+      const { lister, list } = fakeLister([discovered("s1", { nativeTitle: "Found by r", projectPath: harness.project })]);
+      const props = await openTui({ listers: [lister] });
+      const again = await props.reload();
+      expect(list).toHaveBeenCalledOnce();
+      expect(again.entries.map((entry) => entry.native?.title)).toEqual(["Found by r"]);
+      expect(again.notices).toEqual([]);
+    });
+
+    it("still lists only providers with granted consent and never asks the consent question", async () => {
+      await run({}, "config", "consent", "grant", "claude-code");
+      await run({}, "config", "consent", "revoke", "codex");
+      await manual();
+      const granted = fakeLister([discovered("s1", { projectPath: harness.project })]);
+      const declined: SessionLister = { provider: "codex", detect: async () => ({ cli: "found" }), list: vi.fn(async () => ({ sessions: [], skipped: 0 })) };
+      const prompt = vi.fn(async () => "y");
+      const props = await openTui({ listers: [granted.lister, declined], prompt, isInteractive: () => true });
+      await props.reload();
+      expect(granted.list).toHaveBeenCalledOnce();
+      expect(declined.list).not.toHaveBeenCalled();
+      expect(prompt).not.toHaveBeenCalled();
+    });
+
+    it("still shows the hint on reload when no provider has an answer, and syncs nothing", async () => {
+      await manual();
+      const { lister, list } = fakeLister([discovered("s1")]);
+      const props = await openTui({ listers: [lister] });
+      expect((await props.reload()).notices).toEqual([TUI_HINT]);
+      expect(list).not.toHaveBeenCalled();
+    });
+  });
+
   it("opens with the injected launch spawn and the path that the lister detected", async () => {
     const spawn = vi.fn<(command: ResumeCommand) => ChildOutcome>(() => ({ status: 0, signal: null, failed: false }));
     const lister: SessionLister = { provider: "claude-code", detect: async () => ({ cli: "found", path: CLAUDE }), list: async () => ({ sessions: [], skipped: 0 }) };
@@ -283,6 +330,8 @@ describe("mirante tui, iTerm2 targets", () => {
     ["on Linux", { platform: "linux", env: IN_ITERM }],
     ["outside iTerm2", { platform: "darwin", env: { TERM_PROGRAM: "Apple_Terminal" } }],
     ["without osascript", { platform: "darwin", env: IN_ITERM, isFile: async (file: string) => file !== "/usr/bin/osascript" }],
+    ["over ssh with SSH_CONNECTION", { platform: "darwin", env: { ...IN_ITERM, SSH_CONNECTION: "10.0.0.2 51234 10.0.0.9 22" } }],
+    ["over ssh with SSH_TTY", { platform: "darwin", env: { ...IN_ITERM, SSH_TTY: "/dev/ttys004" } }],
   ])("passes them as unavailable, not in iTerm2, %s", async (_name, deps) => {
     const isFile = vi.fn(async () => true);
     const props = await openTui({ isFile, self: built, ...deps });

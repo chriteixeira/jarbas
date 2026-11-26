@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { guardChild } from "./child-guard.js";
 
 /** After this long tmux is killed and the open counts as failed. */
 export const TMUX_TIMEOUT_MS = 3000;
@@ -12,29 +13,29 @@ export const TMUX_TIMEOUT_MS = 3000;
  * Mirante: tmux only creates the window and exits, and the native CLI inside it is started by tmux.
  * It resolves true when tmux exited with code 0 and false for any other end: a non-zero code, a signal,
  * a start error, or the timeout (the child is killed then). While the child is alive a synchronous
- * `process.once("exit")` handler SIGKILLs it, so it cannot outlive Mirante; it is removed when the child ends. It never rejects. It throws only for a
- * non-absolute program.
+ * `process.once("exit")` handler SIGKILLs it, and a SIGHUP or SIGTERM kills it and is then sent to Mirante
+ * again (see `guardChild`). Only SIGKILL of Mirante can leave it running. The handlers are removed when the
+ * child ends. It never rejects. It throws only for a non-absolute program.
  */
 export function spawnTmux(argv: string[]): Promise<boolean> {
   const [program, ...args] = argv;
   if (program === undefined || !path.isAbsolute(program)) throw new Error("spawnTmux needs the absolute path of tmux");
   return new Promise((resolve) => {
     let timer: NodeJS.Timeout | undefined;
-    let killOnExit: (() => void) | undefined;
+    let release: (() => void) | undefined;
     let settled = false;
     const finish = (ok: boolean): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      if (killOnExit) process.removeListener("exit", killOnExit);
+      release?.();
       resolve(ok);
     };
     try {
       const child = spawn(program, args, { stdio: "ignore" });
-      // Mirante can quit while the child still runs. A synchronous exit handler kills it then, so it never
-      // acts after Mirante is gone; it is removed as soon as the child ends, so nothing piles up.
-      killOnExit = () => { child.kill("SIGKILL"); };
-      process.once("exit", killOnExit);
+      // Mirante can quit while the child still runs. The guard kills it then (exit, SIGHUP, SIGTERM), so it
+      // does not act after Mirante is gone; it is removed as soon as the child ends, so nothing piles up.
+      release = guardChild(child);
       timer = setTimeout(() => {
         child.kill("SIGKILL");
         finish(false);

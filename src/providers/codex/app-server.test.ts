@@ -361,6 +361,35 @@ describe("the exit handler", () => {
     await client.close();
   });
 
+  it("also kills the child on SIGHUP and SIGTERM, then removes its handlers and sends the signal on", async () => {
+    for (const signal of ["SIGHUP", "SIGTERM"] as const) {
+      const raised = vi.spyOn(process, "kill").mockImplementation(() => true);
+      const child = new FakeChild();
+      child.exitOnStdinEnd = false;
+      child.ignored.add("SIGKILL");
+      const hook = hookFor();
+      const client = begin(child, hook);
+      expect(hook.listenerCount(signal)).toBe(1);
+      hook.emit(signal);
+      expect(child.signals).toEqual(["SIGKILL"]);
+      expect(raised).toHaveBeenCalledExactlyOnceWith(process.pid, signal);
+      expect(hook.listenerCount("exit") + hook.listenerCount("SIGHUP") + hook.listenerCount("SIGTERM")).toBe(0);
+      raised.mockRestore();
+      child.ignored.clear();
+      child.exit(0);
+      await client.close();
+    }
+  });
+
+  it("removes the signal handlers when the child exits", async () => {
+    const child = new FakeChild();
+    const hook = hookFor();
+    const client = begin(child, hook);
+    await client.close();
+    expect(hook.listenerCount("SIGHUP")).toBe(0);
+    expect(hook.listenerCount("SIGTERM")).toBe(0);
+  });
+
   it("is removed when the child exits, however that happens", async () => {
     const scenarios: [string, (child: FakeChild, client: AppServerClient) => Promise<void>][] = [
       ["a clean close", async (_child, client) => { await client.close(); }],

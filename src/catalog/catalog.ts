@@ -15,6 +15,8 @@ const nativeText = visibleText.min(1).max(200).refine((value) => value === value
 
 /** The catalog's native session ID rules, shared with discovery. */
 export const nativeIdSchema = nativeId;
+/** A Mirante catalog ID. */
+export const catalogIdSchema = z.uuid();
 /** The catalog's project path rules, shared with discovery. */
 export const projectPathSchema = projectPath;
 export const sourceSchema = z.enum(["manual", "discovered"]);
@@ -94,6 +96,8 @@ export interface CatalogDeps {
   newId?: () => string;
   /** Directory that relative project paths resolve against (default: process.cwd()). */
   cwd?: string;
+  /** Set only when the file is the default one: the data directory Mirante owns, which a write tightens to 0700. */
+  managedDirectory?: string;
 }
 export interface AddSession {
   provider: Provider;
@@ -214,6 +218,27 @@ export class SessionCatalog {
     });
   }
 
+  /** Deletes one entry from the catalog. The native session is not touched. Throws "not found" for an unknown ID. */
+  async remove(id: string): Promise<void> {
+    await this.transact((entries) => {
+      entries.splice(entries.indexOf(this.find(entries, id)), 1);
+      return { result: undefined, changed: true };
+    });
+  }
+
+  /**
+   * Deletes the entries of the given providers that discovery added (`source: "discovered"`), as one locked
+   * write, and returns how many were removed. Entries added by hand (`source: "manual"`) are always kept.
+   */
+  async removeDiscovered(providers: readonly Provider[]): Promise<number> {
+    return this.transact((entries) => {
+      const kept = entries.filter((entry) => entry.source !== "discovered" || !providers.includes(entry.provider));
+      const removed = entries.length - kept.length;
+      entries.splice(0, entries.length, ...kept);
+      return { result: removed, changed: removed > 0 };
+    });
+  }
+
   /**
    * Applies a change to every entry as one locked write. `change` may mutate `entries` in
    * place. When it reports no change, nothing is written and no lock or directory is created.
@@ -235,7 +260,7 @@ export class SessionCatalog {
   }
 
   private find(entries: CatalogEntry[], id: string): CatalogEntry {
-    z.uuid().parse(id);
+    catalogIdSchema.parse(id);
     const entry = entries.find((item) => item.id === id);
     if (!entry) throw new Error(`Catalog entry not found: ${id}`);
     return entry;
@@ -259,6 +284,6 @@ export class SessionCatalog {
       if (!changed) return { result };
       catalogSchema.parse(catalog);
       return { result, next: `${JSON.stringify(catalog, null, 2)}\n` };
-    });
+    }, { managedDirectory: this.deps.managedDirectory });
   }
 }

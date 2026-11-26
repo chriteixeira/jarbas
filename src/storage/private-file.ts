@@ -1,22 +1,21 @@
 import { constants } from "node:fs";
+import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { REAL_CLOCK, acquireLock, unlinkIfPresent } from "./lock-file.js";
+import type { LockClock } from "./lock-file.js";
 
 /**
- * Shared file guarantees for the catalog and the config: private modes, an exclusive
- * lock file that is never stolen, atomic replace by rename, and refusal of symlinks.
- * `label` ("Catalog", "Config") only shapes error messages.
+ * Shared file guarantees for the catalog and the config: private modes, an exclusive lock file (see
+ * `lock-file.ts`: an abandoned lock is replaced, a live one never is), atomic replace by rename, and
+ * refusal of symlinks. `label` ("Catalog", "Config") only shapes error messages. What this does not
+ * guarantee: a write cut short by a crash can leave a temporary file, which a later write removes once
+ * it is older than a minute, and a lock left by a crash is replaced only after its owner is judged gone.
  */
 
 function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
-}
-
-async function unlinkIfPresent(file: string): Promise<void> {
-  try { await fs.unlink(file); } catch (error) {
-    if (!isMissing(error)) throw error;
-  }
 }
 
 async function assertRegularFileOrMissing(file: string, label: string): Promise<void> {
@@ -44,18 +43,34 @@ export async function readPrivateFile(file: string, label: string): Promise<stri
   }
 }
 
-async function acquireLock(directory: string, lock: string, label: string): Promise<fs.FileHandle> {
-  await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-  if (!(await fs.lstat(directory)).isDirectory()) throw new Error(`${label} parent must be a directory, not a symlink`);
-  try {
-    return await fs.open(lock, "wx", 0o600);
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "EEXIST") {
-      throw new Error(`${label} is locked: ${lock}. Retry after the writer finishes; stale locks require manual inspection.`);
-    }
-    throw error;
-  }
+/** Makes the data directory private when it is the one Mirante owns: the default one, owned by the user, with group or other bits. */
+async function tightenManagedDirectory(directory: string, stat: Stats, managedDirectory: string | undefined): Promise<void> {
+  if (managedDirectory === undefined || path.resolve(managedDirectory) !== path.resolve(directory)) return;
+  const uid = process.getuid?.();
+  if (uid === undefined || stat.uid !== uid || (stat.mode & 0o077) === 0) return;
+  await fs.chmod(directory, 0o700);
 }
+
+async function prepareDirectory(directory: string, label: string, managedDirectory: string | undefined): Promise<void> {
+  await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+  const stat = await fs.lstat(directory);
+  if (!stat.isDirectory()) throw new Error(`${label} parent must be a directory, not a symlink`);
+  await tightenManagedDirectory(directory, stat, managedDirectory);
+}
+
+export interface PrivateFileOptions {
+  /**
+   * The data directory that Mirante itself owns (the default `~/.mirante`). A write tightens it to 0700
+   * when it is owned by the user and has group or other permission bits. Leave undefined for any
+   * custom path: the directory of a custom file is never changed.
+   */
+  managedDirectory?: string;
+  /** The time and the machine's uptime, for judging a lock and old temporary files. Defaults to the real ones; tests inject theirs. */
+  clock?: LockClock;
+}
+
+/** A temporary file of this write that is older than this was left by a write that never finished. */
+export const ABANDONED_TEMPORARY_MS = 60_000;
 
 export interface FileMutation<T> {
   result: T;
@@ -64,19 +79,42 @@ export interface FileMutation<T> {
 }
 
 /**
+ * Removes temporary files of this target (`.<name>.<uuid>.tmp`) that are older than a minute, left by a
+ * write that was cut short. Runs under the lock, so no live write of this target owns one. Best effort:
+ * a file that cannot be examined or removed is skipped.
+ */
+async function removeAbandonedTemporaries(file: string, clock: LockClock): Promise<void> {
+  const directory = path.dirname(file);
+  const pattern = new RegExp(`^\\.${path.basename(file).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.[0-9a-f-]{36}\\.tmp$`);
+  let names: string[];
+  try { names = await fs.readdir(directory); } catch { return; }
+  for (const name of names.filter((item) => pattern.test(item))) {
+    const candidate = path.join(directory, name);
+    try {
+      const stat = await fs.lstat(candidate);
+      if (stat.isFile() && clock.now() - stat.mtimeMs > ABANDONED_TEMPORARY_MS) await unlinkIfPresent(candidate);
+    } catch { /* Skipped: it may be gone already. */ }
+  }
+}
+
+/**
  * Runs `change` on the current content under an exclusive lock and, when it returns
- * `next`, publishes it atomically. The data directory is created with mode 0700.
+ * `next`, publishes it atomically. The data directory is created with mode 0700, and the default
+ * one is tightened to 0700 (see `PrivateFileOptions`). Abandoned temporary files of the target are removed.
  */
 export async function mutatePrivateFile<T>(
   file: string,
   label: string,
   change: (current: string | undefined) => FileMutation<T>,
+  options: PrivateFileOptions = {},
 ): Promise<T> {
   const directory = path.dirname(file);
-  const lock = `${file}.lock`;
-  const lockHandle = await acquireLock(directory, lock, label);
+  const clock = options.clock ?? REAL_CLOCK;
+  await prepareDirectory(directory, label, options.managedDirectory);
+  const held = await acquireLock(`${file}.lock`, label, clock);
   let temporary: string | undefined;
   try {
+    await removeAbandonedTemporaries(file, clock);
     const mutation = change(await readPrivateFile(file, label));
     if (mutation.next === undefined) return mutation.result;
     const candidate = path.join(directory, `.${path.basename(file)}.${randomUUID()}.tmp`);
@@ -96,7 +134,7 @@ export async function mutatePrivateFile<T>(
     try {
       if (temporary) await unlinkIfPresent(temporary);
     } finally {
-      try { await lockHandle.close(); } finally { await unlinkIfPresent(lock); }
+      await held.release();
     }
   }
 }

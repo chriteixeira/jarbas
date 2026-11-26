@@ -12,7 +12,7 @@ import { SessionList } from "./session-list.js";
 /** What the screen shows: the catalog entries and the notices from the sync that loaded them. */
 export interface TuiData {
   entries: CatalogEntry[];
-  /** Fixed-text sync notices, shown on the status line. */
+  /** Notices from the sync that loaded the entries, shown on the status line. Not all are fixed text: a sync error can carry a file path. */
   notices: string[];
 }
 
@@ -39,6 +39,22 @@ export interface TuiProps extends TuiData {
   timeZone?: string;
   /** Home directory, shown as `~` in the Details box. The CLI passes its injected home. */
   home: string;
+  /** How long quitting waits for a reload that is still writing, in milliseconds. Defaults to `QUIT_WAIT_MS`; tests pass a small number. */
+  quitWaitMs?: number;
+}
+
+/**
+ * The longest quit waits for a reload that is writing, so quit cannot hang. It is longer than the 5 second
+ * provider listing budget (`LISTER_TIMEOUT_MS`), so a reload that is still listing finishes or times out first.
+ */
+export const QUIT_WAIT_MS = 6000;
+
+/** Resolves when `task` settles or after `milliseconds`, whichever comes first. `task` must not reject. */
+function settledWithin(task: Promise<void>, milliseconds: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, milliseconds);
+    void task.then(() => { clearTimeout(timer); resolve(); });
+  });
 }
 
 export const STATUS = {
@@ -64,7 +80,7 @@ interface MenuState {
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Mirante.
  */
-export function App({ entries: initialEntries, notices, reload, open, prepare, tmux, openTmux, iterm, openIterm, height, width, timeZone, home }: TuiProps) {
+export function App({ entries: initialEntries, notices, reload, open, prepare, tmux, openTmux, iterm, openIterm, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
@@ -79,10 +95,23 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
   // Set and checked synchronously by open and sync. `active` only changes after a render, so two
   // keys that arrive in the same tick would otherwise both pass the screen's `isActive` check.
   const working = useRef(false);
+  // The reload that is running, if any. A reload writes the catalog, so quit waits for it (a short while)
+  // instead of ending the process in the middle of the write, which would leave the lock file behind.
+  const reloading = useRef<Promise<void> | undefined>(undefined);
 
+  /**
+   * Quits. While a reload is writing, the first quit waits for it for at most `QUIT_WAIT_MS` and then exits;
+   * a second quit does not wait.
+   */
   function quit(): void {
+    const pending = reloading.current;
+    if (quitting.current || !pending) {
+      quitting.current = true;
+      exit();
+      return;
+    }
     quitting.current = true;
-    exit();
+    void settledWithin(pending, quitWaitMs ?? QUIT_WAIT_MS).then(() => { exit(); });
   }
 
   function showMenu(next: MenuState | undefined): void {
@@ -201,10 +230,7 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
     else setStatus(STATUS.noNewTab);
   }
 
-  async function resync(): Promise<void> {
-    if (working.current) return;
-    working.current = true;
-    setBusy(STATUS.syncing);
+  async function reloadAndShow(): Promise<void> {
     try {
       const data = await reload();
       setEntries(data.entries);
@@ -213,8 +239,16 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
       setStatus(STATUS.reloadFailed);
     } finally {
       working.current = false;
+      reloading.current = undefined;
       setBusy(undefined);
     }
+  }
+
+  function resync(): void {
+    if (working.current) return;
+    working.current = true;
+    setBusy(STATUS.syncing);
+    reloading.current = reloadAndShow();
   }
 
   return (
@@ -231,7 +265,7 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
       onOpenMenu={(entry) => { if (!menuRef.current && !working.current) showMenu({ entry, targets: openTargets(tmux, iterm) }); }}
       onOpenAndQuit={(entry) => { if (!menuRef.current) void openAndQuit(entry); }}
       onOpenNewTab={openNewTab}
-      onReload={() => { if (!menuRef.current) void resync(); }}
+      onReload={() => { if (!menuRef.current) resync(); }}
       onQuit={() => { if (!menuRef.current) quit(); }}
     />
   );

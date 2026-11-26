@@ -2,6 +2,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { homedir } from "node:os";
 import type { Command } from "commander";
+import { ZodError } from "zod";
+import type { ZodType } from "zod";
 import { SessionCatalog } from "../catalog/catalog.js";
 import type { CatalogDeps } from "../catalog/catalog.js";
 import { ConfigStore } from "../config/config.js";
@@ -97,10 +99,35 @@ export function terminalSafe(value: string): string {
   return value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
+/** Names the first problem of a failed validation in one line: the message, with the path inside the data when it has one. Never the value. */
+function zodMessage(error: ZodError): string {
+  const issue = error.issues[0];
+  if (!issue) return "invalid input";
+  const where = issue.path.map(String).join(".");
+  return where ? `${where}: ${issue.message}` : issue.message;
+}
+
+/**
+ * Parses one option or argument value. A failure reads `<name>: <message>` (for example `--provider: ...`)
+ * and never carries the value, which can be anything the user typed.
+ */
+export function parseValue<T>(name: string, schema: ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  throw new Error(`${name}: ${result.error.issues[0]?.message ?? "invalid input"}`, { cause: result.error });
+}
+
+/** The one-line message of any error: the first Zod issue for a validation error, else the error's own message. */
+export function errorMessage(error: unknown): string {
+  if (error instanceof ZodError) return zodMessage(error);
+  return error instanceof Error ? error.message : String(error);
+}
+
 /** Registers the global options and returns what every command needs, with the injected dependencies applied. */
 export function createContext(program: Command, deps: CliDeps): CliContext {
   const cwd = deps.cwd ?? process.cwd();
-  const dataFile = (name: string): string => path.join(deps.home ?? homedir(), ".mirante", name);
+  const dataDirectory = path.join(deps.home ?? homedir(), ".mirante");
+  const dataFile = (name: string): string => path.join(dataDirectory, name);
   program.option("--catalog <path>", "catalog file (default: ~/.mirante/catalog.json; relative to invocation directory)");
   program.option("--config <path>", "config file (default: ~/.mirante/config.json; relative to invocation directory; does not follow --catalog)");
 
@@ -124,15 +151,15 @@ export function createContext(program: Command, deps: CliDeps): CliContext {
     isFile: deps.isFile ?? isRegularFile,
     catalog: (command) => {
       const { catalog } = command.optsWithGlobals<{ catalog?: string }>();
-      return new SessionCatalog(resolveFile(catalog, "catalog.json", "Catalog"), { ...deps, cwd });
+      return new SessionCatalog(resolveFile(catalog, "catalog.json", "Catalog"), { ...deps, cwd, managedDirectory: catalog === undefined ? dataDirectory : undefined });
     },
     config: (command) => {
       const { config } = command.optsWithGlobals<{ config?: string }>();
-      return new ConfigStore(resolveFile(config, "config.json", "Config"), { now: deps.now, cwd });
+      return new ConfigStore(resolveFile(config, "config.json", "Config"), { now: deps.now, cwd, managedDirectory: config === undefined ? dataDirectory : undefined });
     },
     action: (handler) => async (...args) => {
       try { await handler(...args); } catch (error) {
-        throw new Error(terminalSafe(error instanceof Error ? error.message : String(error)), { cause: error });
+        throw new Error(terminalSafe(errorMessage(error)), { cause: error });
       }
     },
   };

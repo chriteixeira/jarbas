@@ -267,7 +267,8 @@ function merge(entries: CatalogEntry[], context: TransactionContext, listed: Lis
   return { result: { counts, warnings }, changed: counts.added + counts.updated + counts.markedMissing > 0 };
 }
 
-const NO_COUNTS: SyncCounts = { added: 0, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 };
+/** A sync that read nothing. Copy it before changing it. */
+export const NO_COUNTS: SyncCounts = { added: 0, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 };
 
 /**
  * Lists every provider, then merges the successful results into the catalog as one write.

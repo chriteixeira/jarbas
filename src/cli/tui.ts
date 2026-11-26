@@ -41,8 +41,9 @@ export function registerTui(program: Command, context: CliContext): void {
     .description("Open the session workspace screen: search sessions and open one in its native CLI. Needs an interactive terminal.")
     .action(context.action(async (_opts: unknown, command: Command) => {
       if (!context.isTerminal()) throw new Error(NOT_A_TERMINAL);
-      const load = async (): Promise<TuiData> => {
-        const notices = await syncNotices(context, command, TUI_HINT);
+      // The start-up sync obeys the sync mode. `r` is an explicit request, so it syncs in manual mode too.
+      const load = async (explicit: boolean): Promise<TuiData> => {
+        const notices = await syncNotices(context, command, TUI_HINT, explicit);
         return { notices, entries: await context.catalog(command).list({ includeArchived: true }) };
       };
       const launcher: LauncherDeps = {
@@ -52,7 +53,7 @@ export function registerTui(program: Command, context: CliContext): void {
       const tmux = await detectTmux(context.env, () => detectCli(TMUX_PROGRAM, { env: context.env }), context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS);
       const { iterm, selfWords } = await detectIterm(context);
       const result = await (context.deps.runTui ?? runTui)({
-        ...(await load()), reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), home,
+        ...(await load(false)), reload: () => load(true), open: createOpener(launcher), prepare: createPreparer(launcher), home,
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),
       });

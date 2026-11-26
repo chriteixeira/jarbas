@@ -11,7 +11,7 @@ export const OSASCRIPT_PATH = "/usr/bin/osascript";
 /** What decides whether the iTerm2 targets can be used. Passed in, never read from `process` here. */
 export interface ItermEnvironment {
   platform: NodeJS.Platform;
-  env: { LC_TERMINAL?: string; TERM_PROGRAM?: string };
+  env: { LC_TERMINAL?: string; TERM_PROGRAM?: string; SSH_CONNECTION?: string; SSH_TTY?: string };
   /** True when `OSASCRIPT_PATH` exists. */
   osascriptExists: boolean;
 }
@@ -39,11 +39,14 @@ export const ITERM_TEXTS = {
 /**
  * True on macOS inside iTerm2 with osascript present. `LC_TERMINAL` is checked as well as
  * `TERM_PROGRAM` because inside tmux `TERM_PROGRAM` is `tmux` while `LC_TERMINAL` survives, so the
- * tmux and the iTerm2 targets can both be available. Pure.
+ * tmux and the iTerm2 targets can both be available. Not available over ssh (`SSH_CONNECTION` or
+ * `SSH_TTY` set and not empty): iTerm2 forwards `LC_TERMINAL` on purpose, so a remote Mac would look like
+ * iTerm2 while a new tab would open on its own screen. Pure.
  */
 export function itermAvailability({ platform, env, osascriptExists }: ItermEnvironment): ItermAvailability {
   const inIterm = env.LC_TERMINAL === "iTerm2" || env.TERM_PROGRAM === "iTerm.app";
-  return platform === "darwin" && inIterm && osascriptExists ? { available: true } : { available: false, reason: ITERM_TEXTS.notInIterm };
+  const overSsh = Boolean(env.SSH_CONNECTION) || Boolean(env.SSH_TTY);
+  return platform === "darwin" && inIterm && !overSsh && osascriptExists ? { available: true } : { available: false, reason: ITERM_TEXTS.notInIterm };
 }
 
 /**

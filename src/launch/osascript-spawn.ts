@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { guardChild } from "./child-guard.js";
 import type { OsascriptOutcome } from "./iterm.js";
 
 /**
@@ -15,30 +16,30 @@ export const OSASCRIPT_TIMEOUT_MS = 10_000;
  * (AppleScript error text included) is read or kept. It is asynchronous because the terminal stays with
  * Mirante: iTerm2 starts the new session, not Mirante. It resolves "ok" for exit code 0, "timeout" when
  * it had to be killed after `OSASCRIPT_TIMEOUT_MS`, and "failed" for any other end (a non-zero code, a
- * signal, a start error). While the child is alive a synchronous `process.once("exit")` handler SIGKILLs it, so
- * a call still waiting on a permission prompt cannot open a tab after Mirante is gone; it is removed when the child ends.
- * It never rejects. It throws only for a non-absolute program.
+ * signal, a start error). While the child is alive a synchronous `process.once("exit")` handler SIGKILLs it, and
+ * a SIGHUP or SIGTERM kills it and is then sent to Mirante again (see `guardChild`), so a call still waiting on a
+ * permission prompt does not open a tab after Mirante is gone. Only SIGKILL of Mirante can leave it running.
+ * The handlers are removed when the child ends. It never rejects. It throws only for a non-absolute program.
  */
 export function spawnOsascript(argv: string[]): Promise<OsascriptOutcome> {
   const [program, ...args] = argv;
   if (program === undefined || !path.isAbsolute(program)) throw new Error("spawnOsascript needs the absolute path of osascript");
   return new Promise((resolve) => {
     let timer: NodeJS.Timeout | undefined;
-    let killOnExit: (() => void) | undefined;
+    let release: (() => void) | undefined;
     let settled = false;
     const finish = (outcome: OsascriptOutcome): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      if (killOnExit) process.removeListener("exit", killOnExit);
+      release?.();
       resolve(outcome);
     };
     try {
       const child = spawn(program, args, { stdio: "ignore" });
-      // Mirante can quit while the child still runs. A synchronous exit handler kills it then, so it never
-      // acts after Mirante is gone; it is removed as soon as the child ends, so nothing piles up.
-      killOnExit = () => { child.kill("SIGKILL"); };
-      process.once("exit", killOnExit);
+      // Mirante can quit while the child still runs. The guard kills it then (exit, SIGHUP, SIGTERM), so it
+      // does not act after Mirante is gone; it is removed as soon as the child ends, so nothing piles up.
+      release = guardChild(child);
       timer = setTimeout(() => {
         child.kill("SIGKILL");
         finish("timeout");

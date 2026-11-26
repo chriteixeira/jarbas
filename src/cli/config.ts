@@ -6,6 +6,7 @@ import type { Provider } from "../catalog/catalog.js";
 import { setConsent } from "../config/config.js";
 import type { DiscoveryConfig } from "../config/config.js";
 import { canonicalIfExists } from "../storage/paths.js";
+import { errorMessage } from "./context.js";
 import type { CliContext } from "./context.js";
 
 type Filter = "include" | "exclude";
@@ -28,6 +29,17 @@ async function setFilter(context: CliContext, command: Command, filter: Filter, 
   };
   const config = await context.config(command).update(change);
   context.write(`${filter}: ${JSON.stringify(config.discovery[filter])}\n`);
+}
+
+/** Deletes the discovered entries of `providers`, after consent was revoked. If that fails, the error says what stayed as it was. */
+async function purge(context: CliContext, command: Command, providers: readonly Provider[]): Promise<void> {
+  let removed: number;
+  try {
+    removed = await context.catalog(command).removeDiscovered(providers);
+  } catch (error) {
+    throw new Error(`Consent was revoked, but the purge failed and the catalog entries were kept: ${errorMessage(error)}`, { cause: error });
+  }
+  context.write(`Purged ${removed} discovered catalog ${removed === 1 ? "entry" : "entries"}.\n`);
 }
 
 export function registerConfig(program: Command, context: CliContext): void {
@@ -61,10 +73,13 @@ export function registerConfig(program: Command, context: CliContext): void {
   config.command("consent").description("Grant or revoke consent to read a provider's session metadata. Without a provider it applies to all.")
     .addArgument(new Argument("<action>").choices(["grant", "revoke"]))
     .addArgument(new Argument("[provider]").choices(providerSchema.options))
-    .action(context.action(async (action: string, provider: Provider | undefined, _opts: unknown, command: Command) => {
+    .option("--purge", "with revoke: also delete the catalog entries that discovery added for the provider (for all providers when none is named); entries added with `mirante add` are kept")
+    .action(context.action(async (action: string, provider: Provider | undefined, opts: { purge?: boolean }, command: Command) => {
+      if (opts.purge && action !== "revoke") throw new Error("--purge only works with revoke");
       const consent = action === "grant" ? "granted" : "declined";
       const providers = provider !== undefined ? [provider] : providerSchema.options;
       await context.config(command).update((discovery, now) => providers.map((item) => setConsent(discovery, item, consent, now)).includes(true));
       for (const item of providers) context.write(`${item} consent: ${consent}\n`);
+      if (opts.purge) await purge(context, command, providers);
     }));
 }

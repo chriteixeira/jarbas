@@ -1,15 +1,18 @@
 import path from "node:path";
 import type { Command } from "commander";
-import { canonicalProject, displayTitle, providerSchema } from "../catalog/catalog.js";
+import { canonicalProject, catalogIdSchema, displayTitle, providerSchema } from "../catalog/catalog.js";
 import type { CatalogEntry } from "../catalog/catalog.js";
 import { registerConfig } from "./config.js";
 import { registerOpenNative } from "./open-native.js";
-import { createContext } from "./context.js";
+import { createContext, parseValue } from "./context.js";
 import type { CliDeps } from "./context.js";
 import { registerSync, syncBeforeList } from "./sync.js";
 import { registerTui } from "./tui.js";
 
 export type SessionsDeps = CliDeps;
+
+/** What `remove` prints. Fixed text: no ID, title, or path. */
+export const REMOVED = "Removed the catalog entry. The native session was not changed.";
 
 function lastActivityDate(entry: CatalogEntry): string {
   return (entry.native?.updatedAt ?? entry.updatedAt).slice(0, 10);
@@ -62,7 +65,7 @@ export function registerSessions(program: Command, deps: SessionsDeps = {}): voi
     .option("--purpose <text>", "optional local purpose")
     .action(action(async (opts: { provider: string; sessionId: string; project: string; title: string; purpose?: string }, command: Command) => {
       const entry = await catalog(command).add({
-        provider: providerSchema.parse(opts.provider), nativeSessionId: opts.sessionId,
+        provider: parseValue("--provider", providerSchema, opts.provider), nativeSessionId: opts.sessionId,
         projectPath: await canonicalProject(opts.project, cwd), title: opts.title, purpose: opts.purpose,
       });
       write(`${formatEntry(entry)}\n`);
@@ -78,7 +81,7 @@ export function registerSessions(program: Command, deps: SessionsDeps = {}): voi
     .option("--no-sync", "skip discovery and list the cached catalog")
     .action(action(async (opts: { search?: string; provider?: string; project?: string; all?: boolean; json?: boolean; sync: boolean }, command: Command) => {
       const filter = {
-        search: opts.search, provider: opts.provider !== undefined ? providerSchema.parse(opts.provider) : undefined,
+        search: opts.search, provider: opts.provider !== undefined ? parseValue("--provider", providerSchema, opts.provider) : undefined,
         projectPath: opts.project !== undefined ? await canonicalProject(opts.project, cwd) : undefined, includeArchived: opts.all,
       };
       if (opts.sync) await syncBeforeList(context, command);
@@ -89,20 +92,27 @@ export function registerSessions(program: Command, deps: SessionsDeps = {}): voi
   program.command("show").argument("<id>", "Mirante catalog UUID")
     .option("--json", "print a JSON object")
     .action(action(async (id: string, opts: { json?: boolean }, command: Command) => {
-      const entry = await catalog(command).show(id);
+      const entry = await catalog(command).show(parseValue("<id>", catalogIdSchema, id));
       write(opts.json ? `${JSON.stringify(withDisplayTitle(entry), null, 2)}\n` : `${formatEntry(entry)}\n`);
     }));
 
   program.command("rename").argument("<id>", "Mirante catalog UUID").argument("<title>", "new local title")
     .action(action(async (id: string, title: string, _opts: unknown, command: Command) => {
-      write(`${formatEntry(await catalog(command).rename(id, title))}\n`);
+      write(`${formatEntry(await catalog(command).rename(parseValue("<id>", catalogIdSchema, id), title))}\n`);
+    }));
+
+  program.command("remove").description("Delete one catalog entry. Local metadata only; the native session is not touched. A later sync adds a discovered session again.")
+    .argument("<id>", "Mirante catalog UUID")
+    .action(action(async (id: string, _opts: unknown, command: Command) => {
+      await catalog(command).remove(parseValue("<id>", catalogIdSchema, id));
+      write(`${REMOVED}\n`);
     }));
 
   for (const [name, archived] of [["archive", true], ["unarchive", false]] as const) {
     program.command(name).description(`${name} local metadata only; never modifies the native session.`)
       .argument("<id>", "Mirante catalog UUID")
       .action(action(async (id: string, _opts: unknown, command: Command) => {
-        write(`${formatEntry(await catalog(command).setArchived(id, archived))}\n`);
+        write(`${formatEntry(await catalog(command).setArchived(parseValue("<id>", catalogIdSchema, id), archived))}\n`);
       }));
   }
 

@@ -44,12 +44,15 @@ describe("mirante sync", () => {
     const prompt = vi.fn(async () => "n");
     await harness.run(["sync"], { listers: [fakeLister([]).lister], isInteractive: () => true, prompt });
     for (const phrase of [
-      "Claude Code", "listSessions", "beginning and end", "conversation files", "metadata only", "as Claude Code reports it",
-      "/rename", "generated from the conversation", "does not save prompts or other conversation content",
+      "Claude Code", "listSessions", "beginning and end", "conversation files", "metadata only", "The title comes from Claude Code",
+      "/rename", "generated from the conversation", "can reflect what was discussed", "A title that repeats the first prompt is dropped",
+      "does not copy transcripts or other conversation content", "git branch, and session file size",
     ]) {
       expect(harness.stderr).toContain(phrase);
     }
     expect(harness.stderr).not.toContain("never saves the first prompt");
+    expect(harness.stderr).not.toContain("as Claude Code reports it");
+    expect(harness.stderr).not.toContain("does not save prompts");
     expect(prompt).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("[y/N]"));
   });
 
@@ -374,8 +377,8 @@ describe("mirante sync with several providers", () => {
     ]);
     for (const phrase of [
       "starts the local `codex` program", "app-server mode", "plugins switched off", "does not read conversation files itself",
-      "housekeeping files in ~/.codex", "No prompt is sent and no model is called", "never saves the preview or prompt text",
-      "session ID, project path, title, times, and git branch", harness.catalogFile, harness.configFile,
+      "housekeeping files in ~/.codex", "No prompt is sent and no model is called", "never saves the preview", "The title comes from Codex",
+      "a title that repeats the first prompt is dropped", "session ID, project path, title, times, and git branch", harness.catalogFile, harness.configFile,
     ]) expect(harness.stderr).toContain(phrase);
     expect(await providers()).toEqual({ "claude-code": { consent: "granted", consentAt: NOW }, codex: { consent: "declined", consentAt: NOW } });
     expect(output).toBe(`claude-code: CLI found, 1 session\ncodex: CLI found, consent declined, skipped (enable with: mirante config consent grant codex)\n${COUNTS}`);

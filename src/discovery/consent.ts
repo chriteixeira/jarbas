@@ -20,9 +20,10 @@ const CLAUDE_READ = [
   "Provider read: Claude Code. Mirante calls the official Claude Agent SDK listing function (listSessions).",
   "To build its metadata, that function may read the beginning and end of your Claude Code conversation files.",
   "",
-  "Mirante saves metadata only: session ID, project path, title, times, and git branch.",
-  "The saved title is the session's title as Claude Code reports it. It is either the one you set with /rename",
-  "or one that Claude generated from the conversation. Mirante does not save prompts or other conversation content.",
+  "Mirante saves metadata only: session ID, project path, title, times, git branch, and session file size.",
+  "The title comes from Claude Code. It is the one you set with /rename or one that Claude",
+  "generated from the conversation, so it can reflect what was discussed.",
+  "A title that repeats the first prompt is dropped. Mirante does not copy transcripts or other conversation content.",
 ];
 
 const CODEX_READ = [
@@ -32,7 +33,7 @@ const CODEX_READ = [
   "No prompt is sent and no model is called.",
   "",
   "Mirante saves metadata only: session ID, project path, title, times, and git branch.",
-  "It never saves the preview or prompt text. A title that only repeats the first prompt is dropped.",
+  "It never saves the preview. The title comes from Codex, and a title that repeats the first prompt is dropped.",
   "Archived Codex sessions are not imported.",
 ];
 

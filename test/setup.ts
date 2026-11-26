@@ -19,6 +19,9 @@ const stripped = [
   // And from inside iTerm2: the iTerm2 targets read these from an injected environment only.
   "LC_TERMINAL",
   "TERM_PROGRAM",
+  // And from an ssh session: iTerm2 targets are refused over ssh, and that too is read from an injected environment only.
+  "SSH_CONNECTION",
+  "SSH_TTY",
 ];
 
 for (const key of stripped) {

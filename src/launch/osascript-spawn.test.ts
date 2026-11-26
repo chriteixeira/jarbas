@@ -173,3 +173,47 @@ describe("spawnOsascript and Mirante quitting while the child runs", () => {
   });
 });
 
+
+/** The listeners for `signal` that were not there before `before`. */
+function addedSignalListeners(signal: NodeJS.Signals, before: readonly unknown[]): Array<(signal: NodeJS.Signals) => void> {
+  return process.listeners(signal).filter((listener) => !before.includes(listener));
+}
+
+describe("spawnOsascript and a fatal signal while the child runs", () => {
+  beforeEach(() => { vi.mocked(spawn).mockReset(); vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it.each(["SIGHUP", "SIGTERM"] as const)("on %s kills the child, removes its handlers, and sends the same signal to Mirante", async (signal) => {
+    const child = start();
+    const raised = vi.spyOn(process, "kill").mockImplementation(() => true);
+    const beforeSignal = process.listeners(signal);
+    const beforeExit = process.listeners("exit");
+    const spawnOsascript = await realSpawnOsascript();
+    const result = spawnOsascript(ARGV);
+    const added = addedSignalListeners(signal, beforeSignal);
+    expect(added).toHaveLength(1);
+    expect(child.kill).not.toHaveBeenCalled();
+    added[0]?.(signal);
+    expect(child.kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
+    expect(raised).toHaveBeenCalledExactlyOnceWith(process.pid, signal);
+    expect(addedSignalListeners(signal, beforeSignal)).toHaveLength(0);
+    expect(addedExitListeners(beforeExit)).toHaveLength(0);
+    child.emit("exit", null, "SIGKILL");
+    await result;
+  });
+
+  it("removes the signal handlers when the child ends, so nothing piles up", async () => {
+    const beforeHup = process.listeners("SIGHUP");
+    const beforeTerm = process.listeners("SIGTERM");
+    const spawnOsascript = await realSpawnOsascript();
+    for (let run = 0; run < 12; run += 1) {
+      const child = start();
+      const result = spawnOsascript(ARGV);
+      expect(addedSignalListeners("SIGHUP", beforeHup)).toHaveLength(1);
+      child.emit("exit", 0, null);
+      await result;
+    }
+    expect(process.listeners("SIGHUP")).toEqual(beforeHup);
+    expect(process.listeners("SIGTERM")).toEqual(beforeTerm);
+  });
+});

@@ -3,8 +3,9 @@ import type { Provider } from "../catalog/catalog.js";
 import { consentOf, setConsent } from "../config/config.js";
 import type { DiscoveryConfig } from "../config/config.js";
 import { consentQuestion, consentText, isYes } from "../discovery/consent.js";
-import { syncCatalog } from "../discovery/sync.js";
+import { NO_COUNTS, syncCatalog } from "../discovery/sync.js";
 import type { SyncCounts, SyncFailure, SyncOutcome, SyncWarning } from "../discovery/sync.js";
+import { DETECT_TIMEOUT_MS } from "../launch/open.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
 import type { CliContext } from "./context.js";
 import { terminalSafe } from "./context.js";
@@ -12,9 +13,6 @@ import { terminalSafe } from "./context.js";
 const NON_INTERACTIVE = "Discovery needs your consent and this is not a terminal. Run `mirante sync` in a terminal, or pass --yes to grant it.";
 const NO_ENABLED_PROVIDER = "No provider has consent, so nothing was read. Run `mirante config consent grant <provider>` to enable one.";
 const LIST_HINT = "discovery is off until you consent. Run `mirante sync` to review and enable it, or pass --no-sync to hide this hint.";
-/** One detection may take this long. A slower one counts as not found. */
-const DETECT_TIMEOUT_MS = 2000;
-const NO_COUNTS: SyncCounts = { added: 0, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 };
 
 export type ProviderStatus = "synced" | "not-installed" | "declined" | "no-consent" | "failed";
 /** One provider's line in the `sync` report. `detail` is fixed text, set only for a failed provider. */
@@ -184,14 +182,16 @@ async function listable(context: CliContext, discovery: DiscoveryConfig): Promis
  * Syncs the way `list` does and returns its notices instead of writing them: `hint` when no provider
  * has an answer yet, one line per failure and warning otherwise. Never prompts and never throws, so
  * the cached catalog can still be shown. It says nothing about detection, and detection runs only for
- * providers that need their CLI. The TUI shows these lines on its status line.
+ * providers that need their CLI. The TUI shows these lines on its status line. Sync mode `manual` makes
+ * it do nothing, unless `explicit` is set: the user asked for this sync (`r` in the TUI). An explicit
+ * sync still lists only providers with granted consent and never asks the consent question.
  */
-export async function syncNotices(context: CliContext, command: Command, hint: string): Promise<string[]> {
+export async function syncNotices(context: CliContext, command: Command, hint: string, explicit = false): Promise<string[]> {
   const store = context.config(command); // A bad --config is a usage error, not a sync problem.
   try {
     const { discovery } = await store.read();
     if (!hasAnyAnswer(discovery)) return [hint];
-    if (discovery.syncMode !== "auto") return [];
+    if (discovery.syncMode !== "auto" && !explicit) return [];
     const listers = await listable(context, discovery);
     if (listers.length === 0) return [];
     const { failures, warnings } = await runDiscovery(context, command, discovery, listers);

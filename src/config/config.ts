@@ -70,6 +70,8 @@ export interface ConfigDeps {
   now?: () => Date;
   /** Directory that a relative config path resolves against (default: process.cwd()). */
   cwd?: string;
+  /** Set only when the file is the default one: the data directory Mirante owns, which a write tightens to 0700. */
+  managedDirectory?: string;
 }
 
 /** Local settings for discovery. Reading never creates the file. */
@@ -106,6 +108,6 @@ export class ConfigStore {
       if (!change(config.discovery, now())) return { result: config };
       configSchema.parse(config);
       return { result: config, next: `${JSON.stringify(config, null, 2)}\n` };
-    });
+    }, { managedDirectory: this.deps.managedDirectory });
   }
 }

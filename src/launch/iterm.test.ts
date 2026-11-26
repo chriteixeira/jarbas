@@ -15,6 +15,7 @@ describe("itermAvailability", () => {
     ["LC_TERMINAL is iTerm2", base],
     ["TERM_PROGRAM is iTerm.app", { ...base, env: { TERM_PROGRAM: "iTerm.app" } }],
     ["inside tmux in iTerm2 (TERM_PROGRAM is tmux, LC_TERMINAL survives)", { ...base, env: { TERM_PROGRAM: "tmux", LC_TERMINAL: "iTerm2" } }],
+    ["SSH_CONNECTION and SSH_TTY are empty", { ...base, env: { LC_TERMINAL: "iTerm2", SSH_CONNECTION: "", SSH_TTY: "" } }],
   ])("is available on macOS with osascript when %s", (_name, environment) => {
     expect(itermAvailability(environment)).toEqual({ available: true });
   });
@@ -26,6 +27,8 @@ describe("itermAvailability", () => {
     ["inside tmux outside iTerm2", { ...base, env: { TERM_PROGRAM: "tmux" } }],
     ["with no terminal variables", { ...base, env: {} }],
     ["with a near miss in the name", { ...base, env: { LC_TERMINAL: "iterm2", TERM_PROGRAM: "iTerm" } }],
+    ["over ssh (SSH_CONNECTION set, LC_TERMINAL forwarded)", { ...base, env: { LC_TERMINAL: "iTerm2", SSH_CONNECTION: "10.0.0.2 51234 10.0.0.9 22" } }],
+    ["over ssh (SSH_TTY set)", { ...base, env: { TERM_PROGRAM: "iTerm.app", SSH_TTY: "/dev/pts/3" } }],
   ])("is unavailable with the fixed reason %s", (_name, environment) => {
     expect(itermAvailability(environment)).toEqual({ available: false, reason: "not in iTerm2" });
   });
