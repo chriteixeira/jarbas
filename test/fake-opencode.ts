@@ -4,7 +4,9 @@ import type { OpencodeProcess, SpawnFn } from "../src/providers/opencode/run.js"
 
 /**
  * A scripted stand-in for the `opencode` program: PassThrough streams and an EventEmitter. Nothing is
- * spawned. It ends like the real one: stdout ends, then `close` is emitted with the exit code.
+ * spawned. It ends like the real one: stdout ends, then `exit` and `close` are emitted with the exit code.
+ * With `holdStreams` it ends like a child whose grandchild keeps the pipes open: `exit` is emitted, but
+ * stdout never ends and `close` never comes.
  */
 export class FakeOpencodeChild extends EventEmitter {
   readonly stdout = new PassThrough();
@@ -13,13 +15,18 @@ export class FakeOpencodeChild extends EventEmitter {
   /** Signals the child ignores. Empty means it dies on the first one. */
   ignored = new Set<NodeJS.Signals>();
   exitCode: number | null | undefined;
+  /** When true the pipes stay open after the child exits, like a grandchild holding them. */
+  holdStreams = false;
 
-  /** Ends the child: stdout ends first, then `close` follows on the next turn so every data event has been read. */
+  /** Ends the child: stdout ends first, then `exit` and `close` follow on the next turn so every data event has been read. */
   exit(code: number | null): void {
     if (this.exitCode !== undefined) return;
     this.exitCode = code;
-    this.stdout.end();
-    setImmediate(() => { this.emit("close", code); });
+    if (!this.holdStreams) this.stdout.end();
+    setImmediate(() => {
+      this.emit("exit", code, null);
+      if (!this.holdStreams) this.emit("close", code);
+    });
   }
 
   kill(signal: NodeJS.Signals = "SIGTERM"): boolean {
@@ -41,8 +48,12 @@ export interface Reply {
   hang?: boolean;
   /** With `hang`: the child also ignores SIGTERM. */
   ignoreTerm?: boolean;
+  /** The child exits, but its pipes stay open (a grandchild holds them): `exit` comes, stdout never ends, `close` never comes. */
+  holdStreams?: boolean;
   /** An asynchronous `error` event instead of an exit (ENOEXEC from a placeholder script, for one). */
   error?: NodeJS.ErrnoException;
+  /** With `error`: a second `error` event follows. */
+  secondError?: NodeJS.ErrnoException;
   /** The spawn call itself throws (ENOENT when the file went away). */
   throws?: NodeJS.ErrnoException;
 }
@@ -59,7 +70,11 @@ export function errnoError(code: string): NodeJS.ErrnoException {
 function play(child: FakeOpencodeChild, reply: Reply): void {
   if (reply.stderr !== undefined) child.stderr.write(reply.stderr);
   if (reply.stdout !== undefined) child.stdout.write(reply.stdout);
-  if (reply.error) { setImmediate(() => { child.emit("error", reply.error); }); return; }
+  if (reply.holdStreams) child.holdStreams = true;
+  if (reply.error) {
+    setImmediate(() => { child.emit("error", reply.error); if (reply.secondError) child.emit("error", reply.secondError); });
+    return;
+  }
   if (reply.hang) { if (reply.ignoreTerm) child.ignored.add("SIGTERM"); return; }
   setImmediate(() => { child.exit(reply.code ?? 0); });
 }

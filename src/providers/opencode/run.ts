@@ -8,14 +8,16 @@ import { spawnOpencode } from "./spawn.js";
 export const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 /** One wait after SIGTERM and one after SIGKILL. */
 export const GRACE_MS = 300;
+/** After the child has exited, stdout gets this long to end. Then both streams are destroyed and what was read is used. */
+export const DRAIN_MS = 200;
 
 /** The part of a child process that `runOpencode` uses. A real child process satisfies it. stdin is closed, so it has none. */
 export interface OpencodeProcess {
   stdout: Readable;
   stderr: Readable;
   kill(signal?: NodeJS.Signals): boolean;
-  once(event: "error", listener: (error: NodeJS.ErrnoException) => void): unknown;
-  once(event: "close", listener: (code: number | null) => void): unknown;
+  on(event: "error", listener: (error: NodeJS.ErrnoException) => void): unknown;
+  on(event: "exit" | "close", listener: (code: number | null) => void): unknown;
 }
 export type SpawnFn = (command: string, args: string[]) => OpencodeProcess;
 
@@ -98,8 +100,12 @@ function collect(stdout: Readable, onOverflow: () => void): () => string {
  * discarded, never read. A live child is guarded (`guardChild`) so it cannot outlive Mirante. When the
  * deadline passes, or stdout grows past `MAX_OUTPUT_BYTES`, the child gets SIGTERM, then SIGKILL after
  * one grace period, and the call fails after at most one more: the worst case is `deadlineMs` plus two
- * grace periods. Fails with a fixed `OpencodeError`, or `ProviderUnavailableError` when the program
- * does not exist.
+ * grace periods. It settles when the child has exited and stdout has ended, but never waits longer than
+ * `DRAIN_MS` for the end: a grandchild that keeps the pipes open (OpenCode's private server, say) must
+ * not turn a good reply into a timeout, so the streams are destroyed and what was read is used. The
+ * child is not started in its own process group: that would keep the terminal's Ctrl+C from reaching it
+ * during `mirante sync`, and `guardChild` does not cover SIGINT. Fails with a fixed `OpencodeError`, or
+ * `ProviderUnavailableError` when the program does not exist.
  */
 export function runOpencode(options: RunOptions, args: string[]): Promise<RunResult> {
   const graceMs = options.graceMs ?? GRACE_MS;
@@ -110,34 +116,50 @@ export function runOpencode(options: RunOptions, args: string[]): Promise<RunRes
     let failure: Error | undefined;
     let signalled = false;
     let settled = false;
+    let exited = false;
+    let exitCode: number | null = null;
+    let ended = false;
+    const clearTimers = (): void => { for (const timer of timers) clearTimeout(timer); timers.clear(); };
     const settle = (finish: () => void): void => {
       if (settled) return;
       settled = true;
       release();
-      for (const timer of timers) clearTimeout(timer);
+      clearTimers();
       finish();
     };
+    const finish = (): void => settle(() => {
+      child.stdout.destroy();
+      child.stderr.destroy();
+      if (failure) reject(failure); else resolve({ code: exitCode, stdout: output() });
+    });
     const signal = (name: NodeJS.Signals): void => {
       signalled = true;
       try { child.kill(name); } catch { /* The child may already be gone. */ }
     };
     const stop = (error: Error): void => {
-      if (failure) return;
+      if (failure || exited) return;
       failure = error;
       signal("SIGTERM");
       timers.add(setTimeout(() => {
         signal("SIGKILL");
-        timers.add(setTimeout(() => { settle(() => { reject(error); }); }, graceMs));
+        timers.add(setTimeout(finish, graceMs));
       }, graceMs));
     };
+    const onExit = (code: number | null): void => {
+      if (exited) return;
+      exited = true;
+      exitCode = code;
+      clearTimers(); // Nothing is left to signal, and the deadline no longer applies.
+      if (failure || ended) finish(); else timers.add(setTimeout(finish, DRAIN_MS));
+    };
     const output = collect(child.stdout, () => { stop(new OpencodeError("E_PROTOCOL")); });
+    child.stdout.on("end", () => { ended = true; if (exited) finish(); });
     child.stderr.on("error", () => undefined);
     child.stderr.resume(); // Drained and discarded. stderr can quote input and is never read.
     timers.add(setTimeout(() => { stop(new OpencodeError("E_TIMEOUT")); }, options.deadlineMs));
-    // An error after we sent a signal is about the signal, not about starting the child.
-    child.once("error", (error) => { if (!signalled) settle(() => { reject(spawnFailure(error)); }); });
-    child.once("close", (code) => {
-      settle(() => { if (failure) reject(failure); else resolve({ code, stdout: output() }); });
-    });
+    // An error after we sent a signal is about the signal, not about starting the child. A second error event is harmless: settling happens once.
+    child.on("error", (error) => { if (!signalled && !exited) settle(() => { reject(spawnFailure(error)); }); });
+    child.on("exit", onExit);
+    child.on("close", (code) => { onExit(code); finish(); });
   });
 }

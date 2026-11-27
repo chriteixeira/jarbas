@@ -39,10 +39,12 @@ const CODEX_READ = [
 ];
 
 const OPENCODE_READ = [
-  "Provider read: OpenCode. Mirante starts the local `opencode` program (version 2 or newer) with --standalone,",
+  "Provider read: OpenCode. Mirante starts the local `opencode` program, first once with --version to check that it is",
+  "version 2 or newer (any `opencode` found on your PATH is started for this check). If it is, Mirante starts it again with --standalone,",
   "so OpenCode uses a private server that ends with the command and never starts its background service.",
   "That server listens on a local port behind a password for the length of one command. Mirante itself opens no port.",
   "It asks OpenCode for its session list and does not read conversation files itself.",
+  "The same two steps run before Mirante opens an OpenCode session, to check that OpenCode still has it.",
   "OpenCode may create or update its own database and log files when it starts.",
   "If you have only used OpenCode 1.x before, this can upgrade its database to the 2.x format.",
   "No prompt is sent and no model is called.",

@@ -1,7 +1,11 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
+import { scriptedOpencode } from "../../test/fake-opencode.js";
+import type { Reply } from "../../test/fake-opencode.js";
 import { entry } from "../../test/tui-fixtures.js";
 import type { CatalogEntry } from "../catalog/catalog.js";
+import { createOpencodeLister } from "../providers/opencode/lister.js";
+import { ProviderUnsupportedError } from "../providers/types.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
 import { REFUSALS } from "./command.js";
 import type { ResumeCommand } from "./command.js";
@@ -406,6 +410,84 @@ describe("the session existence check", () => {
 
     it("keeps the ID and the path out of the refusal", () => {
       expect(OPEN_TEXTS.sessionGone.opencode).not.toMatch(/ses_|[/~\\]/);
+    });
+
+    describe("when the provider says its program is not usable (ProviderUnsupportedError)", () => {
+      const unusable = async (): Promise<boolean> => { throw new ProviderUnsupportedError("OpenCode 2.0 or newer is needed"); };
+
+      it("refuses with the fixed text, before the handoff, and never starts the launch", async () => {
+        const { spawn, handoff, open } = setup({ listers: listers(unusable) });
+        expect(await open(session)).toBe("Cannot open: OpenCode 2.0 or newer is needed.");
+        expect(handoff).not.toHaveBeenCalled();
+        expect(spawn).not.toHaveBeenCalled();
+      });
+
+      it("gives the same refusal through the preparer used by the here-and-quit, tmux, and iTerm2 targets", async () => {
+        const prepare = createPreparer({ listers: listers(unusable), spawn: vi.fn(), isDirectory: async () => true, detectTimeoutMs: 50 });
+        expect(await prepare(session)).toEqual({ refusal: OPEN_TEXTS.unsupported.opencode });
+      });
+
+      it("uses a text of at most 78 characters, with no ID, no path, and no provider text", () => {
+        for (const text of Object.values(OPEN_TEXTS.unsupported)) {
+          expect(text.length).toBeLessThanOrEqual(78);
+          expect(text).not.toMatch(/ses_|[/~\\]/);
+        }
+        expect(OPEN_TEXTS.unsupported.opencode).toBe("Cannot open: OpenCode 2.0 or newer is needed.");
+      });
+
+      it("does not let a message from the error reach the status line", async () => {
+        const leaky = async (): Promise<boolean> => { throw new ProviderUnsupportedError("SECRET /Users/x ses_abc"); };
+        expect(await setup({ listers: listers(leaky) }).open(session)).toBe(OPEN_TEXTS.unsupported.opencode);
+      });
+
+      it("is still only unknown for any other throw, which goes on to open", async () => {
+        const { spawn, open } = setup({ listers: listers(async () => { throw new Error("spawn failed"); }) });
+        expect(await open(session)).toBe("opencode exited with code 0.");
+        expect(spawn).toHaveBeenCalledOnce();
+      });
+    });
+
+    describe("with the real OpenCode lister over a scripted opencode", () => {
+      const CLI = { env: { PATH: "/opt/mirante-test/bin" }, isExecutable: async (file: string) => file === OPENCODE };
+      const open = (reply: (args: string[]) => Reply) => {
+        const fake = scriptedOpencode(reply);
+        const lister = createOpencodeLister({ cli: CLI, spawnProcess: fake.spawnProcess, graceMs: 5, existsBudgetMs: 400 });
+        return { fake, ...setup({ listers: [lister] }) };
+      };
+
+      it("refuses a version 1 on PATH and never starts the launch or sends --session or api", async () => {
+        const { fake, spawn, handoff, open: run } = open(() => ({ stdout: "1.19.6\n" }));
+        expect(await run(session)).toBe("Cannot open: OpenCode 2.0 or newer is needed.");
+        expect(fake.calls).toEqual([{ command: OPENCODE, args: ["--version"] }]);
+        expect(spawn).not.toHaveBeenCalled();
+        expect(handoff).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ["unreadable version output", { stdout: "welcome to opencode" }],
+        ["a version check that exits with an error", { stdout: "", code: 1 }],
+        ["the placeholder script", { stdout: "postinstall script was not run", code: 1 }],
+      ] as [string, Reply][])("refuses %s", async (_name, version) => {
+        const { spawn, open: run } = open(() => version);
+        expect(await run(session)).toBe("Cannot open: OpenCode 2.0 or newer is needed.");
+        expect(spawn).not.toHaveBeenCalled();
+      });
+
+      it("goes on to open when the version check times out or the program cannot start", async () => {
+        for (const reply of [{ hang: true }, { error: Object.assign(new Error("x"), { code: "ENOEXEC" }) }] as Reply[]) {
+          const { spawn, open: run } = open(() => reply);
+          expect(await run(session)).toBe("opencode exited with code 0.");
+          expect(spawn).toHaveBeenCalledOnce();
+        }
+      });
+
+      it("opens a version 2 session that exists, and refuses one that is gone", async () => {
+        const found = open((args) => (args[0] === "--version" ? { stdout: "opencode v2.4.2\n" } : { stdout: JSON.stringify({ data: { id: "ses_abc" } }) }));
+        expect(await found.open(session)).toBe("opencode exited with code 0.");
+        const gone = open((args) => (args[0] === "--version" ? { stdout: "opencode v2.4.2\n" } : { stdout: JSON.stringify({ _tag: "SessionNotFoundError" }), code: 1 }));
+        expect(await gone.open(session)).toBe(OPEN_TEXTS.sessionGone.opencode);
+        expect(gone.spawn).not.toHaveBeenCalled();
+      });
     });
   });
 

@@ -27,6 +27,7 @@ const texts: [string, string][] = [
     [`${name} exited with code 255`, describeOutcome(name, { status: 255, signal: null, failed: false })],
     ...signals.map((signal): [string, string] => [`${name} ended by ${signal}`, describeOutcome(name, { status: null, signal, failed: false })]),
   ]),
+  ...Object.entries(OPEN_TEXTS.unsupported).map(([provider, text]): [string, string] => [`OPEN_TEXTS.unsupported.${provider}`, text]),
   ["UPGRADE_NOTICE (OpenCode)", UPGRADE_NOTICE],
   ["ITERM_TEXTS.notInIterm", ITERM_TEXTS.notInIterm],
   ["ITERM_TEXTS.permission", ITERM_TEXTS.permission],

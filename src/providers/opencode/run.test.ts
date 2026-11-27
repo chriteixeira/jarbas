@@ -3,7 +3,7 @@ import { errnoError, scriptedOpencode } from "../../../test/fake-opencode.js";
 import type { Reply } from "../../../test/fake-opencode.js";
 import { EXISTS_WORST_CASE_MS } from "./exists.js";
 import { WORST_CASE_MS } from "./lister.js";
-import { GRACE_MS, MAX_OUTPUT_BYTES, OpencodeError, runOpencode } from "./run.js";
+import { DRAIN_MS, GRACE_MS, MAX_OUTPUT_BYTES, OpencodeError, runOpencode } from "./run.js";
 import type { RunOptions } from "./run.js";
 import { LISTER_TIMEOUT_MS } from "../../discovery/sync.js";
 import { EXISTS_TIMEOUT_MS } from "../../launch/open.js";
@@ -11,6 +11,12 @@ import { ProviderUnavailableError } from "../types.js";
 
 const COMMAND = "/opt/mirante-test/bin/opencode";
 const ARGS = ["api", "session.list", "--standalone"];
+
+/** Waits on the real event loop (only setTimeout is faked) until `done` holds. */
+async function until(done: () => boolean): Promise<void> {
+  for (let turn = 0; turn < 1000 && !done(); turn += 1) await new Promise<void>((resolve) => { setImmediate(resolve); });
+  expect(done()).toBe(true);
+}
 
 /** A hook that records the guard's handlers. */
 function fakeHook() {
@@ -58,6 +64,61 @@ describe("runOpencode", () => {
     const failure = await run({ stderr: SECRET, hang: true }, { deadlineMs: 10, graceMs: 5 }).result.catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(OpencodeError);
     expect(JSON.stringify(failure) + String((failure as Error).message)).not.toContain("SECRET");
+  });
+
+  describe("a child whose grandchild keeps the pipes open", () => {
+    it("returns the reply promptly after the exit, within the drain wait, instead of waiting for the pipes", async () => {
+      const { result, children } = run({ stdout: '{"data":[]}', code: 0, holdStreams: true }, { deadlineMs: 5000 });
+      const started = Date.now();
+      expect(await result).toEqual({ code: 0, stdout: '{"data":[]}' });
+      expect(Date.now() - started).toBeLessThan(DRAIN_MS + 150);
+      expect(children[0]?.stdout.destroyed).toBe(true);
+      expect(children[0]?.stderr.destroyed).toBe(true);
+    });
+
+    it("settles at once, without the drain wait, when stdout has already ended", async () => {
+      const started = Date.now();
+      await run({ stdout: "{}" }).result;
+      expect(Date.now() - started).toBeLessThan(DRAIN_MS);
+    });
+
+    it("keeps the exit code of the child, also when the pipes stay open", async () => {
+      expect(await run({ stdout: "{}", code: 1, holdStreams: true }).result).toEqual({ code: 1, stdout: "{}" });
+    });
+
+    it("still fails with E_TIMEOUT promptly when the child is killed and its pipes stay open", async () => {
+      const { result } = run({ hang: true, holdStreams: true }, { deadlineMs: 20, graceMs: 20 });
+      await expect(result).rejects.toMatchObject({ code: "E_TIMEOUT" });
+    });
+
+    it("does not let the deadline fire after the exit while it waits for the pipes", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const { result, children } = run({ stdout: "{}", holdStreams: true }, { deadlineMs: 1000, graceMs: 300 });
+        const settled = result.catch((error: unknown) => error);
+        await vi.advanceTimersByTimeAsync(0);
+        await until(() => children[0]?.exitCode !== undefined);
+        await vi.advanceTimersByTimeAsync(DRAIN_MS);
+        expect(await settled).toEqual({ code: 0, stdout: "{}" });
+        expect(children[0]?.signals).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe("error events", () => {
+    it("survives a second error event, and any later one, without crashing, and fails once with the first", async () => {
+      const { result, children } = run({ error: errnoError("ENOEXEC"), secondError: errnoError("EIO") });
+      await expect(result).rejects.toMatchObject({ code: "E_SPAWN" });
+      expect(() => children[0]?.emit("error", errnoError("EPIPE"))).not.toThrow();
+    });
+
+    it("survives an error event after a normal exit", async () => {
+      const { result, children } = run({ stdout: "{}" });
+      await result;
+      expect(() => children[0]?.emit("error", errnoError("EIO"))).not.toThrow();
+    });
   });
 
   describe("failures", () => {

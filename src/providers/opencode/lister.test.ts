@@ -45,7 +45,8 @@ describe("the OpenCode lister", () => {
     const lister = createOpencodeLister({ cli: { env: { PATH }, isExecutable: async () => false }, spawnProcess: fake.spawnProcess });
     expect(await lister.detect()).toEqual({ cli: "not-found" });
     await expect(lister.list()).rejects.toBeInstanceOf(ProviderUnavailableError);
-    await expect(lister.exists?.("ses_x", "/work")).rejects.toBeInstanceOf(ProviderUnavailableError);
+    await expect(lister.exists?.("ses_x", "/work")).rejects.toThrow(); // Unknown, never a refusal.
+    await expect(lister.exists?.("ses_x", "/work")).rejects.not.toBeInstanceOf(ProviderUnsupportedError);
     expect(fake.calls).toEqual([]);
   });
 
@@ -153,13 +154,19 @@ describe("the OpenCode lister", () => {
     });
 
     it("drops repeated IDs", async () => {
-      const { lister } = setup((_args, page) => ({ stdout: page === 0 ? pageJson([...sessions(0, 999), sessionJson("ses_000000"), sessionJson("ses_dup")], "n") : pageJson([sessionJson("ses_dup")]) }));
+      const { lister } = setup((_args, page) => ({ stdout: page === 0 ? pageJson([...sessions(0, 998), sessionJson("ses_000000"), sessionJson("ses_dup")], "n") : pageJson([sessionJson("ses_dup")]) }));
       const result = await lister.list();
-      expect(result.sessions.map((session) => session.nativeSessionId)).toEqual([...sessions(0, 999), sessionJson("ses_dup")].map((item) => (item as { id: string }).id));
+      expect(result.sessions.map((session) => session.nativeSessionId)).toEqual([...sessions(0, 998), sessionJson("ses_dup")].map((item) => (item as { id: string }).id));
     });
 
-    it("reads at most one page size of items from a page", async () => {
-      const { lister } = setup(() => ({ stdout: pageJson(sessions(0, 1500), null) }));
+    it.each([1001, 1500])("fails with E_PROTOCOL for a page of %i items, which is longer than the limit it was asked for, so nothing is cut and nothing is marked missing", async (count) => {
+      const { lister, calls } = setup(() => ({ stdout: pageJson(sessions(0, count), "abc") }));
+      await expect(lister.list()).rejects.toMatchObject({ code: "E_PROTOCOL", message: "opencode sent an unusable reply" });
+      expect(calls).toHaveLength(2); // The version check and the page: no next page after a cut.
+    });
+
+    it("accepts a page of exactly the limit", async () => {
+      const { lister } = setup(() => ({ stdout: pageJson(sessions(0, 1000), null) }));
       expect((await lister.list()).sessions).toHaveLength(1000);
     });
 
@@ -393,10 +400,65 @@ describe("the OpenCode lister", () => {
       await expect(lister.exists?.(ID, "/work/app")).rejects.toMatchObject({ name: "OpencodeError" });
     });
 
-    it("throws for a version 1 and sends no api call", async () => {
-      const { lister, calls } = lookup({ stdout: "{}" }, { stdout: V1 });
-      await expect(lister.exists?.(ID, "/work/app")).rejects.toThrow();
-      expect(calls.every((call) => !call.args.includes("api"))).toBe(true);
+    it.each([
+      ["a version 1", { stdout: V1 }],
+      ["opencode v1.9.0", { stdout: "opencode v1.9.0\n" }],
+      ["unreadable output", { stdout: "welcome" }],
+      ["empty output", { stdout: "" }],
+      ["the placeholder script (exit 1)", { stdout: "postinstall script was not run", code: 1 }],
+    ] as [string, Reply][])("throws ProviderUnsupportedError with the fixed notice for %s, and sends no api call", async (_name, version) => {
+      const { lister, calls } = lookup({ stdout: "{}" }, version);
+      const failure = await lister.exists?.(ID, "/work/app").catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(ProviderUnsupportedError);
+      expect((failure as Error).message).toBe("OpenCode 2.0 or newer is needed");
+      expect(calls).toEqual([{ command: COMMAND, args: ["--version"] }]);
+    });
+
+    it.each([
+      ["a version check that hangs", { hang: true }],
+      ["a program that cannot start (ENOEXEC)", { error: errnoError("ENOEXEC") }],
+      ["a program that went away (ENOENT)", { throws: errnoError("ENOENT") }],
+    ] as [string, Reply][])("throws something other than ProviderUnsupportedError for %s, which is unknown", async (_name, version) => {
+      const fake = scriptedOpencode((args) => (isVersion(args) ? version : { stdout: "{}" }));
+      const lister = createOpencodeLister({ cli: CLI, spawnProcess: fake.spawnProcess, graceMs: 5, existsBudgetMs: 150 });
+      const failure = await lister.exists?.(ID, "/work/app").catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure).not.toBeInstanceOf(ProviderUnsupportedError);
+    });
+
+    describe("the whole budget, detection included", () => {
+      const TOTAL = 300;
+      const GRACE = 20;
+      const slowCli = (milliseconds: number) => ({ env: { PATH }, isExecutable: async (file: string) => { await new Promise((resolve) => setTimeout(resolve, milliseconds)); return file === COMMAND; } });
+
+      it("ends before the budget, with no child of ours alive, when detection is slow and the child ignores SIGTERM", async () => {
+        const fake = scriptedOpencode(() => ({ hang: true, ignoreTerm: true }));
+        const lister = createOpencodeLister({ cli: slowCli(150), spawnProcess: fake.spawnProcess, graceMs: GRACE, existsBudgetMs: TOTAL });
+        const started = Date.now();
+        await expect(lister.exists?.(ID, "/work/app")).rejects.toThrow();
+        expect(Date.now() - started).toBeLessThan(TOTAL + 60);
+        expect(fake.children).toHaveLength(1); // Only the version check started.
+        expect(fake.children[0]?.signals).toEqual(["SIGTERM", "SIGKILL"]);
+        expect(fake.children[0]?.exitCode).not.toBeUndefined();
+      });
+
+      it("starts nothing when detection alone uses the budget, and says unknown", async () => {
+        const fake = scriptedOpencode(() => ({ stdout: V2 }));
+        const lister = createOpencodeLister({ cli: slowCli(TOTAL * 2), spawnProcess: fake.spawnProcess, graceMs: GRACE, existsBudgetMs: TOTAL });
+        const started = Date.now();
+        const failure = await lister.exists?.(ID, "/work/app").catch((error: unknown) => error);
+        expect(failure).not.toBeInstanceOf(ProviderUnsupportedError);
+        expect(failure).toBeInstanceOf(Error);
+        expect(Date.now() - started).toBeLessThan(TOTAL);
+        expect(fake.calls).toEqual([]);
+      });
+
+      it("skips the lookup when the version check used up the budget", async () => {
+        const fake = scriptedOpencode((args) => (isVersion(args) ? { hang: true } : { stdout: "{}" }));
+        const lister = createOpencodeLister({ cli: CLI, spawnProcess: fake.spawnProcess, graceMs: GRACE, existsBudgetMs: TOTAL });
+        await expect(lister.exists?.(ID, "/work/app")).rejects.toThrow();
+        expect(fake.calls.map((call) => call.args)).toEqual([["--version"]]);
+      });
     });
   });
 });

@@ -3,12 +3,12 @@ import { nativeIdSchema, projectPathSchema } from "../../catalog/catalog.js";
 import { detectCli } from "../cli-detect.js";
 import type { CliLookup } from "../cli-detect.js";
 import { cleanTitle, isoFromMilliseconds } from "../text.js";
-import { ProviderUnavailableError } from "../types.js";
+import { ProviderUnavailableError, ProviderUnsupportedError } from "../types.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../types.js";
-import { checkOpencodeSession } from "./exists.js";
+import { checkOpencodeSessionWithin } from "./exists.js";
 import { GRACE_MS, OpencodeError, runOpencode } from "./run.js";
 import type { OpencodeOptions } from "./run.js";
-import { requireVersionTwo } from "./version.js";
+import { UPGRADE_NOTICE, requireVersionTwo } from "./version.js";
 
 /** One deadline for the version check and every page. */
 export const DEADLINE_MS = 3000;
@@ -61,6 +61,8 @@ export interface OpencodeListerDeps extends Omit<OpencodeOptions, "command"> {
   now?: () => number;
   /** Overrides the shared deadline of one listing (tests). */
   deadlineMs?: number;
+  /** Overrides the budget of one exists check, detection included (tests). */
+  existsBudgetMs?: number;
 }
 
 interface Listing {
@@ -91,7 +93,9 @@ function parsePage(stdout: string): Page {
   if (!parsed.success) throw new OpencodeError("E_PROTOCOL");
   const next = parsed.data.cursor?.next ?? undefined;
   if (next !== undefined && !CURSOR.test(next)) throw new OpencodeError("E_PROTOCOL");
-  return { items: parsed.data.data.slice(0, PAGE_SIZE), next };
+  // A page longer than asked for would leave the cursor past items that were cut, and an entry could be lost and marked missing.
+  if (parsed.data.data.length > PAGE_SIZE) throw new OpencodeError("E_PROTOCOL");
+  return { items: parsed.data.data, next };
 }
 
 async function fetchPage(options: OpencodeOptions, cursor: string | undefined, deadlineMs: number): Promise<Page> {
@@ -206,7 +210,7 @@ function toResult(listing: Listing): ListResult {
  * every listing. Only metadata fields are read, and stdout, stderr, and error bodies are never stored or printed.
  */
 export function createOpencodeLister(deps: OpencodeListerDeps = {}): SessionLister {
-  const { cli, now = Date.now, deadlineMs = DEADLINE_MS, ...options } = deps;
+  const { cli, now = Date.now, deadlineMs = DEADLINE_MS, existsBudgetMs, ...options } = deps;
   const found = async (): Promise<OpencodeOptions> => {
     const detection = await detectCli("opencode", cli);
     if (detection.cli !== "found" || detection.path === undefined) throw new ProviderUnavailableError();
@@ -223,8 +227,10 @@ export function createOpencodeLister(deps: OpencodeListerDeps = {}): SessionList
       return toResult(await listSessions(run, started, deadlineMs, now));
     },
     async exists(nativeSessionId) {
-      const outcome = await checkOpencodeSession(await found(), nativeSessionId);
-      if (outcome === "unknown") throw new OpencodeError("E_PROTOCOL"); // Unknown is never "gone": the caller treats a throw as unknown.
+      const outcome = await checkOpencodeSessionWithin(found, nativeSessionId, { now, graceMs: options.graceMs, totalMs: existsBudgetMs });
+      // A definite "not version 2" makes the open refuse. Unknown is never "gone": the caller treats any other throw as unknown.
+      if (outcome === "unsupported") throw new ProviderUnsupportedError(UPGRADE_NOTICE);
+      if (outcome === "unknown") throw new OpencodeError("E_PROTOCOL");
       return outcome === "exists";
     },
   };

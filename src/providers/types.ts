@@ -49,6 +49,8 @@ export interface SessionLister {
    * Optional. Asks the provider whether one session still exists: true when it does, false only when
    * the provider definitely has no such session. A throw means "unknown", never "gone". Only the fact
    * of existence is returned, nothing from the session. A provider without it is never checked.
+   * It may also throw `ProviderUnsupportedError` when the provider's program is definitely not usable
+   * (OpenCode older than 2.0): the open is then refused. Any other throw is unknown.
    */
   exists?(nativeSessionId: string, projectPath: string): Promise<boolean>;
 }
@@ -65,9 +67,10 @@ export class ProviderUnavailableError extends Error {
 }
 
 /**
- * Thrown by a lister whose CLI is installed but too old to be listed (for example OpenCode 1.x). Sync
+ * Thrown by a lister whose CLI is installed but definitely not usable (for example OpenCode 1.x). Sync
  * reports it as one fixed notice, not as a failure: it is not an error to fix, and it does not change
- * the exit code. The message is fixed text chosen by the provider module and is safe to print.
+ * the exit code. From `exists` it makes the open refuse. The message is fixed text chosen by the
+ * provider module and is safe to print.
  */
 export class ProviderUnsupportedError extends Error {
   constructor(message: string) {

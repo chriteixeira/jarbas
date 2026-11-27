@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { constants as osConstants } from "node:os";
 import path from "node:path";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
+import { ProviderUnsupportedError } from "../providers/types.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
 import { CLI_NAMES, REFUSALS, resumeCommand } from "./command.js";
 import type { ResumeCommand } from "./command.js";
@@ -74,6 +75,15 @@ export const OPEN_TEXTS = {
     codex: "Cannot open: this session no longer exists in Codex.",
     opencode: "Cannot open: this session no longer exists in OpenCode.",
   } satisfies Record<Provider, string>,
+  /**
+   * Per provider: the program is installed but definitely not usable (the provider's check threw
+   * `ProviderUnsupportedError`). Only OpenCode can say so today. Fixed text, no ID, no path.
+   */
+  unsupported: {
+    "claude-code": "Cannot open: this version of Claude Code is not supported.",
+    codex: "Cannot open: this version of Codex is not supported.",
+    opencode: "Cannot open: OpenCode 2.0 or newer is needed.",
+  } satisfies Record<Provider, string>,
 } as const;
 
 /** True when `directory` is an existing directory (after following links). Never throws. */
@@ -98,8 +108,8 @@ export async function detectWithTimeout(detect: () => Promise<CliDetection>, tim
   }
 }
 
-/** Runs one existence check under a timeout. Resolves true or false only when the provider answered in time; a throw or a timeout is undefined (unknown). */
-export async function existsWithTimeout(check: () => Promise<boolean>, timeoutMs: number): Promise<boolean | undefined> {
+/** Runs one existence check under a timeout. Resolves with the answer only when the provider gave one in time; a throw or a timeout is undefined (unknown). */
+export async function existsWithTimeout<T = boolean>(check: () => Promise<T>, timeoutMs: number): Promise<T | undefined> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined); }, timeoutMs); });
   try {
@@ -111,14 +121,30 @@ export async function existsWithTimeout(check: () => Promise<boolean>, timeoutMs
   }
 }
 
+/** What the provider's existence check allows: go on, refuse because the session is gone, or refuse because the program is not usable. */
+type Verdict = "go-on" | "gone" | "unsupported";
+
+/** The check's answer, with the one typed refusal kept apart from every other throw. */
+async function askExists(check: () => Promise<boolean>): Promise<boolean | "unsupported"> {
+  try {
+    return await check();
+  } catch (error) {
+    if (error instanceof ProviderUnsupportedError) return "unsupported";
+    throw error; // Any other throw is unknown.
+  }
+}
+
 /**
- * True only when the provider can check and definitely says the session is gone. A provider without
- * `exists`, a throw, a timeout, or any answer but `false` counts as unknown, and the open goes on.
+ * "gone" only when the provider can check and definitely says the session is gone, and "unsupported"
+ * only when its check threw `ProviderUnsupportedError` (the program is definitely not usable). A provider
+ * without `exists`, any other throw, a timeout, or any answer but `false` is unknown, and the open goes on.
  */
-async function isGone(lister: SessionLister | undefined, entry: CatalogEntry, timeoutMs: number): Promise<boolean> {
+async function verdictOf(lister: SessionLister | undefined, entry: CatalogEntry, timeoutMs: number): Promise<Verdict> {
   const check = lister?.exists?.bind(lister);
-  if (check === undefined) return false;
-  return (await existsWithTimeout(() => check(entry.nativeSessionId, entry.projectPath), timeoutMs)) === false;
+  if (check === undefined) return "go-on";
+  const answer = await existsWithTimeout(() => askExists(() => check(entry.nativeSessionId, entry.projectPath)), timeoutMs);
+  if (answer === "unsupported") return "unsupported";
+  return answer === false ? "gone" : "go-on";
 }
 
 /** The absolute path of the provider's CLI, or undefined. A throw, a timeout, or a non-absolute path counts as not found. */
@@ -173,7 +199,9 @@ async function prepare(entry: CatalogEntry, deps: LauncherDeps): Promise<Prepare
     return { refusal: error instanceof Error ? error.message : REFUSALS.invalidId };
   }
   // Last, after the cheap local checks and with a valid ID: the one check that asks the provider.
-  if (await isGone(lister, entry, deps.existsTimeoutMs ?? EXISTS_TIMEOUT_MS)) return { refusal: OPEN_TEXTS.sessionGone[entry.provider] };
+  const verdict = await verdictOf(lister, entry, deps.existsTimeoutMs ?? EXISTS_TIMEOUT_MS);
+  if (verdict === "gone") return { refusal: OPEN_TEXTS.sessionGone[entry.provider] };
+  if (verdict === "unsupported") return { refusal: OPEN_TEXTS.unsupported[entry.provider] };
   return { command, program };
 }
 

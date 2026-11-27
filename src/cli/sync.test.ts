@@ -630,7 +630,7 @@ describe("mirante sync and list with OpenCode", () => {
     const output = await harness.run(["sync"], { listers: [opencode.lister], isInteractive: () => true, prompt });
     expect(asked).toEqual(["Allow Mirante to start the local opencode program to list session metadata? [y/N] "]);
     for (const phrase of [
-      "starts the local `opencode` program (version 2 or newer) with --standalone", "private server that ends with the command", "never starts its background service",
+      "starts the local `opencode` program, first once with --version", "any `opencode` found on your PATH is started for this check", "starts it again with --standalone", "before Mirante opens an OpenCode session", "private server that ends with the command", "never starts its background service",
       "Mirante itself opens no port", "does not read conversation files itself", "OpenCode may create or update its own database and log files",
       "upgrade its database to the 2.x format", "No prompt is sent and no model is called", "session ID, project path, title, and times",
       "The title comes from OpenCode", "can be generated from the conversation", "cannot compare it with the first prompt",
