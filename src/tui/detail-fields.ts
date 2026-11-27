@@ -11,7 +11,7 @@ export interface DetailFields {
   title: string;
   /** The full project path, with the home directory shortened to `~`. */
   folder: string;
-  /** Claude Code sessions only: the branch, `detached` or `-`. Undefined for Codex, which shows no Branch field. */
+  /** Claude Code sessions only: the branch, `detached` or `-`. Undefined for the other providers, which show no Branch field. */
   branch?: string;
   created: string;
   updated: string;

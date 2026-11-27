@@ -33,8 +33,10 @@ describe("bin/mirante entry point", () => {
     decoyMarker = path.join(temporary, "decoy-was-started");
     await Promise.all([fs.mkdir(home), fs.mkdir(claude), fs.mkdir(decoyBin)]);
     // A `codex` that shadows any real one on PATH. If anything starts it, it leaves a marker file.
-    const decoy = path.join(decoyBin, "codex");
-    await fs.writeFile(decoy, `#!/bin/sh\ntouch '${decoyMarker}'\nexit 1\n`, { mode: 0o755 });
+    // The same for `opencode`: a real one must never start, because starting it can migrate its own database.
+    for (const name of ["codex", "opencode"]) {
+      await fs.writeFile(path.join(decoyBin, name), `#!/bin/sh\ntouch '${decoyMarker}'\nexit 1\n`, { mode: 0o755 });
+    }
     catalog = path.join(temporary, "catalog.json");
     config = path.join(temporary, "config.json");
   });
@@ -139,11 +141,12 @@ describe("bin/mirante entry point", () => {
     expect(result.stderr).toContain("unknown command 'bogus'");
   }, 30_000);
 
-  it("detects codex on PATH without starting it, and asks nothing and reads nothing without consent", async () => {
+  it("detects codex and opencode on PATH without starting them, and asks nothing and reads nothing without consent", async () => {
     const result = await run(["sync", "--json"]);
     expect(result.code).toBe(1);
     const report = JSON.parse(result.stdout) as { providers: { provider: string; cli: string; status: string }[] };
     expect(report.providers.find((item) => item.provider === "codex")).toEqual({ provider: "codex", cli: "found", status: "no-consent" });
+    expect(report.providers.find((item) => item.provider === "opencode")).toEqual({ provider: "opencode", cli: "found", status: "no-consent" });
     expect(report.providers.find((item) => item.provider === "claude-code")?.status).toBe("no-consent");
     expect(result.stderr).toContain("not a terminal");
     expect(await fs.readdir(home)).toEqual([]);

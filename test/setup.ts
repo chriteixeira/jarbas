@@ -3,6 +3,7 @@ import { spawnOsascript } from "../src/launch/osascript-spawn.js";
 import { spawnNative } from "../src/launch/spawn.js";
 import { spawnTmux } from "../src/launch/tmux-spawn.js";
 import { spawnCodex } from "../src/providers/codex/spawn.js";
+import { spawnOpencode } from "../src/providers/opencode/spawn.js";
 
 // Automated tests never call providers. Strip credentials so a test that forgets
 // to inject a fake cannot reach a real provider with the developer's login.
@@ -47,8 +48,15 @@ vi.mock("../src/providers/codex/spawn.js", () => ({
   }),
 }));
 
+// And for OpenCode: the one module that starts `opencode` for listing or the exists check is replaced.
+vi.mock("../src/providers/opencode/spawn.js", () => ({
+  spawnOpencode: vi.fn(() => {
+    throw new Error("Tests must inject a fake spawn: a real opencode process is never started.");
+  }),
+}));
+
 // And for opening a session: the one module that starts a native CLI is replaced, so a test that
-// forgets to inject a fake launch spawn fails before any `claude` or `codex` can start.
+// forgets to inject a fake launch spawn fails before any `claude`, `codex`, or `opencode` can start.
 vi.mock("../src/launch/spawn.js", () => ({
   spawnNative: vi.fn(() => {
     throw new Error("Tests must inject a fake launch spawn: a real native CLI is never started.");
@@ -73,6 +81,7 @@ vi.mock("../src/launch/osascript-spawn.js", () => ({
 
 afterEach(() => {
   expect(vi.mocked(spawnCodex), "a test reached the real codex spawn").not.toHaveBeenCalled();
+  expect(vi.mocked(spawnOpencode), "a test reached the real opencode spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnNative), "a test reached the real launch spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnTmux), "a test reached the real tmux spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnOsascript), "a test reached the real osascript spawn").not.toHaveBeenCalled();

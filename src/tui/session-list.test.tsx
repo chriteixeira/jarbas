@@ -114,12 +114,12 @@ describe("SessionList boxes", () => {
     await vi.waitFor(() => {
       expect(view.lines()).toEqual([
         `╭─ Sessions · all ${"─".repeat(55)} 3/4 ─╮`,
-        boxed("  Date            Agent   Title                                      Folder", 80),
+        boxed("  Date            Agent     Title                                    Folder", 80),
         boxed("─".repeat(76), 80),
-        boxed("  24/11/26 14:30  Claude  Fix login                                  shop", 80),
-        boxed("  24/11/26 11:02  Codex   Docs cleanup                               site", 80),
-        boxed("> 23/11/26 18:45  Claude  TUI layout                                 mirante", 80),
-        boxed("  23/11/26 09:10  Codex   Untitled                                   api", 80),
+        boxed("  24/11/26 14:30  Claude    Fix login                                shop", 80),
+        boxed("  24/11/26 11:02  Codex     Docs cleanup                             site", 80),
+        boxed("> 23/11/26 18:45  Claude    TUI layout                               mirante", 80),
+        boxed("  23/11/26 09:10  Codex     Untitled                                 api", 80),
         ...blank,
         `╰${"─".repeat(78)}╯`,
         `╭─ Details ${"─".repeat(68)}╮`,
@@ -160,10 +160,10 @@ describe("SessionList boxes", () => {
     const { lines, frame } = draw({ entries: sketch(), height: 8, width: 80, status: "the status" });
     expect(lines()).toEqual([
       `╭─ Sessions · all ${"─".repeat(55)} 1/4 ─╮`,
-      boxed("  Date            Agent   Title                                       Folder", 80),
+      boxed("  Date            Agent     Title                                     Folder", 80),
       boxed("─".repeat(76), 80),
-      boxed("> 24/11/26 14:30  Claude  Fix login                                   shop", 80),
-      boxed("  24/11/26 11:02  Codex   Docs cleanup                                site", 80),
+      boxed("> 24/11/26 14:30  Claude    Fix login                                 shop", 80),
+      boxed("  24/11/26 11:02  Codex     Docs cleanup                              site", 80),
       `╰${"─".repeat(78)}╯`,
       "the status",
       LIST_KEYS,
@@ -307,8 +307,8 @@ describe("SessionList small terminals", () => {
 
   it("draws the rows full width without borders below 5 lines", () => {
     expect(draw({ entries: sessions(3), height: 4, status }).lines()).toEqual([
-      `> 17/11/26 10:00  Claude  Session 01${" ".repeat(36)}  app`,
-      `  17/11/26 10:00  Claude  Session 02${" ".repeat(36)}  app`,
+      `> 17/11/26 10:00  Claude    Session 01${" ".repeat(34)}  app`,
+      `  17/11/26 10:00  Claude    Session 02${" ".repeat(34)}  app`,
       status,
       LIST_KEYS,
     ]);
@@ -324,10 +324,10 @@ describe("SessionList columns", () => {
   it("lines up the header, the rule, and two rows: date, agent, title, folder", () => {
     const { lines, content } = draw({ entries: mixed() });
     expect(content().slice(1, 5)).toEqual([
-      "  Date            Agent   Title                                       Folder",
+      "  Date            Agent     Title                                     Folder",
       "─".repeat(76),
-      "> 24/11/26 14:30  Claude  Fix login                                   shop",
-      "  04/03/25 05:06  Codex   Docs                                        site",
+      "> 24/11/26 14:30  Claude    Fix login                                 shop",
+      "  04/03/25 05:06  Codex     Docs                                      site",
     ]);
     const [header, , first, second] = lines().slice(1, 5) as [string, string, string, string];
     for (const [name, text] of [["Agent", "Claude"], ["Title", "Fix login"], ["Folder", "shop"]] as const) {
@@ -353,14 +353,14 @@ describe("SessionList columns", () => {
 
   it("shows a blank date for an unparseable time and still draws the row", () => {
     const { lines } = draw({ entries: [entry({ title: "Odd", native: { updatedAt: "garbage" } })] });
-    expect(inside(lines()[3] ?? "")).toBe(`> ${" ".repeat(14)}  Claude  Odd${" ".repeat(39)}  app`);
+    expect(inside(lines()[3] ?? "")).toBe(`> ${" ".repeat(14)}  Claude    Odd${" ".repeat(37)}  app`);
   });
 
   it("keeps the archived mark at the end of the title column, even when the title is cut", async () => {
     const view = draw({ entries: [entry({ title: "Old one", archived: true }), entry({ title: "x".repeat(100), archived: true })] });
     await press(view.stdin, "a");
     await vi.waitFor(() => {
-      expect(view.content().find((line) => line.includes("Old one"))).toMatch(/Old one {25}\[archived\] {2}app$/);
+      expect(view.content().find((line) => line.includes("Old one"))).toMatch(/Old one {23}\[archived\] {2}app$/);
       expect(view.content().find((line) => line.includes("xxx"))).toMatch(/x… \[archived\] {2}app$/);
     });
   });

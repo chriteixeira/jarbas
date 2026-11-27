@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CliHarness, discovered, fakeLister } from "../../test/cli-harness.js";
+import { CliHarness, discovered, fakeLister, oldOpencodeLister } from "../../test/cli-harness.js";
 import type { ResumeCommand } from "../launch/command.js";
 import { osascriptArgv } from "../launch/iterm.js";
 import type { OsascriptSpawn } from "../launch/iterm.js";
@@ -85,6 +85,14 @@ describe("mirante tui", () => {
     const props = await openTui({ listers: [lister] });
     expect(list).toHaveBeenCalledOnce();
     expect(props.notices).toEqual(["sync skipped, claude-code listing failed (Error, code E_LISTING)"]);
+    expect(harness.stderr).toBe("");
+  });
+
+  it("passes the fixed OpenCode upgrade notice as a notice, not as a sync failure", async () => {
+    await run({}, "config", "consent", "grant", "opencode");
+    const props = await openTui({ listers: [oldOpencodeLister().lister] });
+    expect(props.notices).toEqual(["OpenCode 2.0 or newer is needed"]);
+    expect(props.notices[0]?.length).toBeLessThanOrEqual(78);
     expect(harness.stderr).toBe("");
   });
 

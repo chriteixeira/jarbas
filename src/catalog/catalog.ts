@@ -7,7 +7,7 @@ import { mutatePrivateFile, readPrivateFile } from "../storage/private-file.js";
 /** Rejects terminal controls, invisible formatting, and line separators. Shared with the config path check. */
 export const visibleText = z.string().refine((value) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value), "control characters are not allowed");
 const label = visibleText.min(1).max(500).refine((value) => value === value.trim(), "leading/trailing whitespace is not allowed");
-export const providerSchema = z.enum(["claude-code", "codex"]);
+export const providerSchema = z.enum(["claude-code", "codex", "opencode"]);
 const nativeId = visibleText.min(1).max(512)
   .refine((value) => value === value.trim() && !value.startsWith("-"), "session ID must not start with '-' or have surrounding whitespace");
 const projectPath = visibleText.min(1).refine(path.isAbsolute, "project path must be absolute");

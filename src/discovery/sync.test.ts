@@ -11,7 +11,7 @@ import { createClaudeLister } from "../providers/claude/lister.js";
 import { createCodexLister } from "../providers/codex/lister.js";
 import { defaultTempRoots, LISTER_TIMEOUT_MS, passesFilters, syncCatalog } from "./sync.js";
 import type { SyncOptions } from "./sync.js";
-import { ProviderUnavailableError } from "../providers/types.js";
+import { ProviderUnavailableError, ProviderUnsupportedError } from "../providers/types.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../providers/types.js";
 
 const NOW = "2026-11-18T12:00:00.000Z";
@@ -543,7 +543,7 @@ describe("syncCatalog", () => {
       const outcome = await sync([{ provider: "claude-code", detect: async () => ({ cli: "found" as const }), list: async () => { throw new Error("boom"); } }]);
       expect(outcome).toEqual({
         counts: { added: 0, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 },
-        listed: [], unavailable: [],
+        listed: [], unavailable: [], unsupported: [],
         failures: [{ provider: "claude-code", message: "claude-code listing failed (Error)", detail: "Error" }], warnings: [],
       });
       await expect(fs.stat(path.dirname(file))).rejects.toMatchObject({ code: "ENOENT" });
@@ -577,6 +577,18 @@ describe("syncCatalog", () => {
       expect(outcome.failures).toEqual([]);
       expect(outcome.listed).toEqual([{ provider: "claude-code", sessions: 1 }]);
       expect((await catalog.list({ includeArchived: true })).find((entry) => entry.nativeSessionId === "c1")?.missing).toBe(false);
+    });
+
+    it("reports a provider whose program is too old as unsupported with its fixed notice, not as a failure, and keeps its entries", async () => {
+      await sync([lister([session("o1", { provider: "opencode" })], {}, "opencode")]);
+      now = LATER;
+      const old: SessionLister = { provider: "opencode", detect: async () => ({ cli: "found" }), list: async () => { throw new ProviderUnsupportedError("OpenCode 2.0 or newer is needed"); } };
+      const outcome = await sync([old, lister([session("s1")])]);
+      expect(outcome.unsupported).toEqual([{ provider: "opencode", message: "OpenCode 2.0 or newer is needed" }]);
+      expect(outcome.failures).toEqual([]);
+      expect(outcome.unavailable).toEqual([]);
+      expect(outcome.listed).toEqual([{ provider: "claude-code", sessions: 1 }]);
+      expect((await catalog.list({ includeArchived: true })).find((entry) => entry.nativeSessionId === "o1")?.missing).toBe(false);
     });
 
     it("does not leak an unhandled rejection when a timed-out listing later fails", async () => {

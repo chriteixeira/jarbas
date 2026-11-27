@@ -79,7 +79,7 @@ export function entryArgs(args: string[], terminal: boolean): string[] | undefin
 export function createProgram(deps: SessionsDeps = {}, root: Command = new Command()): Command {
   root
     .name("mirante")
-    .description("Session workspace for native coding-agent CLIs: a metadata catalog with Claude Code and Codex discovery, and a TUI that opens sessions in their native CLI. Run without a command on a terminal to open the TUI.")
+    .description("Session workspace for native coding-agent CLIs: a metadata catalog with Claude Code, Codex, and OpenCode discovery, and a TUI that opens sessions in their native CLI. Run without a command on a terminal to open the TUI.")
     .version("0.0.0");
   registerSessions(root, deps);
   return root;

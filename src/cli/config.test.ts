@@ -26,10 +26,10 @@ describe("mirante config", () => {
   const providers = async (): Promise<unknown> => (await show()).discovery.providers;
 
   it("grants and revokes consent for every provider with a timestamp when no provider is named", async () => {
-    expect(await harness.run(["config", "consent", "grant"])).toBe("claude-code consent: granted\ncodex consent: granted\n");
-    expect(await providers()).toEqual({ "claude-code": { consent: "granted", consentAt: NOW }, codex: { consent: "granted", consentAt: NOW } });
-    expect(await harness.run(["config", "consent", "revoke"])).toBe("claude-code consent: declined\ncodex consent: declined\n");
-    expect(await providers()).toEqual({ "claude-code": { consent: "declined", consentAt: NOW }, codex: { consent: "declined", consentAt: NOW } });
+    expect(await harness.run(["config", "consent", "grant"])).toBe("claude-code consent: granted\ncodex consent: granted\nopencode consent: granted\n");
+    expect(await providers()).toEqual({ "claude-code": { consent: "granted", consentAt: NOW }, codex: { consent: "granted", consentAt: NOW }, opencode: { consent: "granted", consentAt: NOW } });
+    expect(await harness.run(["config", "consent", "revoke"])).toBe("claude-code consent: declined\ncodex consent: declined\nopencode consent: declined\n");
+    expect(await providers()).toEqual({ "claude-code": { consent: "declined", consentAt: NOW }, codex: { consent: "declined", consentAt: NOW }, opencode: { consent: "declined", consentAt: NOW } });
     await expect(harness.run(["config", "consent", "maybe"])).rejects.toThrow();
   });
 

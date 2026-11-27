@@ -8,6 +8,7 @@ export interface ConsentLocations {
 const QUESTIONS: Record<Provider, string> = {
   "claude-code": "Allow Mirante to read Claude Code session metadata? [y/N] ",
   codex: "Allow Mirante to start the local codex program to list session metadata? [y/N] ",
+  opencode: "Allow Mirante to start the local opencode program to list session metadata? [y/N] ",
 };
 
 export function consentQuestion(provider: Provider): string {
@@ -37,7 +38,23 @@ const CODEX_READ = [
   "Archived Codex sessions are not imported.",
 ];
 
-const READS: Record<Provider, string[]> = { "claude-code": CLAUDE_READ, codex: CODEX_READ };
+const OPENCODE_READ = [
+  "Provider read: OpenCode. Mirante starts the local `opencode` program (version 2 or newer) with --standalone,",
+  "so OpenCode uses a private server that ends with the command and never starts its background service.",
+  "That server listens on a local port behind a password for the length of one command. Mirante itself opens no port.",
+  "It asks OpenCode for its session list and does not read conversation files itself.",
+  "OpenCode may create or update its own database and log files when it starts.",
+  "If you have only used OpenCode 1.x before, this can upgrade its database to the 2.x format.",
+  "No prompt is sent and no model is called.",
+  "",
+  "Mirante saves metadata only: session ID, project path, title, and times.",
+  "The title comes from OpenCode. It can be generated from the conversation, so it can reflect what was discussed.",
+  "Mirante cannot compare it with the first prompt, so it cannot drop a title that repeats it.",
+  "Sessions from every OpenCode client (the terminal, run, ACP, SDK) are included.",
+  "Archived sessions and child (subagent) sessions are not imported.",
+];
+
+const READS: Record<Provider, string[]> = { "claude-code": CLAUDE_READ, codex: CODEX_READ, opencode: OPENCODE_READ };
 
 /** What the user is told, for one provider, before discovery runs for the first time. */
 export function consentText(provider: Provider, locations: ConsentLocations): string {

@@ -1,0 +1,152 @@
+import { describe, expect, it, vi } from "vitest";
+import { errnoError, scriptedOpencode } from "../../../test/fake-opencode.js";
+import type { Reply } from "../../../test/fake-opencode.js";
+import { EXISTS_WORST_CASE_MS } from "./exists.js";
+import { WORST_CASE_MS } from "./lister.js";
+import { GRACE_MS, MAX_OUTPUT_BYTES, OpencodeError, runOpencode } from "./run.js";
+import type { RunOptions } from "./run.js";
+import { LISTER_TIMEOUT_MS } from "../../discovery/sync.js";
+import { EXISTS_TIMEOUT_MS } from "../../launch/open.js";
+import { ProviderUnavailableError } from "../types.js";
+
+const COMMAND = "/opt/mirante-test/bin/opencode";
+const ARGS = ["api", "session.list", "--standalone"];
+
+/** A hook that records the guard's handlers. */
+function fakeHook() {
+  const live = new Map<string, () => void>();
+  return {
+    live,
+    once: (event: string, listener: () => void) => { live.set(event, listener); },
+    off: (event: string, listener: () => void) => { if (live.get(event) === listener) live.delete(event); },
+  };
+}
+
+function run(reply: Reply, overrides: Partial<RunOptions> = {}) {
+  const fake = scriptedOpencode(() => reply);
+  const hook = fakeHook();
+  const result = runOpencode({ command: COMMAND, deadlineMs: 1000, spawnProcess: fake.spawnProcess, processHook: hook, ...overrides }, ARGS);
+  return { ...fake, hook, result };
+}
+
+describe("runOpencode", () => {
+  it("spawns the given path with the argument array and returns the exit code and stdout", async () => {
+    const { result, calls } = run({ stdout: '{"data":[]}', code: 0 });
+    expect(await result).toEqual({ code: 0, stdout: '{"data":[]}' });
+    expect(calls).toEqual([{ command: COMMAND, args: ARGS }]);
+  });
+
+  it("returns a non-zero exit code as data, for the caller to judge", async () => {
+    expect(await run({ stdout: "{}", code: 1 }).result).toEqual({ code: 1, stdout: "{}" });
+  });
+
+  it("keeps a multi-byte character that is split across two chunks", async () => {
+    const bytes = Buffer.from("título é", "utf8");
+    const fake = scriptedOpencode(() => ({ hang: true }));
+    const result = runOpencode({ command: COMMAND, deadlineMs: 1000, spawnProcess: fake.spawnProcess, processHook: fakeHook() }, ARGS);
+    const child = fake.children[0];
+    child?.stdout.write(bytes.subarray(0, 3));
+    child?.stdout.write(bytes.subarray(3));
+    child?.exit(0);
+    expect((await result).stdout).toBe("título é");
+  });
+
+  it("never reads stderr into the result or into an error", async () => {
+    const SECRET = "SECRET prompt text /Users/someone/work";
+    const ok = await run({ stderr: SECRET, stdout: "{}", code: 1 }).result;
+    expect(JSON.stringify(ok)).not.toContain("SECRET");
+    const failure = await run({ stderr: SECRET, hang: true }, { deadlineMs: 10, graceMs: 5 }).result.catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(OpencodeError);
+    expect(JSON.stringify(failure) + String((failure as Error).message)).not.toContain("SECRET");
+  });
+
+  describe("failures", () => {
+    it("fails with E_TIMEOUT after SIGTERM when the child dies on it", async () => {
+      const { result, children } = run({ hang: true }, { deadlineMs: 20, graceMs: 20 });
+      await expect(result).rejects.toMatchObject({ code: "E_TIMEOUT", message: "opencode did not answer in time" });
+      expect(children[0]?.signals).toEqual(["SIGTERM"]);
+    });
+
+    it("escalates to SIGKILL after one grace period when the child ignores SIGTERM, then gives up after another", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const { result, children } = run({ hang: true, ignoreTerm: true }, { deadlineMs: 1000, graceMs: 300 });
+        const settled = result.catch((error: unknown) => error);
+        await vi.advanceTimersByTimeAsync(999);
+        expect(children[0]?.signals).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(children[0]?.signals).toEqual(["SIGTERM"]);
+        await vi.advanceTimersByTimeAsync(299);
+        expect(children[0]?.signals).toEqual(["SIGTERM"]);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(children[0]?.signals).toEqual(["SIGTERM", "SIGKILL"]);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(await settled).toMatchObject({ code: "E_TIMEOUT" });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("stops the child and fails with E_PROTOCOL when stdout passes the size cap", async () => {
+      const { result, children } = run({ stdout: Buffer.alloc(MAX_OUTPUT_BYTES + 1, 0x61), hang: true }, { graceMs: 20 });
+      await expect(result).rejects.toMatchObject({ code: "E_PROTOCOL", message: "opencode sent an unusable reply" });
+      expect(children[0]?.signals).toEqual(["SIGTERM"]);
+    });
+
+    it("accepts output of exactly the cap", async () => {
+      const { stdout } = await run({ stdout: Buffer.alloc(MAX_OUTPUT_BYTES, 0x61) }).result;
+      expect(stdout).toHaveLength(MAX_OUTPUT_BYTES);
+    });
+
+    it.each([
+      ["a spawn that throws ENOENT", { throws: errnoError("ENOENT") }],
+      ["an asynchronous ENOENT error", { error: errnoError("ENOENT") }],
+    ] as [string, Reply][])("says the program is not installed for %s", async (_name, reply) => {
+      await expect(run(reply).result).rejects.toBeInstanceOf(ProviderUnavailableError);
+    });
+
+    it.each([
+      ["ENOEXEC thrown", { throws: errnoError("ENOEXEC") }],
+      ["an asynchronous ENOEXEC error (the placeholder script of an install without its postinstall)", { error: errnoError("ENOEXEC") }],
+      ["an asynchronous EACCES error", { error: errnoError("EACCES") }],
+    ] as [string, Reply][])("fails with E_SPAWN for %s, without the path", async (_name, reply) => {
+      const failure = await run(reply).result.catch((error: unknown) => error);
+      expect(failure).toMatchObject({ code: "E_SPAWN", message: "opencode could not be started" });
+      expect((failure as Error).message).not.toContain(COMMAND);
+    });
+  });
+
+  describe("the guard", () => {
+    it("registers exit, SIGHUP, and SIGTERM handlers while the child runs and removes them all when it exits", async () => {
+      const { result, hook, children } = run({ hang: true });
+      expect([...hook.live.keys()].sort()).toEqual(["SIGHUP", "SIGTERM", "exit"]);
+      children[0]?.exit(0);
+      await result;
+      expect(hook.live.size).toBe(0);
+    });
+
+    it("removes them when the run fails too", async () => {
+      const { result, hook } = run({ hang: true }, { deadlineMs: 10, graceMs: 5 });
+      await result.catch(() => undefined);
+      expect(hook.live.size).toBe(0);
+    });
+
+    it("kills the child with SIGKILL when the exit handler runs", () => {
+      const { hook, children } = run({ hang: true });
+      hook.live.get("exit")?.();
+      expect(children[0]?.signals).toEqual(["SIGKILL"]);
+    });
+  });
+});
+
+describe("timing", () => {
+  it("keeps the listing worst case below the provider budget", () => {
+    expect(GRACE_MS).toBe(300);
+    expect(WORST_CASE_MS).toBe(3600);
+    expect(WORST_CASE_MS).toBeLessThan(LISTER_TIMEOUT_MS);
+  });
+
+  it("keeps the exists check worst case below the time the opener waits for it", () => {
+    expect(EXISTS_WORST_CASE_MS).toBeLessThan(EXISTS_TIMEOUT_MS);
+  });
+});

@@ -19,6 +19,7 @@ afterEach(() => { cleanup(); cleanupUntilExit(); });
 
 const CLAUDE = "/opt/mirante-test/bin/claude";
 const CODEX = "/opt/mirante-test/bin/codex";
+const OPENCODE = "/opt/mirante-test/bin/opencode";
 const TMUX = "/opt/mirante-test/bin/tmux";
 const OUTSIDE: TmuxAvailability = { available: false, reason: "not inside tmux" };
 const NOT_ITERM: ItermAvailability = { available: false, reason: "not in iTerm2" };
@@ -32,7 +33,7 @@ function lister(provider: SessionLister["provider"], detection: CliDetection): S
 function opener(overrides: Partial<LauncherDeps> = {}) {
   const spawn = vi.fn<(command: ResumeCommand) => ChildOutcome>(() => ({ status: 0, signal: null, failed: false }));
   const deps: LauncherDeps = {
-    listers: [lister("claude-code", { cli: "found", path: CLAUDE }), lister("codex", { cli: "found", path: CODEX })],
+    listers: [lister("claude-code", { cli: "found", path: CLAUDE }), lister("codex", { cli: "found", path: CODEX }), lister("opencode", { cli: "found", path: OPENCODE })],
     spawn, isDirectory: async () => true, signals: new EventEmitter(), settleMs: 0, ...overrides,
   };
   return { spawn, deps, open: createOpener(deps), prepare: createPreparer(deps) };
@@ -54,8 +55,8 @@ describe("App", () => {
   it("shows one row per session with the first one selected", () => {
     const { frame } = draw({ entries: [entry({ title: "Alpha" }), entry({ title: "Beta" })] });
     expect(frame()).toContain("1/2 ─╮");
-    expect(frame()).toContain("> 17/11/26 10:00  Claude  Alpha");
-    expect(frame()).toContain("  17/11/26 10:00  Claude  Beta");
+    expect(frame()).toContain("> 17/11/26 10:00  Claude    Alpha");
+    expect(frame()).toContain("  17/11/26 10:00  Claude    Beta");
   });
 
   it("says so when there are no sessions", () => {
@@ -197,6 +198,15 @@ describe("App open", () => {
     await press(view.stdin, ENTER);
     await vi.waitFor(() => {
       expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: CODEX, args: ["resume", "019a"], cwd: "/work/shop" });
+    });
+  });
+
+  it("opens an OpenCode session with opencode --session <id> --standalone", async () => {
+    const { spawn, open } = opener();
+    const view = draw({ entries: [entry({ provider: "opencode", nativeSessionId: "ses_abc", projectPath: "/work/shop" })], open });
+    await press(view.stdin, ENTER);
+    await vi.waitFor(() => {
+      expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: OPENCODE, args: ["--session", "ses_abc", "--standalone"], cwd: "/work/shop" });
     });
   });
 
@@ -657,6 +667,14 @@ describe("App Here, quit Mirante after", () => {
     await press(view.stdin, "o", "2");
     await view.done;
     expect(view.exited()?.value).toEqual({ launch: { command: { command: CODEX, args: ["resume", "019a"], cwd: "/work/shop" }, program: "codex" } });
+  });
+
+  it("starts an OpenCode session with opencode --session <id> --standalone in its project directory", async () => {
+    const real = opener();
+    const view = drawExiting({ prepare: real.prepare, entries: [entry({ provider: "opencode", nativeSessionId: "ses_abc", projectPath: "/work/shop" })] });
+    await press(view.stdin, "o", "2");
+    await view.done;
+    expect(view.exited()?.value).toEqual({ launch: { command: { command: OPENCODE, args: ["--session", "ses_abc", "--standalone"], cwd: "/work/shop" }, program: "opencode" } });
   });
 
   it("draws no list after it has left: nothing is written once the exit has settled", async () => {

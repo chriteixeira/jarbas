@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { constants as osConstants } from "node:os";
 import path from "node:path";
-import type { CatalogEntry } from "../catalog/catalog.js";
+import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
 import { CLI_NAMES, REFUSALS, resumeCommand } from "./command.js";
 import type { ResumeCommand } from "./command.js";
@@ -29,7 +29,7 @@ export type OpenSession = (entry: CatalogEntry, handoff: Handoff) => Promise<str
 /** A command that passed every check, with the fixed program name to name it in texts. Nothing is started yet. */
 export interface LaunchRequest {
   command: ResumeCommand;
-  /** `claude` or `codex`. Fixed text, safe to show. */
+  /** `claude`, `codex`, or `opencode`. Fixed text, safe to show. */
   program: string;
 }
 
@@ -68,7 +68,12 @@ export const OPEN_TEXTS = {
   notFound: (program: string): string => `Cannot open: ${program} was not found on PATH.`,
   noDirectory: "Cannot open: the project directory no longer exists or is not a directory.",
   handoffFailed: "Cannot open: the terminal could not be handed over.",
-  sessionGone: "Cannot open: this session no longer exists in Claude Code.",
+  /** Per provider, in the same style. Fixed text with no ID and no path. */
+  sessionGone: {
+    "claude-code": "Cannot open: this session no longer exists in Claude Code.",
+    codex: "Cannot open: this session no longer exists in Codex.",
+    opencode: "Cannot open: this session no longer exists in OpenCode.",
+  } satisfies Record<Provider, string>,
 } as const;
 
 /** True when `directory` is an existing directory (after following links). Never throws. */
@@ -168,7 +173,7 @@ async function prepare(entry: CatalogEntry, deps: LauncherDeps): Promise<Prepare
     return { refusal: error instanceof Error ? error.message : REFUSALS.invalidId };
   }
   // Last, after the cheap local checks and with a valid ID: the one check that asks the provider.
-  if (await isGone(lister, entry, deps.existsTimeoutMs ?? EXISTS_TIMEOUT_MS)) return { refusal: OPEN_TEXTS.sessionGone };
+  if (await isGone(lister, entry, deps.existsTimeoutMs ?? EXISTS_TIMEOUT_MS)) return { refusal: OPEN_TEXTS.sessionGone[entry.provider] };
   return { command, program };
 }
 

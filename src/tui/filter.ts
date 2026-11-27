@@ -21,7 +21,7 @@ function searchFields(entry: CatalogEntry): string[] {
 /**
  * Returns the entries the list shows, in the order it shows them. Missing entries are always hidden,
  * archived ones unless `showArchived` is set, and with a `folder` the ones outside it. A non-empty query keeps the entries where it appears,
- * ignoring case, in the display title, the project folder name, the branch, the provider, or the agent label (Claude, Codex).
+ * ignoring case, in the display title, the project folder name, the branch, the provider, or the agent label (Claude, Codex, OpenCode).
  * Sorted by last activity, newest first.
  */
 export function visibleEntries(entries: CatalogEntry[], options: ViewOptions): CatalogEntry[] {

@@ -11,6 +11,7 @@ import type { ChildOutcome } from "./spawn.js";
 
 const CLAUDE = "/opt/mirante-test/bin/claude";
 const CODEX = "/opt/mirante-test/bin/codex";
+const OPENCODE = "/opt/mirante-test/bin/opencode";
 
 function lister(provider: SessionLister["provider"], detection: CliDetection | (() => Promise<CliDetection>)): SessionLister {
   const detect = typeof detection === "function" ? detection : async () => detection;
@@ -29,7 +30,7 @@ function setup(overrides: Partial<LauncherDeps> = {}, outcome: ChildOutcome = { 
   const spawn = vi.fn<(command: ResumeCommand) => ChildOutcome>(() => outcome);
   const handoff = vi.fn<Handoff>(async (run) => { await run(); });
   const opener = createOpener({
-    listers: [lister("claude-code", { cli: "found", path: CLAUDE }), lister("codex", { cli: "found", path: CODEX })],
+    listers: [lister("claude-code", { cli: "found", path: CLAUDE }), lister("codex", { cli: "found", path: CODEX }), lister("opencode", { cli: "found", path: OPENCODE })],
     spawn, isDirectory: async () => true, signals, settleMs: 0, detectTimeoutMs: 50, ...overrides,
   });
   return { spawn, handoff, signals, open: (item) => opener(item, handoff) };
@@ -49,6 +50,13 @@ describe("createOpener", () => {
     const line = await open(entry({ provider: "codex", nativeSessionId: "019a" }));
     expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: CODEX, args: ["resume", "019a"], cwd: "/work/app" });
     expect(line).toBe("codex exited with code 2.");
+  });
+
+  it("runs opencode --session <id> --standalone for an OpenCode session", async () => {
+    const { spawn, open } = setup();
+    const line = await open(entry({ provider: "opencode", nativeSessionId: "ses_abc", projectPath: "/work/shop" }));
+    expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: OPENCODE, args: ["--session", "ses_abc", "--standalone"], cwd: "/work/shop" });
+    expect(line).toBe("opencode exited with code 0.");
   });
 
   it("starts the child only inside the handoff", async () => {
@@ -187,7 +195,7 @@ describe("createPreparer", () => {
     const spawn = vi.fn<(command: ResumeCommand) => ChildOutcome>(() => ({ status: 0, signal: null, failed: false }));
     const signals = new EventEmitter();
     const prepare = createPreparer({
-      listers: [lister("claude-code", { cli: "found", path: CLAUDE }), lister("codex", { cli: "found", path: CODEX })],
+      listers: [lister("claude-code", { cli: "found", path: CLAUDE }), lister("codex", { cli: "found", path: CODEX }), lister("opencode", { cli: "found", path: OPENCODE })],
       spawn, isDirectory: async () => true, signals, settleMs: 0, detectTimeoutMs: 50, ...overrides,
     });
     return { spawn, signals, prepare };
@@ -199,6 +207,8 @@ describe("createPreparer", () => {
       .toEqual({ command: { command: CLAUDE, args: ["--resume", "abc"], cwd: "/work/shop" }, program: "claude" });
     expect(await prepare(entry({ provider: "codex", nativeSessionId: "019a" })))
       .toEqual({ command: { command: CODEX, args: ["resume", "019a"], cwd: "/work/app" }, program: "codex" });
+    expect(await prepare(entry({ provider: "opencode", nativeSessionId: "ses_abc", projectPath: "/work/shop" })))
+      .toEqual({ command: { command: OPENCODE, args: ["--session", "ses_abc", "--standalone"], cwd: "/work/shop" }, program: "opencode" });
     expect(spawn).not.toHaveBeenCalled();
     expect(signals.listenerCount("SIGINT")).toBe(0);
   });
@@ -318,20 +328,21 @@ describe("the session existence check", () => {
 
   it("refuses with the fixed text, before the handoff, when the provider says the session is gone", async () => {
     const { spawn, handoff, open } = setup({ listers: withExists(async () => false) });
-    expect(await open(item)).toBe(OPEN_TEXTS.sessionGone);
+    expect(await open(item)).toBe(OPEN_TEXTS.sessionGone["claude-code"]);
     expect(handoff).not.toHaveBeenCalled();
     expect(spawn).not.toHaveBeenCalled();
   });
 
   it("gives the same refusal through the preparer, which the here-and-quit, tmux, and iTerm2 targets use", async () => {
     expect(await createPreparer({ listers: withExists(async () => false), spawn: vi.fn(), isDirectory: async () => true, detectTimeoutMs: 50 })(item))
-      .toEqual({ refusal: OPEN_TEXTS.sessionGone });
+      .toEqual({ refusal: OPEN_TEXTS.sessionGone["claude-code"] });
     expect(await createPreparer({ listers: withExists(async () => true), spawn: vi.fn(), isDirectory: async () => true, detectTimeoutMs: 50 })(item)).toEqual(OPEN);
   });
 
   it("uses a fixed text without an ID or a path", () => {
-    expect(OPEN_TEXTS.sessionGone).toBe("Cannot open: this session no longer exists in Claude Code.");
-    expect(OPEN_TEXTS.sessionGone).not.toMatch(/[/~\\]/);
+    expect(OPEN_TEXTS.sessionGone["claude-code"]).toBe("Cannot open: this session no longer exists in Claude Code.");
+    expect(OPEN_TEXTS.sessionGone.opencode).toBe("Cannot open: this session no longer exists in OpenCode.");
+    for (const text of Object.values(OPEN_TEXTS.sessionGone)) expect(text).not.toMatch(/[/~\\]/);
   });
 
   it("does not block the open when the check throws", async () => {
@@ -358,6 +369,44 @@ describe("the session existence check", () => {
     const { spawn, open } = setup({ listers: withExists(undefined, "codex") });
     expect(await open(entry({ provider: "codex", nativeSessionId: "019a" }))).toBe("codex exited with code 0.");
     expect(spawn).toHaveBeenCalledOnce();
+  });
+
+  describe("for an OpenCode session", () => {
+    const session = entry({ provider: "opencode", nativeSessionId: "ses_abc", projectPath: "/work/shop" });
+    const listers = (exists: Exists): SessionLister[] => [{ ...lister("opencode", { cli: "found", path: OPENCODE }), exists }];
+
+    it("refuses with the fixed OpenCode text, before the handoff, only when OpenCode says the session is gone", async () => {
+      const exists = vi.fn<Exists>(async () => false);
+      const { spawn, handoff, open } = setup({ listers: listers(exists) });
+      expect(await open(session)).toBe("Cannot open: this session no longer exists in OpenCode.");
+      expect(exists).toHaveBeenCalledExactlyOnceWith("ses_abc", "/work/shop");
+      expect(handoff).not.toHaveBeenCalled();
+      expect(spawn).not.toHaveBeenCalled();
+    });
+
+    it("gives the same refusal through the preparer used by the here-and-quit, tmux, and iTerm2 targets", async () => {
+      const prepare = createPreparer({ listers: listers(async () => false), spawn: vi.fn(), isDirectory: async () => true, detectTimeoutMs: 50 });
+      expect(await prepare(session)).toEqual({ refusal: OPEN_TEXTS.sessionGone.opencode });
+    });
+
+    it.each([
+      ["a throw (unknown)", async (): Promise<boolean> => { throw new Error("opencode said ses_abc /work/shop"); }],
+      ["a true", async () => true],
+    ])("goes on to open after %s", async (_name, exists) => {
+      const { spawn, open } = setup({ listers: listers(exists) });
+      expect(await open(session)).toBe("opencode exited with code 0.");
+      expect(spawn).toHaveBeenCalledOnce();
+    });
+
+    it("goes on to open when the check never answers, after the bounded wait", async () => {
+      const { spawn, open } = setup({ listers: listers(() => new Promise<boolean>(() => undefined)), existsTimeoutMs: 20 });
+      expect(await open(session)).toBe("opencode exited with code 0.");
+      expect(spawn).toHaveBeenCalledOnce();
+    });
+
+    it("keeps the ID and the path out of the refusal", () => {
+      expect(OPEN_TEXTS.sessionGone.opencode).not.toMatch(/ses_|[/~\\]/);
+    });
   });
 
   it("is not asked when an earlier check already refuses", async () => {

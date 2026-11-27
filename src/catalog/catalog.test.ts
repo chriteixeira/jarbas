@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canonicalProject, catalogEntrySchema, displayTitle, SessionCatalog } from "./catalog.js";
+import { canonicalProject, catalogEntrySchema, displayTitle, providerSchema, SessionCatalog } from "./catalog.js";
 import type { AddSession } from "./catalog.js";
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -87,6 +87,16 @@ describe("SessionCatalog", () => {
     await catalog.add({ ...input, provider: "claude-code" });
     expect((await catalog.list()).map((entry) => entry.id)).toEqual([ID, OTHER_ID]);
     expect(await catalog.list({ provider: "codex" })).toHaveLength(1);
+  });
+
+  it("stores an OpenCode entry, finds it by provider, and still rejects an unknown provider", async () => {
+    const entry = await catalog.add({ ...input, provider: "opencode", nativeSessionId: "ses_de637c6f4ffehpeMi4sI54ZC4O" });
+    expect(entry.provider).toBe("opencode");
+    expect(await catalog.list({ provider: "opencode" })).toHaveLength(1);
+    expect(await catalog.list({ provider: "codex" })).toHaveLength(0);
+    expect(providerSchema.safeParse("opencode").success).toBe(true);
+    expect(providerSchema.safeParse("opencode2").success).toBe(false);
+    expect(providerSchema.safeParse("gemini").success).toBe(false);
   });
 
   it("searches metadata case-insensitively and filters project/provider", async () => {

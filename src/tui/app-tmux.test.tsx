@@ -22,6 +22,7 @@ afterEach(() => { vi.useRealTimers(); cleanup(); cleanupUntilExit(); });
 
 const CLAUDE = "/opt/mirante-test/bin/claude";
 const CODEX = "/opt/mirante-test/bin/codex";
+const OPENCODE = "/opt/mirante-test/bin/opencode";
 const TMUX = "/opt/mirante-test/bin/tmux";
 const INSIDE: TmuxAvailability = tmuxAvailability({ TMUX: "/private/tmp/tmux-test/default,1,0", TMUX_PANE: "%7" }, { cli: "found", path: TMUX });
 const OUTSIDE: TmuxAvailability = { available: false, reason: "not inside tmux" };
@@ -35,7 +36,7 @@ function setup(deps: Partial<LauncherDeps> = {}, tmuxSpawn: TmuxSpawn = async ()
   const nativeSpawn = vi.fn<(command: ResumeCommand) => ChildOutcome>(() => ({ status: 0, signal: null, failed: false }));
   const tmuxCalls = vi.fn<TmuxSpawn>(tmuxSpawn);
   const launcher: LauncherDeps = {
-    listers: [lister("claude-code", { cli: "found", path: CLAUDE }), lister("codex", { cli: "found", path: CODEX })],
+    listers: [lister("claude-code", { cli: "found", path: CLAUDE }), lister("codex", { cli: "found", path: CODEX }), lister("opencode", { cli: "found", path: OPENCODE })],
     spawn: nativeSpawn, isDirectory: async () => true, signals: new EventEmitter(), settleMs: 0, ...deps,
   };
   return { nativeSpawn, tmuxCalls, prepare: vi.fn(createPreparer(launcher)), openTmux: createTmuxOpener(tmux, tmuxCalls), tmux };
@@ -107,6 +108,22 @@ describe("App tmux targets", () => {
     await press(view.stdin, "o", "3");
     await vi.waitFor(() => { expect(view.frame()).toContain("Opened in a new tmux window."); });
     expect(env.tmuxCalls).toHaveBeenCalledExactlyOnceWith([TMUX, "new-window", "-n", "mirante", "-c", "/work/shop", "--", CODEX, "resume", "019a"]);
+  });
+
+  it("starts an OpenCode session as opencode --session <id> --standalone in its folder, in a new tmux window", async () => {
+    const env = setup();
+    const view = draw([entry({ title: "Shop", provider: "opencode", nativeSessionId: "ses_abc", projectPath: "/work/shop" })], env);
+    await press(view.stdin, "o", "3");
+    await vi.waitFor(() => { expect(view.frame()).toContain("Opened in a new tmux window."); });
+    expect(env.tmuxCalls).toHaveBeenCalledExactlyOnceWith([TMUX, "new-window", "-n", "mirante", "-c", "/work/shop", "--", OPENCODE, "--session", "ses_abc", "--standalone"]);
+  });
+
+  it("starts an OpenCode session as opencode --session <id> --standalone in its folder, in a new tmux split", async () => {
+    const env = setup();
+    const view = draw([entry({ title: "Shop", provider: "opencode", nativeSessionId: "ses_abc", projectPath: "/work/shop" })], env);
+    await press(view.stdin, "o", "4");
+    await vi.waitFor(() => { expect(view.frame()).toContain("Opened in a new tmux split."); });
+    expect(env.tmuxCalls).toHaveBeenCalledExactlyOnceWith([TMUX, "split-window", "-h", "-t", "%7", "-c", "/work/shop", "--", OPENCODE, "--session", "ses_abc", "--standalone"]);
   });
 
   it("escapes the folder and the program arguments in what it gives tmux", async () => {

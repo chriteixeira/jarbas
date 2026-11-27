@@ -24,8 +24,9 @@ export interface RowCells {
 }
 
 /** The UI says "Agent". The word "provider" stays in code and stored data. */
-const AGENT_LABELS: Record<Provider, string> = { "claude-code": "Claude", codex: "Codex" };
-export const AGENT_WIDTH = 6;
+const AGENT_LABELS: Record<Provider, string> = { "claude-code": "Claude", codex: "Codex", opencode: "OpenCode" };
+/** The width of the Agent column: the longest label, so none is cut. */
+export const AGENT_WIDTH = Math.max(...Object.values(AGENT_LABELS).map((label) => label.length));
 export const ARCHIVED_MARK = " [archived]";
 export const GAP = "  ";
 /** Columns taken by the selection marker, the date, the agent, and the gaps after them and before the project. */

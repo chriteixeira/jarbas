@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { listSessions } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CliHarness, discovered, fakeCodexLister, fakeLister, NOW } from "../../test/cli-harness.js";
+import { CliHarness, discovered, fakeCodexLister, fakeLister, fakeOpencodeLister, NOW, oldOpencodeLister } from "../../test/cli-harness.js";
 import { ProviderUnavailableError } from "../providers/types.js";
 import type { ListResult, SessionLister } from "../providers/types.js";
 
@@ -607,5 +607,106 @@ describe("mirante list with several providers", () => {
     await harness.run(["config", "consent", "revoke", "codex"]);
     await harness.run(["list", "--json"], { listers });
     expect(harness.stderr).toBe("");
+  });
+});
+
+describe("mirante sync and list with OpenCode", () => {
+  const harness = new CliHarness();
+  beforeEach(async () => { await harness.setup(); });
+  afterEach(async () => {
+    expect(vi.mocked(listSessions)).not.toHaveBeenCalled();
+    await harness.teardown();
+  });
+
+  const COUNTS = "Synced: 1 added, 0 updated, 0 marked missing, 0 skipped, 0 filtered out.\n";
+  const opencodeSession = (id: string) => discovered(id, { provider: "opencode", projectPath: harness.project, nativeTitle: "From OpenCode", nativeCreatedAt: "2026-11-17T09:00:00.000Z" });
+  const providersOf = async (): Promise<Record<string, unknown>> =>
+    (await harness.readJson(harness.configFile) as { discovery: { providers: Record<string, unknown> } }).discovery.providers;
+
+  it("asks its own question with its own text, lists only after a yes, and stores the answer", async () => {
+    const asked: string[] = [];
+    const prompt = async (question: string): Promise<string> => { asked.push(question); return "y"; };
+    const opencode = fakeOpencodeLister([opencodeSession("ses_1")]);
+    const output = await harness.run(["sync"], { listers: [opencode.lister], isInteractive: () => true, prompt });
+    expect(asked).toEqual(["Allow Mirante to start the local opencode program to list session metadata? [y/N] "]);
+    for (const phrase of [
+      "starts the local `opencode` program (version 2 or newer) with --standalone", "private server that ends with the command", "never starts its background service",
+      "Mirante itself opens no port", "does not read conversation files itself", "OpenCode may create or update its own database and log files",
+      "upgrade its database to the 2.x format", "No prompt is sent and no model is called", "session ID, project path, title, and times",
+      "The title comes from OpenCode", "can be generated from the conversation", "cannot compare it with the first prompt",
+      "(the terminal, run, ACP, SDK)", "Archived sessions and child (subagent) sessions are not imported", harness.catalogFile, harness.configFile,
+    ]) expect(harness.stderr).toContain(phrase);
+    expect(await providersOf()).toEqual({ opencode: { consent: "granted", consentAt: NOW } });
+    expect(output).toBe(`opencode: CLI found, 1 session\n${COUNTS}`);
+  });
+
+  it("lists nothing without consent, and a declined answer is kept", async () => {
+    const opencode = fakeOpencodeLister([opencodeSession("ses_1")]);
+    await expect(harness.run(["sync"], { listers: [opencode.lister] })).rejects.toThrow("not a terminal");
+    expect(opencode.list).not.toHaveBeenCalled();
+    const answered = await harness.run(["sync"], { listers: [opencode.lister], isInteractive: () => true, prompt: async () => "n" });
+    expect(answered).toBe("opencode: CLI found, consent declined, skipped (enable with: mirante config consent grant opencode)\n");
+    expect(opencode.list).not.toHaveBeenCalled();
+  });
+
+  it("skips a missing opencode without asking anything", async () => {
+    const prompt = vi.fn(async () => "y");
+    const opencode = fakeOpencodeLister([], "not-found");
+    expect(await harness.run(["sync"], { listers: [opencode.lister], isInteractive: () => true, prompt })).toBe("opencode: CLI not found, skipped\n");
+    expect(prompt).not.toHaveBeenCalled();
+    expect(opencode.list).not.toHaveBeenCalled();
+    expect(harness.stderr).toBe("");
+  });
+
+  it("stores what it lists, and the entry survives the round trip through list --provider opencode", async () => {
+    await harness.run(["config", "consent", "grant", "opencode"]);
+    await harness.run(["sync"], { listers: [fakeOpencodeLister([opencodeSession("ses_1")]).lister] });
+    const listed = JSON.parse(await harness.run(["list", "--no-sync", "--provider", "opencode", "--json"])) as { provider: string; nativeSessionId: string; source: string; native: Record<string, unknown> }[];
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ provider: "opencode", nativeSessionId: "ses_1", source: "discovered" });
+    expect(listed[0]?.native).toEqual({ title: "From OpenCode", createdAt: "2026-11-17T09:00:00.000Z", updatedAt: "2026-11-17T10:00:00.000Z" });
+    expect(await harness.run(["list", "--no-sync", "--provider", "codex", "--json"])).toBe("[]\n");
+  });
+
+  it("adds a session by hand with --provider opencode, and says which providers are valid when the name is wrong", async () => {
+    await harness.run(["add", "--provider", "opencode", "--session-id", "ses_x", "--project", ".", "--title", "By hand"]);
+    expect(harness.stdout).toContain("[opencode]");
+    await expect(harness.run(["add", "--provider", "gemini", "--session-id", "s", "--project", ".", "--title", "t"])).rejects.toThrow("opencode");
+  });
+
+  it("gives one fixed notice for a version 1, on stdout in the report, without a failure or a non-zero exit", async () => {
+    await harness.run(["config", "consent", "grant", "opencode"]);
+    const output = await harness.run(["sync"], { listers: [oldOpencodeLister().lister] });
+    expect(output).toBe("opencode: CLI found, skipped (OpenCode 2.0 or newer is needed)\n");
+    expect(harness.stderr).toBe("");
+  });
+
+  it("reports a version 1 in --json as the status unsupported with the fixed text", async () => {
+    await harness.run(["config", "consent", "grant", "opencode"]);
+    await harness.run(["sync", "--json"], { listers: [oldOpencodeLister().lister] });
+    expect(JSON.parse(harness.stdout)).toEqual({
+      providers: [{ provider: "opencode", cli: "found", status: "unsupported", detail: "OpenCode 2.0 or newer is needed" }],
+      counts: { added: 0, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 }, warnings: [],
+    });
+  });
+
+  it("leaves existing OpenCode entries alone when the program is a version 1", async () => {
+    await harness.run(["config", "consent", "grant", "opencode"]);
+    await harness.run(["sync"], { listers: [fakeOpencodeLister([opencodeSession("ses_1")]).lister] });
+    await harness.run(["sync"], { listers: [oldOpencodeLister().lister] });
+    expect(JSON.parse(await harness.run(["list", "--no-sync", "--json"]))[0]).toMatchObject({ nativeSessionId: "ses_1", missing: false });
+  });
+
+  it("says the same fixed notice once before list, on stderr, and never as a failure", async () => {
+    await harness.run(["config", "consent", "grant", "opencode"]);
+    await harness.run(["list", "--json"], { listers: [oldOpencodeLister().lister] });
+    expect(harness.stderr).toBe("mirante: OpenCode 2.0 or newer is needed\n");
+  });
+
+  it("reports a failing OpenCode listing with the error name and code only", async () => {
+    const broken: SessionLister = { ...fakeOpencodeLister([]).lister, list: async () => { throw Object.assign(new Error(SENTINEL), { name: "OpencodeError", code: "E_PROTOCOL" }); } };
+    await harness.run(["config", "consent", "grant", "opencode"]);
+    await expect(harness.run(["sync"], { listers: [broken] })).rejects.toThrow("opencode listing failed (OpencodeError, code E_PROTOCOL)");
+    expect(harness.stdout + harness.stderr).not.toContain(SENTINEL);
   });
 });

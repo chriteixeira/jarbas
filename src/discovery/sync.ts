@@ -2,7 +2,7 @@ import os from "node:os";
 import { catalogEntrySchema, nativeSchema, projectPathSchema } from "../catalog/catalog.js";
 import type { CatalogEntry, Provider, SessionCatalog, Transaction, TransactionContext } from "../catalog/catalog.js";
 import { canonicalIfExists, isInside } from "../storage/paths.js";
-import { ProviderUnavailableError } from "../providers/types.js";
+import { ProviderUnavailableError, ProviderUnsupportedError } from "../providers/types.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../providers/types.js";
 
 export const LISTER_TIMEOUT_MS = 5000;
@@ -33,6 +33,12 @@ export interface ProviderListing {
   provider: Provider;
   sessions: number;
 }
+/** A provider whose CLI is installed but too old to list. A fixed notice, not a failure: it does not change the exit code. */
+export interface SyncUnsupported {
+  provider: Provider;
+  /** The provider module's own fixed text. Safe to print. */
+  message: string;
+}
 /** A provider that listed successfully but whose result was not applied in full. */
 export interface SyncWarning {
   provider: Provider;
@@ -44,6 +50,8 @@ export interface SyncOutcome {
   failures: SyncFailure[];
   /** Providers whose CLI went missing between detection and start. Not a failure. */
   unavailable: Provider[];
+  /** Providers whose CLI is too old. Their entries are left untouched. */
+  unsupported: SyncUnsupported[];
   warnings: SyncWarning[];
 }
 interface Merged {
@@ -61,6 +69,10 @@ interface Listed {
 interface Unavailable {
   provider: Provider;
   unavailable: true;
+}
+interface Unsupported {
+  provider: Provider;
+  unsupported: string;
 }
 interface FilterRules {
   include: string[];
@@ -132,12 +144,13 @@ async function listAndCanonicalise(lister: SessionLister): Promise<Listed> {
 }
 
 /** Listing and project canonicalisation share one time budget per provider. */
-async function listOne(lister: SessionLister, timeoutMs: number): Promise<Listed | SyncFailure | Unavailable> {
+async function listOne(lister: SessionLister, timeoutMs: number): Promise<Listed | SyncFailure | Unavailable | Unsupported> {
   const provider = lister.provider;
   try {
     return await withTimeout(listAndCanonicalise(lister), timeoutMs, `${provider} listing timed out after ${timeoutMs} ms`);
   } catch (error) {
     if (error instanceof ProviderUnavailableError) return { provider, unavailable: true };
+    if (error instanceof ProviderUnsupportedError) return { provider, unsupported: error.message };
     if (error instanceof TimeoutError) return { provider, message: error.message, detail: `timed out after ${timeoutMs} ms` };
     const detail = describeListingError(error);
     return { provider, message: `${provider} listing failed (${detail})`, detail };
@@ -283,10 +296,12 @@ export async function syncCatalog(catalog: SessionCatalog, listers: SessionListe
   const results = await Promise.all(listers.map((lister) => listOne(lister, timeoutMs)));
   const failures = results.filter((item): item is SyncFailure => "message" in item);
   const unavailable = results.filter((item): item is Unavailable => "unavailable" in item).map((item) => item.provider);
+  const unsupported = results.filter((item): item is Unsupported => "unsupported" in item)
+    .map((item): SyncUnsupported => ({ provider: item.provider, message: item.unsupported }));
   const listed = results.filter((item): item is Listed => "sessions" in item);
   const summary = listed.map((item): ProviderListing => ({ provider: item.provider, sessions: item.sessions.length }));
-  if (listed.length === 0) return { counts: { ...NO_COUNTS }, listed: summary, failures, unavailable, warnings: [] };
+  if (listed.length === 0) return { counts: { ...NO_COUNTS }, listed: summary, failures, unavailable, unsupported, warnings: [] };
   const rules = await rulesPending;
   const { counts, warnings } = await catalog.transact((entries, context) => merge(entries, context, listed, rules));
-  return { counts, listed: summary, failures, unavailable, warnings };
+  return { counts, listed: summary, failures, unavailable, unsupported, warnings };
 }

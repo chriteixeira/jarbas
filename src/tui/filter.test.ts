@@ -87,6 +87,11 @@ describe("visibleEntries", () => {
     expect(titles(shown)).toEqual([query.toLowerCase().startsWith("claude") ? "One" : "Two"]);
   });
 
+  it.each(["opencode", "OpenCode", "OPENCODE"])("finds an OpenCode session by the provider name and the agent label: %s", (query) => {
+    const shown = visibleEntries([entry({ title: "One" }), entry({ title: "Two", provider: "opencode" })], { ...all, query });
+    expect(titles(shown)).toEqual(["Two"]);
+  });
+
   describe("with a scope folder", () => {
     const entries = [
       entry({ title: "Exact", projectPath: "/a/proj" }),

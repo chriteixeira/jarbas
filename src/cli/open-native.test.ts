@@ -20,7 +20,7 @@ beforeEach(async () => {
   project = path.join(harness.project, "my \"app\" $HOME");
   await fs.mkdir(bin);
   await fs.mkdir(project);
-  for (const name of ["claude", "codex"]) await fs.writeFile(path.join(bin, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  for (const name of ["claude", "codex", "opencode", "opencode2"]) await fs.writeFile(path.join(bin, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   await fs.writeFile(path.join(bin, "not-executable"), "", { mode: 0o644 });
 });
 afterEach(() => harness.teardown());
@@ -57,6 +57,19 @@ describe("mirante open-native", () => {
     const { launchSpawn, setExitCode } = await run([encodePayload(request({ provider: "codex", id: "019a", cliPath: path.join(bin, "codex") })) ?? ""]);
     expect(launchSpawn).toHaveBeenCalledExactlyOnceWith({ command: path.join(bin, "codex"), args: ["resume", "019a"], cwd: project });
     expect(setExitCode).toHaveBeenCalledExactlyOnceWith(0);
+  });
+
+  it("starts OpenCode with --session <id> --standalone in the folder", async () => {
+    const { launchSpawn, setExitCode } = await run([encodePayload(request({ provider: "opencode", id: "ses_abc", cliPath: path.join(bin, "opencode") })) ?? ""]);
+    expect(launchSpawn).toHaveBeenCalledExactlyOnceWith({ command: path.join(bin, "opencode"), args: ["--session", "ses_abc", "--standalone"], cwd: project });
+    expect(setExitCode).toHaveBeenCalledExactlyOnceWith(0);
+  });
+
+  it("refuses an OpenCode request whose program is named opencode2, and starts nothing", async () => {
+    const { launchSpawn, setExitCode } = await run([hexOf(request({ provider: "opencode", id: "ses_abc", cliPath: path.join(bin, "opencode2") }))]);
+    expect(launchSpawn).not.toHaveBeenCalled();
+    expect(harness.stderr).toBe(`${OPEN_NATIVE_REFUSAL}\n`);
+    expect(setExitCode).toHaveBeenCalledExactlyOnceWith(1);
   });
 
   it("leaves the environment of the child untouched when the request has no PATH", async () => {

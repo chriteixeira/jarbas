@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { STATUS } from "../tui/app.js";
 import { CLI_NAMES, REFUSALS } from "./command.js";
 import { ITERM_TEXTS } from "./iterm.js";
+import { UPGRADE_NOTICE } from "../providers/opencode/version.js";
 import { OPEN_TEXTS, describeOutcome } from "./open.js";
 import { TMUX_TEXTS } from "./tmux.js";
 
@@ -19,13 +20,14 @@ const texts: [string, string][] = [
   ...Object.entries(REFUSALS),
   ["OPEN_TEXTS.noDirectory", OPEN_TEXTS.noDirectory],
   ["OPEN_TEXTS.handoffFailed", OPEN_TEXTS.handoffFailed],
-  ["OPEN_TEXTS.sessionGone", OPEN_TEXTS.sessionGone],
+  ...Object.entries(OPEN_TEXTS.sessionGone).map(([provider, text]): [string, string] => [`OPEN_TEXTS.sessionGone.${provider}`, text]),
   ...providerNames.map((name): [string, string] => [`OPEN_TEXTS.notFound(${name})`, OPEN_TEXTS.notFound(name)]),
   ...providerNames.flatMap((name): [string, string][] => [
     [`${name} could not be started`, describeOutcome(name, { status: null, signal: null, failed: true })],
     [`${name} exited with code 255`, describeOutcome(name, { status: 255, signal: null, failed: false })],
     ...signals.map((signal): [string, string] => [`${name} ended by ${signal}`, describeOutcome(name, { status: null, signal, failed: false })]),
   ]),
+  ["UPGRADE_NOTICE (OpenCode)", UPGRADE_NOTICE],
   ["ITERM_TEXTS.notInIterm", ITERM_TEXTS.notInIterm],
   ["ITERM_TEXTS.permission", ITERM_TEXTS.permission],
   ["ITERM_TEXTS.unsupportedPath", ITERM_TEXTS.unsupportedPath],
@@ -45,6 +47,13 @@ const texts: [string, string][] = [
 describe("fixed status texts", () => {
   it("covers every text the launch and TUI modules export", () => {
     expect(texts.length).toBeGreaterThan(40);
+  });
+
+  it("names OpenCode in its refusal and in the upgrade notice, with no ID and no path", () => {
+    expect(providerNames).toContain("opencode");
+    expect(OPEN_TEXTS.sessionGone.opencode).toBe("Cannot open: this session no longer exists in OpenCode.");
+    expect(UPGRADE_NOTICE).toBe("OpenCode 2.0 or newer is needed");
+    for (const text of [OPEN_TEXTS.sessionGone.opencode, UPGRADE_NOTICE]) expect(text).not.toMatch(/[/~\\]|ses_/);
   });
 
   it("has the text for a start in the whole machine, without a path", () => {

@@ -112,6 +112,16 @@ describe("ConfigStore", () => {
     });
   });
 
+  it("stores and reads back an OpenCode answer next to the others, and still rejects an unknown provider key", async () => {
+    const store = new ConfigStore(file, { now: () => new Date(NOW) });
+    await store.update((discovery, now) => setConsent(discovery, "opencode", "granted", now));
+    const { discovery } = await store.read();
+    expect(consentOf(discovery, "opencode")).toBe("granted");
+    expect(discovery.providers).toEqual({ opencode: { consent: "granted", consentAt: NOW } });
+    await fs.writeFile(file, JSON.stringify({ version: 2, discovery: { syncMode: "auto", include: [], exclude: [], providers: { opencode2: { consent: "granted" } } } }));
+    await expect(new ConfigStore(file).read()).rejects.toThrow();
+  });
+
   it("setConsent changes nothing, and reports so, when the answer is already stored", () => {
     const { discovery } = defaultConfig();
     expect(setConsent(discovery, "codex", "granted", NOW)).toBe(true);

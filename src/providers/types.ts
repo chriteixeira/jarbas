@@ -63,3 +63,15 @@ export class ProviderUnavailableError extends Error {
     this.name = "ProviderUnavailableError";
   }
 }
+
+/**
+ * Thrown by a lister whose CLI is installed but too old to be listed (for example OpenCode 1.x). Sync
+ * reports it as one fixed notice, not as a failure: it is not an error to fix, and it does not change
+ * the exit code. The message is fixed text chosen by the provider module and is safe to print.
+ */
+export class ProviderUnsupportedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ProviderUnsupportedError";
+  }
+}

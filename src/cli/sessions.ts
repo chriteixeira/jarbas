@@ -51,6 +51,9 @@ function withDisplayTitle(entry: CatalogEntry): CatalogEntry & { displayTitle: s
   return { ...entry, displayTitle: displayTitle(entry) };
 }
 
+/** The provider names `--provider` accepts, from the catalog schema. */
+const PROVIDER_HELP = providerSchema.options.join(", ");
+
 export function registerSessions(program: Command, deps: SessionsDeps = {}): void {
   const context = createContext(program, deps);
   const { cwd, write, action } = context;
@@ -58,7 +61,7 @@ export function registerSessions(program: Command, deps: SessionsDeps = {}): voi
 
   program.command("add")
     .description("Register metadata only; does not validate the native session's existence.")
-    .requiredOption("--provider <provider>", "claude-code or codex")
+    .requiredOption("--provider <provider>", PROVIDER_HELP)
     .requiredOption("--session-id <id>", "opaque native conversation ID, not an agent profile")
     .requiredOption("--project <dir>", "existing project directory, relative to invocation directory")
     .requiredOption("--title <title>", "local display title")
@@ -74,7 +77,7 @@ export function registerSessions(program: Command, deps: SessionsDeps = {}): voi
   program.command("list")
     .description("List catalog entries; excludes archived entries unless --all is set. Syncs discovered sessions first when consent is granted and sync mode is auto.")
     .option("--search <text>", "case-insensitive metadata substring")
-    .option("--provider <provider>", "claude-code or codex")
+    .option("--provider <provider>", PROVIDER_HELP)
     .option("--project <dir>", "existing project directory, relative to invocation directory")
     .option("--all", "include archived entries")
     .option("--json", "print a JSON array")

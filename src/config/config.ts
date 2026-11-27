@@ -17,6 +17,7 @@ const providerConsentSchema = z.object({
 const providersSchema = z.object({
   "claude-code": providerConsentSchema.optional(),
   codex: providerConsentSchema.optional(),
+  opencode: providerConsentSchema.optional(),
 }).strict();
 
 const filters = { syncMode: z.enum(["auto", "manual"]), include: z.array(absolutePath), exclude: z.array(absolutePath) };

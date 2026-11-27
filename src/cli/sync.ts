@@ -14,8 +14,8 @@ const NON_INTERACTIVE = "Discovery needs your consent and this is not a terminal
 const NO_ENABLED_PROVIDER = "No provider has consent, so nothing was read. Run `mirante config consent grant <provider>` to enable one.";
 const LIST_HINT = "discovery is off until you consent. Run `mirante sync` to review and enable it, or pass --no-sync to hide this hint.";
 
-export type ProviderStatus = "synced" | "not-installed" | "declined" | "no-consent" | "failed";
-/** One provider's line in the `sync` report. `detail` is fixed text, set only for a failed provider. */
+export type ProviderStatus = "synced" | "not-installed" | "unsupported" | "declined" | "no-consent" | "failed";
+/** One provider's line in the `sync` report. `detail` is fixed text, set only for a failed or unsupported provider. */
 export interface ProviderReport {
   provider: Provider;
   cli: CliDetection["cli"];
@@ -27,7 +27,7 @@ interface Detected {
   lister: SessionLister;
   cli: CliDetection["cli"];
 }
-type Decision = { status: "sync" } | { status: Exclude<ProviderStatus, "synced" | "failed"> };
+type Decision = { status: "sync" } | { status: Exclude<ProviderStatus, "synced" | "failed" | "unsupported"> };
 
 function formatCounts(counts: SyncCounts): string {
   return `Synced: ${counts.added} added, ${counts.updated} updated, ${counts.markedMissing} marked missing, ${counts.skipped} skipped, ${counts.filteredOut} filtered out.`;
@@ -46,6 +46,7 @@ function reportDetail(report: ProviderReport): string {
   switch (report.status) {
     case "synced": return `${report.sessions ?? 0} session${report.sessions === 1 ? "" : "s"}`;
     case "not-installed": return "skipped";
+    case "unsupported": return `skipped (${terminalSafe(report.detail ?? "this version is not supported")})`;
     case "declined": return `consent declined, skipped (enable with: mirante config consent grant ${report.provider})`;
     case "no-consent": return "no consent yet, skipped";
     case "failed": return `listing failed (${terminalSafe(report.detail ?? "unknown error")})`;
@@ -121,6 +122,7 @@ function applyOutcome(reports: ProviderReport[], detected: Detected[], outcome: 
   const cliOf = (provider: Provider): CliDetection["cli"] => detected.find((found) => found.lister.provider === provider)?.cli ?? "not-found";
   for (const item of outcome.listed) reports.push({ provider: item.provider, cli: cliOf(item.provider), status: "synced", sessions: item.sessions });
   for (const failure of outcome.failures) reports.push({ provider: failure.provider, cli: cliOf(failure.provider), status: "failed", detail: failure.detail });
+  for (const item of outcome.unsupported) reports.push({ provider: item.provider, cli: cliOf(item.provider), status: "unsupported", detail: item.message });
   for (const provider of outcome.unavailable) reports.push({ provider, cli: "not-found", status: "not-installed" });
 }
 
@@ -132,7 +134,7 @@ function inListerOrder(reports: ProviderReport[], listers: SessionLister[]): Pro
 function printReport(context: CliContext, reports: ProviderReport[], counts: SyncCounts, warnings: string[], listedAny: boolean, json: boolean | undefined): void {
   if (json) {
     const providers = reports.map(({ provider, cli, status, sessions, detail }) => ({
-      provider, cli, status, ...(sessions !== undefined ? { sessions } : {}), ...(status === "failed" && detail !== undefined ? { detail } : {}),
+      provider, cli, status, ...(sessions !== undefined ? { sessions } : {}), ...((status === "failed" || status === "unsupported") && detail !== undefined ? { detail } : {}),
     }));
     context.write(`${JSON.stringify({ providers, counts, warnings }, null, 2)}\n`);
     return;
@@ -194,8 +196,9 @@ export async function syncNotices(context: CliContext, command: Command, hint: s
     if (discovery.syncMode !== "auto" && !explicit) return [];
     const listers = await listable(context, discovery);
     if (listers.length === 0) return [];
-    const { failures, warnings } = await runDiscovery(context, command, discovery, listers);
+    const { failures, warnings, unsupported } = await runDiscovery(context, command, discovery, listers);
     return [
+      ...unsupported.map((item) => terminalSafe(item.message)),
       ...failures.map((failure) => `sync skipped, ${formatFailure(failure)}`),
       ...warnings.map((warning) => `sync warning, ${formatWarning(warning)}`),
     ];
@@ -211,7 +214,7 @@ export async function syncBeforeList(context: CliContext, command: Command): Pro
 
 export function registerSync(program: Command, context: CliContext): void {
   program.command("sync")
-    .description("Find native Claude Code and Codex sessions and add them to the catalog. Reports each provider. Asks for consent per provider the first time.")
+    .description("Find native Claude Code, Codex, and OpenCode sessions and add them to the catalog. Reports each provider. Asks for consent per provider the first time.")
     .option("--yes", "grant consent to every provider that has no stored answer, without asking")
     .option("--json", "print the provider report, counts, and warnings as one JSON object")
     .action(context.action(async (opts: { yes?: boolean; json?: boolean }, command: Command) => {

@@ -4,6 +4,7 @@ import { REFUSALS, resumeCommand } from "./command.js";
 
 const CLAUDE = "/opt/mirante-test/bin/claude";
 const CODEX = "/opt/mirante-test/bin/codex";
+const OPENCODE = "/opt/mirante-test/bin/opencode";
 
 describe("resumeCommand", () => {
   it("builds `--resume <id>` for a Claude Code session", () => {
@@ -14,6 +15,17 @@ describe("resumeCommand", () => {
   it("builds `resume <id>` for a Codex session", () => {
     const command = resumeCommand(entry({ provider: "codex", nativeSessionId: "019a-thread" }), CODEX);
     expect(command).toEqual({ command: CODEX, args: ["resume", "019a-thread"], cwd: "/work/app" });
+  });
+
+  it("builds `--session <id> --standalone` for an OpenCode session, in the session's folder", () => {
+    const command = resumeCommand(entry({ provider: "opencode", nativeSessionId: "ses_de637c6f4ffehpeMi4sI54ZC4O", projectPath: "/work/shop" }), OPENCODE);
+    expect(command).toEqual({ command: OPENCODE, args: ["--session", "ses_de637c6f4ffehpeMi4sI54ZC4O", "--standalone"], cwd: "/work/shop" });
+  });
+
+  it("refuses an OpenCode session that is marked missing, has a bad ID, or a relative program", () => {
+    expect(() => resumeCommand(entry({ provider: "opencode", missing: true }), OPENCODE)).toThrow(REFUSALS.missing);
+    expect(() => resumeCommand(entry({ provider: "opencode", nativeSessionId: "--standalone" }), OPENCODE)).toThrow(REFUSALS.invalidId);
+    expect(() => resumeCommand(entry({ provider: "opencode" }), "opencode")).toThrow(REFUSALS.notAbsolute);
   });
 
   it("starts in the session's project folder", () => {

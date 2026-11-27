@@ -88,7 +88,7 @@ describe("mirante remove and consent revoke --purge", () => {
     it("applies to every provider when none is named, and still keeps the manual entries", async () => {
       const { manual } = await seedMixed();
       expect(await harness.run(["config", "consent", "revoke", "--purge"]))
-        .toBe("claude-code consent: declined\ncodex consent: declined\nPurged 2 discovered catalog entries.\n");
+        .toBe("claude-code consent: declined\ncodex consent: declined\nopencode consent: declined\nPurged 2 discovered catalog entries.\n");
       expect(await ids()).toEqual(manual);
     });
 

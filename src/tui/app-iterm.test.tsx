@@ -24,6 +24,7 @@ afterEach(() => { vi.useRealTimers(); cleanup(); });
 
 const CLAUDE = "/opt/mirante-test/bin/claude";
 const CODEX = "/opt/mirante-test/bin/codex";
+const OPENCODE = "/opt/mirante-test/bin/opencode";
 const WORDS = ["/opt/mirante-test/node/bin/node", "/opt/mirante-test/repo/dist/bin/mirante.js"];
 const ITERM: ItermAvailability = { available: true };
 const NO_ITERM: ItermAvailability = { available: false, reason: "not in iTerm2" };
@@ -37,7 +38,7 @@ function setup(deps: Partial<LauncherDeps> = {}, osascript: OsascriptSpawn = asy
   const nativeSpawn = vi.fn<(command: ResumeCommand) => ChildOutcome>(() => ({ status: 0, signal: null, failed: false }));
   const osascriptCalls = vi.fn<OsascriptSpawn>(osascript);
   const launcher: LauncherDeps = {
-    listers: [lister("claude-code", { cli: "found", path: CLAUDE }), lister("codex", { cli: "found", path: CODEX })],
+    listers: [lister("claude-code", { cli: "found", path: CLAUDE }), lister("codex", { cli: "found", path: CODEX }), lister("opencode", { cli: "found", path: OPENCODE })],
     spawn: nativeSpawn, isDirectory: async () => true, signals: new EventEmitter(), settleMs: 0, ...deps,
   };
   return { nativeSpawn, osascriptCalls, prepare: vi.fn(createPreparer(launcher)), openIterm: createItermOpener(iterm, words === "unknown" ? undefined : words, osascriptCalls, undefined), iterm };
@@ -114,6 +115,14 @@ describe("App iTerm2 targets", () => {
     await press(view.stdin, "o", "5");
     await vi.waitFor(() => { expect(view.frame()).toContain("Opened in a new iTerm2 tab."); });
     expect(env.osascriptCalls).toHaveBeenCalledExactlyOnceWith(osascriptArgv("tab", textFor({ cwd: "/work/shop", provider: "codex", id: "019a", cliPath: CODEX })));
+  });
+
+  it.each([["tab", "5"], ["window", "6"]] as const)("sends an OpenCode session to a new iTerm2 %s with its provider, ID, folder, and CLI", async (mode, digit) => {
+    const env = setup();
+    const view = draw([entry({ title: "Shop", provider: "opencode", nativeSessionId: "ses_abc", projectPath: "/work/shop" })], env);
+    await press(view.stdin, "o", digit);
+    await vi.waitFor(() => { expect(view.frame()).toContain(`Opened in a new iTerm2 ${mode}.`); });
+    expect(env.osascriptCalls).toHaveBeenCalledExactlyOnceWith(osascriptArgv(mode, textFor({ cwd: "/work/shop", provider: "opencode", id: "ses_abc", cliPath: OPENCODE })));
   });
 
   it("carries an awkward folder only inside the hex payload", async () => {

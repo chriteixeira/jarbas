@@ -9,6 +9,7 @@ import type { CatalogDeps } from "../catalog/catalog.js";
 import { ConfigStore } from "../config/config.js";
 import { createClaudeLister } from "../providers/claude/lister.js";
 import { createCodexLister } from "../providers/codex/lister.js";
+import { createOpencodeLister } from "../providers/opencode/lister.js";
 import type { ResumeCommand } from "../launch/command.js";
 import type { ChildOutcome } from "../launch/spawn.js";
 import type { OsascriptSpawn } from "../launch/iterm.js";
@@ -24,7 +25,7 @@ export interface CliDeps extends CatalogDeps {
   write?: (output: string) => void;
   /** Warnings and hints. Never stdout, so `--json` output stays parseable. */
   writeError?: (output: string) => void;
-  /** Provider listers. Defaults to the Claude Code and Codex listers; tests inject fakes. */
+  /** Provider listers. Defaults to the Claude Code, Codex, and OpenCode listers; tests inject fakes. */
   listers?: SessionLister[];
   /** Asks one question and returns the typed answer. */
   prompt?: (question: string) => Promise<string>;
@@ -139,7 +140,7 @@ export function createContext(program: Command, deps: CliDeps): CliContext {
   return {
     deps, cwd,
     env: deps.env ?? process.env,
-    listers: deps.listers ?? [createClaudeLister(), createCodexLister()],
+    listers: deps.listers ?? [createClaudeLister(), createCodexLister(), createOpencodeLister()],
     write: deps.write ?? ((output) => { process.stdout.write(output); }),
     writeError: deps.writeError ?? ((output) => { process.stderr.write(output); }),
     prompt: deps.prompt ?? ((question) => askLine(question, process.stdin, process.stderr)),

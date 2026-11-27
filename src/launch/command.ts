@@ -20,7 +20,7 @@ export interface ResumeCommand {
 export type ResumeTarget = Pick<CatalogEntry, "provider" | "nativeSessionId" | "projectPath" | "missing">;
 
 /** The program name each provider's CLI is found under on PATH. Fixed text, safe to show. */
-export const CLI_NAMES: Record<Provider, string> = { "claude-code": "claude", codex: "codex" };
+export const CLI_NAMES: Record<Provider, string> = { "claude-code": "claude", codex: "codex", opencode: "opencode" };
 
 /** Refusal texts. Fixed, and never carry a path or a session ID. */
 export const REFUSALS = {
@@ -29,16 +29,19 @@ export const REFUSALS = {
   notAbsolute: "Cannot open: the program path is not absolute.",
 } as const;
 
-function resumeArgs(provider: Provider, id: string): string[] {
-  switch (provider) {
-    case "claude-code": return ["--resume", id];
-    case "codex": return ["resume", id];
-  }
-}
+/**
+ * The arguments that resume a session, per provider. OpenCode gets `--standalone` so that its screen uses a
+ * private server of its own instead of starting OpenCode's background service, which would outlive Mirante.
+ */
+const RESUME_ARGS: Record<Provider, (id: string) => string[]> = {
+  "claude-code": (id) => ["--resume", id],
+  codex: (id) => ["resume", id],
+  opencode: (id) => ["--session", id, "--standalone"],
+};
 
 /**
  * Builds the command that resumes a session in its native CLI. A plain function: it starts nothing.
- * Claude Code gets `--resume <id>`, Codex `resume <id>`, and nothing else is ever added. It starts in
+ * Claude Code gets `--resume <id>`, Codex `resume <id>`, OpenCode `--session <id> --standalone`, and nothing else is ever added. It starts in
  * the entry's project directory. Throws an Error with a fixed `REFUSALS` text when the program path is
  * not absolute, the session ID fails the catalog's ID rules (which refuse a leading `-`), or the entry
  * is marked missing.
@@ -47,5 +50,5 @@ export function resumeCommand(entry: ResumeTarget, cliPath: string): ResumeComma
   if (entry.missing) throw new Error(REFUSALS.missing);
   if (!path.isAbsolute(cliPath)) throw new Error(REFUSALS.notAbsolute);
   if (!nativeIdSchema.safeParse(entry.nativeSessionId).success) throw new Error(REFUSALS.invalidId);
-  return { command: cliPath, args: resumeArgs(entry.provider, entry.nativeSessionId), cwd: entry.projectPath };
+  return { command: cliPath, args: RESUME_ARGS[entry.provider](entry.nativeSessionId), cwd: entry.projectPath };
 }

@@ -4,13 +4,13 @@
   <img src="assets/mirante.svg" alt="A lookout deck high above green mountains" width="160">
 </p>
 
-Mirante is a terminal workspace for your coding-agent sessions. It finds your Claude Code and Codex sessions across projects, lets you label and organise them, and opens them in the real native CLI.
+Mirante is a terminal workspace for your coding-agent sessions. It finds your Claude Code, Codex, and OpenCode sessions across projects, lets you label and organise them, and opens them in the real native CLI.
 
 Status: early. The package is private and is not published to npm.
 
 ## Features
 
-- Discovery of Claude Code and Codex sessions, with consent asked once per provider.
+- Discovery of Claude Code, Codex, and OpenCode sessions, with consent asked once per provider. OpenCode support is experimental: it passes the automated tests but has not been run against a real OpenCode yet.
 - A full-screen session list with search and a details panel.
 - Open a session in place, open it and quit Mirante, open it in a new tmux window or split, or in a new iTerm2 tab or window.
 - Labels: rename a session and archive or unarchive it.
@@ -20,7 +20,7 @@ Status: early. The package is private and is not published to npm.
 
 - Node.js 22.13 or newer and pnpm
 - macOS or Linux. Windows is not tested.
-- `claude` or `codex` on your `PATH` to open a session. `codex` on your `PATH` for Codex discovery.
+- `claude`, `codex`, or `opencode` on your `PATH` to open a session. `codex` on your `PATH` for Codex discovery, and `opencode` 2.0 or newer for OpenCode discovery. OpenCode 2.x is the `@opencode/cli` package (the `opencode-ai` package is 1.x). With pnpm its install script must run, or `opencode` is only a placeholder.
 - macOS and iTerm2 for the iTerm2 targets. Running inside tmux for the tmux targets.
 
 ## Install
@@ -71,7 +71,7 @@ Ctrl+Enter (open here and quit) and Shift+Enter (open in a new tmux window or iT
 | Command | What it does |
 | --- | --- |
 | `mirante tui` | Open the terminal UI for the current folder and below. Bare `mirante` on a terminal does the same, also with `--global` or `--path`. |
-| `mirante sync` | Find Claude Code and Codex sessions and add them to the catalog. Asks for consent once per provider. Never imports projects in temporary directories. |
+| `mirante sync` | Find Claude Code, Codex, and OpenCode sessions and add them to the catalog. Asks for consent once per provider. Never imports projects in temporary directories. |
 | `mirante list` | List catalog entries. Archived ones are hidden unless you use `--all`. Syncs first when sync mode is `auto`. |
 | `mirante show <id>` | Show one entry by its Mirante ID. |
 | `mirante add` | Register a session by hand. Mirante does not check that the native session exists. |
@@ -85,7 +85,7 @@ Ctrl+Enter (open here and quit) and Shift+Enter (open in a new tmux window or iT
 | `mirante config exclude <add\|remove> <path>` | Leave the listed projects out. Exclude wins over include. Applies to new sessions. |
 | `mirante config consent <grant\|revoke> [provider]` | Change consent for one provider, or for all when none is named. Revoking alone keeps the entries. |
 
-Providers are `claude-code` and `codex`.
+Providers are `claude-code`, `codex`, and `opencode`.
 
 ## Options
 
@@ -96,13 +96,13 @@ Providers are `claude-code` and `codex`.
 | `--global` | `tui` | Show the sessions of the entire machine, not only the current folder. Cannot be used with `--path`. |
 | `--path <folder>` | `tui` | Show the sessions of this folder and below. The folder must exist. |
 | `--search <text>` | `list` | Match text in the Mirante ID, provider, native session ID, project path, your title, the provider title, or the purpose. Ignores case. It does not match the branch. |
-| `--provider <provider>` | `list` | Show only `claude-code` or `codex`. |
+| `--provider <provider>` | `list` | Show only `claude-code`, `codex`, or `opencode`. |
 | `--project <dir>` | `list` | Show only one project. The directory must exist. |
 | `--all` | `list` | Include archived entries. |
 | `--no-sync` | `list` | Skip discovery and show the cached catalog. |
 | `--json` | `list`, `show`, `sync` | Print JSON. |
 | `--yes` | `sync` | Grant consent to every provider with no stored answer, without asking. A stored "declined" is kept. |
-| `--provider <provider>` | `add` | Required. `claude-code` or `codex`. |
+| `--provider <provider>` | `add` | Required. `claude-code`, `codex`, or `opencode`. |
 | `--session-id <id>` | `add` | Required. The native session ID. |
 | `--purge` | `config consent revoke` | Also delete the catalog entries that discovery added for the provider (for all providers when none is named). Entries you added with `mirante add` are kept. |
 | `--project <dir>` | `add` | Required. The project directory. It must exist. |
@@ -114,11 +114,11 @@ Relative paths are resolved from the directory where you run the command.
 ## Privacy and safety
 
 - Mirante stores metadata only: session ID, project path, title, times, git branch, and session file size. It does not copy conversation content.
-- The title comes from the provider. It can be your own `/rename` title or one the provider generated from the conversation. A title that repeats the first prompt is dropped. This check is a heuristic, not a proof.
+- The title comes from the provider. It can be your own `/rename` title or one the provider generated from the conversation. A title that repeats the first prompt is dropped. This check is a heuristic, not a proof. OpenCode gives no first prompt to compare with, so its titles are stored as OpenCode reports them.
 - It reads a provider's sessions only after you consent for that provider. Revoking consent keeps the entries already in the catalog. Use `mirante config consent revoke --purge` (it deletes only entries that discovery added, never the ones you added with `mirante add`) or `mirante remove <id>` to delete them.
-- It starts these programs, always by absolute path with an argument list and no shell: the native CLI (`claude` or `codex`), `codex app-server` during Codex discovery, `tmux` for the tmux targets, and `/usr/bin/osascript` for the iTerm2 targets. It never adds permission flags.
-- Before it opens a Claude Code session it asks the Claude SDK whether the session still exists, and refuses only when the SDK says it does not. Nothing from that answer is stored.
-- It never edits a native CLI's config. It opens no network port and runs no background daemon.
+- It starts these programs, always by absolute path with an argument list and no shell: the native CLI (`claude`, `codex`, or `opencode`), `codex app-server` during Codex discovery, `opencode api ... --standalone` during OpenCode discovery, `tmux` for the tmux targets, and `/usr/bin/osascript` for the iTerm2 targets. It never adds permission flags.
+- Before it opens a Claude Code or OpenCode session it asks the provider whether the session still exists, and refuses only when the provider says it does not. Nothing from that answer is stored.
+- It never edits a native CLI's config. Mirante runs no server and leaves no port open, and it runs no background daemon. OpenCode is always started with `--standalone`, so its own private server lives only for the duration of one command and OpenCode's background service is never started. OpenCode may create or update its own database and log files, and its first 2.x start can upgrade a 1.x database. A version 1 `opencode` gets a notice and is not listed.
 - Mirante creates `~/.mirante/` with mode 0700 and writes its files with mode 0600. If the default directory is yours and has group or other permissions, the next write tightens it to 0700. A directory you choose with `--catalog` or `--config` is never changed.
 - Writes use a lock file next to the data file (`catalog.json.lock`). It records the process ID and the time. A lock left by a process that is gone, or created before the machine last booted, is replaced on its own. A lock held by a running process is never taken. If a command says the catalog is locked and no Mirante is running, delete that lock file. A lock path that is not a regular file is never opened or removed. The next write removes leftover temporary files of an unfinished write once they are a minute old.
 - The first iTerm2 target makes macOS ask for Automation permission. Allow it in System Settings, Privacy & Security, Automation.

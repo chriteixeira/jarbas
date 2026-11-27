@@ -12,7 +12,7 @@ export interface ChildOutcome {
 
 /**
  * The only place that starts a native CLI. It is a separate module so that `test/setup.ts` can
- * replace it, which makes an accidental real `claude` or `codex` start in a test fail loudly.
+ * replace it, which makes an accidental real `claude`, `codex`, or `opencode` start in a test fail loudly.
  * It runs the absolute path that detection found, with an argument array, no shell, the inherited
  * terminal, and the unchanged environment, except in the one case where the command carries its own
  * (`ResumeCommand.env`, set only by `open-native`). It blocks until the child exits: with an asynchronous
