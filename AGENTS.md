@@ -85,6 +85,13 @@ test/            shared test setup (SDK, codex spawn, opencode spawn, launch spa
 - No provider or LLM calls in automated tests. Live checks are manual only.
 - Every bug fix needs a regression test that fails before the fix.
 
+## CI
+
+- `.github/workflows/ci.yml` runs `pnpm check` on Ubuntu for pushes to `main` and for pull requests.
+- Actions are pinned by full commit SHA with a version comment. Update the SHA and the comment together.
+- The token is read-only (`contents: read`) and the job has no secrets.
+- Tests in CI use fakes only. Never call a real provider CLI.
+
 ## Documentation location
 
 Keep plans, designs, reviews, and progress notes in the maintainer's private notes, not in this repository.
