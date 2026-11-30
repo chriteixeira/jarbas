@@ -4,9 +4,17 @@
   <img src="assets/mirante.svg" alt="A lookout deck high above green mountains" width="160">
 </p>
 
+<p align="center">
+  <a href="https://github.com/chriteixeira/mirante/actions/workflows/ci.yml"><img src="https://github.com/chriteixeira/mirante/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/version-0.0.0-blue" alt="Version 0.0.0">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey" alt="Platform: macOS or Linux">
+  <img src="https://img.shields.io/badge/status-alpha-orange" alt="Status: alpha">
+</p>
+
 Mirante is a terminal workspace for your coding-agent sessions. It finds your Claude Code, Codex, and OpenCode sessions across projects, lets you label and organise them, and opens them in the real native CLI.
 
-Status: early. The package is private and is not published to npm.
+Status: alpha. The package is private and is not published to npm.
 
 ## Features
 
