@@ -29,12 +29,12 @@ export const HINT_INDENT = " ";
 /**
  * The keys in the order they are dropped when the line is too narrow: the first is the first to go,
  * the last (`q`, and `ctrl+c` while busy) the last. The movement hint is shortened first, then `r`,
- * `s`, and `a` go, and only then the movement hint (so movement stays visible at 80 columns), then
+ * `i`, `s`, and `a` go, and only then the movement hint (so movement stays visible at 80 columns), then
  * `o`, `esc`, `/`, and `enter`. In the menu `1-9` goes before its movement hint. An item is ranked by
  * its short keys when it has them, because it is dropped only after it has been shortened (`↑↓ jk` in
  * the list and the menu, `↑↓` while searching). A key that is not listed is never dropped before a listed one.
  */
-export const HINT_DROP_ORDER: readonly string[] = ["r", "s", "a", "1-9", "↑↓ jk", "↑↓", "o", "esc", "/", "enter", "q", "ctrl+c"];
+export const HINT_DROP_ORDER: readonly string[] = ["r", "i", "s", "a", "1-9", "↑↓ jk", "↑↓", "o", "esc", "/", "enter", "q", "ctrl+c"];
 
 const MOVE_LIST: HintItem = { keys: "↑↓ jk pgup pgdn g/G", shortKeys: "↑↓ jk", label: "move" };
 /** While searching letters are text, so only the arrows and the page keys move the selection. */
@@ -66,8 +66,18 @@ export function hintItems({ active, menu, searching, query, showArchived, scoped
     ...(query !== "" ? [{ keys: "esc", label: "clear" }] : []),
     { keys: "a", label: showArchived ? "hide archived" : "archived" },
     { keys: "s", label: scoped ? "global" : "scoped" },
+    { keys: "i", label: "inventory" },
     { keys: "r", label: "sync" },
     MOVE_LIST,
+    { keys: "q", label: "quit" },
+  ];
+}
+
+/** The hints of the Inventory screen. Fixed texts, so the line is 27 cells and fits any width that matters. */
+export function inventoryHintItems(): HintItem[] {
+  return [
+    { keys: "i", label: "back" },
+    { keys: "esc", label: "back" },
     { keys: "q", label: "quit" },
   ];
 }

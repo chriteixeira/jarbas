@@ -45,7 +45,7 @@ function draw(props: Partial<TuiProps> = {}) {
   const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "the test did not expect a check" }));
   const openTmux = vi.fn<OpenInTmux>(async () => "the test did not expect a tmux open");
   const openIterm = vi.fn<OpenInIterm>(async () => "the test did not expect an iTerm2 open");
-  const view = render(<App entries={[]} notices={[]} reload={reload} open={open} prepare={prepare} tmux={OUTSIDE} openTmux={openTmux} iterm={NOT_ITERM} openIterm={openIterm} height={8} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />);
+  const view = render(<App entries={[]} notices={[]} reload={reload} open={open} prepare={prepare} tmux={OUTSIDE} openTmux={openTmux} iterm={NOT_ITERM} openIterm={openIterm} inventory={async () => undefined} height={8} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />);
   const frame = (): string => view.lastFrame() ?? "";
   const selected = (): string => /^│ > .*$/m.exec(frame())?.[0] ?? "";
   return { ...view, reload, open, prepare, openTmux, openIterm, frame, selected };
@@ -623,7 +623,7 @@ describe("App Open in menu", () => {
 function drawExiting(props: Partial<TuiProps> = {}) {
   const items = props.entries ?? [entry({ title: "Alpha", nativeSessionId: "alpha-id", projectPath: "/work/alpha" }), entry({ title: "Beta", nativeSessionId: "beta-id", projectPath: "/work/beta" })];
   const view = renderUntilExit(
-    <App entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })} tmux={OUTSIDE} openTmux={async () => ""} iterm={NOT_ITERM} openIterm={async () => ""} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />,
+    <App entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })} tmux={OUTSIDE} openTmux={async () => ""} iterm={NOT_ITERM} openIterm={async () => ""} inventory={async () => undefined} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />,
   );
   let exited: { value: unknown } | undefined;
   const done = view.waitUntilExit().then((value) => { exited = { value }; });

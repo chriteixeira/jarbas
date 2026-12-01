@@ -148,7 +148,7 @@ async function verdictOf(lister: SessionLister | undefined, entry: CatalogEntry,
 }
 
 /** The absolute path of the provider's CLI, or undefined. A throw, a timeout, or a non-absolute path counts as not found. */
-async function findCli(lister: SessionLister | undefined, timeoutMs: number): Promise<string | undefined> {
+export async function findCli(lister: SessionLister | undefined, timeoutMs: number): Promise<string | undefined> {
   if (!lister) return undefined;
   const detection = await detectWithTimeout(() => lister.detect(), timeoutMs);
   return detection.cli === "found" && detection.path !== undefined && path.isAbsolute(detection.path) ? detection.path : undefined;

@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import type { InventoryRow } from "../inventory/rows.js";
+import { headerLine, rowLine, versionWidth } from "./inventory-table.js";
+import { cellWidth } from "./text.js";
+
+const row = (overrides: Partial<InventoryRow> = {}): InventoryRow => ({
+  provider: "claude-code", installed: "yes", version: "2.1.150", sessions: 12, lastUsed: "2026-11-20T08:30:00.000Z", ...overrides,
+});
+
+describe("inventory table", () => {
+  it("draws the header and a row in aligned columns at 76 cells", () => {
+    expect(headerLine(76)).toBe("Agent     Installed  Version               Sessions  Last used");
+    expect(rowLine(row(), 76, "UTC")).toBe("Claude    yes        2.1.150                     12  20/11/26 08:30");
+  });
+
+  it("draws the Agent column with the list's labels", () => {
+    expect(rowLine(row({ provider: "codex" }), 76, "UTC")).toMatch(/^Codex /);
+    expect(rowLine(row({ provider: "opencode" }), 76, "UTC")).toMatch(/^OpenCode /);
+  });
+
+  it("leaves the empty cells empty: a missing last use, a missing version, a pending install", () => {
+    expect(rowLine(row({ installed: "", version: "checking", sessions: 0, lastUsed: undefined }), 76, "UTC")).toBe(`${"Claude".padEnd(10)}${"".padEnd(11)}${"checking".padEnd(22)}${"0".padStart(8)}`);
+    expect(rowLine(row({ installed: "not found", version: "", sessions: 0, lastUsed: undefined }), 76, "UTC")).toBe(`${"Claude".padEnd(10)}${"not found".padEnd(11)}${"".padEnd(22)}${"0".padStart(8)}`);
+  });
+
+  it("shows the last use in the given time zone", () => {
+    expect(rowLine(row({ lastUsed: "2026-11-20T23:30:00.000Z" }), 76, "Asia/Tokyo")).toContain("21/11/26 08:30");
+  });
+
+  it("gives the Version column what is left, up to 20 cells", () => {
+    expect(versionWidth(76)).toBe(20);
+    expect(versionWidth(200)).toBe(20);
+    expect(versionWidth(60)).toBe(13);
+    expect(versionWidth(47)).toBe(0);
+    expect(versionWidth(10)).toBe(0);
+  });
+
+  it("cuts a version that is too long for its column", () => {
+    expect(rowLine(row({ version: "2.1.150-beta.1234567890.abcdef" }), 76, "UTC")).toContain("2.1.150-beta.123456…");
+  });
+
+  it.each([0, 1, 5, 20, 40, 47, 50, 60, 70, 76, 100])("never takes more than %i cells, so a line never wraps", (width) => {
+    expect(cellWidth(headerLine(width))).toBeLessThanOrEqual(width);
+    expect(cellWidth(rowLine(row({ version: "not checked", provider: "opencode" }), width, "UTC"))).toBeLessThanOrEqual(width);
+  });
+
+  it("makes every text printable", () => {
+    expect(rowLine(row({ version: "1\u001B[31m.2" }), 76, "UTC")).not.toContain("\u001B");
+  });
+});

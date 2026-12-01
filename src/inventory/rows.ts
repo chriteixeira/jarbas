@@ -1,0 +1,81 @@
+import type { CatalogEntry, Provider } from "../catalog/catalog.js";
+import { INVENTORY_PROVIDERS } from "./probe.js";
+import type { ProbeUpdate, VersionResult } from "./probe.js";
+
+/** What the probe has reported for one provider so far. A field that is not set yet is still being checked. */
+export interface ProviderProbe {
+  installed?: boolean;
+  version?: VersionResult;
+}
+export type ProbeState = Readonly<Partial<Record<Provider, ProviderProbe>>>;
+
+/** One row of the Inventory screen, as plain text and numbers. */
+export interface InventoryRow {
+  provider: Provider;
+  /** `yes`, `not found`, or empty while detection has not answered. */
+  installed: string;
+  /** The version, `unknown`, `not checked`, `checking`, or empty when the program was not found. */
+  version: string;
+  /** Catalog entries of the provider that are not marked missing. Archived ones count. */
+  sessions: number;
+  /** The newest activity time among those entries (ISO), or undefined when there are none. */
+  lastUsed?: string;
+}
+
+export const NO_PROBE: ProbeState = {};
+
+/** The state after one update. */
+export function applyUpdate(state: ProbeState, update: ProbeUpdate): ProbeState {
+  const before = state[update.provider] ?? {};
+  const after = "installed" in update ? { ...before, installed: update.installed } : { ...before, version: update.version };
+  return { ...state, [update.provider]: after };
+}
+
+/** The state when the probe itself failed: every version that is still being checked becomes `unknown`, so no cell stays on `checking`. */
+export function failUnsettled(state: ProbeState): ProbeState {
+  const next: Partial<Record<Provider, ProviderProbe>> = { ...state };
+  for (const provider of INVENTORY_PROVIDERS) {
+    const probe = state[provider] ?? {};
+    if (probe.version === undefined) next[provider] = { ...probe, version: { state: "unknown" } };
+  }
+  return next;
+}
+
+function installedText(probe: ProviderProbe): string {
+  if (probe.installed === undefined) return "";
+  return probe.installed ? "yes" : "not found";
+}
+
+function versionText(probe: ProviderProbe): string {
+  const result = probe.version;
+  if (result === undefined) return "checking";
+  switch (result.state) {
+    case "version": return result.version;
+    case "unknown": return "unknown";
+    case "not-checked": return "not checked";
+    case "none": return "";
+  }
+}
+
+/** The moment an entry was last active: the same date the session list shows. */
+function activity(entry: CatalogEntry): string {
+  return entry.native?.updatedAt ?? entry.updatedAt;
+}
+
+/**
+ * One row per provider in the fixed order. The count and the last use come from the entries the screen
+ * already holds (missing ones excluded, archived ones included); nothing is read.
+ */
+export function inventoryRows(entries: readonly CatalogEntry[], state: ProbeState): InventoryRow[] {
+  return INVENTORY_PROVIDERS.map((provider) => {
+    const own = entries.filter((entry) => entry.provider === provider && !entry.missing);
+    let newest: { iso: string; time: number } | undefined;
+    for (const entry of own) {
+      const iso = activity(entry);
+      const time = Date.parse(iso);
+      if (!Number.isNaN(time) && (newest === undefined || time > newest.time)) newest = { iso, time };
+    }
+    const probe = state[provider] ?? {};
+    return { provider, installed: installedText(probe), version: versionText(probe), sessions: own.length, ...(newest !== undefined ? { lastUsed: newest.iso } : {}) };
+  });
+}

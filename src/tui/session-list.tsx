@@ -51,6 +51,8 @@ export interface SessionListProps {
   active: boolean;
   /** Present while the "Open in" menu is open. */
   menu?: MenuView;
+  /** True while another screen (the Inventory) covers the list: it draws nothing and ignores keys, but keeps its state (search, selection, scope, archived toggle). */
+  hidden?: boolean;
   onOpen: (entry: CatalogEntry) => void;
   /** `o`: the user wants the menu for this session. */
   onOpenMenu: (entry: CatalogEntry) => void;
@@ -58,6 +60,8 @@ export interface SessionListProps {
   onOpenAndQuit: (entry: CatalogEntry) => void;
   /** Shift+Enter, where the terminal reports it: open in a new tab. */
   onOpenNewTab: (entry: CatalogEntry) => void;
+  /** `i`: the user wants the Inventory screen. */
+  onInventory: () => void;
   onReload: () => void;
   onQuit: () => void;
 }
@@ -92,7 +96,7 @@ function Cells({ cells, agentTint, projectDim }: { cells: RowCells; agentTint?: 
  * The session list screen. It owns its selection, its scroll window, its search, and its keys.
  * Only the rows that fit are drawn, and every row is exactly one line.
  */
-export function SessionList({ entries, scope, height, width, home, timeZone, status, active, menu, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onReload, onQuit }: SessionListProps) {
+export function SessionList({ entries, scope, height, width, home, timeZone, status, active, menu, hidden = false, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onInventory, onReload, onQuit }: SessionListProps) {
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
@@ -183,6 +187,7 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
     else if (input === "/") setSearching(true);
     else if (input === "a") setShowArchived((shown) => !shown);
     else if (input === "s") toggleScope(current);
+    else if (input === "i") onInventory();
     else if (input === "r") onReload();
     else if (input === "q") onQuit();
   }
@@ -190,15 +195,17 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
   useInput((input, key) => {
     // `isActive` only takes effect after a render, so a key that arrives in the same tick as the one
     // that made the shell busy still reaches this handler.
-    if (!active || menu) return;
+    if (!active || menu || hidden) return;
     if (key.upArrow) select(selected - 1);
     else if (key.downArrow) select(selected + 1);
     else if (key.pageUp) select(selected - page);
     else if (key.pageDown) select(selected + page);
     else if (searching) searchKey(input, key);
     else listKey(input, key);
-  }, { isActive: active && !menu });
+  }, { isActive: active && !menu && !hidden });
 
+  // After every hook: the state above stays alive while the Inventory covers the list.
+  if (hidden) return null;
   const rows = items.slice(top, top + listHeight).map((entry) => ({ entry, parts: rowParts(entry, timeZone) }));
   const longest = longestProject(rows.map((row) => row.parts));
   const right = printable(borderRight(selected, items.length, showArchived, query, searching));

@@ -46,7 +46,7 @@ function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
   const open = vi.fn(async () => "the native open ran");
   const props: TuiProps = {
     entries: items, notices: [], reload: async (): Promise<TuiData> => ({ entries: items, notices: [] }), open,
-    prepare: env.prepare, tmux: env.tmux, openTmux: env.openTmux, iterm: { available: false, reason: "not in iTerm2" }, openIterm: async () => "the test did not expect an iTerm2 open", height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
+    prepare: env.prepare, tmux: env.tmux, openTmux: env.openTmux, iterm: { available: false, reason: "not in iTerm2" }, openIterm: async () => "the test did not expect an iTerm2 open", inventory: async () => undefined, height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
   };
   const view = render(<App {...props} />);
   const frame = (): string => view.lastFrame() ?? "";

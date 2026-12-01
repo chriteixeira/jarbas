@@ -50,7 +50,7 @@ function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
   const props: TuiProps = {
     entries: items, notices: [], reload: async (): Promise<TuiData> => ({ entries: items, notices: [] }), open,
     prepare: env.prepare, tmux: { available: false, reason: "not inside tmux" }, openTmux,
-    iterm: env.iterm, openIterm: env.openIterm, height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
+    iterm: env.iterm, openIterm: env.openIterm, inventory: async () => undefined, height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
   };
   const view = render(<App {...props} />);
   const frame = (): string => view.lastFrame() ?? "";

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
 import type { CatalogEntry } from "../catalog/catalog.js";
-import { ALT_Q, GLOBAL_SCOPE, ARROW_DOWN, ARROW_UP, BACKSPACE, CTRL_A, CTRL_R, ENTER, ESCAPE, KITTY, PAGE_DOWN, PAGE_UP, entry, press } from "../../test/tui-fixtures.js";
+import { ALT_Q, GLOBAL_SCOPE, ARROW_DOWN, ARROW_UP, BACKSPACE, CTRL_A, CTRL_R, ENTER, ESCAPE, KITTY, PAGE_DOWN, PAGE_UP, entry, press, pressUntil } from "../../test/tui-fixtures.js";
 import { NO_SELECTION } from "./details-box.js";
 import { layoutLines, screenLayout } from "./layout.js";
 import { openTargets } from "./open-targets.js";
@@ -11,8 +11,9 @@ import { cellWidth } from "./text.js";
 
 // The tests draw the whole machine unless they say otherwise, so the hint for `s` is "scoped".
 const LIST_KEYS = " enter open · o open in · / search · a archived · s scoped · ↑↓ jk move · q quit";
-const LIST_100 = " enter open · o open in · / search · a archived · s scoped · r sync · ↑↓ jk move · q quit";
-const LIST_LONG = " enter open · o open in · / search · a archived · s scoped · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
+const LIST_100 = " enter open · o open in · / search · a archived · s scoped · i inventory · ↑↓ jk move · q quit";
+const LIST_103 = " enter open · o open in · / search · a archived · s scoped · i inventory · r sync · ↑↓ jk move · q quit";
+const LIST_LONG = " enter open · o open in · / search · a archived · s scoped · i inventory · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
 const FILTER_KEYS = " enter open · o open in · / search · esc clear · ↑↓ jk move · q quit";
 const SEARCH_KEYS = " enter keep · esc clear · ↑↓ pgup pgdn move";
 const BUSY_KEYS = " ctrl+c quit";
@@ -35,7 +36,7 @@ function sessions(count: number): CatalogEntry[] {
 }
 
 function draw(props: Partial<SessionListProps> = {}) {
-  const callbacks = { onOpen: vi.fn(), onOpenMenu: vi.fn(), onOpenAndQuit: vi.fn(), onOpenNewTab: vi.fn(), onReload: vi.fn(), onQuit: vi.fn() };
+  const callbacks = { onOpen: vi.fn(), onOpenMenu: vi.fn(), onOpenAndQuit: vi.fn(), onOpenNewTab: vi.fn(), onInventory: vi.fn(), onReload: vi.fn(), onQuit: vi.fn() };
   const view = render(<SessionList entries={sessions(3)} scope={GLOBAL_VIEW} height={10} width={80} home={HOME} timeZone="UTC" status="" active {...callbacks} {...props} />);
   const frame = (): string => view.lastFrame() ?? "";
   const lines = (): string[] => frame().split("\n");
@@ -407,7 +408,7 @@ describe("key hints", () => {
   });
 
   const ARCHIVED_SHORT = " enter open · o open in · / search · a hide archived · ↑↓ jk move · q quit";
-  const ARCHIVED_LONG = " enter open · o open in · / search · a hide archived · s scoped · r sync · ↑↓ jk move · q quit";
+  const ARCHIVED_LONG = " enter open · o open in · / search · a hide archived · s scoped · i inventory · ↑↓ jk move · q quit";
   const FILTER_LONG = " enter open · o open in · / search · esc clear · a archived · s scoped · ↑↓ jk move · q quit";
 
   it.each([
@@ -428,9 +429,11 @@ describe("key hints", () => {
     expect(cellWidth(expected)).toBeLessThanOrEqual(width);
   });
 
-  it("fall back to the short movement form below 103 columns, and keep the long one from 103", () => {
+  it("drop r before i, fall back to the short movement form below 117 columns, and keep the long one from 117", () => {
     expect(draw({ width: 102 }).lines().at(-1)).toBe(LIST_100);
-    expect(draw({ width: 103 }).lines().at(-1)).toBe(LIST_LONG);
+    expect(draw({ width: 103 }).lines().at(-1)).toBe(LIST_103);
+    expect(draw({ width: 116 }).lines().at(-1)).toBe(LIST_103);
+    expect(draw({ width: 117 }).lines().at(-1)).toBe(LIST_LONG);
   });
 
   it("drop the least useful hints on a narrow terminal and never wrap", () => {
@@ -559,7 +562,7 @@ describe("SessionList navigation", () => {
     await vi.waitFor(() => {
       expect(view.selected()).toContain("Session 05");
     });
-    view.rerender(<SessionList entries={items} scope={GLOBAL_VIEW} height={8} width={80} home={HOME} timeZone="UTC" status="" active onOpen={vi.fn()} onOpenMenu={vi.fn()} onOpenAndQuit={vi.fn()} onOpenNewTab={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} />);
+    view.rerender(<SessionList entries={items} scope={GLOBAL_VIEW} height={8} width={80} home={HOME} timeZone="UTC" status="" active onOpen={vi.fn()} onOpenMenu={vi.fn()} onOpenAndQuit={vi.fn()} onOpenNewTab={vi.fn()} onInventory={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} />);
     await vi.waitFor(() => {
       expect(view.lines()).toHaveLength(8);
       expect(view.lines()[3]).toContain("Session 04");
@@ -592,7 +595,7 @@ describe("SessionList navigation", () => {
     await press(view.stdin, "j", "q", ENTER);
     expect(view.frame()).toContain(BUSY_KEYS);
     // Active again, one j moves from the first row to the second only if the earlier j was ignored.
-    view.rerender(<SessionList entries={items} scope={GLOBAL_VIEW} height={10} width={80} home={HOME} timeZone="UTC" status="" active onOpen={view.onOpen} onOpenMenu={view.onOpenMenu} onOpenAndQuit={view.onOpenAndQuit} onOpenNewTab={view.onOpenNewTab} onReload={view.onReload} onQuit={view.onQuit} />);
+    view.rerender(<SessionList entries={items} scope={GLOBAL_VIEW} height={10} width={80} home={HOME} timeZone="UTC" status="" active onOpen={view.onOpen} onOpenMenu={view.onOpenMenu} onOpenAndQuit={view.onOpenAndQuit} onOpenNewTab={view.onOpenNewTab} onInventory={view.onInventory} onReload={view.onReload} onQuit={view.onQuit} />);
     await press(view.stdin, "j");
     await vi.waitFor(() => {
       expect(view.selected()).toContain("Session 02");
@@ -971,9 +974,9 @@ describe("SessionList scope", () => {
 
   it("hints s global while scoped and s scoped while global", async () => {
     const view = draw({ entries: scopeEntries(), scope: scoped, width: 100 });
-    expect(view.lines().at(-1)).toContain("a archived · s global · r sync");
+    expect(view.lines().at(-1)).toContain("a archived · s global · i inventory");
     await press(view.stdin, "s");
-    await vi.waitFor(() => { expect(view.lines().at(-1)).toContain("a archived · s scoped · r sync"); });
+    await vi.waitFor(() => { expect(view.lines().at(-1)).toContain("a archived · s scoped · i inventory"); });
   });
 
   it("switches between the scope folder and the whole machine with s", async () => {
@@ -1153,5 +1156,71 @@ describe("SessionList scope", () => {
       const view = draw({ entries: scopeEntries(), scope: scoped, width, height: 24 });
       for (const line of view.lines()) expect(cellWidth(line)).toBeLessThanOrEqual(width);
     }
+  });
+});
+
+describe("SessionList inventory key", () => {
+  /** The list as `draw` makes it, drawn again with `props`: the marker step of the tests below. */
+  function active(view: ReturnType<typeof draw>, props: Partial<SessionListProps> = {}) {
+    view.rerender(<SessionList entries={sessions(3)} scope={GLOBAL_VIEW} height={10} width={80} home={HOME} timeZone="UTC" status="" active onOpen={view.onOpen} onOpenMenu={view.onOpenMenu} onOpenAndQuit={view.onOpenAndQuit} onOpenNewTab={view.onOpenNewTab} onInventory={view.onInventory} onReload={view.onReload} onQuit={view.onQuit} {...props} />);
+  }
+
+  it("asks for the Inventory on i", async () => {
+    const view = draw();
+    await press(view.stdin, "i");
+    await vi.waitFor(() => { expect(view.onInventory).toHaveBeenCalledOnce(); });
+  });
+
+  it("takes i as text while searching, and does not ask for the Inventory", async () => {
+    const view = draw({ entries: [entry({ title: "Fix it" }), entry({ title: "Other" })] });
+    await press(view.stdin, "/", "i", "t");
+    await vi.waitFor(() => { expect(view.lines().at(-2)).toBe("/it_"); });
+    expect(view.onInventory).not.toHaveBeenCalled();
+  });
+
+  it.each([["Ctrl+A", CTRL_A], ["Alt+Q", ALT_Q], ["a paste of ii", "ii"], ["I", "I"]])("does not ask for the Inventory on %s", async (_name, key) => {
+    const view = draw();
+    await press(view.stdin, key, "j");
+    // `j` moving the selection is the marker that the key before it was handled.
+    await vi.waitFor(() => { expect(view.selected()).toContain("Session 02"); });
+    expect(view.onInventory).not.toHaveBeenCalled();
+  });
+
+  it("ignores i while the menu is open", async () => {
+    const menu = { targets: openTargets({ available: false, reason: "not inside tmux" }, { available: false, reason: "not in iTerm2" }), onPick: vi.fn(), onClose: vi.fn() };
+    const view = draw({ menu, height: 14 });
+    await press(view.stdin, "i");
+    // Without the menu the list takes keys again: `j` moving the selection shows the earlier `i` was ignored, not queued.
+    active(view, { height: 14 });
+    await pressUntil(view.stdin, "j", () => { expect(view.selected()).not.toContain("Session 01"); });
+    expect(view.onInventory).not.toHaveBeenCalled();
+  });
+
+  it("ignores i while the shell is busy", async () => {
+    const view = draw({ active: false });
+    await press(view.stdin, "i");
+    active(view);
+    await pressUntil(view.stdin, "j", () => { expect(view.selected()).not.toContain("Session 01"); });
+    expect(view.onInventory).not.toHaveBeenCalled();
+  });
+
+  it("draws nothing and ignores every key while hidden, and shows the same list again, with the same state, when it is shown", async () => {
+    const view = draw({ entries: sessions(6), height: 12 });
+    await press(view.stdin, "/", "S", "e", ENTER, "a", "j", "j");
+    await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/search: Se.*archived shown.*3\/6/); });
+    const before = view.frame();
+    const hiddenProps = { entries: sessions(6), height: 12 };
+    active(view, { ...hiddenProps, hidden: true });
+    await vi.waitFor(() => { expect(view.frame().trim()).toBe(""); });
+    await press(view.stdin, "i", "q", "r", ENTER, "j", "/");
+    active(view, hiddenProps);
+    await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/search: Se.*archived shown.*3\/6/); });
+    expect(view.lines().find((line) => line.startsWith("│ > "))).toBe(before.split("\n").find((line) => line.startsWith("│ > ")));
+    // The list takes keys again, and none of the hidden ones was kept: `j` is a move (4/6), not text in a search that `/` would have opened.
+    await pressUntil(view.stdin, "j", () => { expect(view.lines()[0]).toMatch(/search: Se.*archived shown.*[45]\/6/); });
+    expect(view.onInventory).not.toHaveBeenCalled();
+    expect(view.onQuit).not.toHaveBeenCalled();
+    expect(view.onReload).not.toHaveBeenCalled();
+    expect(view.onOpen).not.toHaveBeenCalled();
   });
 });

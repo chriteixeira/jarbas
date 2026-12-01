@@ -13,7 +13,7 @@ function start(reload: TuiProps["reload"], quitWaitMs?: number) {
     <App
       entries={items} notices={[]} reload={reload} open={async () => ""} prepare={async () => ({ refusal: "x" })}
       tmux={{ available: false, reason: "not inside tmux" }} openTmux={async () => ""}
-      iterm={{ available: false, reason: "not in iTerm2" }} openIterm={async () => ""}
+      iterm={{ available: false, reason: "not in iTerm2" }} openIterm={async () => ""} inventory={async () => undefined}
       height={8} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} quitWaitMs={quitWaitMs}
     />,
   );

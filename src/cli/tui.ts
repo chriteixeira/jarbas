@@ -1,6 +1,11 @@
 import { homedir } from "node:os";
 import type { Command } from "commander";
 import { canonicalProject } from "../catalog/catalog.js";
+import type { Provider } from "../catalog/catalog.js";
+import { consentOf } from "../config/config.js";
+import { runVersionCheck } from "../inventory/check.js";
+import { INVENTORY_PROVIDERS, createInventoryProbe } from "../inventory/probe.js";
+import type { InventoryProbe } from "../inventory/probe.js";
 import { DETECT_TIMEOUT_MS, createOpener, createPreparer, describeOutcome, exitCodeFor, runGuarded } from "../launch/open.js";
 import type { LauncherDeps } from "../launch/open.js";
 import { OSASCRIPT_PATH, createItermOpener, itermAvailability } from "../launch/iterm.js";
@@ -59,6 +64,22 @@ async function detectIterm(context: CliContext): Promise<{ iterm: ItermAvailabil
 }
 
 /**
+ * The Inventory screen's checks. The consent is read from the config every time the screen opens, so a
+ * grant or revoke made since the start is honoured. A config that cannot be read means no consent: nothing is started.
+ */
+function createInventory(context: CliContext, command: Command): InventoryProbe {
+  return createInventoryProbe({
+    listers: context.listers,
+    detectTimeoutMs: context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS,
+    granted: async () => {
+      const { discovery } = await context.config(command).read();
+      return new Set<Provider>(INVENTORY_PROVIDERS.filter((provider) => consentOf(discovery, provider) === "granted"));
+    },
+    checkVersion: (program, signal) => runVersionCheck(program, { spawnProcess: context.deps.versionSpawn, signal }),
+  });
+}
+
+/**
  * `mirante tui`, also what bare `mirante` runs on a terminal: syncs the same way `list` does, then
  * shows the session list until the user quits. The list shows the sessions of the folder it was started
  * in and everything below it, `--path` picks another folder, `--global` the whole machine. The sync is global either way. Sync notices go to the status line, never to stderr,
@@ -87,6 +108,7 @@ export function registerTui(program: Command, context: CliContext): void {
       const { iterm, selfWords } = await detectIterm(context);
       const result = await (context.deps.runTui ?? runTui)({
         ...(await load(false)), reload: () => load(true), open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
+        inventory: createInventory(context, command),
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),
       });

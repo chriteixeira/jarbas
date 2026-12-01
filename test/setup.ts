@@ -1,4 +1,5 @@
 import { afterEach, expect, vi } from "vitest";
+import { spawnVersion } from "../src/inventory/spawn.js";
 import { spawnOsascript } from "../src/launch/osascript-spawn.js";
 import { spawnNative } from "../src/launch/spawn.js";
 import { spawnTmux } from "../src/launch/tmux-spawn.js";
@@ -79,10 +80,19 @@ vi.mock("../src/launch/osascript-spawn.js", () => ({
   }),
 }));
 
+// And for the Inventory screen: the one module that starts `<program> --version` is replaced, so a test
+// that forgets to inject a fake version spawn fails before any `claude`, `codex`, or `opencode` can start.
+vi.mock("../src/inventory/spawn.js", () => ({
+  spawnVersion: vi.fn(() => {
+    throw new Error("Tests must inject a fake version spawn: a real --version check is never started.");
+  }),
+}));
+
 afterEach(() => {
   expect(vi.mocked(spawnCodex), "a test reached the real codex spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnOpencode), "a test reached the real opencode spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnNative), "a test reached the real launch spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnTmux), "a test reached the real tmux spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnOsascript), "a test reached the real osascript spawn").not.toHaveBeenCalled();
+  expect(vi.mocked(spawnVersion), "a test reached the real version spawn").not.toHaveBeenCalled();
 });

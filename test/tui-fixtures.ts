@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { vi } from "vitest";
 import { render as inkRender } from "ink";
 import type { ReactElement } from "react";
 import type { CatalogEntry } from "../src/catalog/catalog.js";
@@ -60,6 +61,24 @@ export const KITTY = {
   ctrlR: "\u001B[114;5u",
   altQ: "\u001B[113;3u",
 } as const;
+
+/**
+ * Writes `key` and keeps writing it, every poll, until `check` stops throwing. For a key that follows a state change the screen
+ * drew (a status text, a menu or screen that opened or closed, the shell becoming free): Ink subscribes a screen's keys in a passive
+ * effect, which can run after the frame is written, so a key sent as soon as the frame shows can be lost (deterministic when it is
+ * written from inside the commit). Use it only for keys that are harmless to repeat, and with a `check` that is true as soon as one
+ * of them was handled, so the key is not written again.
+ */
+export async function pressUntil(stdin: { write: (data: string) => void }, key: string, check: () => void): Promise<void> {
+  await vi.waitFor(() => {
+    try {
+      check();
+    } catch (error) {
+      stdin.write(key);
+      throw error;
+    }
+  }, { timeout: 3000, interval: 50 });
+}
 
 /** Writes each key and waits after it, longer after a lone Escape. */
 export async function press(stdin: { write: (data: string) => void }, ...keys: string[]): Promise<void> {

@@ -154,6 +154,63 @@ describe("runOpencode", () => {
       expect(children[0]?.signals).toEqual(["SIGTERM"]);
     });
 
+    it("takes a smaller cap from `maxOutputBytes`: the child is stopped one byte over it and output of exactly the cap is kept", async () => {
+      const over = run({ stdout: Buffer.alloc(101, 0x61), hang: true }, { graceMs: 20, maxOutputBytes: 100 });
+      await expect(over.result).rejects.toMatchObject({ code: "E_PROTOCOL" });
+      expect(over.children[0]?.signals).toEqual(["SIGTERM"]);
+      expect((await run({ stdout: Buffer.alloc(100, 0x61) }, { maxOutputBytes: 100 }).result).stdout).toHaveLength(100);
+    });
+
+    describe("with a signal", () => {
+      it("starts nothing when it is already aborted, and fails with E_ABORTED", async () => {
+        const controller = new AbortController();
+        controller.abort();
+        const { result, calls, hook } = run({ stdout: "{}" }, { signal: controller.signal });
+        await expect(result).rejects.toMatchObject({ code: "E_ABORTED", message: "opencode run was cancelled" });
+        expect(calls).toEqual([]);
+        expect(hook.live.size).toBe(0);
+      });
+
+      it("stops a live child on abort: SIGTERM at once, SIGKILL one grace later when it ignores SIGTERM, then E_ABORTED", async () => {
+        vi.useFakeTimers();
+        try {
+          const controller = new AbortController();
+          const { result, children } = run({ hang: true, ignoreTerm: true }, { signal: controller.signal, deadlineMs: 60_000 });
+          const settled = result.catch((error: unknown) => error);
+          await vi.advanceTimersByTimeAsync(10);
+          expect(children[0]?.signals).toEqual([]);
+          controller.abort();
+          expect(children[0]?.signals).toEqual(["SIGTERM"]);
+          await vi.advanceTimersByTimeAsync(GRACE_MS);
+          expect(children[0]?.signals).toEqual(["SIGTERM", "SIGKILL"]);
+          await vi.advanceTimersByTimeAsync(GRACE_MS);
+          expect(await settled).toMatchObject({ code: "E_ABORTED" });
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("fails with E_ABORTED as soon as a child that dies on SIGTERM has gone, and releases the guard", async () => {
+        const controller = new AbortController();
+        const { result, children, hook } = run({ hang: true }, { signal: controller.signal, deadlineMs: 60_000 });
+        expect(hook.live.size).toBe(3);
+        controller.abort();
+        await expect(result).rejects.toMatchObject({ code: "E_ABORTED" });
+        expect(children[0]?.signals).toEqual(["SIGTERM"]);
+        expect(hook.live.size).toBe(0);
+      });
+
+      it("ignores an abort that comes after the run has ended, and takes its listener off the signal", async () => {
+        const controller = new AbortController();
+        const remove = vi.spyOn(controller.signal, "removeEventListener");
+        const { result, children } = run({ stdout: "{}" }, { signal: controller.signal });
+        expect(await result).toEqual({ code: 0, stdout: "{}" });
+        expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+        controller.abort();
+        expect(children[0]?.signals).toEqual([]);
+      });
+    });
+
     it("accepts output of exactly the cap", async () => {
       const { stdout } = await run({ stdout: Buffer.alloc(MAX_OUTPUT_BYTES, 0x61) }).result;
       expect(stdout).toHaveLength(MAX_OUTPUT_BYTES);

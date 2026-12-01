@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HINT_DROP_ORDER, fitHints, hintItems, hintText } from "./hints.js";
+import { HINT_DROP_ORDER, fitHints, hintItems, hintText, inventoryHintItems } from "./hints.js";
 import type { HintState } from "./hints.js";
 import { cellWidth } from "./text.js";
 
@@ -7,7 +7,7 @@ const list: HintState = { active: true, menu: false, searching: false, query: ""
 
 describe("hintItems", () => {
   it("lists the list keys, with enter open and o open in first and q quit last", () => {
-    expect(hintText(hintItems(list))).toBe(" enter open · o open in · / search · a archived · s global · r sync · ↑↓ jk pgup pgdn g/G move · q quit");
+    expect(hintText(hintItems(list))).toBe(" enter open · o open in · / search · a archived · s global · i inventory · r sync · ↑↓ jk pgup pgdn g/G move · q quit");
   });
 
   it("says hide archived while archived sessions are shown", () => {
@@ -16,7 +16,7 @@ describe("hintItems", () => {
 
   it("adds how to clear a kept search", () => {
     expect(hintText(hintItems({ ...list, query: "log" }))).toBe(
-      " enter open · o open in · / search · esc clear · a archived · s global · r sync · ↑↓ jk pgup pgdn g/G move · q quit",
+      " enter open · o open in · / search · esc clear · a archived · s global · i inventory · r sync · ↑↓ jk pgup pgdn g/G move · q quit",
     );
   });
 
@@ -45,9 +45,11 @@ describe("hintItems", () => {
     }
   });
 
-  it("drops r, then s, then a, and only then the movement hint, then o", () => {
+  it("drops r, then i, then s, then a, and only then the movement hint, then o", () => {
     const rank = (key: string): number => HINT_DROP_ORDER.indexOf(key);
-    expect(rank("r")).toBeLessThan(rank("s"));
+    expect(rank("r")).toBeLessThan(rank("i"));
+    expect(rank("i")).toBe(rank("r") + 1);
+    expect(rank("i")).toBeLessThan(rank("s"));
     expect(rank("s")).toBeLessThan(rank("a"));
     expect(rank("a")).toBeLessThan(rank("↑↓ jk"));
     expect(rank("↑↓ jk")).toBeLessThan(rank("o"));
@@ -68,6 +70,25 @@ describe("hintItems", () => {
   });
 });
 
+describe("inventoryHintItems", () => {
+  it("lists i back, esc back, and q quit, as one fixed line", () => {
+    expect(hintText(inventoryHintItems())).toBe(" i back · esc back · q quit");
+  });
+
+  it("uses each key once, because the line is keyed by it, and only keys that have a drop rank", () => {
+    const keys = inventoryHintItems().map((item) => item.keys);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const key of keys) expect(HINT_DROP_ORDER).toContain(key);
+  });
+
+  it("fits whole from 27 columns, and drops i first, then esc, keeping q quit last", () => {
+    expect(cellWidth(hintText(inventoryHintItems()))).toBe(27);
+    expect(hintText(fitHints(inventoryHintItems(), 27))).toBe(" i back · esc back · q quit");
+    expect(hintText(fitHints(inventoryHintItems(), 26))).toBe(" esc back · q quit");
+    expect(hintText(fitHints(inventoryHintItems(), 17))).toBe(" q quit");
+  });
+});
+
 describe("fitHints", () => {
   const WIDTHS = [0, 20, 40, 60, 79, 80, 100];
   const modes: Record<string, { state: HintState; expected: string[] }> = {
@@ -80,7 +101,7 @@ describe("fitHints", () => {
         " enter open · o open in · / search · ↑↓ jk move · q quit",
         " enter open · o open in · / search · a archived · ↑↓ jk move · q quit",
         " enter open · o open in · / search · a archived · s global · ↑↓ jk move · q quit",
-        " enter open · o open in · / search · a archived · s global · r sync · ↑↓ jk move · q quit",
+        " enter open · o open in · / search · a archived · s global · i inventory · ↑↓ jk move · q quit",
       ],
     },
     "archived shown": {
@@ -92,7 +113,7 @@ describe("fitHints", () => {
         " enter open · o open in · / search · ↑↓ jk move · q quit",
         " enter open · o open in · / search · a hide archived · ↑↓ jk move · q quit",
         " enter open · o open in · / search · a hide archived · ↑↓ jk move · q quit",
-        " enter open · o open in · / search · a hide archived · s global · r sync · ↑↓ jk move · q quit",
+        " enter open · o open in · / search · a hide archived · s global · i inventory · ↑↓ jk move · q quit",
       ],
     },
     "kept search": {
@@ -143,17 +164,25 @@ describe("fitHints", () => {
     });
   });
 
-  it("uses the long movement form when the whole line fits, exactly 103 cells in the list", () => {
-    const line = " enter open · o open in · / search · a archived · s global · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
-    expect(cellWidth(line)).toBe(103);
-    expect(hintText(fitHints(hintItems(list), 103))).toBe(line);
-    expect(hintText(fitHints(hintItems(list), 102))).toContain("↑↓ jk move");
+  it("uses the long movement form when the whole line fits, exactly 117 cells in the list", () => {
+    const line = " enter open · o open in · / search · a archived · s global · i inventory · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
+    expect(cellWidth(line)).toBe(117);
+    expect(hintText(fitHints(hintItems(list), 117))).toBe(line);
+    expect(hintText(fitHints(hintItems(list), 116))).toContain("↑↓ jk move");
   });
 
-  it("keeps the short movement form while the short line fits: 89 cells in the list", () => {
-    const line = " enter open · o open in · / search · a archived · s global · r sync · ↑↓ jk move · q quit";
-    expect(cellWidth(line)).toBe(89);
-    expect(hintText(fitHints(hintItems(list), 89))).toBe(line);
+  it("keeps the short movement form while the short line fits: 103 cells in the list", () => {
+    const line = " enter open · o open in · / search · a archived · s global · i inventory · r sync · ↑↓ jk move · q quit";
+    expect(cellWidth(line)).toBe(103);
+    expect(hintText(fitHints(hintItems(list), 103))).toBe(line);
+  });
+
+  it("drops r before i: at 94 columns the list line has i inventory and no r sync", () => {
+    const line = " enter open · o open in · / search · a archived · s global · i inventory · ↑↓ jk move · q quit";
+    expect(cellWidth(line)).toBe(94);
+    expect(hintText(fitHints(hintItems(list), 94))).toBe(line);
+    expect(hintText(fitHints(hintItems(list), 102))).toBe(line);
+    expect(hintText(fitHints(hintItems(list), 93))).not.toContain("inventory");
   });
 
   it("drops r first and keeps the movement hint at 80 columns: the line is exactly 80 cells", () => {
@@ -173,8 +202,8 @@ describe("fitHints", () => {
   });
 
   it("says scoped instead of global while the list shows the whole machine", () => {
-    expect(hintText(hintItems({ ...list, scoped: false }))).toContain("a archived · s scoped · r sync");
-    expect(hintText(hintItems(list))).toContain("a archived · s global · r sync");
+    expect(hintText(hintItems({ ...list, scoped: false }))).toContain("a archived · s scoped · i inventory · r sync");
+    expect(hintText(hintItems(list))).toContain("a archived · s global · i inventory · r sync");
   });
 
   it("has no s hint while searching, in the menu, or while busy, because s is text or off there", () => {
@@ -183,22 +212,24 @@ describe("fitHints", () => {
     }
   });
 
-  it("falls back to the short form before dropping anything, then drops r, s, a, movement, and quit last", () => {
+  it("falls back to the short form before dropping anything, then drops r, i, s, a, movement, and quit last", () => {
     const full = hintItems({ ...list, query: "log", showArchived: true });
     const seen: string[][] = [];
-    for (let width = 120; width >= 0; width -= 1) {
+    for (let width = 140; width >= 0; width -= 1) {
       const keys = fitHints(full, width).map((item) => item.keys);
       if (JSON.stringify(seen.at(-1)) !== JSON.stringify(keys)) seen.push(keys);
     }
-    expect(seen.map((keys) => keys.length)).toEqual([9, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+    expect(seen.map((keys) => keys.length)).toEqual([10, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
     expect(seen[0]).toContain("↑↓ jk pgup pgdn g/G");
     expect(seen[1]).toContain("↑↓ jk");
     expect(seen[2]).not.toContain("r");
-    expect(seen[3]).not.toContain("s");
-    expect(seen[4]).not.toContain("a");
-    expect(seen[4]).toContain("↑↓ jk");
-    expect(seen[5]).not.toContain("↑↓ jk");
-    expect(seen[6]).not.toContain("o");
+    expect(seen[2]).toContain("i");
+    expect(seen[3]).not.toContain("i");
+    expect(seen[4]).not.toContain("s");
+    expect(seen[5]).not.toContain("a");
+    expect(seen[5]).toContain("↑↓ jk");
+    expect(seen[6]).not.toContain("↑↓ jk");
+    expect(seen[7]).not.toContain("o");
     expect(seen.at(-2)).toEqual(["q"]);
     expect(seen.at(-3)).toEqual(["enter", "q"]);
   });

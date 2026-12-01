@@ -12,6 +12,7 @@ import { createCodexLister } from "../providers/codex/lister.js";
 import { createOpencodeLister } from "../providers/opencode/lister.js";
 import type { ResumeCommand } from "../launch/command.js";
 import type { ChildOutcome } from "../launch/spawn.js";
+import type { VersionSpawn } from "../inventory/check.js";
 import type { OsascriptSpawn } from "../launch/iterm.js";
 import type { SelfInvocation } from "../launch/self-command.js";
 import type { TmuxSpawn } from "../launch/tmux.js";
@@ -48,6 +49,8 @@ export interface CliDeps extends CatalogDeps {
   launchSpawn?: (command: ResumeCommand) => ChildOutcome;
   /** Starts tmux for the tmux open targets. Defaults to `spawnTmux`; tests inject a fake. */
   tmuxSpawn?: TmuxSpawn;
+  /** Starts `<program> --version` for the Inventory screen. Defaults to the inventory's spawn module; tests inject a fake. */
+  versionSpawn?: VersionSpawn;
   /** The environment: `PATH` for finding tmux, `TMUX` and `TMUX_PANE` for the tmux targets. Defaults to `process.env`; tests inject their own. */
   env?: NodeJS.ProcessEnv;
   /** Starts osascript for the iTerm2 open targets. Defaults to `spawnOsascript`; tests inject a fake. */

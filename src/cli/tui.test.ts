@@ -9,6 +9,9 @@ import { encodePayload } from "../launch/native-payload.js";
 import type { SelfInvocation } from "../launch/self-command.js";
 import type { ChildOutcome } from "../launch/spawn.js";
 import type { SessionLister } from "../providers/types.js";
+import type { ProbeUpdate } from "../inventory/probe.js";
+import type { VersionSpawn } from "../inventory/check.js";
+import { scriptedOpencode } from "../../test/fake-opencode.js";
 import type { TuiProps } from "../tui/app.js";
 import type { TuiResult } from "../tui/result.js";
 import { entryArgs } from "./program.js";
@@ -513,5 +516,80 @@ describe("mirante tui, scope", () => {
 
   it("has no --here option", async () => {
     await expect(run({ runTui: vi.fn(), isTerminal: () => true }, "tui", "--here")).rejects.toThrow("unknown option '--here'");
+  });
+});
+
+describe("mirante tui, inventory", () => {
+  const PATHS = { "claude-code": CLAUDE, codex: "/opt/mirante-test/bin/codex", opencode: "/opt/mirante-test/bin/opencode" } as const;
+  const listers = (found: readonly (keyof typeof PATHS)[] = ["claude-code", "codex", "opencode"]): SessionLister[] =>
+    (Object.keys(PATHS) as (keyof typeof PATHS)[]).map((provider) => ({
+      provider, detect: async () => (found.includes(provider) ? { cli: "found" as const, path: PATHS[provider] } : { cli: "not-found" as const }),
+      list: async () => ({ sessions: [], skipped: 0 }),
+    }));
+  const VERSIONS: Record<string, string> = { [CLAUDE]: "2.1.150 (Claude Code)\n", [PATHS.codex]: "codex-cli 0.167.2\n", [PATHS.opencode]: "opencode v2.4.2\n" };
+
+  /** A fake version spawn that records what it was asked to start and answers from `VERSIONS`. Nothing is started. */
+  function fakeVersions() {
+    const calls: { command: string; args: string[] }[] = [];
+    const versionSpawn: VersionSpawn = (command, args) => {
+      calls.push({ command, args });
+      return scriptedOpencode(() => ({ stdout: VERSIONS[command] ?? "", code: 0 })).spawnProcess(command, args);
+    };
+    return { calls, versionSpawn };
+  }
+
+  /** Runs the screen's inventory once and returns what it reported. */
+  async function runInventory(screen: TuiProps) {
+    const updates: ProbeUpdate[] = [];
+    await screen.inventory((update) => { updates.push(update); }, new AbortController().signal);
+    const version = (provider: string): ProbeUpdate | undefined => updates.find((update) => update.provider === provider && "version" in update);
+    return { updates, version };
+  }
+
+  async function probe(found: readonly (keyof typeof PATHS)[] = ["claude-code", "codex", "opencode"]) {
+    const fake = fakeVersions();
+    const screen = await openTui({ versionSpawn: fake.versionSpawn, listers: listers(found) });
+    return { ...fake, screen, ...(await runInventory(screen)) };
+  }
+
+  it("passes the screen an inventory that checks the version of every found provider with consent, through the injected spawn", async () => {
+    await grant();
+    const { calls, version, updates } = await probe();
+    expect(calls.map((call) => call.command).sort()).toEqual(Object.values(PATHS).sort());
+    expect(calls.every((call) => call.args.length === 1 && call.args[0] === "--version")).toBe(true);
+    expect(version("claude-code")).toEqual({ provider: "claude-code", version: { state: "version", version: "2.1.150" } });
+    expect(version("codex")).toEqual({ provider: "codex", version: { state: "version", version: "0.167.2" } });
+    expect(version("opencode")).toEqual({ provider: "opencode", version: { state: "version", version: "2.4.2" } });
+    expect(JSON.stringify(updates)).not.toContain("/opt/mirante-test");
+  });
+
+  it("starts nothing for a provider that is not found", async () => {
+    await grant();
+    const { calls, version } = await probe(["codex"]);
+    expect(calls.map((call) => call.command)).toEqual([PATHS.codex]);
+    expect(version("claude-code")).toEqual({ provider: "claude-code", version: { state: "none" } });
+  });
+
+  it("starts nothing without consent: before any answer, after a decline, and for the providers that have none", async () => {
+    const none = await probe();
+    expect(none.calls).toEqual([]);
+    expect(none.version("codex")).toEqual({ provider: "codex", version: { state: "not-checked" } });
+
+    await run({}, "config", "consent", "grant", "codex");
+    await run({}, "config", "consent", "revoke", "claude-code");
+    const partial = await probe();
+    expect(partial.calls.map((call) => call.command)).toEqual([PATHS.codex]);
+    expect(partial.version("claude-code")).toEqual({ provider: "claude-code", version: { state: "not-checked" } });
+    expect(partial.version("opencode")).toEqual({ provider: "opencode", version: { state: "not-checked" } });
+  });
+
+  it("reads the consent again every time the screen opens, so a revoke made since the start is honoured", async () => {
+    await grant();
+    const first = await probe(["codex"]);
+    expect(first.calls).toHaveLength(1);
+    await run({}, "config", "consent", "revoke", "codex");
+    const again = await runInventory(first.screen);
+    expect(first.calls).toHaveLength(1);
+    expect(again.version("codex")).toEqual({ provider: "codex", version: { state: "not-checked" } });
   });
 });

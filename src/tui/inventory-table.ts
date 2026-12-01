@@ -1,0 +1,51 @@
+import type { InventoryRow } from "../inventory/rows.js";
+import { AGENT_WIDTH, GAP, agentLabel } from "./row.js";
+import { DATE_WIDTH, formatDate } from "./date.js";
+import { cellWidth, fit, printable } from "./text.js";
+
+export const HEADER = { agent: "Agent", installed: "Installed", version: "Version", sessions: "Sessions", lastUsed: "Last used" } as const;
+
+/** The widest fixed text of the Installed column is `not found` (9 cells), also the width of its label. */
+const INSTALLED_WIDTH = 9;
+const SESSIONS_WIDTH = cellWidth(HEADER.sessions);
+/** The Version column takes what is left of the line, up to this many cells (a pre-release such as `0.168.0-alpha.12` fits). */
+const MAX_VERSION_WIDTH = 20;
+const FIXED_WIDTH = AGENT_WIDTH + INSTALLED_WIDTH + SESSIONS_WIDTH + DATE_WIDTH + 4 * GAP.length;
+
+/** Cells of the Version column for a line `width` cells wide. */
+export function versionWidth(width: number): number {
+  return Math.max(0, Math.min(MAX_VERSION_WIDTH, width - FIXED_WIDTH));
+}
+
+interface Cells {
+  agent: string;
+  installed: string;
+  version: string;
+  sessions: string;
+  lastUsed: string;
+}
+
+/** One line of the table, every column cut or padded to its width, the whole line cut to `width` and trailing spaces removed. Never longer than `width`, so it never wraps. */
+function line(cells: Cells, width: number): string {
+  const text = [
+    fit(cells.agent, AGENT_WIDTH),
+    fit(cells.installed, INSTALLED_WIDTH),
+    fit(cells.version, versionWidth(width)),
+    fit(cells.sessions.padStart(SESSIONS_WIDTH), SESSIONS_WIDTH),
+    fit(cells.lastUsed, DATE_WIDTH, false),
+  ].join(GAP);
+  return fit(text.trimEnd(), width, false);
+}
+
+/** The column header line. */
+export function headerLine(width: number): string {
+  return line({ agent: HEADER.agent, installed: HEADER.installed, version: HEADER.version, sessions: HEADER.sessions, lastUsed: HEADER.lastUsed }, width);
+}
+
+/** One provider's line. The date is in `timeZone` (default: the system zone), like the session list's. */
+export function rowLine(row: InventoryRow, width: number, timeZone?: string): string {
+  return line({
+    agent: printable(agentLabel(row.provider)), installed: row.installed, version: printable(row.version),
+    sessions: String(row.sessions), lastUsed: row.lastUsed === undefined ? "" : formatDate(row.lastUsed, timeZone),
+  }, width);
+}

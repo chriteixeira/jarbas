@@ -20,6 +20,7 @@ Status: alpha. The package is private and is not published to npm.
 
 - Discovery of Claude Code, Codex, and OpenCode sessions, with consent asked once per provider. OpenCode support is experimental: it passes the automated tests but has not been run against a real OpenCode yet.
 - A full-screen session list with search and a details panel.
+- An Inventory screen (`i`) that shows, for Claude Code, Codex, and OpenCode, whether the program is installed, its version, how many sessions Mirante knows, and the last use. It is read-only and stores nothing.
 - Open a session in place, open it and quit Mirante, open it in a new tmux window or split, or in a new iTerm2 tab or window.
 - Labels: rename a session and archive or unarchive it.
 - Metadata only. Mirante does not copy conversation content.
@@ -67,6 +68,7 @@ The first time, run `mirante sync`. It asks for your consent for each provider, 
 | `o` | Open the "Open in" menu (here, here and quit, tmux window or split, iTerm2 tab or window) |
 | `a` | Show or hide archived sessions |
 | `s` | Switch between the folder and all sessions. The search and the archived toggle stay |
+| `i` | Open the Inventory screen. `i` or Escape goes back to the list as it was |
 | `r` | Sync and reload the list, also in manual sync mode |
 | `q`, Ctrl+C | Quit. While `r` is syncing, Ctrl+C waits up to 6 seconds for the write to finish; press it again to quit at once. |
 
@@ -124,7 +126,7 @@ Relative paths are resolved from the directory where you run the command.
 - Mirante stores metadata only: session ID, project path, title, times, git branch, and session file size. It does not copy conversation content.
 - The title comes from the provider. It can be your own `/rename` title or one the provider generated from the conversation. A title that repeats the first prompt is dropped. This check is a heuristic, not a proof. OpenCode gives no first prompt to compare with, so its titles are stored as OpenCode reports them.
 - It reads a provider's sessions only after you consent for that provider. Revoking consent keeps the entries already in the catalog. Use `mirante config consent revoke --purge` (it deletes only entries that discovery added, never the ones you added with `mirante add`) or `mirante remove <id>` to delete them.
-- It starts these programs, always by absolute path with an argument list and no shell: the native CLI (`claude`, `codex`, or `opencode`), `codex app-server` during Codex discovery, `opencode --version` and `opencode api ... --standalone` during OpenCode discovery and before opening an OpenCode session, `tmux` for the tmux targets, and `/usr/bin/osascript` for the iTerm2 targets. It never adds permission flags.
+- It starts these programs, always by absolute path with an argument list and no shell: the native CLI (`claude`, `codex`, or `opencode`), `codex app-server` during Codex discovery, `opencode --version` and `opencode api ... --standalone` during OpenCode discovery and before opening an OpenCode session, `tmux` for the tmux targets, and `/usr/bin/osascript` for the iTerm2 targets. The Inventory screen also runs `<program> --version` for each found native CLI whose provider you gave consent to, and for no other. It never adds permission flags.
 - Before it opens a Claude Code or OpenCode session it asks the provider whether the session still exists, and refuses only when the provider says it does not. For OpenCode it also refuses when `opencode --version` shows the program is not version 2 or newer, and otherwise runs `opencode api session.get --standalone`. This check runs for any catalog entry of that provider, including one you added with `mirante add` or kept after revoking consent without `--purge`, because opening the session starts that CLI anyway. A timeout or a failure to start does not block the open. Nothing from the answer is stored.
 - It never edits a native CLI's config. Mirante runs no server and leaves no port open, and it runs no background daemon. Every OpenCode `api` and `--session` call has `--standalone` (only `opencode --version`, which runs first, does not), so its own private server lives only for the duration of one command and OpenCode's background service is never started. OpenCode may create or update its own database and log files, and its first 2.x start can upgrade a 1.x database. A version 1 `opencode` gets a notice and is not listed.
 - Mirante creates `~/.mirante/` with mode 0700 and writes its files with mode 0600. If the default directory is yours and has group or other permissions, the next write tightens it to 0700. A directory you choose with `--catalog` or `--config` is never changed.

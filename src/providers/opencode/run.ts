@@ -21,13 +21,14 @@ export interface OpencodeProcess {
 }
 export type SpawnFn = (command: string, args: string[]) => OpencodeProcess;
 
-export type OpencodeErrorCode = "E_SPAWN" | "E_VERSION" | "E_EXIT" | "E_TIMEOUT" | "E_PROTOCOL";
+export type OpencodeErrorCode = "E_SPAWN" | "E_VERSION" | "E_EXIT" | "E_TIMEOUT" | "E_PROTOCOL" | "E_ABORTED";
 const MESSAGES: Record<OpencodeErrorCode, string> = {
   E_SPAWN: "opencode could not be started",
   E_VERSION: "opencode is not version 2 or newer",
   E_EXIT: "opencode exited with an error",
   E_TIMEOUT: "opencode did not answer in time",
   E_PROTOCOL: "opencode sent an unusable reply",
+  E_ABORTED: "opencode run was cancelled",
 };
 
 /**
@@ -50,6 +51,13 @@ export interface OpencodeOptions {
   graceMs?: number;
   /** Where the handlers that kill a live child (exit, SIGHUP, SIGTERM) are registered (default: process). */
   processHook?: GuardHook;
+  /** The most stdout bytes read before the child is stopped and the reply counts as unusable (default: `MAX_OUTPUT_BYTES`). */
+  maxOutputBytes?: number;
+  /**
+   * Cancels the run. Already aborted: nothing is started and the call fails with `E_ABORTED`. Aborted while the child
+   * lives: the normal stop sequence (SIGTERM, one grace period, SIGKILL, one more) and `E_ABORTED`. Nothing sets it by default.
+   */
+  signal?: AbortSignal;
 }
 
 export interface RunOptions extends OpencodeOptions {
@@ -79,8 +87,8 @@ function start(options: RunOptions, args: string[]): OpencodeProcess {
   }
 }
 
-/** Collects stdout up to `MAX_OUTPUT_BYTES`. `onOverflow` is called once when the cap is passed. */
-function collect(stdout: Readable, onOverflow: () => void): () => string {
+/** Collects stdout up to `maxBytes`. `onOverflow` is called once when the cap is passed. */
+function collect(stdout: Readable, maxBytes: number, onOverflow: () => void): () => string {
   const chunks: Buffer[] = [];
   let bytes = 0;
   let overflowed = false;
@@ -88,7 +96,7 @@ function collect(stdout: Readable, onOverflow: () => void): () => string {
     if (overflowed) return;
     const piece = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
     bytes += piece.length;
-    if (bytes > MAX_OUTPUT_BYTES) { overflowed = true; chunks.length = 0; onOverflow(); return; }
+    if (bytes > maxBytes) { overflowed = true; chunks.length = 0; onOverflow(); return; }
     chunks.push(piece);
   });
   stdout.on("error", () => undefined);
@@ -98,18 +106,19 @@ function collect(stdout: Readable, onOverflow: () => void): () => string {
 /**
  * Runs one `opencode` command and resolves with its exit code and stdout. stderr is drained and
  * discarded, never read. A live child is guarded (`guardChild`) so it cannot outlive Mirante. When the
- * deadline passes, or stdout grows past `MAX_OUTPUT_BYTES`, the child gets SIGTERM, then SIGKILL after
+ * deadline passes, or stdout grows past `MAX_OUTPUT_BYTES` (or `maxOutputBytes`), the child gets SIGTERM, then SIGKILL after
  * one grace period, and the call fails after at most one more: the worst case is `deadlineMs` plus two
  * grace periods. It settles when the child has exited and stdout has ended, but never waits longer than
  * `DRAIN_MS` for the end: a grandchild that keeps the pipes open (OpenCode's private server, say) must
  * not turn a good reply into a timeout, so the streams are destroyed and what was read is used. The
  * child is not started in its own process group: that would keep the terminal's Ctrl+C from reaching it
  * during `mirante sync`, and `guardChild` does not cover SIGINT. Fails with a fixed `OpencodeError`, or
- * `ProviderUnavailableError` when the program does not exist.
+ * `ProviderUnavailableError` when the program does not exist. An optional `signal` cancels the run, see `RunOptions`.
  */
 export function runOpencode(options: RunOptions, args: string[]): Promise<RunResult> {
   const graceMs = options.graceMs ?? GRACE_MS;
   return new Promise<RunResult>((resolve, reject) => {
+    if (options.signal?.aborted) throw new OpencodeError("E_ABORTED"); // Nothing is started.
     const child = start(options, args); // A throw here rejects the promise.
     const release = guardChild(child, options.processHook ?? process);
     const timers = new Set<NodeJS.Timeout>();
@@ -123,6 +132,7 @@ export function runOpencode(options: RunOptions, args: string[]): Promise<RunRes
     const settle = (finish: () => void): void => {
       if (settled) return;
       settled = true;
+      options.signal?.removeEventListener("abort", onAbort);
       release();
       clearTimers();
       finish();
@@ -145,6 +155,7 @@ export function runOpencode(options: RunOptions, args: string[]): Promise<RunRes
         timers.add(setTimeout(finish, graceMs));
       }, graceMs));
     };
+    function onAbort(): void { stop(new OpencodeError("E_ABORTED")); }
     const onExit = (code: number | null): void => {
       if (exited) return;
       exited = true;
@@ -152,11 +163,12 @@ export function runOpencode(options: RunOptions, args: string[]): Promise<RunRes
       clearTimers(); // Nothing is left to signal, and the deadline no longer applies.
       if (failure || ended) finish(); else timers.add(setTimeout(finish, DRAIN_MS));
     };
-    const output = collect(child.stdout, () => { stop(new OpencodeError("E_PROTOCOL")); });
+    const output = collect(child.stdout, options.maxOutputBytes ?? MAX_OUTPUT_BYTES, () => { stop(new OpencodeError("E_PROTOCOL")); });
     child.stdout.on("end", () => { ended = true; if (exited) finish(); });
     child.stderr.on("error", () => undefined);
     child.stderr.resume(); // Drained and discarded. stderr can quote input and is never read.
     timers.add(setTimeout(() => { stop(new OpencodeError("E_TIMEOUT")); }, options.deadlineMs));
+    options.signal?.addEventListener("abort", onAbort, { once: true });
     // An error after we sent a signal is about the signal, not about starting the child. A second error event is harmless: settling happens once.
     child.on("error", (error) => { if (!signalled && !exited) settle(() => { reject(spawnFailure(error)); }); });
     child.on("exit", onExit);
