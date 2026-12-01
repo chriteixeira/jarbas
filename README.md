@@ -123,17 +123,21 @@ Relative paths are resolved from the directory where you run the command.
 
 ## Privacy and safety
 
-- Mirante stores metadata only: session ID, project path, title, times, git branch, and session file size. It does not copy conversation content.
-- The title comes from the provider. It can be your own `/rename` title or one the provider generated from the conversation. A title that repeats the first prompt is dropped. This check is a heuristic, not a proof. OpenCode gives no first prompt to compare with, so its titles are stored as OpenCode reports them.
-- It reads a provider's sessions only after you consent for that provider. Revoking consent keeps the entries already in the catalog. Use `mirante config consent revoke --purge` (it deletes only entries that discovery added, never the ones you added with `mirante add`) or `mirante remove <id>` to delete them.
-- It starts these programs, always by absolute path with an argument list and no shell: the native CLI (`claude`, `codex`, or `opencode`), `codex app-server` during Codex discovery, `opencode --version` and `opencode api ... --standalone` during OpenCode discovery and before opening an OpenCode session, `tmux` for the tmux targets, and `/usr/bin/osascript` for the iTerm2 targets. The Inventory screen also runs `<program> --version` for each found native CLI whose provider you gave consent to, and for no other (each provider's consent text names this run). It never adds permission flags.
-- Before it opens a Claude Code or OpenCode session it asks the provider whether the session still exists, and refuses only when the provider says it does not. For OpenCode it also refuses when `opencode --version` shows the program is not version 2 or newer, and otherwise runs `opencode api session.get --standalone`. This check runs for any catalog entry of that provider, including one you added with `mirante add` or kept after revoking consent without `--purge`, because opening the session starts that CLI anyway. A timeout or a failure to start does not block the open. Nothing from the answer is stored.
-- It never edits a native CLI's config. Mirante runs no server and leaves no port open, and it runs no background daemon. Every OpenCode `api` and `--session` call has `--standalone` (only `opencode --version`, which runs first, does not), so its own private server lives only for the duration of one command and OpenCode's background service is never started. OpenCode may create or update its own database and log files, and its first 2.x start can upgrade a 1.x database. A version 1 `opencode` gets a notice and is not listed.
-- Mirante creates `~/.mirante/` with mode 0700 and writes its files with mode 0600. If the default directory is yours and has group or other permissions, the next write tightens it to 0700. A directory you choose with `--catalog` or `--config` is never changed.
-- Writes use a lock file next to the data file (`catalog.json.lock`). It records the process ID and the time. A lock left by a process that is gone, or created before the machine last booted, is replaced on its own. A lock held by a running process is never taken. If a command says the catalog is locked and no Mirante is running, delete that lock file. In the UI a lock or a config or catalog that cannot be used shows a short fixed line on the status line (`Sync skipped: ... Run mirante sync`), never a path; `mirante sync` and `mirante list` print the full message with the path. A lock path that is not a regular file is never opened or removed. The next write removes leftover temporary files of an unfinished write once they are a minute old.
-- The first iTerm2 target makes macOS ask for Automation permission. Allow it in System Settings, Privacy & Security, Automation.
-- A new iTerm2 tab does not carry your shell environment, only `PATH`.
-- The iTerm2 targets are off over ssh.
+- **Metadata only.** Mirante stores the session ID, project folder, title, times, git branch, and session file size. It never copies conversation content.
+- **Titles come from the provider.** A title that repeats your first prompt is dropped. This check is a best effort, not a proof. OpenCode titles are stored as OpenCode reports them.
+- **Consent first.** Mirante reads a provider's sessions only after you consent for that provider. `mirante config consent revoke` withdraws it. Add `--purge` to also delete the entries that discovery added.
+- **Programs it starts.** The native CLI, to open a session, list sessions (`codex app-server`, `opencode api`), or read its version. `tmux` and `/usr/bin/osascript` for the tmux and iTerm2 targets. Always by absolute path, with an argument list, without a shell, and without added permission flags.
+- **A check before opening.** A Claude Code or OpenCode session that the provider says no longer exists is not opened.
+- **Your setup stays untouched.** Mirante never edits a native CLI's config. It runs no server and no background daemon, and leaves no port open. OpenCode itself may create or upgrade its own database when Mirante starts it.
+- **Private files.** `~/.mirante/` is created with mode 0700 and its files with mode 0600.
+
+## Known limitations
+
+- **A new iTerm2 tab or window gets only your `PATH`, not the rest of your shell environment.** If you rely on variables such as `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `ANTHROPIC_BASE_URL`, `AWS_PROFILE`, or a proxy setting, a session opened there does not see them. It may not be found, or it may run with a different account, endpoint, or config folder. Open the session in the same terminal in that case.
+- A new tmux window or split gets the tmux server's environment, which can differ from the pane you started Mirante in.
+- The request for a new iTerm2 tab (project folder, session ID, and `PATH`) is visible in the process list to other users of the same machine.
+- The first iTerm2 target makes macOS ask for Automation permission. Allow it in System Settings, Privacy & Security, Automation. The iTerm2 targets are off over ssh.
+- If a command says the catalog is locked and no Mirante is running, delete the lock file it names.
 
 ## Files
 
