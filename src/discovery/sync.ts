@@ -1,6 +1,7 @@
 import os from "node:os";
 import { catalogEntrySchema, nativeSchema, projectPathSchema } from "../catalog/catalog.js";
 import type { CatalogEntry, Provider, SessionCatalog, Transaction, TransactionContext } from "../catalog/catalog.js";
+import { raceTimeout, TIMED_OUT } from "../process/within.js";
 import { canonicalIfExists, isInside } from "../storage/paths.js";
 import { ProviderUnavailableError, ProviderUnsupportedError } from "../providers/types.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../providers/types.js";
@@ -100,14 +101,10 @@ export function passesFilters(projectPath: string, rules: FilterRules): boolean 
 /** Mirante's own timeout. Its message is fixed text, so it is safe to print. */
 class TimeoutError extends Error {}
 
-async function withTimeout<T>(promise: Promise<T>, milliseconds: number, message: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new TimeoutError(message)), milliseconds); });
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
+async function withTimeout<T>(task: () => Promise<T>, milliseconds: number, message: string): Promise<T> {
+  const result = await raceTimeout(task, milliseconds);
+  if (result === TIMED_OUT) throw new TimeoutError(message);
+  return result;
 }
 
 const PLAIN_TOKEN = /^[A-Za-z0-9_.-]{1,40}$/;
@@ -149,7 +146,7 @@ async function listAndCanonicalise(lister: SessionLister): Promise<Listed> {
 async function listOne(lister: SessionLister, timeoutMs: number): Promise<Listed | SyncFailure | Unavailable | Unsupported> {
   const provider = lister.provider;
   try {
-    return await withTimeout(listAndCanonicalise(lister), timeoutMs, `${provider} listing timed out after ${timeoutMs} ms`);
+    return await withTimeout(() => listAndCanonicalise(lister), timeoutMs, `${provider} listing timed out after ${timeoutMs} ms`);
   } catch (error) {
     if (error instanceof ProviderUnavailableError) return { provider, unavailable: true };
     if (error instanceof ProviderUnsupportedError) return { provider, unsupported: error.message };
@@ -173,7 +170,7 @@ async function resolveRules(options: SyncOptions, timeoutMs: number): Promise<Fi
     ]);
     return { include, exclude, tempRoots };
   };
-  return withTimeout(build(), timeoutMs, `resolving project filters timed out after ${timeoutMs} ms`);
+  return withTimeout(build, timeoutMs, `resolving project filters timed out after ${timeoutMs} ms`);
 }
 
 type Native = NonNullable<CatalogEntry["native"]>;

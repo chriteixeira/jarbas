@@ -5,7 +5,7 @@ import type { DiscoveryConfig } from "../config/config.js";
 import { consentQuestion, consentText, isYes } from "../discovery/consent.js";
 import { NO_COUNTS, syncCatalog } from "../discovery/sync.js";
 import type { SyncCounts, SyncFailure, SyncOutcome, SyncWarning } from "../discovery/sync.js";
-import { DETECT_TIMEOUT_MS } from "../launch/open.js";
+import { DETECT_TIMEOUT_MS, detectWithTimeout } from "../launch/open.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
 import { LockedError } from "../storage/lock-file.js";
 import type { CliContext } from "./context.js";
@@ -79,16 +79,8 @@ function formatReport(report: ProviderReport): string {
 
 /** The detected `cli` of one lister. A detection that throws or takes longer than `timeoutMs` counts as not found. */
 async function detectOne(lister: SessionLister, timeoutMs: number): Promise<Detected> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<CliDetection>((resolve) => { timer = setTimeout(() => { resolve({ cli: "not-found" }); }, timeoutMs); });
-  try {
-    const detection = await Promise.race([Promise.resolve().then(() => lister.detect()), timeout]);
-    return { lister, cli: detection.cli };
-  } catch {
-    return { lister, cli: "not-found" };
-  } finally {
-    clearTimeout(timer);
-  }
+  const detection = await detectWithTimeout(() => lister.detect(), timeoutMs);
+  return { lister, cli: detection.cli };
 }
 
 function detectAll(context: CliContext, listers: SessionLister[]): Promise<Detected[]> {

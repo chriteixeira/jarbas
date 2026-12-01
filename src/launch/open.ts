@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { constants as osConstants } from "node:os";
 import path from "node:path";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
+import { within } from "../process/within.js";
 import { ProviderUnsupportedError } from "../providers/types.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
 import { CLI_NAMES, REFUSALS, resumeCommand } from "./command.js";
@@ -97,28 +98,7 @@ export async function isExistingDirectory(directory: string): Promise<boolean> {
 
 /** Runs one detection under a timeout. A throw or a timeout counts as not found. */
 export async function detectWithTimeout(detect: () => Promise<CliDetection>, timeoutMs: number): Promise<CliDetection> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<CliDetection>((resolve) => { timer = setTimeout(() => { resolve({ cli: "not-found" }); }, timeoutMs); });
-  try {
-    return await Promise.race([Promise.resolve().then(detect), timeout]);
-  } catch {
-    return { cli: "not-found" };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** Runs one existence check under a timeout. Resolves with the answer only when the provider gave one in time; a throw or a timeout is undefined (unknown). */
-export async function existsWithTimeout<T = boolean>(check: () => Promise<T>, timeoutMs: number): Promise<T | undefined> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined); }, timeoutMs); });
-  try {
-    return await Promise.race([Promise.resolve().then(check), timeout]);
-  } catch {
-    return undefined;
-  } finally {
-    clearTimeout(timer);
-  }
+  return (await within(detect, timeoutMs)) ?? { cli: "not-found" };
 }
 
 /** What the provider's existence check allows: go on, refuse because the session is gone, or refuse because the program is not usable. */
@@ -142,7 +122,7 @@ async function askExists(check: () => Promise<boolean>): Promise<boolean | "unsu
 async function verdictOf(lister: SessionLister | undefined, entry: CatalogEntry, timeoutMs: number): Promise<Verdict> {
   const check = lister?.exists?.bind(lister);
   if (check === undefined) return "go-on";
-  const answer = await existsWithTimeout(() => askExists(() => check(entry.nativeSessionId, entry.projectPath)), timeoutMs);
+  const answer = await within(() => askExists(() => check(entry.nativeSessionId, entry.projectPath)), timeoutMs);
   if (answer === "unsupported") return "unsupported";
   return answer === false ? "gone" : "go-on";
 }

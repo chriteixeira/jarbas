@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { within } from "../../process/within.js";
 import { ProviderUnsupportedError } from "../types.js";
 import { isOpencodeId } from "./id.js";
 import { OpencodeError, runOpencode } from "./run.js";
@@ -82,20 +83,6 @@ export interface ExistsBudget {
   now?: () => number;
 }
 
-/** Resolves with the promise's value, or undefined when `milliseconds` pass first. A late failure of the promise is dropped. */
-async function within<T>(promise: Promise<T>, milliseconds: number): Promise<T | undefined> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined); }, Math.max(0, milliseconds)); });
-  promise.catch(() => undefined);
-  try {
-    return await Promise.race([promise, timeout]);
-  } catch {
-    return undefined;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /**
  * `checkOpencodeSession` with one clock for everything that can take time: finding the program (`find`),
  * the version check, the lookup, and the kill graces. The processes get what is left of the budget after
@@ -108,7 +95,7 @@ export async function checkOpencodeSessionWithin(find: () => Promise<OpencodeOpt
   const graceMs = budget.graceMs ?? EXISTS_GRACE_MS;
   const processMs = (budget.totalMs ?? EXISTS_WORST_CASE_MS) - 2 * graceMs;
   const started = now();
-  const options = await within(find(), processMs);
+  const options = await within(find, processMs);
   const left = processMs - (now() - started);
   if (options === undefined || left <= 0) return "unknown";
   return checkOpencodeSession({ ...options, graceMs }, id, left, now);

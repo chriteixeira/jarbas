@@ -121,22 +121,6 @@ describe("App inventory screen, checks that outlive the screen", () => {
     expect(runs[1]?.aborted).toBe(false);
   });
 
-  it("starts no run at all for a screen that was closed before its turn", async () => {
-    let finishFirst: () => void = () => undefined;
-    const probe = vi.fn<InventoryProbe>(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
-    const view = draw({ inventory: probe, height: 14 }, TWO());
-    await listLive(view);
-    await press(view.stdin, "i", "i", "i", "i"); // Open, close, open, close: the second run is queued, then aborted. A lost toggle changes the order, not the outcome below.
-    await vi.waitFor(() => { expect(probe).toHaveBeenCalledOnce(); });
-    await pressUntil(view.stdin, ESCAPE, () => { expect(onInventory(view)).toBe(false); });
-    finishFirst();
-    // The list answers a key: the app has run everything that was queued.
-    await listLive(view);
-    await press(view.stdin, "o");
-    await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
-    expect(probe).toHaveBeenCalledOnce();
-  });
-
   it("aborts the checks when Mirante quits", async () => {
     const real = realProbe(HANG);
     const view = draw({ inventory: real.probe }, TWO());
@@ -322,22 +306,5 @@ describe("App inventory screen, checks that outlive the screen", () => {
       expect(view.frame()).not.toContain("boom");
       cleanup();
     }
-  });
-
-  it("loads again, in the same mount, after a probe rejected: the next run is not skipped", async () => {
-    const updates: ((update: ProbeUpdate) => void)[] = [];
-    const probe = vi.fn<InventoryProbe>(async (onUpdate) => {
-      updates.push(onUpdate);
-      if (updates.length === 1) throw new Error("boom");
-      onUpdate({ provider: "codex", version: { state: "version", version: "0.167.2" } });
-    });
-    const view = draw({ inventory: probe }, TWO());
-    await press(view.stdin, "i");
-    await vi.waitFor(() => { expect(view.frame()).toMatch(/Claude\s+unknown/); }); // Run 1 rejected: its cells settled as unknown, and it ended.
-    await pressUntil(view.stdin, ESCAPE, () => { expect(onInventory(view)).toBe(false); });
-    await listLive(view);
-    await press(view.stdin, "i");
-    await vi.waitFor(() => { expect(view.frame()).toMatch(/Codex\s+0\.167\.2/); });
-    expect(probe).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,6 +1,6 @@
-import type { GuardHook } from "../launch/child-guard.js";
-import { runOpencode } from "../providers/opencode/run.js";
-import type { SpawnFn } from "../providers/opencode/run.js";
+import type { GuardHook } from "../process/child-guard.js";
+import { runBounded } from "../process/run-bounded.js";
+import type { SpawnFn } from "../process/run-bounded.js";
 import { spawnVersion } from "./spawn.js";
 import { parseVersion } from "./version.js";
 
@@ -36,14 +36,14 @@ export interface VersionCheckOptions {
  * Runs `<command> --version` once and returns the version it printed, or undefined for anything else:
  * a program that could not be started, a non-zero exit, a timeout, too much output, or no readable
  * version. The reason is never kept, and neither are the output and the program path. `command` is the
- * absolute path that detection found. The run itself is `runOpencode` (deadline, output cap, kill
- * escalation, `guardChild`, stderr drained and discarded), with the inventory's own spawn module; that
- * runner's error texts name OpenCode but are never shown here.
+ * absolute path that detection found. The run itself is `runBounded` (deadline, output cap, kill
+ * escalation, `guardChild`, stderr drained and discarded), with the inventory's own spawn module; the
+ * runner's errors are never shown here.
  */
 export async function runVersionCheck(command: string, options: VersionCheckOptions = {}): Promise<string | undefined> {
   try {
     const spawnProcess = options.spawnProcess ?? ((program: string) => spawnVersion(program));
-    const { code, stdout } = await runOpencode({
+    const { code, stdout } = await runBounded({
       command, spawnProcess, deadlineMs: VERSION_DEADLINE_MS, graceMs: options.graceMs ?? VERSION_GRACE_MS,
       maxOutputBytes: VERSION_MAX_BYTES, processHook: options.processHook, signal: options.signal,
     }, ["--version"]);

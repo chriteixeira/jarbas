@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { OpencodeProcess } from "../providers/opencode/run.js";
+import type { BoundedProcess } from "../process/run-bounded.js";
 
 /**
  * The only place that starts a program for the inventory, and it starts exactly one thing: `<program>
@@ -12,7 +12,7 @@ import type { OpencodeProcess } from "../providers/opencode/run.js";
  * directory Mirante runs from. stdin is closed, stdout and stderr are pipes (the caller caps stdout and
  * discards stderr), and the environment is inherited unchanged.
  */
-export function spawnVersion(command: string): OpencodeProcess {
+export function spawnVersion(command: string): BoundedProcess {
   if (!path.isAbsolute(command)) throw new Error("spawnVersion needs the absolute path of the program");
   return spawn(command, ["--version"], { stdio: ["ignore", "pipe", "pipe"], cwd: homedir() });
 }

@@ -9,7 +9,7 @@ import { ProviderUnsupportedError } from "../providers/types.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
 import { REFUSALS } from "./command.js";
 import type { ResumeCommand } from "./command.js";
-import { createOpener, createPreparer, describeOutcome, detectWithTimeout, existsWithTimeout, exitCodeFor, isLaunchRequest, OPEN_TEXTS, runGuarded } from "./open.js";
+import { createOpener, createPreparer, describeOutcome, detectWithTimeout, exitCodeFor, isLaunchRequest, OPEN_TEXTS, runGuarded } from "./open.js";
 import type { Handoff, LauncherDeps } from "./open.js";
 import type { ChildOutcome } from "./spawn.js";
 
@@ -504,17 +504,5 @@ describe("the session existence check", () => {
     const line = await setup({ listers: withExists(async () => false) }).open(entry({ nativeSessionId: "secret-session", projectPath: "/work/private-project" }));
     expect(line).not.toContain("secret-session");
     expect(line).not.toContain("private-project");
-  });
-});
-
-describe("existsWithTimeout", () => {
-  it("returns the answer when it is in time", async () => {
-    expect(await existsWithTimeout(async () => true, 50)).toBe(true);
-    expect(await existsWithTimeout(async () => false, 50)).toBe(false);
-  });
-
-  it("returns undefined (unknown) on a throw or a timeout", async () => {
-    expect(await existsWithTimeout(async () => { throw new Error("x"); }, 50)).toBeUndefined();
-    expect(await existsWithTimeout(() => new Promise<boolean>(() => undefined), 10)).toBeUndefined();
   });
 });

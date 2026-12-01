@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { OpencodeProcess } from "./run.js";
+import type { BoundedProcess } from "../../process/run-bounded.js";
 
 /**
  * The only place that starts `opencode` for listing or for the exists check (`src/launch/spawn.ts` is
@@ -14,7 +14,7 @@ import type { OpencodeProcess } from "./run.js";
  * by the start. stdin is closed (`ignore`): OpenCode's private server is tied to the command's own life,
  * not to anything Mirante holds. The environment is inherited unchanged.
  */
-export function spawnOpencode(command: string, args: string[]): OpencodeProcess {
+export function spawnOpencode(command: string, args: string[]): BoundedProcess {
   if (!path.isAbsolute(command)) throw new Error("spawnOpencode needs the absolute path of the program");
   return spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], cwd: homedir() });
 }

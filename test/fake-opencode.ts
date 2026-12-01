@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import type { OpencodeProcess, SpawnFn } from "../src/providers/opencode/run.js";
+import type { BoundedProcess, SpawnFn } from "../src/process/run-bounded.js";
 
 /**
  * A scripted stand-in for the `opencode` program: PassThrough streams and an EventEmitter. Nothing is
@@ -35,7 +35,7 @@ export class FakeOpencodeChild extends EventEmitter {
     return true;
   }
 
-  asProcess(): OpencodeProcess { return this as unknown as OpencodeProcess; }
+  asProcess(): BoundedProcess { return this as unknown as BoundedProcess; }
 }
 
 /** What one scripted call does. Unset fields mean: print nothing, exit 0. */

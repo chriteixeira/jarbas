@@ -1,7 +1,7 @@
 import { StringDecoder } from "node:string_decoder";
 import type { Readable, Writable } from "node:stream";
-import { guardChild } from "../../launch/child-guard.js";
-import type { GuardHook } from "../../launch/child-guard.js";
+import { guardChild } from "../../process/child-guard.js";
+import type { GuardHook } from "../../process/child-guard.js";
 import { isMissing } from "../../storage/errors.js";
 import { ProviderUnavailableError } from "../types.js";
 import { spawnCodex } from "./spawn.js";

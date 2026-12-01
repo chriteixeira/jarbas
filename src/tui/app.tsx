@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useApp, useInput, useWindowSize } from "ink";
 import type { CatalogEntry } from "../catalog/catalog.js";
-import type { Handoff, OpenSession, PrepareOpen } from "../launch/open.js";
-import type { ItermAvailability, ItermMode, OpenInIterm } from "../launch/iterm.js";
-import type { OpenInTmux, TmuxAvailability, TmuxMode } from "../launch/tmux.js";
-import { VERSION_STOP_WAIT_MS } from "../inventory/check.js";
-import { applyUpdate, failUnsettled, inventoryRows, NO_PROBE } from "../inventory/rows.js";
-import type { ProbeState } from "../inventory/rows.js";
+import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch/open.js";
+import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
+import type { OpenInTmux, TmuxAvailability } from "../launch/tmux.js";
+import { within } from "../process/within.js";
+import { inventoryRows } from "../inventory/rows.js";
 import type { InventoryProbe } from "../inventory/probe.js";
 import { InventoryScreen } from "./inventory-screen.js";
 import { newTabTarget, openTargets } from "./open-targets.js";
@@ -15,6 +14,7 @@ import type { TuiResult } from "./result.js";
 import { startingView } from "./scope.js";
 import type { ScopeStart } from "./scope.js";
 import { SessionList } from "./session-list.js";
+import { useInventoryProbe } from "./use-inventory-probe.js";
 
 /** What the screen shows: the catalog entries and the notices from the sync that loaded them. */
 export interface TuiData {
@@ -60,14 +60,6 @@ export interface TuiProps extends TuiData {
  */
 export const QUIT_WAIT_MS = 6000;
 
-/** Resolves when `task` settles or after `milliseconds`, whichever comes first. `task` must not reject. */
-function settledWithin(task: Promise<void>, milliseconds: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, milliseconds);
-    void task.then(() => { clearTimeout(timer); resolve(); });
-  });
-}
-
 export const STATUS = {
   syncing: "Syncing...",
   opening: "Opening...",
@@ -104,20 +96,9 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
   // Set and cleared with the menu state, synchronously. Keys that arrive in the same tick as `o` still
   // reach the list's handlers, which would act on a list that the menu has taken over.
   const menuRef = useRef<MenuState | undefined>(undefined);
-  // The Inventory screen. The list stays mounted under it (hidden), so its search, selection, scope, and
-  // archived toggle are as they were when it closes. The ref is set with the state, in the same tick, so a
-  // key that arrives right after `i` does not reach a list that the Inventory has taken over.
-  const [inventoryOpen, setInventoryOpen] = useState(false);
-  const inventoryRef = useRef(false);
-  // What the probe has reported since the screen opened. It is replaced on every open.
-  const [probe, setProbe] = useState<ProbeState>(NO_PROBE);
-  // Counts the opens and closes. A result of an earlier run is dropped: it must not touch the screen of a later one.
-  const probeRun = useRef(0);
-  // The run in flight, and the end of the last run. Closing the screen aborts it. A reopen starts only after the
-  // aborted run has settled, so at most one run is ever alive (three live children, a bounded number of process
-  // listeners), and the terminal is never handed over while a `--version` child started by Mirante is still alive.
-  const probeAbort = useRef<AbortController | undefined>(undefined);
-  const probeRunning = useRef<Promise<void>>(Promise.resolve());
+  // The Inventory screen and its checks. The list stays mounted under the screen (hidden), so its search, selection,
+  // scope, and archived toggle are as they were when it closes. See `useInventoryProbe` for the same-tick flag and the one-run rule.
+  const probe = useInventoryProbe(inventory);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
   // Set and checked synchronously by open and sync. `active` only changes after a render, so two
@@ -139,11 +120,11 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
       return;
     }
     quitting.current = true;
-    void settledWithin(pending, quitWaitMs ?? QUIT_WAIT_MS).then(() => { exit(); });
+    void within(() => pending, quitWaitMs ?? QUIT_WAIT_MS).then(() => { exit(); });
   }
 
   /** True while the "Open in" menu or the Inventory has taken over the list, so the list's own callbacks do nothing. */
-  const blocked = (): boolean => menuRef.current !== undefined || inventoryRef.current;
+  const blocked = (): boolean => menuRef.current !== undefined || probe.shownNow();
 
   function showMenu(next: MenuState | undefined): void {
     menuRef.current = next;
@@ -154,62 +135,31 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
     if (key.ctrl && input === "c") quit();
   });
 
-  /** Aborts the inventory checks, if any. Safe to call twice. */
-  function abortProbe(): void {
-    probeAbort.current?.abort();
-    probeAbort.current = undefined;
-  }
-
-  /**
-   * Aborts the inventory checks and waits, for at most `VERSION_STOP_WAIT_MS`, until they have ended. Called before the
-   * terminal is handed over or Mirante exits with a command: no `--version` child started by Mirante may be alive then.
-   * It never rejects (the run's promise has a catch).
-   */
-  async function stopProbe(): Promise<void> {
-    abortProbe();
-    await settledWithin(probeRunning.current, VERSION_STOP_WAIT_MS);
-  }
-
-  // Unmounting (quit) aborts what is still running, so no check outlives the screen.
-  useEffect(() => () => { probeAbort.current?.abort(); }, []);
-
   const handoff: Handoff = async (run) => {
     if (quitting.current) throw new Error("Mirante is quitting");
-    await stopProbe();
+    await probe.stop(); // No inventory child may be alive when the terminal is handed over.
     if (quitting.current) throw new Error("Mirante is quitting");
     await suspendTerminal(run);
   };
 
-  async function openEntry(entry: CatalogEntry): Promise<void> {
-    if (working.current) return;
-    working.current = true;
-    setBusy(STATUS.opening);
-    try {
-      setStatus(await open(entry, handoff));
-    } finally {
-      working.current = false;
-      setBusy(undefined);
-    }
-  }
-
-  /** Checks the open, then leaves Ink with the command. The CLI starts it once the terminal is free. */
-  async function openAndQuit(entry: CatalogEntry): Promise<void> {
+  /**
+   * The one open flow, for every target. Busy guard first (`working` is set in the same tick, so a second key that
+   * arrives before a render opens nothing). "Here" checks and opens inside `open`; every other target runs the same checks
+   * (`prepare`) and then its own last step (`launch`). A refusal is the status as it is. Nothing starts after a quit.
+   * Leaving Mirante keeps the shell busy: nothing may draw after `exit`.
+   */
+  async function openTarget(id: OpenTargetId, entry: CatalogEntry): Promise<void> {
     if (working.current) return;
     working.current = true;
     setBusy(STATUS.opening);
     let leaving = false;
     try {
-      const prepared = await prepare(entry);
-      if ("refusal" in prepared) {
-        setStatus(prepared.refusal);
+      if (id === "here") {
+        setStatus(await open(entry, handoff));
       } else {
-        await stopProbe(); // No inventory child may be alive when the terminal is handed over.
-        if (!quitting.current) {
-          // Nothing may draw after this: Ink unmounts at once and the CLI takes the terminal.
-          leaving = true;
-          quitting.current = true;
-          exit({ launch: prepared } satisfies TuiResult);
-        }
+        const prepared = await prepare(entry);
+        if ("refusal" in prepared) setStatus(prepared.refusal);
+        else leaving = await launch(id, entry, prepared);
       }
     } finally {
       if (!leaving) {
@@ -219,94 +169,50 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
     }
   }
 
-  /**
-   * Checks the open like the others, then asks tmux for a new window or split. The terminal stays with
-   * Mirante and the list stays on screen, so there is no handoff and nothing to wait for but tmux.
-   */
-  async function openInTmux(entry: CatalogEntry, mode: TmuxMode): Promise<void> {
-    if (working.current) return;
-    working.current = true;
-    setBusy(STATUS.opening);
-    try {
-      const prepared = await prepare(entry);
-      if ("refusal" in prepared) setStatus(prepared.refusal);
-      else if (!quitting.current) setStatus(await openTmux(prepared.command, mode));
-    } finally {
-      working.current = false;
-      setBusy(undefined);
+  /** What each target does once its checks passed. True when Mirante is leaving, so the shell stays busy. */
+  async function launch(id: Exclude<OpenTargetId, "here">, entry: CatalogEntry, prepared: LaunchRequest): Promise<boolean> {
+    if (id === "here-quit") {
+      // Leaves Ink with the command; the CLI starts it once the terminal is free.
+      await probe.stop(); // No inventory child may be alive when the terminal is handed over.
+      if (quitting.current) return false;
+      // Nothing may draw after this: Ink unmounts at once and the CLI takes the terminal.
+      quitting.current = true;
+      exit({ launch: prepared } satisfies TuiResult);
+      return true;
     }
-  }
-
-  /**
-   * Checks the open like the others, then asks iTerm2 (through osascript) for a new tab or window that
-   * runs `mirante open-native`. As with tmux the terminal stays with Mirante and the list stays on screen.
-   */
-  async function openInIterm(entry: CatalogEntry, mode: ItermMode): Promise<void> {
-    if (working.current) return;
-    working.current = true;
-    setBusy(STATUS.opening);
-    try {
-      const prepared = await prepare(entry);
-      if ("refusal" in prepared) setStatus(prepared.refusal);
-      else if (!quitting.current) {
-        const { command } = prepared;
-        setStatus(await openIterm({ cwd: command.cwd, provider: entry.provider, id: entry.nativeSessionId, cliPath: command.command }, mode));
-      }
-    } finally {
-      working.current = false;
-      setBusy(undefined);
-    }
-  }
-
-  /** Starts one target for one entry: the menu's pick and the list's direct keys both come here. */
-  function start(id: OpenTargetId, entry: CatalogEntry): void {
+    // The tmux and iTerm2 targets keep the terminal with Mirante and the list on screen: no handoff, nothing to wait for but the other program.
+    if (quitting.current) return false;
+    const { command } = prepared;
     switch (id) {
-      case "here": void openEntry(entry); break;
-      case "here-quit": void openAndQuit(entry); break;
-      case "tmux-window": void openInTmux(entry, "window"); break;
-      case "tmux-split": void openInTmux(entry, "split"); break;
-      case "iterm-tab": void openInIterm(entry, "tab"); break;
-      case "iterm-window": void openInIterm(entry, "window"); break;
+      case "tmux-window": setStatus(await openTmux(command, "window")); break;
+      case "tmux-split": setStatus(await openTmux(command, "split")); break;
+      case "iterm-tab":
+      case "iterm-window":
+        setStatus(await openIterm({ cwd: command.cwd, provider: entry.provider, id: entry.nativeSessionId, cliPath: command.command }, id === "iterm-tab" ? "tab" : "window"));
+        break;
     }
+    return false;
   }
 
   function pick(target: OpenTarget): void {
     const open = menuRef.current;
     if (!open) return;
     showMenu(undefined);
-    start(target.id, open.entry);
+    void openTarget(target.id, open.entry);
   }
 
   /** Shift+Enter: the first available new-tab target, or a fixed status when there is none. */
   function openNewTab(entry: CatalogEntry): void {
     if (blocked() || working.current) return;
     const target = newTabTarget(openTargets(tmux, iterm));
-    if (target) start(target.id, entry);
+    if (target) void openTarget(target.id, entry);
     else setStatus(STATUS.noNewTab);
   }
 
   /** `i`: opens the Inventory screen and starts its checks. Off while the menu is open or the shell is busy. */
   function openInventory(): void {
-    if (inventoryRef.current || menuRef.current || working.current) return;
-    inventoryRef.current = true;
-    probeRun.current += 1;
-    const run = probeRun.current;
-    setProbe(NO_PROBE);
-    setInventoryOpen(true);
-    const controller = new AbortController();
-    probeAbort.current = controller;
-    const { signal } = controller;
-    // After the previous run has ended. A probe that throws (or rejects) leaves no unhandled rejection; its cells become `unknown`.
-    probeRunning.current = probeRunning.current
-      .then(() => (signal.aborted ? undefined : inventory((update) => { if (probeRun.current === run) setProbe((state) => applyUpdate(state, update)); }, signal)))
-      .catch(() => { if (probeRun.current === run) setProbe(failUnsettled); });
-  }
-
-  function closeInventory(): void {
-    inventoryRef.current = false;
-    probeRun.current += 1; // Drops the results that are still on their way.
-    abortProbe(); // Stops the checks that are still running, and starts none that has not started.
-    setInventoryOpen(false);
+    if (menuRef.current || working.current) return;
+    probe.show();
   }
 
   async function reloadAndShow(): Promise<void> {
@@ -342,18 +248,18 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
         status={busy ?? status}
         active={busy === undefined}
         menu={menu && { targets: menu.targets, onPick: pick, onClose: () => { showMenu(undefined); } }}
-        hidden={inventoryOpen}
+        hidden={probe.visible}
         blocked={() => blocked() || working.current}
-        onOpen={(entry) => { if (!blocked()) void openEntry(entry); }}
+        onOpen={(entry) => { if (!blocked()) void openTarget("here", entry); }}
         onOpenMenu={(entry) => { if (!blocked() && !working.current) showMenu({ entry, targets: openTargets(tmux, iterm) }); }}
-        onOpenAndQuit={(entry) => { if (!blocked()) void openAndQuit(entry); }}
+        onOpenAndQuit={(entry) => { if (!blocked()) void openTarget("here-quit", entry); }}
         onOpenNewTab={openNewTab}
         onInventory={openInventory}
         onReload={() => { if (!blocked()) resync(); }}
         onQuit={() => { if (!menuRef.current) quit(); }}
       />
-      {inventoryOpen && (
-        <InventoryScreen rows={inventoryRows(entries, probe)} height={height ?? rows} width={width ?? columns} timeZone={timeZone} onClose={closeInventory} onQuit={quit} />
+      {probe.visible && (
+        <InventoryScreen rows={inventoryRows(entries, probe.state)} height={height ?? rows} width={width ?? columns} timeZone={timeZone} onClose={probe.hide} onQuit={quit} />
       )}
     </>
   );

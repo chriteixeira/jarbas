@@ -16,13 +16,8 @@ describe("spawnOpencode", () => {
     expect(child).toEqual({ marker: "child" });
     expect(vi.mocked(spawn)).toHaveBeenCalledExactlyOnceWith(OPENCODE, ["--version"], { stdio: ["ignore", "pipe", "pipe"], cwd: HOME });
     expect(JSON.stringify(vi.mocked(spawn).mock.calls)).not.toContain("shell");
-  });
-
-  it("starts in the home directory, not in the directory Mirante runs from, and leaves the environment alone", async () => {
-    const { spawnOpencode } = await vi.importActual<typeof import("./spawn.js")>("./spawn.js");
-    spawnOpencode(OPENCODE, ["api", "session.list", "--standalone"]);
+    // Home directory, not the directory Mirante runs from, and the environment is left alone.
     const options = vi.mocked(spawn).mock.calls[0]?.[2];
-    expect(options).toMatchObject({ cwd: HOME });
     expect(options?.cwd).not.toBe(process.cwd());
     expect(options).not.toHaveProperty("env");
   });
