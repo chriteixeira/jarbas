@@ -42,6 +42,8 @@ export interface SyncUnsupported {
 /** A provider that listed successfully but whose result was not applied in full. */
 export interface SyncWarning {
   provider: Provider;
+  /** `empty`: the provider listed nothing while the catalog holds its entries. `incomplete`: it has more sessions than Mirante reads, or its listing stopped early. */
+  kind: "empty" | "incomplete";
   message: string;
 }
 export interface SyncOutcome {
@@ -274,8 +276,8 @@ function merge(entries: CatalogEntry[], context: TransactionContext, listed: Lis
   const checked = new Set(listed.map((item) => item.provider).filter((provider) => !guarded.has(provider) && !incomplete.has(provider)));
   counts.markedMissing = markMissing(entries, reported, checked);
   const warnings = [
-    ...[...guarded].map((provider): SyncWarning => ({ provider, message: `${provider} ${EMPTY_LISTING}` })),
-    ...[...incomplete].map((provider): SyncWarning => ({ provider, message: `${provider} ${INCOMPLETE_LISTING}` })),
+    ...[...guarded].map((provider): SyncWarning => ({ provider, kind: "empty", message: `${provider} ${EMPTY_LISTING}` })),
+    ...[...incomplete].map((provider): SyncWarning => ({ provider, kind: "incomplete", message: `${provider} ${INCOMPLETE_LISTING}` })),
   ];
   return { result: { counts, warnings }, changed: counts.added + counts.updated + counts.markedMissing > 0 };
 }

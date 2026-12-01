@@ -161,6 +161,16 @@ describe("runOpencode", () => {
       expect((await run({ stdout: Buffer.alloc(100, 0x61) }, { maxOutputBytes: 100 }).result).stdout).toHaveLength(100);
     });
 
+    it("fails with E_PROTOCOL, not with an empty reply, when stdout passes the cap after the child has exited", async () => {
+      const { result, children } = run({ stdout: "{}", holdStreams: true }, { maxOutputBytes: 100 });
+      const settled = result.catch((error: unknown) => error);
+      await until(() => children[0]?.exitCode !== undefined);
+      await new Promise<void>((resolve) => { setImmediate(resolve); }); // The exit event comes on the turn after exit().
+      children[0]?.stdout.write(Buffer.alloc(101, 0x61));
+      expect(await settled).toMatchObject({ code: "E_PROTOCOL" });
+      expect(children[0]?.signals).toEqual([]);
+    });
+
     describe("with a signal", () => {
       it("starts nothing when it is already aborted, and fails with E_ABORTED", async () => {
         const controller = new AbortController();

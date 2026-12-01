@@ -77,6 +77,15 @@ describe("checkOpencodeSession", () => {
     expect(fake.children[1]?.signals).toEqual(["SIGTERM"]);
   });
 
+  it("measures its deadline with the injected clock, and starts no lookup when the version check used all of it", async () => {
+    let reads = 0;
+    const fake = scriptedOpencode(() => ({ stdout: V2 }));
+    // Reads of the clock: the start, then the time left for the lookup (the version check has taken the whole deadline).
+    const now = (): number => ((reads += 1) <= 1 ? 0 : 1000);
+    expect(await checkOpencodeSession({ command: COMMAND, spawnProcess: fake.spawnProcess, graceMs: 5 }, ID, 500, now)).toBe("unknown");
+    expect(fake.calls).toEqual([{ command: COMMAND, args: ["--version"] }]);
+  });
+
   it("keeps the whole check, detection included, inside the opener's wait", () => {
     expect(EXISTS_WORST_CASE_MS).toBe(EXISTS_DEADLINE_MS + 2 * EXISTS_GRACE_MS);
     expect(EXISTS_WORST_CASE_MS).toBeLessThan(2000);

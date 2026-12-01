@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
 import type { InventoryRow } from "../inventory/rows.js";
-import { ALT_Q, CTRL_A, ENTER, ESCAPE, KITTY, press } from "../../test/tui-fixtures.js";
+import { ALT_Q, CTRL_Q, ENTER, ESCAPE, KITTY, press } from "../../test/tui-fixtures.js";
 import { InventoryScreen } from "./inventory-screen.js";
 import type { InventoryScreenProps } from "./inventory-screen.js";
 import { cellWidth } from "./text.js";
@@ -83,7 +83,7 @@ describe("InventoryScreen", () => {
       expect(view.onClose).not.toHaveBeenCalled();
     });
 
-    it.each([["Enter", ENTER], ["j", "j"], ["r", "r"], ["s", "s"], ["o", "o"], ["a", "a"], ["/", "/"], ["a paste of ii", "ii"], ["I", "I"], ["Ctrl+A", CTRL_A], ["Alt+Q", ALT_Q], ["Ctrl+C", "\u0003"]])("ignore %s", async (_name, key) => {
+    it.each([["Enter", ENTER], ["j", "j"], ["r", "r"], ["s", "s"], ["o", "o"], ["a", "a"], ["/", "/"], ["a paste of ii", "ii"], ["I", "I"], ["Ctrl+Q", CTRL_Q], ["Alt+Q", ALT_Q]])("ignore %s", async (_name, key) => {
       const view = draw();
       // `i` after it is the positive marker: its close is the proof that the key before it was handled, and did nothing.
       await press(view.stdin, key, "i");

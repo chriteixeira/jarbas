@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { InventoryRow } from "../inventory/rows.js";
-import { headerLine, rowLine, rowSegments, versionWidth } from "./inventory-table.js";
+import { headerLine, rowSegments, versionWidth } from "./inventory-table.js";
 import { cellWidth } from "./text.js";
+
+/** One provider's line: the two segments of `rowSegments` joined, as the screen draws them. The date is in `timeZone`. */
+function rowLine(row: InventoryRow, width: number, timeZone?: string): string {
+  const { agent, rest } = rowSegments(row, width, timeZone);
+  return agent + rest;
+}
 
 const row = (overrides: Partial<InventoryRow> = {}): InventoryRow => ({
   provider: "claude-code", installed: "yes", version: "2.1.150", sessions: 12, lastUsed: "2026-11-20T08:30:00.000Z", ...overrides,

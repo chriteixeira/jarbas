@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { nativeIdSchema, projectPathSchema } from "../../catalog/catalog.js";
+import { projectPathSchema } from "../../catalog/catalog.js";
 import { detectCli } from "../cli-detect.js";
 import type { CliLookup } from "../cli-detect.js";
 import { cleanTitle, isoFromMilliseconds } from "../text.js";
 import { ProviderUnavailableError, ProviderUnsupportedError } from "../types.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../types.js";
 import { checkOpencodeSessionWithin } from "./exists.js";
+import { isOpencodeId } from "./id.js";
 import { GRACE_MS, OpencodeError, runOpencode } from "./run.js";
 import type { OpencodeOptions } from "./run.js";
 import { UPGRADE_NOTICE, requireVersionTwo } from "./version.js";
@@ -23,8 +24,6 @@ const PAGE_SIZE = 1000;
 const MAX_PAGES = 10;
 /** What a cursor may look like before it is sent back (the observed ones are base64url). */
 const CURSOR = /^[A-Za-z0-9_-]{1,4096}$/;
-/** OpenCode's own ID rule: `ses_` first. */
-const OPENCODE_ID_PREFIX = "ses_";
 /**
  * A title OpenCode writes when it has none: `New session - <ISO time>` or `Child session - <ISO time>`
  * (`packages/util/src/session-title-fallback.ts` upstream). It carries no information, so it is not stored.
@@ -123,7 +122,7 @@ class Collector {
  * during the walk again, a descending one would miss it), and returns every session once. Pages, items
  * per page, repeated cursors, and time are all limited, and hitting a limit returns what was read,
  * marked incomplete. A page that times out after the first one does the same. The first page timing out
- * is a failure.
+ * is a failure, and so is a first page with no time left (nothing is started).
  */
 async function listSessions(options: OpencodeOptions, started: number, deadlineMs: number, now: () => number): Promise<Listing> {
   const collector = new Collector();
@@ -131,6 +130,7 @@ async function listSessions(options: OpencodeOptions, started: number, deadlineM
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const left = deadlineMs - (now() - started);
+    if (page === 0 && left <= 0) throw new OpencodeError("E_TIMEOUT"); // The version check used the whole deadline: start nothing.
     if (page > 0 && left < MIN_PAGE_MS) return { items: collector.items, complete: false };
     let read: Page;
     try {
@@ -153,8 +153,7 @@ function hasValue(value: unknown): boolean {
 }
 
 function validId(session: Session): string | undefined {
-  const id = nativeIdSchema.safeParse(session.id);
-  return id.success && id.data.startsWith(OPENCODE_ID_PREFIX) ? id.data : undefined;
+  return isOpencodeId(session.id) ? session.id : undefined;
 }
 
 /** The cleaned title, or undefined for none or for OpenCode's placeholder. There is no first prompt to compare with. */

@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import { uptime } from "node:os";
 import { z } from "zod";
+import { errorCode } from "./errors.js";
 
 /**
  * The lock file next to a data file. It records `{ pid, createdAt }` of its owner. A lock is taken only
@@ -29,10 +30,6 @@ const LOCK_READ_BYTES = 1024;
 
 const lockOwnerSchema = z.object({ pid: z.int().positive(), createdAt: z.string() });
 type LockOwner = z.infer<typeof lockOwnerSchema>;
-
-export function errorCode(error: unknown): string | undefined {
-  return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : undefined;
-}
 
 export async function unlinkIfPresent(file: string): Promise<void> {
   try { await fs.unlink(file); } catch (error) {
@@ -160,6 +157,14 @@ async function createLock(lock: string, clock: LockClock): Promise<{ handle: fs.
   return { handle, record };
 }
 
+/** A lock that is held, or cannot be judged. Its message carries the lock file's path, so it is for stderr, never for the TUI's status line. */
+export class LockedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "LockedError";
+  }
+}
+
 export interface HeldLock {
   /** Closes the lock file and removes it, but only when it still holds this holder's own record. */
   release(): Promise<void>;
@@ -171,7 +176,7 @@ export interface HeldLock {
  * by another process fails with the "locked" error.
  */
 export async function acquireLock(lock: string, label: string, clock: LockClock = REAL_CLOCK): Promise<HeldLock> {
-  const locked = new Error(`${label} is locked: ${lock}. Retry in a moment; if no Mirante is running, delete that file.`);
+  const locked = new LockedError(`${label} is locked: ${lock}. Retry in a moment; if no Mirante is running, delete that file.`);
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const { handle, record } = await createLock(lock, clock);

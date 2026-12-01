@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { entry } from "../../test/tui-fixtures.js";
 import { visibleEntries } from "./filter.js";
+import { agentLabel } from "./row.js";
 
 const all = { query: "", showArchived: false };
 const titles = (entries: ReturnType<typeof visibleEntries>): (string | undefined)[] => entries.map((item) => item.title);
@@ -80,16 +81,14 @@ describe("visibleEntries", () => {
     expect(titles(entries)).toEqual(["Old", "New"]);
   });
 
-  it.each(["claude", "Claude", "CLAUDE-CODE", "codex", "Codex"])("matches the stored provider name and the agent label: %s", (query) => {
-    const claude = entry({ title: "One", provider: "claude-code" });
-    const codex = entry({ title: "Two", provider: "codex" });
-    const shown = visibleEntries([claude, codex], { ...all, query });
-    expect(titles(shown)).toEqual([query.toLowerCase().startsWith("claude") ? "One" : "Two"]);
+  it("matches the stored provider name, ignoring case", () => {
+    const sessions = [entry({ title: "One", provider: "claude-code" }), entry({ title: "Two", provider: "codex" })];
+    expect(titles(visibleEntries(sessions, { ...all, query: "CLAUDE-CODE" }))).toEqual(["One"]);
   });
 
-  it.each(["opencode", "OpenCode", "OPENCODE"])("finds an OpenCode session by the provider name and the agent label: %s", (query) => {
-    const shown = visibleEntries([entry({ title: "One" }), entry({ title: "Two", provider: "opencode" })], { ...all, query });
-    expect(titles(shown)).toEqual(["Two"]);
+  it.each(["claude-code", "codex", "opencode"] as const)("finds a %s session by the agent label shown for it, because the label is part of the provider name", (provider) => {
+    const shown = visibleEntries([entry({ title: "One", provider }), entry({ title: "Other", provider: provider === "codex" ? "opencode" : "codex" })], { ...all, query: agentLabel(provider) });
+    expect(titles(shown)).toEqual(["One"]);
   });
 
   describe("with a scope folder", () => {

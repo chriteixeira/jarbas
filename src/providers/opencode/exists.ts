@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { nativeIdSchema } from "../../catalog/catalog.js";
 import { ProviderUnsupportedError } from "../types.js";
+import { isOpencodeId } from "./id.js";
 import { OpencodeError, runOpencode } from "./run.js";
 import type { OpencodeOptions } from "./run.js";
 import { requireVersionTwo } from "./version.js";
@@ -15,8 +15,6 @@ export const EXISTS_DEADLINE_MS = 1200;
 export const EXISTS_GRACE_MS = 300;
 /** The longest the whole check can take from the start, detection included: `EXISTS_TIMEOUT_MS` must stay above it. */
 export const EXISTS_WORST_CASE_MS = EXISTS_DEADLINE_MS + 2 * EXISTS_GRACE_MS;
-
-const OPENCODE_ID_PREFIX = "ses_";
 
 /**
  * "unsupported" is a definite answer that the program is not version 2 or newer (a version 1 string, or
@@ -45,11 +43,6 @@ function judge(code: number | null, stdout: string, id: string): SessionCheck {
   return "unknown";
 }
 
-/** True for an ID that may be sent: it passes the catalog rules and starts with `ses_`. */
-function sendable(id: string): boolean {
-  return nativeIdSchema.safeParse(id).success && id.startsWith(OPENCODE_ID_PREFIX);
-}
-
 /** What a failed step means: a definite "not version 2" from the version check, else unknown. */
 function failureCheck(error: unknown): SessionCheck {
   const definite = error instanceof ProviderUnsupportedError || (error instanceof OpencodeError && error.code === "E_VERSION");
@@ -61,18 +54,18 @@ function failureCheck(error: unknown): SessionCheck {
  * check (a version 1 program must never get `api`). Only an exit 1 with the `SessionNotFoundError` tag
  * is "missing". A version check that says the program is not version 2 is "unsupported". Any other
  * failure, a timeout, or an odd reply is "unknown", and an ID that fails the rules never starts a
- * process. Nothing from the reply is kept. `deadlineMs` is the time the processes may run.
+ * process. Nothing from the reply is kept. `deadlineMs` is the time the processes may run, measured with `now` (the clock, injected by tests).
  */
-export async function checkOpencodeSession(options: OpencodeOptions, id: string, deadlineMs = EXISTS_DEADLINE_MS): Promise<SessionCheck> {
-  if (!sendable(id)) return "unknown";
-  const started = Date.now();
+export async function checkOpencodeSession(options: OpencodeOptions, id: string, deadlineMs = EXISTS_DEADLINE_MS, now: () => number = Date.now): Promise<SessionCheck> {
+  if (!isOpencodeId(id)) return "unknown";
+  const started = now();
   const bounded = { ...options, graceMs: options.graceMs ?? EXISTS_GRACE_MS };
   try {
     await requireVersionTwo(bounded, deadlineMs);
   } catch (error) {
     return failureCheck(error); // The reason is dropped: it could quote the input.
   }
-  const left = deadlineMs - (Date.now() - started);
+  const left = deadlineMs - (now() - started);
   if (left <= 0) return "unknown";
   try {
     const result = await runOpencode({ ...bounded, deadlineMs: left }, ["api", "session.get", "--param", `sessionID=${id}`, "--standalone"]);
@@ -110,7 +103,7 @@ async function within<T>(promise: Promise<T>, milliseconds: number): Promise<T |
  * up is skipped, and the answer is "unknown". `find` is never given more time than the processes would have.
  */
 export async function checkOpencodeSessionWithin(find: () => Promise<OpencodeOptions>, id: string, budget: ExistsBudget = {}): Promise<SessionCheck> {
-  if (!sendable(id)) return "unknown";
+  if (!isOpencodeId(id)) return "unknown";
   const now = budget.now ?? Date.now;
   const graceMs = budget.graceMs ?? EXISTS_GRACE_MS;
   const processMs = (budget.totalMs ?? EXISTS_WORST_CASE_MS) - 2 * graceMs;
@@ -118,5 +111,5 @@ export async function checkOpencodeSessionWithin(find: () => Promise<OpencodeOpt
   const options = await within(find(), processMs);
   const left = processMs - (now() - started);
   if (options === undefined || left <= 0) return "unknown";
-  return checkOpencodeSession({ ...options, graceMs }, id, left);
+  return checkOpencodeSession({ ...options, graceMs }, id, left, now);
 }

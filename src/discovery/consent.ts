@@ -25,6 +25,9 @@ const CLAUDE_READ = [
   "The title comes from Claude Code. It is the one you set with /rename or one that Claude",
   "generated from the conversation, so it can reflect what was discussed.",
   "A title that repeats the first prompt is dropped. Mirante does not copy transcripts or other conversation content.",
+  "",
+  "The Inventory screen (key i in the list) also starts the local `claude` program once with --version each time it opens,",
+  "to show its version. It does that only for a provider you gave consent to.",
 ];
 
 const CODEX_READ = [
@@ -36,6 +39,9 @@ const CODEX_READ = [
   "Mirante saves metadata only: session ID, project path, title, times, and git branch.",
   "It never saves the preview. The title comes from Codex, and a title that repeats the first prompt is dropped.",
   "Archived Codex sessions are not imported.",
+  "",
+  "The Inventory screen (key i in the list) also starts the local `codex` program once with --version each time it opens,",
+  "to show its version. It does that only for a provider you gave consent to.",
 ];
 
 const OPENCODE_READ = [

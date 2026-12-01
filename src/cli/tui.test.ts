@@ -15,6 +15,7 @@ import { scriptedOpencode } from "../../test/fake-opencode.js";
 import type { TuiProps } from "../tui/app.js";
 import type { TuiResult } from "../tui/result.js";
 import { entryArgs } from "./program.js";
+import { SYNC_ERROR_TEXTS } from "./sync.js";
 import { NOT_A_TERMINAL, PATH_NOT_A_DIRECTORY, SCOPE_CONFLICT, TUI_HINT } from "./tui.js";
 
 const harness = new CliHarness();
@@ -88,6 +89,29 @@ describe("mirante tui", () => {
     const props = await openTui({ listers: [lister] });
     expect(list).toHaveBeenCalledOnce();
     expect(props.notices).toEqual(["sync skipped, claude-code listing failed (Error, code E_LISTING)"]);
+    expect(harness.stderr).toBe("");
+  });
+
+  it("puts a fixed text, never the error message or a file path, on the status line when the sync cannot run", async () => {
+    await grant();
+    const { lister } = fakeLister([discovered("s1")]);
+    await fs.writeFile(`${harness.catalogFile}.lock`, "owned by another writer");
+    const locked = await openTui({ listers: [lister] });
+    expect(locked.notices).toEqual([SYNC_ERROR_TEXTS.locked]);
+    await fs.rm(`${harness.catalogFile}.lock`);
+    await fs.writeFile(harness.configFile, "not json");
+    const unusable = await openTui({ listers: [lister] });
+    expect(unusable.notices).toEqual([SYNC_ERROR_TEXTS.failed]);
+    expect(JSON.stringify([locked.notices, unusable.notices])).not.toContain(harness.home);
+    expect(harness.stderr).toBe("");
+  });
+
+  it("puts the short status line text for a sync warning on the status line, not the long one that list prints", async () => {
+    await grant();
+    await run({ listers: [fakeLister([discovered("s1")]).lister] }, "sync");
+    harness.stderr = "";
+    const props = await openTui({ listers: [fakeLister([]).lister] });
+    expect(props.notices).toEqual(["Sync warning: claude-code listed no sessions; existing entries were kept."]);
     expect(harness.stderr).toBe("");
   });
 

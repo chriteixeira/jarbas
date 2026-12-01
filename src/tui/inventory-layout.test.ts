@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { INVENTORY_ROWS, inventoryLayout, inventoryLines } from "./inventory-layout.js";
+import { INVENTORY_ROWS, inventoryLayout } from "./inventory-layout.js";
+import type { InventoryLayout } from "./inventory-layout.js";
+
+/** Lines the layout takes, at most the height it was made for. */
+const inventoryLines = (layout: InventoryLayout): number => Number(layout.hints) + layout.rows + (layout.borders ? 2 : 0) + Number(layout.header);
 
 describe("inventoryLayout", () => {
   it("shows everything from 7 lines: the key hints, three rows, the frame, and the column header", () => {

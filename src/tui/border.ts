@@ -70,8 +70,3 @@ export function borderTop(width: number, title: string, right = "", detail = "")
   }
   return plain(width);
 }
-
-/** The pieces joined, for tests and plain output. */
-export function joinBorder(pieces: BorderTop): string {
-  return `${pieces.lead}${pieces.title}${pieces.fill}${pieces.right}${pieces.tail}`;
-}

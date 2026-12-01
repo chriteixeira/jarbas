@@ -231,14 +231,17 @@ describe("App inventory screen", () => {
   });
 
   it("does not let a key that arrives in the same tick as i reach the list", async () => {
-    const view = draw({}, [here("Alpha")]);
-    view.stdin.write("i");
-    view.stdin.write(ENTER);
-    view.stdin.write("r");
+    const view = draw({}, [here("Alpha"), here("Beta")]);
+    // One ordered write: the list has not drawn the Inventory yet when the keys after `i` come. Enter and `r` are callbacks; `a`, `j`, `s`, and `/` are the list's own keys.
+    for (const key of ["i", ENTER, "r", "a", "j", "s", "/"]) view.stdin.write(key);
     await vi.waitFor(() => { expect(onInventory(view)).toBe(true); });
     // Escape is the marker that the keys before it were handled.
     await pressUntil(view.stdin, ESCAPE, () => { expect(onInventory(view)).toBe(false); });
     expect(view.lines().at(-2)).not.toContain("Syncing");
+    expect(view.lines().at(-2)).not.toContain("/");
+    expect(view.lines()[0]).not.toContain("archived shown");
+    expect(view.lines()[0]).toContain("~/project/mirante");
+    expect(selectedRow(view)).toContain("Alpha");
     expect(view.open).not.toHaveBeenCalled();
     expect(view.reload).not.toHaveBeenCalled();
   });

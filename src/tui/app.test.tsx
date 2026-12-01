@@ -10,7 +10,7 @@ import { tmuxAvailability } from "../launch/tmux.js";
 import type { OpenInTmux, TmuxAvailability } from "../launch/tmux.js";
 import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { ARROW_DOWN, ARROW_UP, CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, cleanupUntilExit, entry, press, renderUntilExit, tick } from "../../test/tui-fixtures.js";
+import { ARROW_DOWN, ARROW_UP, CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, cleanupUntilExit, entry, press, pressUntil, renderUntilExit, tick } from "../../test/tui-fixtures.js";
 import { App, STATUS } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 import { isTuiResult } from "./result.js";
@@ -318,6 +318,24 @@ describe("App open", () => {
 });
 
 describe("App sync again", () => {
+  it("does not let the list's own keys or q act when they arrive in the same tick as r", async () => {
+    let finish: (data: TuiData) => void = () => undefined;
+    const reload = vi.fn(() => new Promise<TuiData>((resolve) => { finish = resolve; }));
+    const items = [entry({ title: "Alpha" }), entry({ title: "Beta" })];
+    const view = draw({ entries: items, reload });
+    // One ordered write: the list has not drawn the busy state yet when `a`, `j`, `/`, and `q` come.
+    for (const key of ["r", "a", "j", "/", "q"]) view.stdin.write(key);
+    await vi.waitFor(() => { expect(view.frame()).toContain(STATUS.syncing); });
+    finish({ entries: items, notices: [] });
+    await vi.waitFor(() => { expect(view.frame()).toContain(STATUS.synced); });
+    // The list is as it was: first row selected, no archived toggle, no search, and Mirante is still running (a quit would have waited for the reload).
+    expect(view.selected()).toContain("Alpha");
+    expect(view.frame().split("\n")[0]).not.toContain("archived shown");
+    expect(view.frame()).not.toContain("/_");
+    await pressUntil(view.stdin, "j", () => { expect(view.selected()).toContain("Beta"); }); // The list takes keys again, so it is still running.
+    expect(view.stdin.listenerCount("readable")).toBeGreaterThan(0);
+  });
+
   it("syncs again on r and shows the reloaded list", async () => {
     const reload = vi.fn(async (): Promise<TuiData> => ({ entries: [entry({ title: "Fresh" })], notices: [] }));
     const view = draw({ entries: [entry({ title: "Stale" })], reload });
@@ -536,6 +554,19 @@ describe("App Open in menu", () => {
     await tick(100);
     expect(view.frame()).toContain("Open in");
     expect(view.stdin.listenerCount("readable")).toBeGreaterThan(0);
+  });
+
+  it("does not let the list's own keys act when they arrive in the same tick as o", async () => {
+    const view = drawMenu();
+    // One ordered write: the list has not drawn the menu yet when `a`, `j`, `s`, and `/` come.
+    for (const key of ["o", "a", "j", "s", "/"]) view.stdin.write(key);
+    await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
+    // Escape closes the menu, and is the marker that the keys before it were handled. It is harmless to repeat.
+    await pressUntil(view.stdin, ESCAPE, () => { expect(view.frame()).not.toContain("Open in"); });
+    expect(view.frame().split("\n")[0]).not.toContain("archived shown");
+    expect(view.frame().split("\n")[0]).toContain("Sessions · all");
+    expect(view.frame()).not.toContain("/_");
+    expect(view.selected()).toContain("Alpha");
   });
 
   it("does not open the session when Enter arrives in the same tick as o", async () => {

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
 import type { CatalogEntry } from "../catalog/catalog.js";
-import { ALT_Q, GLOBAL_SCOPE, ARROW_DOWN, ARROW_UP, BACKSPACE, CTRL_A, CTRL_R, ENTER, ESCAPE, KITTY, PAGE_DOWN, PAGE_UP, entry, press, pressUntil } from "../../test/tui-fixtures.js";
+import { ALT_Q, GLOBAL_SCOPE, ARROW_DOWN, ARROW_UP, BACKSPACE, CTRL_A, CTRL_R, ENTER, ESCAPE, KITTY, PAGE_DOWN, PAGE_UP, entry, layoutLines, press, pressUntil } from "../../test/tui-fixtures.js";
 import { NO_SELECTION } from "./details-box.js";
-import { layoutLines, screenLayout } from "./layout.js";
+import { screenLayout } from "./layout.js";
 import { openTargets } from "./open-targets.js";
 import type { OpenTarget } from "./open-targets.js";
 import { SessionList } from "./session-list.js";
@@ -633,6 +633,18 @@ describe("SessionList search", () => {
     });
   });
 
+  it("takes a key that arrives in the same tick as / as text, and one that arrives in the same tick as Enter as a list key", async () => {
+    const view = draw({ entries: named() });
+    // One ordered write each: the list has not drawn the search mode (or the end of it) when the next key comes.
+    for (const key of ["/", "a", "q"]) view.stdin.write(key);
+    await vi.waitFor(() => { expect(view.frame()).toContain("/aq_"); });
+    expect(view.frame()).not.toContain("archived shown");
+    expect(view.onQuit).not.toHaveBeenCalled();
+    for (const key of [ENTER, "a"]) view.stdin.write(key);
+    await vi.waitFor(() => { expect(view.frame()).toContain("archived shown"); });
+    expect(view.frame()).toContain("search: aq");
+  });
+
   it("still moves with the arrows while searching", async () => {
     const view = draw({ entries: named() });
     await press(view.stdin, "/", "l", "o", "g", "i", "n", ARROW_DOWN);
@@ -723,8 +735,8 @@ describe("SessionList search", () => {
     });
   });
 
-  it.each([["claude", "Alpha"], ["Claude", "Alpha"], ["claude-code", "Alpha"], ["codex", "Beta"], ["Codex", "Beta"]])(
-    "finds sessions by the stored provider name and by the agent label: %s",
+  it.each([["claude", "Alpha"], ["Codex", "Beta"]])(
+    "finds sessions by the stored provider name, which the agent label is part of: %s",
     async (query, expected) => {
       const view = draw({ entries: [entry({ title: "Alpha" }), entry({ title: "Beta", provider: "codex" })] });
       await press(view.stdin, "/", ...query);

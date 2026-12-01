@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { SYNC_ERROR_TEXTS, statusWarningText } from "../cli/sync.js";
+import { providerSchema } from "../catalog/catalog.js";
 import { STATUS } from "../tui/app.js";
 import { CLI_NAMES, REFUSALS } from "./command.js";
 import { ITERM_TEXTS } from "./iterm.js";
@@ -42,6 +44,8 @@ const texts: [string, string][] = [
     [`TMUX_TEXTS.opened(${mode})`, TMUX_TEXTS.opened(mode)],
     [`TMUX_TEXTS.failed(${mode})`, TMUX_TEXTS.failed(mode)],
   ]),
+  ...Object.entries(SYNC_ERROR_TEXTS).map(([name, text]): [string, string] => [`SYNC_ERROR_TEXTS.${name}`, text]),
+  ...providerSchema.options.flatMap((provider): [string, string][] => (["empty", "incomplete"] as const).map((kind): [string, string] => [`statusWarningText(${provider}, ${kind})`, statusWarningText({ provider, kind, message: "" })])),
   ...Object.entries(STATUS).map(([name, text]): [string, string] => [`STATUS.${name}`, text]),
 ];
 
@@ -61,6 +65,16 @@ describe("fixed status texts", () => {
     expect(STATUS.noneHere).toBe("No sessions in this folder, so all sessions are shown.");
     expect(texts.map(([name]) => name)).toContain("STATUS.noneHere");
     expect(STATUS.noneHere).not.toMatch(/[/~\\]/);
+  });
+
+  it("has a fixed status line text, with only the provider name in it, for every sync warning", () => {
+    expect(statusWarningText({ provider: "codex", kind: "empty", message: "the long text for stderr" })).toBe("Sync warning: codex listed no sessions; existing entries were kept.");
+    expect(statusWarningText({ provider: "opencode", kind: "incomplete", message: "the long text for stderr" })).toBe("Sync warning: opencode listing incomplete; missing ones were not checked.");
+  });
+
+  it("has fixed sync error texts for the status line, without a path", () => {
+    expect(Object.keys(SYNC_ERROR_TEXTS)).toEqual(["locked", "failed"]);
+    for (const text of Object.values(SYNC_ERROR_TEXTS)) expect(text).not.toMatch(/[/~\\]/);
   });
 
   it.each(texts)("fits an 80 column status line: %s", (_name, text) => {

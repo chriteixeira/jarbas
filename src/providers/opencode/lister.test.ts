@@ -214,6 +214,14 @@ describe("the OpenCode lister", () => {
       expect(children[1]?.signals).toEqual(["SIGTERM"]);
     });
 
+    it("fails with E_TIMEOUT and starts no first page when the version check used the whole deadline", async () => {
+      let reads = 0;
+      // Reads of the clock: the start, the time left for the version check, then the time left for the first page.
+      const { lister, calls } = setup(() => ({ stdout: pageJson([]) }), { now: () => (reads += 1) <= 2 ? 0 : 3000 });
+      await expect(lister.list()).rejects.toMatchObject({ code: "E_TIMEOUT" });
+      expect(calls).toEqual([expect.objectContaining({ args: ["--version"] })]);
+    });
+
     it("starts no new page with less than 600 ms of the deadline left, and says it is incomplete", async () => {
       let clock = 0;
       const { lister, calls } = setup(() => { clock = 2500; return { stdout: pageJson(sessions(0, 1000), "n1") }; }, { now: () => clock });

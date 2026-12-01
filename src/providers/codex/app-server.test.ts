@@ -1,12 +1,10 @@
 import { EventEmitter } from "node:events";
-import fs from "node:fs/promises";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawnCodex } from "./spawn.js";
 import { FakeChild, fakeSpawn, scriptedServer } from "../../../test/fake-codex.js";
 import { LISTER_TIMEOUT_MS } from "../../discovery/sync.js";
 import { ProviderUnavailableError } from "../types.js";
-import { AppServerClient, AppServerError, ARGS, DEADLINE_MS, GRACE_MS, MIRANTE_VERSION, WORST_CASE_MS, withAppServer } from "./app-server.js";
+import { AppServerClient, AppServerError, ARGS, DEADLINE_MS, GRACE_MS, WORST_CASE_MS, withAppServer } from "./app-server.js";
 
 const SENTINEL = "SENTINEL fix my secret login flow";
 const CODEX = "/opt/mirante-test/bin/codex";
@@ -33,11 +31,6 @@ describe("the spawn command", () => {
     expect(() => AppServerClient.start({ command: CODEX })).toThrow(new AppServerError("E_SPAWN"));
     expect(vi.mocked(spawnCodex)).toHaveBeenCalledExactlyOnceWith(CODEX, ["app-server", "-c", "features.plugins=false"]);
     vi.mocked(spawnCodex).mockClear(); // The global guard in test/setup.ts fails any test that leaves a call behind.
-  });
-
-  it("reports the package version in clientInfo", async () => {
-    const pkg = JSON.parse(await fs.readFile(path.resolve(import.meta.dirname, "../../../package.json"), "utf8")) as { version: string };
-    expect(MIRANTE_VERSION).toBe(pkg.version);
   });
 });
 

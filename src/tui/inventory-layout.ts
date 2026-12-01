@@ -1,3 +1,5 @@
+import { wholeLines } from "./layout.js";
+
 /** One row per provider: Claude Code, Codex, OpenCode. */
 export const INVENTORY_ROWS = 3;
 
@@ -10,8 +12,6 @@ export interface InventoryLayout {
   rows: number;
   hints: boolean;
 }
-
-const wholeLines = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0);
 
 /**
  * What fits in `height` lines. As the height grows the parts are added in this order: the key hints,
@@ -29,9 +29,4 @@ export function inventoryLayout(height: number, rowCount = INVENTORY_ROWS): Inve
   left -= borders ? 2 : 0;
   const header = borders && left >= 1;
   return { borders, header, rows, hints };
-}
-
-/** Lines the layout takes, at most the height it was made for. */
-export function inventoryLines(layout: InventoryLayout): number {
-  return Number(layout.hints) + layout.rows + (layout.borders ? 2 : 0) + Number(layout.header);
 }

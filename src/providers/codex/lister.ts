@@ -3,9 +3,10 @@ import { nativeIdSchema, projectPathSchema } from "../../catalog/catalog.js";
 import { detectCli } from "../cli-detect.js";
 import type { CliLookup } from "../cli-detect.js";
 import { cleanText, cleanTitle, isoFromMilliseconds } from "../text.js";
+import { MIRANTE_VERSION } from "../../version.js";
 import { ProviderUnavailableError } from "../types.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../types.js";
-import { AppServerError, MIRANTE_VERSION, withAppServer } from "./app-server.js";
+import { AppServerError, withAppServer } from "./app-server.js";
 import type { AppServerClient, AppServerOptions } from "./app-server.js";
 
 /** The server caps the page size at 100. */

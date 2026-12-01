@@ -7,12 +7,32 @@ import { NO_COUNTS, syncCatalog } from "../discovery/sync.js";
 import type { SyncCounts, SyncFailure, SyncOutcome, SyncWarning } from "../discovery/sync.js";
 import { DETECT_TIMEOUT_MS } from "../launch/open.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
+import { LockedError } from "../storage/lock-file.js";
 import type { CliContext } from "./context.js";
 import { terminalSafe } from "./context.js";
 
 const NON_INTERACTIVE = "Discovery needs your consent and this is not a terminal. Run `mirante sync` in a terminal, or pass --yes to grant it.";
 const NO_ENABLED_PROVIDER = "No provider has consent, so nothing was read. Run `mirante config consent grant <provider>` to enable one.";
 const LIST_HINT = "discovery is off until you consent. Run `mirante sync` to review and enable it, or pass --no-sync to hide this hint.";
+
+/**
+ * What the TUI's status line says when the sync itself could not run (the config or the catalog). Fixed texts of at most 78
+ * characters: the error's own message can carry a file path (the lock error does) and is only for stderr.
+ */
+export const SYNC_ERROR_TEXTS = {
+  locked: "Sync skipped: the catalog or config is locked. Run mirante sync to see why.",
+  failed: "Sync skipped: the catalog or config could not be used. Run mirante sync.",
+} as const;
+
+/**
+ * A sync warning as the TUI's status line says it: the provider and one fixed sentence, at most 78 characters (the warning's own
+ * message, which `list` prints on stderr, is up to 100). Pinned for every provider and kind in `src/launch/status-texts.test.ts`.
+ */
+export function statusWarningText(warning: SyncWarning): string {
+  return warning.kind === "empty"
+    ? `Sync warning: ${warning.provider} listed no sessions; existing entries were kept.`
+    : `Sync warning: ${warning.provider} listing incomplete; missing ones were not checked.`;
+}
 
 export type ProviderStatus = "synced" | "not-installed" | "unsupported" | "declined" | "no-consent" | "failed";
 /** One provider's line in the `sync` report. `detail` is fixed text, set only for a failed or unsupported provider. */
@@ -180,30 +200,42 @@ async function listable(context: CliContext, discovery: DiscoveryConfig): Promis
   return granted.filter((lister) => !missing.has(lister));
 }
 
+export interface SyncNoticeOptions {
+  /** The user asked for this sync (`r` in the TUI): it runs in manual mode too. */
+  explicit?: boolean;
+  /** The notices go to the TUI's status line, so an error that stops the sync is reported as a fixed text, never with its message (see `SYNC_ERROR_TEXTS`). */
+  statusLine?: boolean;
+}
+
+function errorNotice(error: unknown, statusLine: boolean): string {
+  if (!statusLine) return `sync skipped, ${terminalSafe(error instanceof Error ? error.message : String(error))}`;
+  return error instanceof LockedError ? SYNC_ERROR_TEXTS.locked : SYNC_ERROR_TEXTS.failed;
+}
+
 /**
  * Syncs the way `list` does and returns its notices instead of writing them: `hint` when no provider
  * has an answer yet, one line per failure and warning otherwise. Never prompts and never throws, so
  * the cached catalog can still be shown. It says nothing about detection, and detection runs only for
- * providers that need their CLI. The TUI shows these lines on its status line. Sync mode `manual` makes
+ * providers that need their CLI. The TUI shows these lines on its status line (`statusLine`). Sync mode `manual` makes
  * it do nothing, unless `explicit` is set: the user asked for this sync (`r` in the TUI). An explicit
  * sync still lists only providers with granted consent and never asks the consent question.
  */
-export async function syncNotices(context: CliContext, command: Command, hint: string, explicit = false): Promise<string[]> {
+export async function syncNotices(context: CliContext, command: Command, hint: string, options: SyncNoticeOptions = {}): Promise<string[]> {
   const store = context.config(command); // A bad --config is a usage error, not a sync problem.
   try {
     const { discovery } = await store.read();
     if (!hasAnyAnswer(discovery)) return [hint];
-    if (discovery.syncMode !== "auto" && !explicit) return [];
+    if (discovery.syncMode !== "auto" && !options.explicit) return [];
     const listers = await listable(context, discovery);
     if (listers.length === 0) return [];
     const { failures, warnings, unsupported } = await runDiscovery(context, command, discovery, listers);
     return [
       ...unsupported.map((item) => terminalSafe(item.message)),
       ...failures.map((failure) => `sync skipped, ${formatFailure(failure)}`),
-      ...warnings.map((warning) => `sync warning, ${formatWarning(warning)}`),
+      ...warnings.map((warning) => (options.statusLine ? statusWarningText(warning) : `sync warning, ${formatWarning(warning)}`)),
     ];
   } catch (error) {
-    return [`sync skipped, ${terminalSafe(error instanceof Error ? error.message : String(error))}`];
+    return [errorNotice(error, options.statusLine === true)];
   }
 }
 

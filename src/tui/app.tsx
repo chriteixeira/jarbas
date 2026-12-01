@@ -19,7 +19,7 @@ import { SessionList } from "./session-list.js";
 /** What the screen shows: the catalog entries and the notices from the sync that loaded them. */
 export interface TuiData {
   entries: CatalogEntry[];
-  /** Notices from the sync that loaded the entries, shown on the status line. Not all are fixed text: a sync error can carry a file path. */
+  /** Notices from the sync that loaded the entries, shown on the status line. A sync that could not run at all (the config or the catalog) is one of the fixed `SYNC_ERROR_TEXTS`, never the error's message, which can carry a file path. */
   notices: string[];
 }
 
@@ -343,6 +343,7 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
         active={busy === undefined}
         menu={menu && { targets: menu.targets, onPick: pick, onClose: () => { showMenu(undefined); } }}
         hidden={inventoryOpen}
+        blocked={() => blocked() || working.current}
         onOpen={(entry) => { if (!blocked()) void openEntry(entry); }}
         onOpenMenu={(entry) => { if (!blocked() && !working.current) showMenu({ entry, targets: openTargets(tmux, iterm) }); }}
         onOpenAndQuit={(entry) => { if (!blocked()) void openAndQuit(entry); }}

@@ -42,12 +42,6 @@ export function headerLine(width: number): string {
   return line({ agent: HEADER.agent, installed: HEADER.installed, version: HEADER.version, sessions: HEADER.sessions, lastUsed: HEADER.lastUsed }, width);
 }
 
-/** One provider's line. The date is in `timeZone` (default: the system zone), like the session list's. */
-export function rowLine(row: InventoryRow, width: number, timeZone?: string): string {
-  const { agent, rest } = rowSegments(row, width, timeZone);
-  return agent + rest;
-}
-
 /**
  * One provider's line in two pieces: the Agent cell, as it appears in the line (cut with the line, padded to its column), and the
  * rest. The screen colours the first and draws the second plain, so the colour wraps the text that was already cut.

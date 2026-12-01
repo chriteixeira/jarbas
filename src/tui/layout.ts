@@ -23,7 +23,8 @@ export interface Layout {
   hints: boolean;
 }
 
-const wholeLines = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0);
+/** A line count made safe to use: a whole number, never negative, 0 for a value that is not finite. */
+export const wholeLines = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0);
 
 /** The parts of the list that are not rows, each with the lines it costs, in the order they are added as the height grows. */
 const LIST_PARTS = [
@@ -78,10 +79,4 @@ export function screenLayout(height: number, menuItems = 0): Layout {
   const details = lines - fixed - DETAILS_HEIGHT >= MIN_ROWS_WITH_DETAILS;
   const rows = Math.max(0, lines - fixed - (details ? DETAILS_HEIGHT : 0));
   return { borders, header, rule, rows, details, menuRows: 0, menuFrame: false, status, hints };
-}
-
-/** Lines the layout takes: equal to the height it was made for. */
-export function layoutLines(layout: Layout): number {
-  return (layout.borders ? 2 : 0) + Number(layout.header) + Number(layout.rule) + layout.rows + (layout.details ? DETAILS_HEIGHT : 0)
-    + layout.menuRows + (layout.menuFrame ? MENU_FRAME_LINES : 0) + Number(layout.status) + Number(layout.hints);
 }

@@ -1,6 +1,7 @@
 import type { Readable } from "node:stream";
 import { guardChild } from "../../launch/child-guard.js";
 import type { GuardHook } from "../../launch/child-guard.js";
+import { isMissing } from "../../storage/errors.js";
 import { ProviderUnavailableError } from "../types.js";
 import { spawnOpencode } from "./spawn.js";
 
@@ -68,10 +69,6 @@ export interface RunOptions extends OpencodeOptions {
 export interface RunResult {
   code: number | null;
   stdout: string;
-}
-
-function isMissing(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }
 
 /** A missing program is "not installed". Any other spawn failure (ENOEXEC from a placeholder script too) is E_SPAWN. */
@@ -163,7 +160,9 @@ export function runOpencode(options: RunOptions, args: string[]): Promise<RunRes
       clearTimers(); // Nothing is left to signal, and the deadline no longer applies.
       if (failure || ended) finish(); else timers.add(setTimeout(finish, DRAIN_MS));
     };
-    const output = collect(child.stdout, options.maxOutputBytes ?? MAX_OUTPUT_BYTES, () => { stop(new OpencodeError("E_PROTOCOL")); });
+    // Past the cap while the child lives: stop it. Past the cap after it exited (the pipes held open by a grandchild): nothing is left to stop, but the reply is just as unusable.
+    const overflow = (): void => { if (exited) failure ??= new OpencodeError("E_PROTOCOL"); else stop(new OpencodeError("E_PROTOCOL")); };
+    const output = collect(child.stdout, options.maxOutputBytes ?? MAX_OUTPUT_BYTES, overflow);
     child.stdout.on("end", () => { ended = true; if (exited) finish(); });
     child.stderr.on("error", () => undefined);
     child.stderr.resume(); // Drained and discarded. stderr can quote input and is never read.

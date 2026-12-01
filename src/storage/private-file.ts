@@ -3,6 +3,7 @@ import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { isMissing } from "./errors.js";
 import { REAL_CLOCK, acquireLock, unlinkIfPresent } from "./lock-file.js";
 import type { LockClock } from "./lock-file.js";
 
@@ -13,10 +14,6 @@ import type { LockClock } from "./lock-file.js";
  * guarantee: a write cut short by a crash can leave a temporary file, which a later write removes once
  * it is older than a minute, and a lock left by a crash is replaced only after its owner is judged gone.
  */
-
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
-}
 
 async function assertRegularFileOrMissing(file: string, label: string): Promise<void> {
   try {

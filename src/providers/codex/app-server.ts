@@ -2,11 +2,10 @@ import { StringDecoder } from "node:string_decoder";
 import type { Readable, Writable } from "node:stream";
 import { guardChild } from "../../launch/child-guard.js";
 import type { GuardHook } from "../../launch/child-guard.js";
+import { isMissing } from "../../storage/errors.js";
 import { ProviderUnavailableError } from "../types.js";
 import { spawnCodex } from "./spawn.js";
 
-/** Sent as `clientInfo.version`. A test keeps it equal to the version in package.json. */
-export const MIRANTE_VERSION = "0.0.0";
 /**
  * `-c features.plugins=false` is mandatory. Without it Codex clones a plugin repository from
  * GitHub and leaves temporary directories in ~/.codex on every start.
@@ -264,10 +263,6 @@ export class AppServerClient {
     this.signal("SIGKILL");
     await this.waitForExit(this.graceMs);
   }
-}
-
-function isMissing(error: unknown): boolean {
-  return isRecord(error) && error.code === "ENOENT";
 }
 
 /** Runs `use` against a started client and always closes it. A failure stops the child at once. */

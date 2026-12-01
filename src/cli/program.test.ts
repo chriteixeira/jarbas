@@ -3,11 +3,16 @@ import path from "node:path";
 import os from "node:os";
 import { Command, CommanderError } from "commander";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { MIRANTE_VERSION } from "../version.js";
 import { createProgram, entryArgs } from "./program.js";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 
 describe("createProgram", () => {
+  it("reports the Mirante version", () => {
+    expect(createProgram().version()).toBe(MIRANTE_VERSION);
+  });
+
   let temporary: string;
   let errors: string;
 

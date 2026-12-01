@@ -3,9 +3,17 @@ import { vi } from "vitest";
 import { render as inkRender } from "ink";
 import type { ReactElement } from "react";
 import type { CatalogEntry } from "../src/catalog/catalog.js";
+import { DETAILS_HEIGHT, MENU_FRAME_LINES } from "../src/tui/layout.js";
+import type { Layout } from "../src/tui/layout.js";
 import type { ScopeStart } from "../src/tui/scope.js";
 
 let counter = 0;
+
+/** Lines a list layout takes: equal to the height it was made for. */
+export function layoutLines(layout: Layout): number {
+  return (layout.borders ? 2 : 0) + Number(layout.header) + Number(layout.rule) + layout.rows + (layout.details ? DETAILS_HEIGHT : 0)
+    + layout.menuRows + (layout.menuFrame ? MENU_FRAME_LINES : 0) + Number(layout.status) + Number(layout.hints);
+}
 
 /** The whole machine, with `/work` as the folder `s` goes back to: the scope most TUI tests draw, so every entry is shown. */
 export const GLOBAL_SCOPE: ScopeStart = { folder: "/work", mode: "global" };
@@ -44,6 +52,7 @@ export const BACKSPACE = "\u007F";
 export const CTRL_C = "\u0003";
 export const CTRL_R = "\u0012";
 export const CTRL_A = "\u0001";
+export const CTRL_Q = "\u0011";
 export const ALT_Q = "\u001Bq";
 /**
  * Keys as a terminal sends them with the kitty keyboard protocol on ("disambiguate escape codes", the

@@ -53,6 +53,11 @@ export interface SessionListProps {
   menu?: MenuView;
   /** True while another screen (the Inventory) covers the list: it draws nothing and ignores keys, but keeps its state (search, selection, scope, archived toggle). */
   hidden?: boolean;
+  /**
+   * True while another owner has taken the keys in the same tick, before this screen has re-rendered with `menu`, `hidden`, or
+   * `active` false (the shell sets a ref when it opens the "Open in" menu or the Inventory, or starts a sync or an open). Read at the top of every key.
+   */
+  blocked?: () => boolean;
   onOpen: (entry: CatalogEntry) => void;
   /** `o`: the user wants the menu for this session. */
   onOpenMenu: (entry: CatalogEntry) => void;
@@ -96,9 +101,14 @@ function Cells({ cells, agentTint, projectDim }: { cells: RowCells; agentTint?: 
  * The session list screen. It owns its selection, its scroll window, its search, and its keys.
  * Only the rows that fit are drawn, and every row is exactly one line.
  */
-export function SessionList({ entries, scope, height, width, home, timeZone, status, active, menu, hidden = false, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onInventory, onReload, onQuit }: SessionListProps) {
+export function SessionList({ entries, scope, height, width, home, timeZone, status, active, menu, hidden = false, blocked, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onInventory, onReload, onQuit }: SessionListProps) {
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
+  // The mode as the last `/`, Enter, or Escape left it. State changes only after a render, so a key that
+  // arrives in the same tick as `/` would still be read as a list command (`a` toggling the archived sessions).
+  const searchingNow = useRef(false);
+  // The search text as the last typed key left it, for the same reason: two typed keys before a render must not both start from the old text.
+  const queryNow = useRef("");
   const [showArchived, setShowArchived] = useState(false);
   const [global, setGlobal] = useState(scope.global);
   // The view as the last `s` left it. State only changes after a render, so two presses that arrive
@@ -125,7 +135,8 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
 
   /** A new search text puts the selection back on the first row. */
   function changeQuery(next: string): void {
-    if (next === query) return;
+    if (next === queryNow.current) return;
+    queryNow.current = next;
     setQuery(next);
     setSelection({ index: 0 });
     setStoredTop(0);
@@ -149,13 +160,18 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
     setGlobal(!wasGlobal);
   }
 
+  function searchMode(on: boolean): void {
+    searchingNow.current = on;
+    setSearching(on);
+  }
+
   function searchKey(input: string, key: Key): void {
     // The direct keys Ctrl+Enter and Shift+Enter belong to the list, not to the search: ignored here.
     if (key.return && (key.ctrl || key.shift)) return;
-    if (key.return) setSearching(false);
-    else if (key.escape) { setSearching(false); changeQuery(""); }
-    else if (key.backspace || key.delete) changeQuery(deleteLast(query));
-    else if (!key.ctrl && !key.meta) changeQuery(appendTyped(query, input));
+    if (key.return) searchMode(false);
+    else if (key.escape) { searchMode(false); changeQuery(""); }
+    else if (key.backspace || key.delete) changeQuery(deleteLast(queryNow.current));
+    else if (!key.ctrl && !key.meta) changeQuery(appendTyped(queryNow.current, input));
   }
 
   /**
@@ -184,7 +200,7 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
     else if (input === "g") select(0);
     else if (input === "G") select(items.length - 1);
     else if (input === "o") { if (current) onOpenMenu(current); }
-    else if (input === "/") setSearching(true);
+    else if (input === "/") searchMode(true);
     else if (input === "a") setShowArchived((shown) => !shown);
     else if (input === "s") toggleScope(current);
     else if (input === "i") onInventory();
@@ -193,14 +209,14 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
   }
 
   useInput((input, key) => {
-    // `isActive` only takes effect after a render, so a key that arrives in the same tick as the one
-    // that made the shell busy still reaches this handler.
-    if (!active || menu || hidden) return;
+    // `isActive` and the props only take effect after a render, so a key that arrives in the same tick as the one
+    // that made the shell busy, or that opened the menu or the Inventory (`blocked`), still reaches this handler.
+    if (!active || menu || hidden || blocked?.()) return;
     if (key.upArrow) select(selected - 1);
     else if (key.downArrow) select(selected + 1);
     else if (key.pageUp) select(selected - page);
     else if (key.pageDown) select(selected + page);
-    else if (searching) searchKey(input, key);
+    else if (searchingNow.current) searchKey(input, key);
     else listKey(input, key);
   }, { isActive: active && !menu && !hidden });
 

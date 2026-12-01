@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { MIRANTE_VERSION } from "../version.js";
 import { registerSessions } from "./sessions.js";
 import type { SessionsDeps } from "./sessions.js";
 
@@ -80,7 +81,7 @@ export function createProgram(deps: SessionsDeps = {}, root: Command = new Comma
   root
     .name("mirante")
     .description("Session workspace for native coding-agent CLIs: a metadata catalog with Claude Code, Codex, and OpenCode discovery, and a TUI that opens sessions in their native CLI. Run without a command on a terminal to open the TUI.")
-    .version("0.0.0");
+    .version(MIRANTE_VERSION);
   registerSessions(root, deps);
   return root;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DETAILS_HEIGHT, MENU_FRAME_LINES, layoutLines, screenLayout } from "./layout.js";
+import { layoutLines } from "../../test/tui-fixtures.js";
+import { DETAILS_HEIGHT, MENU_FRAME_LINES, screenLayout } from "./layout.js";
 import type { Layout } from "./layout.js";
 
 const none: Layout = { borders: false, header: false, rule: false, rows: 0, details: false, menuRows: 0, menuFrame: false, status: false, hints: false };

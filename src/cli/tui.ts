@@ -97,7 +97,7 @@ export function registerTui(program: Command, context: CliContext): void {
       const scope = await resolveScope(context, opts);
       // The start-up sync obeys the sync mode. `r` is an explicit request, so it syncs in manual mode too.
       const load = async (explicit: boolean): Promise<TuiData> => {
-        const notices = await syncNotices(context, command, TUI_HINT, explicit);
+        const notices = await syncNotices(context, command, TUI_HINT, { explicit, statusLine: true });
         return { notices, entries: await context.catalog(command).list({ includeArchived: true }) };
       };
       const launcher: LauncherDeps = {

@@ -140,10 +140,12 @@ export function createContext(program: Command, deps: CliDeps): CliContext {
     return override !== undefined ? path.resolve(cwd, override) : dataFile(name);
   }
 
+  const env = deps.env ?? process.env;
+  const cli = { env }; // The default listers look for their program on the injected PATH too, not only tmux detection.
+
   return {
-    deps, cwd,
-    env: deps.env ?? process.env,
-    listers: deps.listers ?? [createClaudeLister(), createCodexLister(), createOpencodeLister()],
+    deps, cwd, env,
+    listers: deps.listers ?? [createClaudeLister(undefined, cli), createCodexLister({ cli }), createOpencodeLister({ cli })],
     write: deps.write ?? ((output) => { process.stdout.write(output); }),
     writeError: deps.writeError ?? ((output) => { process.stderr.write(output); }),
     prompt: deps.prompt ?? ((question) => askLine(question, process.stdin, process.stderr)),

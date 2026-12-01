@@ -205,7 +205,7 @@ describe("syncCatalog", () => {
   });
 
   describe("empty listings", () => {
-    const WARNING = { provider: "claude-code", message: "claude-code reported no sessions; existing entries were left unchanged" };
+    const WARNING = { provider: "claude-code", kind: "empty", message: "claude-code reported no sessions; existing entries were left unchanged" };
 
     it("does not mark seen entries missing when the provider lists nothing, and warns", async () => {
       await sync([lister([session("a"), session("b")])]);
@@ -275,7 +275,7 @@ describe("syncCatalog", () => {
   });
 
   describe("incomplete listings", () => {
-    const WARNING = { provider: "codex", message: "codex returned more sessions than Mirante reads; missing sessions were not checked" };
+    const WARNING = { provider: "codex", kind: "incomplete", message: "codex returned more sessions than Mirante reads; missing sessions were not checked" };
     const codex = (id: string, overrides: Partial<DiscoveredSession> = {}): DiscoveredSession => session(id, { provider: "codex", ...overrides });
 
     it("adds and refreshes entries, marks nothing missing, and warns with fixed text", async () => {
