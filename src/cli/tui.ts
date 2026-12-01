@@ -2,8 +2,10 @@ import { homedir } from "node:os";
 import type { Command } from "commander";
 import { canonicalProject } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
-import { consentOf } from "../config/config.js";
+import { consentOf, inventoryConsentOf } from "../config/config.js";
+import { readConfigFile } from "../inventory/config-file.js";
 import { runVersionCheck } from "../inventory/check.js";
+import { readMcpServers } from "../inventory/mcp-read.js";
 import { INVENTORY_PROVIDERS, createInventoryProbe } from "../inventory/probe.js";
 import type { InventoryProbe } from "../inventory/probe.js";
 import { DETECT_TIMEOUT_MS, createOpener, createPreparer, describeOutcome, exitCodeFor, runGuarded } from "../launch/open.js";
@@ -64,10 +66,11 @@ async function detectIterm(context: CliContext): Promise<{ iterm: ItermAvailabil
 }
 
 /**
- * The Inventory screen's checks. The consent is read from the config every time the screen opens, so a
- * grant or revoke made since the start is honoured. A config that cannot be read means no consent: nothing is started.
+ * The Inventory screen's checks. Both consents are read from the config every time the screen opens, so a grant or
+ * revoke made since the start is honoured: a provider's discovery consent allows its `--version` check, and the one
+ * inventory consent allows reading the two MCP config files. A config that cannot be read means no consent: nothing is started and no file is opened.
  */
-function createInventory(context: CliContext, command: Command): InventoryProbe {
+function createInventory(context: CliContext, command: Command, home: string): InventoryProbe {
   return createInventoryProbe({
     listers: context.listers,
     detectTimeoutMs: context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS,
@@ -76,6 +79,8 @@ function createInventory(context: CliContext, command: Command): InventoryProbe 
       return new Set<Provider>(INVENTORY_PROVIDERS.filter((provider) => consentOf(discovery, provider) === "granted"));
     },
     checkVersion: (program, signal) => runVersionCheck(program, { spawnProcess: context.deps.versionSpawn, signal }),
+    mcpAllowed: async () => inventoryConsentOf(await context.config(command).read()) === "granted",
+    readMcp: () => readMcpServers({ home, env: context.env, read: context.deps.readConfigFile ?? readConfigFile }),
   });
 }
 
@@ -108,7 +113,7 @@ export function registerTui(program: Command, context: CliContext): void {
       const { iterm, selfWords } = await detectIterm(context);
       const result = await (context.deps.runTui ?? runTui)({
         ...(await load(false)), reload: () => load(true), open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
-        inventory: createInventory(context, command),
+        inventory: createInventory(context, command, home),
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),
       });

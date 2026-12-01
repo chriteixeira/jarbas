@@ -5,6 +5,7 @@ import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch
 import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
 import type { OpenInTmux, TmuxAvailability } from "../launch/tmux.js";
 import { within } from "../process/within.js";
+import { mcpView } from "../inventory/mcp-view.js";
 import { inventoryRows } from "../inventory/rows.js";
 import type { InventoryProbe } from "../inventory/probe.js";
 import { InventoryScreen } from "./inventory-screen.js";
@@ -38,7 +39,7 @@ export interface TuiProps extends TuiData {
   iterm: ItermAvailability;
   /** Asks iTerm2 for a new tab or window that resumes a checked request, without handing over the terminal, and returns one status line. */
   openIterm: OpenInIterm;
-  /** Starts the inventory checks (program found, version) and reports each result as it arrives. Called every time the Inventory screen opens. Never rejects. */
+  /** Starts the inventory checks (program found, version, MCP servers) and reports each result as it arrives. Called every time the Inventory screen opens. Never rejects. */
   inventory: InventoryProbe;
   /** Rows to draw. Defaults to the terminal height; tests pass a small number. */
   height?: number;
@@ -260,7 +261,7 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
         onQuit={() => { if (!menuRef.current) quit(); }}
       />
       {probe.visible && (
-        <InventoryScreen rows={inventoryRows(entries, probe.state)} height={height ?? rows} width={width ?? columns} timeZone={timeZone} onClose={probe.hide} onQuit={quit} />
+        <InventoryScreen rows={inventoryRows(entries, probe.state)} mcp={mcpView(probe.state.mcp)} height={height ?? rows} width={width ?? columns} timeZone={timeZone} onClose={probe.hide} onQuit={quit} />
       )}
     </>
   );

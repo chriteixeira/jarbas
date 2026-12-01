@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { SYNC_ERROR_TEXTS, statusWarningText } from "../cli/sync.js";
 import { providerSchema } from "../catalog/catalog.js";
+import { MCP_TEXTS } from "../inventory/mcp-view.js";
 import { STATUS } from "../tui/app.js";
+import { agentLabel } from "../tui/row.js";
 import { CLI_NAMES, REFUSALS } from "./command.js";
 import { ITERM_TEXTS } from "./iterm.js";
 import { UPGRADE_NOTICE } from "../providers/opencode/version.js";
@@ -47,10 +49,13 @@ const texts: [string, string][] = [
   ...Object.entries(SYNC_ERROR_TEXTS).map(([name, text]): [string, string] => [`SYNC_ERROR_TEXTS.${name}`, text]),
   ...providerSchema.options.flatMap((provider): [string, string][] => (["empty", "incomplete"] as const).map((kind): [string, string] => [`statusWarningText(${provider}, ${kind})`, statusWarningText({ provider, kind, message: "" })])),
   ...Object.entries(STATUS).map(([name, text]): [string, string] => [`STATUS.${name}`, text]),
+  ...Object.entries(MCP_TEXTS).map(([name, text]): [string, string] => [`MCP_TEXTS.${name}`, text]),
+  // The per-CLI lines of the MCP block: the agent label, a colon, and the fixed state.
+  ...providerSchema.options.flatMap((provider): [string, string][] => (["noFile", "unreadable"] as const).map((state): [string, string] => [`MCP state line (${provider}, ${state})`, `${agentLabel(provider)}: ${MCP_TEXTS[state]}`])),
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */
-const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS };
+const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS };
 
 /** The path of every string and function in a table, such as `OPEN_TEXTS.sessionGone.codex` or `TMUX_TEXTS.opened`. */
 function textPaths(prefix: string, value: unknown): string[] {

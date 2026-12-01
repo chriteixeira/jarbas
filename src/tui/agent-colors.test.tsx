@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => { process.env.FORCE_COLOR = "3"; });
 
 import { cleanup, render } from "ink-testing-library";
+import type { McpView } from "../inventory/mcp-view.js";
 import type { InventoryRow } from "../inventory/rows.js";
 import { entry } from "../../test/tui-fixtures.js";
 import { DetailsContent } from "./details-box.js";
@@ -94,7 +95,24 @@ describe("agent colours on screen", () => {
       { provider: "codex", installed: "yes", version: "0.167.2", sessions: 3, lastUsed: "2026-11-18T10:00:00.000Z" },
       { provider: "opencode", installed: "not found", version: "", sessions: 0 },
     ];
-    const draw = (width = 80, height = 9) => (render(<InventoryScreen rows={rows} height={height} width={width} timeZone="UTC" onClose={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "");
+    const mcp: McpView = { table: true, lines: [
+      { kind: "server", name: "files", type: "mixed", agents: [{ provider: "claude-code", disabled: false }, { provider: "codex", disabled: true }] },
+      { kind: "state", provider: "codex", text: "no config file" },
+      { kind: "note", text: "+2 more" },
+    ] };
+    const draw = (width = 80, height = 9, view: McpView = { table: false, lines: [] }) => (render(<InventoryScreen rows={rows} mcp={view} height={height} width={width} timeZone="UTC" onClose={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "");
+
+    it("colours each label of the MCP block in its agent's colour, with the separator and the dim suffix uncoloured; a note has no agent colour", () => {
+      const frame = draw(80, 16, mcp);
+      const files = lineWith(frame, "files");
+      expect(coloured(files, START.claude)).toBe("Claude");
+      expect(coloured(files, START.codex)).toBe("Codex");
+      expect(files).not.toMatch(/\u001B\[38;2;(?!217;119;87|16;163;127)/); // Only the two agents' colours are on the line.
+      expect(files).toContain(`${ESC}[2m (disabled)${ESC}[22m`);
+      expect(coloured(lineWith(frame, "no config file"), START.codex)).toBe("Codex");
+      expect(lineWith(frame, "+2 more")).not.toMatch(COLOUR_START);
+      expect(lineWith(frame, "Server")).not.toMatch(COLOUR_START); // The header keeps its own style.
+    });
 
     it("colours the Agent cell of each row in its agent's colour, with the label text kept", () => {
       const frame = draw();

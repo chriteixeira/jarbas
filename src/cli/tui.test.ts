@@ -11,6 +11,7 @@ import type { ChildOutcome } from "../launch/spawn.js";
 import type { SessionLister } from "../providers/types.js";
 import type { ProbeUpdate } from "../inventory/probe.js";
 import type { VersionSpawn } from "../inventory/check.js";
+import type { FileRead, ReadConfigFile } from "../inventory/config-file.js";
 import { scriptedOpencode } from "../../test/fake-opencode.js";
 import type { TuiProps } from "../tui/app.js";
 import type { TuiResult } from "../tui/result.js";
@@ -558,7 +559,7 @@ describe("mirante tui, inventory", () => {
   async function runInventory(screen: TuiProps) {
     const updates: ProbeUpdate[] = [];
     await screen.inventory((update) => { updates.push(update); }, new AbortController().signal);
-    const version = (provider: string): ProbeUpdate | undefined => updates.find((update) => update.provider === provider && "version" in update);
+    const version = (provider: string): ProbeUpdate | undefined => updates.find((update) => "provider" in update && update.provider === provider && "version" in update);
     return { updates, version };
   }
 
@@ -607,5 +608,69 @@ describe("mirante tui, inventory", () => {
     const again = await runInventory(first.screen);
     expect(first.calls).toHaveLength(1);
     expect(again.version("codex")).toEqual({ provider: "codex", version: { state: "not-checked" } });
+  });
+});
+
+describe("mirante tui, inventory MCP block", () => {
+  const CLAUDE_FILE = path.join("/", "fake", "claude-dir", ".claude.json");
+  const CODEX_FILE = path.join("/", "fake", "codex-dir", "config.toml");
+  const FILES: Record<string, FileRead> = {
+    [CLAUDE_FILE]: { state: "text", text: JSON.stringify({ mcpServers: { files: { command: "MARKER-COMMAND" } } }) },
+    [CODEX_FILE]: { state: "text", text: '[mcp_servers.docs]\nurl = "MARKER-URL"\n' },
+  };
+
+  /** Opens the screen with a fake file read over `FILES` and runs its inventory once: what it asked to open, and the MCP update it reported. */
+  async function inventory() {
+    const read = vi.fn<ReadConfigFile>(async (file) => FILES[file] ?? { state: "missing" });
+    const screen = await openTui({ readConfigFile: read, env: { CLAUDE_CONFIG_DIR: "/fake/claude-dir", CODEX_HOME: "/fake/codex-dir" }, listers: [] });
+    const run = async (): Promise<ProbeUpdate | undefined> => {
+      const updates: ProbeUpdate[] = [];
+      await screen.inventory((update) => { updates.push(update); }, new AbortController().signal);
+      return updates.find((update) => "mcp" in update);
+    };
+    return { read, run, opened: (): string[] => read.mock.calls.map(([file]) => file).sort() };
+  }
+
+  it("opens no file and reports `not-checked` without the inventory consent, before any answer and after a decline", async () => {
+    const { read, run } = await inventory();
+    expect(await run()).toEqual({ mcp: { state: "not-checked" } });
+    await harness.run(["config", "inventory-consent", "revoke"]);
+    expect(await run()).toEqual({ mcp: { state: "not-checked" } });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("is independent of the providers' discovery consent: a granted provider consent alone opens nothing", async () => {
+    await grant();
+    const { read, run } = await inventory();
+    await run();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("opens only the two files, at the places the injected environment says, once the consent is granted, and keeps no value", async () => {
+    await harness.run(["config", "inventory-consent", "grant"]);
+    const { run, opened } = await inventory();
+    const update = await run();
+    expect(opened()).toEqual([CLAUDE_FILE, CODEX_FILE]);
+    expect(update).toEqual({ mcp: { state: "read",
+      claude: { state: "servers", servers: [{ provider: "claude-code", name: "files", type: "stdio", disabled: false }] },
+      codex: { state: "servers", servers: [{ provider: "codex", name: "docs", type: "http", disabled: false }] } } });
+    expect(JSON.stringify(update)).not.toContain("MARKER");
+  });
+
+  it("reads the consent again every time the screen opens, so a revoke made since the start is honoured", async () => {
+    await harness.run(["config", "inventory-consent", "grant"]);
+    const { read, run } = await inventory();
+    await run();
+    const opened = read.mock.calls.length;
+    await harness.run(["config", "inventory-consent", "revoke"]);
+    expect(await run()).toEqual({ mcp: { state: "not-checked" } });
+    expect(read).toHaveBeenCalledTimes(opened);
+  });
+
+  it("never asks the question itself: the screen starts without a prompt and without storing an answer", async () => {
+    const prompt = vi.fn(async () => "y");
+    await openTui({ prompt, isInteractive: () => true, listers: [] });
+    expect(prompt).not.toHaveBeenCalled();
+    expect(await harness.exists(harness.configFile)).toBe(false);
   });
 });

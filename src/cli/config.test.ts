@@ -45,6 +45,24 @@ describe("mirante config", () => {
     expect(await harness.exists(harness.configFile)).toBe(false);
   });
 
+  it("grants and revokes the one overall inventory consent, with a time, and leaves the provider answers alone", async () => {
+    await harness.run(["config", "consent", "grant", "codex"]);
+    expect(await harness.run(["config", "inventory-consent", "grant"])).toBe("inventory consent: granted\n");
+    expect((await show() as { inventory?: unknown }).inventory).toEqual({ consent: "granted", consentAt: NOW });
+    expect(await harness.run(["config", "inventory-consent", "revoke"])).toBe("inventory consent: declined\n");
+    expect((await show() as { inventory?: unknown }).inventory).toEqual({ consent: "declined", consentAt: NOW });
+    expect(await providers()).toEqual({ codex: { consent: "granted", consentAt: NOW } });
+    await expect(harness.run(["config", "inventory-consent", "maybe"])).rejects.toThrow();
+  });
+
+  it("writes nothing for an inventory answer that is already stored, and none of the provider consent commands touch it", async () => {
+    await harness.run(["config", "inventory-consent", "grant"]);
+    const before = await fs.readFile(harness.configFile, "utf8");
+    await harness.run(["config", "inventory-consent", "grant"]);
+    await harness.run(["config", "consent", "revoke"]);
+    expect(JSON.parse(await fs.readFile(harness.configFile, "utf8"))).toMatchObject({ inventory: JSON.parse(before).inventory });
+  });
+
   it("migrates a version 1 consent to the claude-code entry and writes version 2", async () => {
     await fs.mkdir(path.dirname(harness.configFile), { recursive: true });
     await fs.writeFile(harness.configFile, JSON.stringify({ version: 1, discovery: { consent: "granted", consentAt: NOW, syncMode: "auto", include: [], exclude: [] } }));

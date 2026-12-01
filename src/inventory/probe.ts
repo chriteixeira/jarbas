@@ -1,9 +1,19 @@
 import type { Provider } from "../catalog/catalog.js";
 import { findCli } from "../launch/open.js";
+import { within } from "../process/within.js";
 import type { SessionLister } from "../providers/types.js";
+import { MCP_UNREADABLE } from "./mcp-read.js";
+import type { McpRead, McpResult } from "./mcp-read.js";
 
 /** The providers of the inventory, in the order of its rows. */
 export const INVENTORY_PROVIDERS: readonly Provider[] = ["claude-code", "codex", "opencode"];
+
+/**
+ * The most one read of the config may take, in milliseconds: the consent read and the MCP files each. A read that stalls (a
+ * network mount, a file that has to be fetched first) counts as no consent or as unreadable, so a step never holds the run, and with
+ * it every later run and every terminal handoff, for good.
+ */
+export const MCP_READ_TIMEOUT_MS = 2000;
 
 /** What the version check came to. `none` is a provider that is not installed. */
 export type VersionResult =
@@ -12,10 +22,11 @@ export type VersionResult =
   | { state: "not-checked" }
   | { state: "none" };
 
-/** One finished step of the probe: whether the program was found, or what its version check came to. */
+/** One finished step of the probe: whether the program was found, what its version check came to, or what the MCP config files held. */
 export type ProbeUpdate =
   | { provider: Provider; installed: boolean }
-  | { provider: Provider; version: VersionResult };
+  | { provider: Provider; version: VersionResult }
+  | { mcp: McpResult };
 
 /**
  * Starts the checks and reports each result as it arrives. The promise resolves when every provider is done and never rejects.
@@ -32,6 +43,12 @@ export interface InventoryDeps {
   granted: () => Promise<ReadonlySet<Provider>>;
   /** Runs `<absolute path> --version` and returns the parsed version, or undefined. Never rejects. `signal` stops it. */
   checkVersion: (command: string, signal: AbortSignal) => Promise<string | undefined>;
+  /** Whether the inventory consent (to read the MCP config files) is granted, read from the config at the start of every probe. A throw means no. */
+  mcpAllowed: () => Promise<boolean>;
+  /** Reads the two config files and returns their servers. Called only after `mcpAllowed` said yes. Never rejects. */
+  readMcp: () => Promise<McpRead>;
+  /** The most a config read may take, in milliseconds (default `MCP_READ_TIMEOUT_MS`; tests pass a small one). */
+  readTimeoutMs?: number;
 }
 
 type Emit = (update: ProbeUpdate) => void;
@@ -61,14 +78,48 @@ async function probeProvider(deps: InventoryDeps, provider: Provider, granted: P
   emit({ provider, version: version === undefined ? { state: "unknown" } : { state: "version", version } });
 }
 
+/** Resolves, never rejecting, when `signal` is aborted: it lets a step that is stuck end at once when the user leaves. */
+function whenAborted(signal: AbortSignal): Promise<undefined> {
+  return new Promise((resolve) => {
+    if (signal.aborted) resolve(undefined);
+    else signal.addEventListener("abort", () => { resolve(undefined); }, { once: true });
+  });
+}
+
 /**
- * The inventory's checks. The three providers run in parallel. Nothing is stored, logged, or written;
+ * A step that reads the config or its files, bounded: its value, or undefined when it failed, took longer than the deadline, or the
+ * run was aborted while it waited. Never rejects, so a stalled read cannot hold the run.
+ */
+function bounded<T>(deps: InventoryDeps, signal: AbortSignal, task: () => Promise<T>): Promise<T | undefined> {
+  return within(() => Promise.race([task(), whenAborted(signal)]), deps.readTimeoutMs ?? MCP_READ_TIMEOUT_MS);
+}
+
+/**
+ * The MCP block: asks for the inventory consent first and opens no file without it (`not-checked`), then reads the
+ * two config files. Both steps are bounded (`MCP_READ_TIMEOUT_MS`): a consent that cannot be read in time counts as no consent, and
+ * files that cannot be read in time are `unreadable`. Always ends with one `mcp` update, so the block never stays on `checking`,
+ * unless the run was aborted: it then reports nothing and ends at once. The signal is checked after each step.
+ */
+async function probeMcp(deps: InventoryDeps, emit: Emit, signal: AbortSignal): Promise<void> {
+  const allowed = await bounded(deps, signal, deps.mcpAllowed);
+  if (signal.aborted) return;
+  if (allowed !== true) { emit({ mcp: { state: "not-checked" } }); return; }
+  const read = await bounded(deps, signal, deps.readMcp);
+  if (signal.aborted) return;
+  emit({ mcp: read === undefined ? MCP_UNREADABLE : { state: "read", ...read } });
+}
+
+/**
+ * The inventory's checks. The three providers and the MCP block run in parallel. Nothing is stored, logged, or written;
  * the results go only to `onUpdate`, and the program path never leaves this function.
  */
 export function createInventoryProbe(deps: InventoryDeps): InventoryProbe {
   return async (onUpdate, signal) => {
     if (signal.aborted) return;
-    const granted = Promise.resolve().then(deps.granted).catch((): ReadonlySet<Provider> => new Set());
-    await Promise.all(INVENTORY_PROVIDERS.map((provider) => probeProvider(deps, provider, granted, onUpdate, signal).catch(() => undefined)));
+    const granted = bounded(deps, signal, deps.granted).then((set): ReadonlySet<Provider> => set ?? new Set());
+    await Promise.all([
+      ...INVENTORY_PROVIDERS.map((provider) => probeProvider(deps, provider, granted, onUpdate, signal).catch(() => undefined)),
+      probeMcp(deps, onUpdate, signal).catch(() => undefined),
+    ]);
   };
 }

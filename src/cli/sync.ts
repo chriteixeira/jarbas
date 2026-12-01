@@ -1,8 +1,8 @@
 import type { Command } from "commander";
 import type { Provider } from "../catalog/catalog.js";
-import { consentOf, setConsent } from "../config/config.js";
+import { consentOf, inventoryConsentOf, setConsent, setInventoryConsent } from "../config/config.js";
 import type { DiscoveryConfig } from "../config/config.js";
-import { consentQuestion, consentText, isYes } from "../discovery/consent.js";
+import { INVENTORY_QUESTION, consentQuestion, consentText, inventoryConsentText, isYes } from "../discovery/consent.js";
 import { NO_COUNTS, syncCatalog } from "../discovery/sync.js";
 import type { SyncCounts, SyncFailure, SyncOutcome, SyncWarning } from "../discovery/sync.js";
 import { DETECT_TIMEOUT_MS, detectWithTimeout } from "../launch/open.js";
@@ -162,9 +162,24 @@ function refusal(reports: ProviderReport[], yes: boolean | undefined, interactiv
   return reports.some((report) => report.status === "declined") ? NO_ENABLED_PROVIDER : undefined;
 }
 
+/**
+ * The one overall question about reading the MCP config files, asked after the provider questions. Only on a terminal and
+ * only when there is no answer yet: a stored answer (either one) is never asked again, a script gets no question, and `--yes` does
+ * not answer it (that flag grants provider discovery; this is a new permission to read files that can hold secrets).
+ */
+async function askInventoryConsent(context: CliContext, command: Command): Promise<void> {
+  if (!context.isInteractive()) return;
+  const store = context.config(command);
+  if (inventoryConsentOf(await store.read()) !== undefined) return;
+  context.writeError(`${inventoryConsentText()}\n`);
+  const granted = isYes(await context.prompt(INVENTORY_QUESTION));
+  await store.updateConfig((config, now) => setInventoryConsent(config, granted ? "granted" : "declined", now));
+}
+
 async function syncCommand(context: CliContext, command: Command, opts: { yes?: boolean; json?: boolean }): Promise<void> {
   const detected = await detectAll(context, context.listers);
   const { reports, toSync } = await decideAll(context, command, detected, opts.yes);
+  await askInventoryConsent(context, command);
   const none = toSync.length === 0;
   const refused = none ? refusal(reports, opts.yes, context.isInteractive()) : undefined;
   const outcome = none ? undefined : await runDiscovery(context, command, (await context.config(command).read()).discovery, toSync);
@@ -238,8 +253,8 @@ export async function syncBeforeList(context: CliContext, command: Command): Pro
 
 export function registerSync(program: Command, context: CliContext): void {
   program.command("sync")
-    .description("Find native Claude Code, Codex, and OpenCode sessions and add them to the catalog. Reports each provider. Asks for consent per provider the first time.")
-    .option("--yes", "grant consent to every provider that has no stored answer, without asking")
+    .description("Find native Claude Code, Codex, and OpenCode sessions and add them to the catalog. Reports each provider. Asks for consent per provider the first time, and on a terminal once more for the Inventory's MCP config file reads.")
+    .option("--yes", "grant consent to every provider that has no stored answer, without asking (the Inventory question is separate: on a terminal it is still asked, and --yes never answers it)")
     .option("--json", "print the provider report, counts, and warnings as one JSON object")
     .action(context.action(async (opts: { yes?: boolean; json?: boolean }, command: Command) => {
       await syncCommand(context, command, opts);

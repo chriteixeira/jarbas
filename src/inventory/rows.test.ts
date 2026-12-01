@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { entry } from "../../test/tui-fixtures.js";
-import { NO_PROBE, applyUpdate, inventoryRows } from "./rows.js";
+import { MCP_UNREADABLE } from "./mcp-read.js";
+import { NO_PROBE, applyUpdate, failUnsettled, inventoryRows } from "./rows.js";
 import type { ProbeState } from "./rows.js";
 
 describe("applyUpdate", () => {
@@ -11,6 +12,21 @@ describe("applyUpdate", () => {
     state = applyUpdate(state, { provider: "opencode", installed: false });
     expect(state).toEqual({ codex: { installed: true, version: { state: "version", version: "0.167.2" } }, opencode: { installed: false } });
     expect(NO_PROBE).toEqual({});
+  });
+});
+
+describe("the MCP result in the probe state", () => {
+  it("is recorded as it arrives, next to the providers", () => {
+    const state = applyUpdate(applyUpdate(NO_PROBE, { provider: "codex", installed: true }), { mcp: { state: "not-checked" } });
+    expect(state).toEqual({ codex: { installed: true }, mcp: { state: "not-checked" } });
+  });
+
+  it("failUnsettled turns what is still checking into unknown versions and unreadable files, and keeps what was reported", () => {
+    const failed = failUnsettled({ codex: { installed: true, version: { state: "none" } } });
+    expect(failed.codex).toEqual({ installed: true, version: { state: "none" } });
+    expect(failed["claude-code"]).toEqual({ version: { state: "unknown" } });
+    expect(failed.mcp).toEqual(MCP_UNREADABLE);
+    expect(failUnsettled({ mcp: { state: "not-checked" } }).mcp).toEqual({ state: "not-checked" });
   });
 });
 

@@ -24,9 +24,19 @@ const filters = { syncMode: z.enum(["auto", "manual"]), include: z.array(absolut
 
 export const discoveryConfigSchema = z.object({ ...filters, providers: providersSchema }).strict();
 
+/**
+ * The one overall answer for reading the MCP config files of the native CLIs (the Inventory screen). Stored next to `discovery`, not in it:
+ * it is not a provider's answer. Optional, so every older version 2 file is still valid and no version bump is needed.
+ */
+const inventoryConsentSchema = z.object({
+  consent: consentValue,
+  consentAt: z.iso.datetime().optional(),
+}).strict();
+
 export const configSchema = z.object({
   version: z.literal(2),
   discovery: discoveryConfigSchema,
+  inventory: inventoryConsentSchema.optional(),
 }).strict();
 
 /** Version 1 held one consent answer, which only ever covered Claude Code. Read only, never written. */
@@ -59,6 +69,18 @@ export function consentOf(discovery: DiscoveryConfig, provider: Provider): Provi
 export function setConsent(discovery: DiscoveryConfig, provider: Provider, consent: ProviderConsent, now: string): boolean {
   if (consentOf(discovery, provider) === consent) return false;
   discovery.providers[provider] = { consent, consentAt: now };
+  return true;
+}
+
+/** The stored answer for reading the MCP config files, or undefined when it was never asked. */
+export function inventoryConsentOf(config: Config): ProviderConsent | undefined {
+  return config.inventory?.consent;
+}
+
+/** Stores the inventory answer. Returns false, changing nothing, when it already has that answer. */
+export function setInventoryConsent(config: Config, consent: ProviderConsent, now: string): boolean {
+  if (inventoryConsentOf(config) === consent) return false;
+  config.inventory = { consent, consentAt: now };
   return true;
 }
 
@@ -97,16 +119,21 @@ export class ConfigStore {
   }
 
   /**
-   * Applies `change` to the stored config under the lock. Returns the resulting config.
+   * Applies `change` to the stored discovery settings under the lock. Returns the resulting config.
    * `change` returns false when it altered nothing, and then nothing is written, not even a lock.
    */
   async update(change: (discovery: DiscoveryConfig, now: string) => boolean): Promise<Config> {
+    return this.updateConfig((config, now) => change(config.discovery, now));
+  }
+
+  /** Like `update`, for a change that touches more than the discovery settings (the inventory answer). */
+  async updateConfig(change: (config: Config, now: string) => boolean): Promise<Config> {
     const now = (): string => (this.deps.now?.() ?? new Date()).toISOString();
     const preview = await this.read();
-    if (!change(preview.discovery, now())) return preview;
+    if (!change(preview, now())) return preview;
     return mutatePrivateFile(this.file, "Config", (text) => {
       const config = this.parse(text);
-      if (!change(config.discovery, now())) return { result: config };
+      if (!change(config, now())) return { result: config };
       configSchema.parse(config);
       return { result: config, next: `${JSON.stringify(config, null, 2)}\n` };
     }, { managedDirectory: this.deps.managedDirectory });

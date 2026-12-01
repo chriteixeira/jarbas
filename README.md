@@ -20,7 +20,7 @@ Status: alpha. The package is private and is not published to npm.
 
 - Discovery of Claude Code, Codex, and OpenCode sessions, with consent asked once per provider. OpenCode support is experimental: it passes the automated tests but has not been run against a real OpenCode yet.
 - A full-screen session list with search and a details panel.
-- An Inventory screen (`i`) that shows, for Claude Code, Codex, and OpenCode, whether the program is installed, its version, how many sessions Mirante knows, and the last use. It is read-only and stores nothing.
+- An Inventory screen (`i`) that shows, for Claude Code, Codex, and OpenCode, whether the program is installed, its version, how many sessions Mirante knows, and the last use. A second block lists the user-level MCP servers of Claude Code and Codex, one row per server with its type and the CLIs that have it (`Claude, Codex`), once you allow reading their config files (names and types only). It is read-only and stores nothing.
 - Open a session in place, open it and quit Mirante, open it in a new tmux window or split, or in a new iTerm2 tab or window.
 - Labels: rename a session and archive or unarchive it.
 - Metadata only. Mirante does not copy conversation content.
@@ -54,7 +54,7 @@ Run `mirante` on a terminal to open the terminal UI. It is the same as `mirante 
 
 The UI shows the sessions of the folder you started it in and everything below it. If that folder has none, it starts with all sessions and says so on the status line. `mirante --global` (or `mirante tui --global`) shows the entire machine, and `mirante --path <folder>` shows another folder and below. Press `s` to switch between that folder and all sessions. Sync is always for the whole machine; the folder only filters what the screen shows.
 
-The first time, run `mirante sync`. It asks for your consent for each provider, then adds the sessions it finds to the catalog. After that, `mirante list` and the UI start-up sync on their own while sync mode is `auto`. IDs for the CLI commands come from `mirante list`.
+The first time, run `mirante sync`. It asks for your consent for each provider, then one more question on a terminal: whether the Inventory screen may read the MCP config files (see Privacy and safety). It then adds the sessions it finds to the catalog. After that, `mirante list` and the UI start-up sync on their own while sync mode is `auto`. IDs for the CLI commands come from `mirante list`.
 
 ### Keys
 
@@ -81,7 +81,7 @@ Ctrl+Enter (open here and quit) and Shift+Enter (open in a new tmux window or iT
 | Command | What it does |
 | --- | --- |
 | `mirante tui` | Open the terminal UI for the current folder and below. Bare `mirante` on a terminal does the same, also with `--global` or `--path`. |
-| `mirante sync` | Find Claude Code, Codex, and OpenCode sessions and add them to the catalog. Asks for consent once per provider. Never imports projects in temporary directories. |
+| `mirante sync` | Find Claude Code, Codex, and OpenCode sessions and add them to the catalog. Asks for consent once per provider, and on a terminal once for the Inventory's MCP config file reads. Never imports projects in temporary directories. |
 | `mirante list` | List catalog entries. Archived ones are hidden unless you use `--all`. Syncs first when sync mode is `auto`. |
 | `mirante show <id>` | Show one entry by its Mirante ID. |
 | `mirante add` | Register a session by hand. Mirante does not check that the native session exists. |
@@ -94,6 +94,7 @@ Ctrl+Enter (open here and quit) and Shift+Enter (open in a new tmux window or iT
 | `mirante config include <add\|remove> <path>` | Import only the listed projects. Applies to new sessions. |
 | `mirante config exclude <add\|remove> <path>` | Leave the listed projects out. Exclude wins over include. Applies to new sessions. |
 | `mirante config consent <grant\|revoke> [provider]` | Change consent for one provider, or for all when none is named. Revoking alone keeps the entries. |
+| `mirante config inventory-consent <grant\|revoke>` | Change the one answer for reading the MCP config files on the Inventory screen. It does not touch the provider consent. |
 
 Providers are `claude-code`, `codex`, and `opencode`.
 
@@ -111,7 +112,7 @@ Providers are `claude-code`, `codex`, and `opencode`.
 | `--all` | `list` | Include archived entries. |
 | `--no-sync` | `list` | Skip discovery and show the cached catalog. |
 | `--json` | `list`, `show`, `sync` | Print JSON. |
-| `--yes` | `sync` | Grant consent to every provider with no stored answer, without asking. A stored "declined" is kept. |
+| `--yes` | `sync` | Grant consent to every provider with no stored answer, without asking. A stored "declined" is kept. The Inventory question is separate: it is still asked on a terminal and `--yes` never answers it. |
 | `--provider <provider>` | `add` | Required. `claude-code`, `codex`, or `opencode`. |
 | `--session-id <id>` | `add` | Required. The native session ID. |
 | `--purge` | `config consent revoke` | Also delete the catalog entries that discovery added for the provider (for all providers when none is named). Entries you added with `mirante add` are kept. |
@@ -126,6 +127,7 @@ Relative paths are resolved from the directory where you run the command.
 - **Metadata only.** Mirante stores the session ID, project folder, title, times, git branch, and session file size. It never copies conversation content.
 - **Titles come from the provider.** A title that repeats your first prompt is dropped. This check is a best effort, not a proof. OpenCode titles are stored as OpenCode reports them.
 - **Consent first.** Mirante reads a provider's sessions only after you consent for that provider. `mirante config consent revoke` withdraws it. Add `--purge` to also delete the entries that discovery added.
+- **The Inventory's MCP block reads two config files, with its own consent.** `mirante sync` asks once, on a terminal, after the provider questions (`--yes` does not answer it, and the UI never asks). Without a "yes" no config file is opened, and the block says `MCP servers: not checked. Allow with: mirante config inventory-consent grant` With it, each time the Inventory screen opens Mirante reads `~/.claude.json` (the user-level `mcpServers` only) and `~/.codex/config.toml` (the `mcp_servers` table only), or the same files in the folders named by `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when those are set to absolute paths (the question names the default places; the variables are honoured). Those files can hold secrets and account data, so only the server name, its type (`stdio`, `http`, `sse`, `ws`, `sdk`, or `unknown`), and whether a Codex server is `enabled = false` are taken from them. Commands, arguments, URLs, environment values, headers, tokens, project entries, and everything else are never shown, stored, or logged, and the files are never written. Server names are shown as written (terminal control characters replaced, cut to 40 cells). An entry whose `type` is not one of the known ones shows `unknown`. Per-project servers, plugin servers, claude.ai connectors, and OpenCode are not covered. `mirante config inventory-consent revoke` withdraws the answer.
 - **Programs it starts.** The native CLI, to open a session, list sessions (`codex app-server`, `opencode api`), or read its version. `tmux` and `/usr/bin/osascript` for the tmux and iTerm2 targets. Always by absolute path, with an argument list, without a shell, and without added permission flags.
 - **A check before opening.** A Claude Code or OpenCode session that the provider says no longer exists is not opened.
 - **Your setup stays untouched.** Mirante never edits a native CLI's config. It runs no server and no background daemon, and leaves no port open. OpenCode itself may create or upgrade its own database when Mirante starts it.
@@ -142,7 +144,7 @@ Relative paths are resolved from the directory where you run the command.
 ## Files
 
 - `~/.mirante/catalog.json`: your sessions and their labels.
-- `~/.mirante/config.json`: consent per provider, sync mode, and the include and exclude lists.
+- `~/.mirante/config.json`: consent per provider, the Inventory consent, sync mode, and the include and exclude lists.
 
 ## License
 

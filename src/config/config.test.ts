@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ConfigStore, consentOf, defaultConfig, setConsent } from "./config.js";
+import { ConfigStore, consentOf, defaultConfig, inventoryConsentOf, setConsent, setInventoryConsent } from "./config.js";
 
 const NOW = "2026-11-18T12:00:00.000Z";
 
@@ -43,6 +43,32 @@ describe("ConfigStore", () => {
     expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
     expect((await fs.stat(path.dirname(file))).mode & 0o777).toBe(0o700);
     expect(await fs.readdir(path.dirname(file))).toEqual(["config.json"]);
+  });
+
+  it("keeps every older version 2 file readable: the inventory answer is optional, and absent from the defaults", async () => {
+    expect(inventoryConsentOf(defaultConfig())).toBeUndefined();
+    expect(defaultConfig()).not.toHaveProperty("inventory");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify({ version: 2, discovery: { syncMode: "auto", include: [], exclude: [], providers: {} } }));
+    expect(inventoryConsentOf(await store.read())).toBeUndefined();
+  });
+
+  it("stores the inventory answer next to the discovery settings, with its time, and not again when it is the same", async () => {
+    const config = await store.updateConfig((current, now) => setInventoryConsent(current, "granted", now));
+    expect(config.inventory).toEqual({ consent: "granted", consentAt: NOW });
+    expect(JSON.parse(await fs.readFile(file, "utf8"))).toMatchObject({ version: 2, inventory: { consent: "granted", consentAt: NOW }, discovery: { providers: {} } });
+    const before = await fs.readFile(file, "utf8");
+    await store.updateConfig((current, now) => setInventoryConsent(current, "granted", now));
+    expect(await fs.readFile(file, "utf8")).toBe(before);
+    expect(inventoryConsentOf(await store.updateConfig((current, now) => setInventoryConsent(current, "declined", now)))).toBe("declined");
+  });
+
+  it("refuses an inventory answer with an unknown key or value, and leaves the file unchanged", async () => {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    for (const inventory of [{ consent: "maybe" }, { consent: "granted", extra: 1 }]) {
+      await fs.writeFile(file, JSON.stringify({ ...defaultConfig(), inventory }));
+      await expect(store.read()).rejects.toThrow("invalid or unsupported config");
+    }
   });
 
   it("writes nothing, not even a directory or lock, when the change reports none", async () => {

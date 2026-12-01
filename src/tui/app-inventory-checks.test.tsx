@@ -55,6 +55,7 @@ function realProbe(reply: Reply, graceMs = 40) {
       graceMs, signal, processHook: hook,
       spawnProcess: (command, args) => { peakLive = Math.max(peakLive, live() + 1); return fake.spawnProcess(command, args); },
     }),
+    mcpAllowed: async () => false, readMcp: async () => ({ claude: { state: "no-file" }, codex: { state: "no-file" } }),
   });
   /** What the fake children have been through, as the code sees it at this moment. */
   const state = () => ({ signals: fake.children.map((child) => [...child.signals]), exited: fake.children.map((child) => child.exitCode !== undefined), handlers: [...registered.values()].reduce((a, b) => a + b, 0) });

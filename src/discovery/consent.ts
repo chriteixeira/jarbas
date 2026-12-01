@@ -77,6 +77,22 @@ export function consentText(provider: Provider, locations: ConsentLocations): st
   ].join("\n");
 }
 
+export const INVENTORY_QUESTION = "Allow? [y/N] ";
+
+/**
+ * What the user is told before the Inventory screen may read the MCP config files, ahead of `INVENTORY_QUESTION`. It names the default
+ * places; `CLAUDE_CONFIG_DIR` and `CODEX_HOME` move them (the README says so).
+ */
+export function inventoryConsentText(): string {
+  return [
+    "Show MCP servers on the Inventory screen?",
+    "Mirante will read ~/.claude.json and ~/.codex/config.toml each time the screen opens.",
+    "It takes only server names and types. It never shows or stores commands, URLs, or secrets, and never changes those files.",
+    "Change later with: mirante config inventory-consent grant | revoke",
+    "",
+  ].join("\n");
+}
+
 export function isYes(answer: string): boolean {
   return /^\s*y(es)?\s*$/i.test(answer);
 }

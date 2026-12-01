@@ -3,10 +3,17 @@ import path from "node:path";
 import { listSessions } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CliHarness, discovered, fakeCodexLister, fakeLister, fakeOpencodeLister, NOW, oldOpencodeLister } from "../../test/cli-harness.js";
+import { INVENTORY_QUESTION } from "../discovery/consent.js";
 import { ProviderUnavailableError } from "../providers/types.js";
 import type { ListResult, SessionLister } from "../providers/types.js";
 
 const SENTINEL = "SENTINEL fix my secret login flow";
+
+/**
+ * A prompt fake that leaves the inventory question out (it answers no, unseen), so a test about the provider questions counts only
+ * those. The inventory question has its own tests below.
+ */
+const skipInventory = (prompt: (question: string) => Promise<string>) => async (question: string): Promise<string> => (question === INVENTORY_QUESTION ? "n" : prompt(question));
 
 describe("mirante sync", () => {
   const harness = new CliHarness();
@@ -42,7 +49,7 @@ describe("mirante sync", () => {
 
   it("states what is read, how, and what is saved before asking", async () => {
     const prompt = vi.fn(async () => "n");
-    await harness.run(["sync"], { listers: [fakeLister([]).lister], isInteractive: () => true, prompt });
+    await harness.run(["sync"], { listers: [fakeLister([]).lister], isInteractive: () => true, prompt: skipInventory(prompt) });
     for (const phrase of [
       "Claude Code", "listSessions", "beginning and end", "conversation files", "metadata only", "The title comes from Claude Code",
       "/rename", "generated from the conversation", "can reflect what was discussed", "A title that repeats the first prompt is dropped",
@@ -75,9 +82,9 @@ describe("mirante sync", () => {
   it("does not ask again after a decline, and --yes does not override it", async () => {
     const { lister, list } = fakeLister([discovered("s1")]);
     const prompt = vi.fn(async () => "n");
-    await harness.run(["sync"], { listers: [lister], isInteractive: () => true, prompt });
+    await harness.run(["sync"], { listers: [lister], isInteractive: () => true, prompt: skipInventory(prompt) });
     await expect(harness.run(["sync"], { listers: [lister] })).rejects.toThrow("Run `mirante config consent grant <provider>`");
-    const output = await harness.run(["sync", "--yes"], { listers: [lister], isInteractive: () => true, prompt });
+    const output = await harness.run(["sync", "--yes"], { listers: [lister], isInteractive: () => true, prompt: skipInventory(prompt) });
     expect(output).toBe("claude-code: CLI found, consent declined, skipped (enable with: mirante config consent grant claude-code)\n");
     expect(prompt).toHaveBeenCalledOnce();
     expect(list).not.toHaveBeenCalled();
@@ -339,7 +346,7 @@ describe("mirante sync with several providers", () => {
   it("still lists Claude Code, and still asks, when its CLI is not found", async () => {
     const prompt = vi.fn(async () => "y");
     const { lister, list } = fakeLister([discovered("s1")], "not-found");
-    const output = await harness.run(["sync"], { listers: [lister], isInteractive: () => true, prompt });
+    const output = await harness.run(["sync"], { listers: [lister], isInteractive: () => true, prompt: skipInventory(prompt) });
     expect(output).toBe(`claude-code: CLI not found, 1 session\n${COUNTS}`);
     expect(prompt).toHaveBeenCalledOnce();
     expect(list).toHaveBeenCalledOnce();
@@ -349,7 +356,7 @@ describe("mirante sync with several providers", () => {
     const prompt = vi.fn(async () => "y");
     const claude = fakeLister([discovered("s1")]);
     const codex = fakeCodexLister([codexSession("c1")], "not-found");
-    const output = await harness.run(["sync"], { listers: [claude.lister, codex.lister], isInteractive: () => true, prompt });
+    const output = await harness.run(["sync"], { listers: [claude.lister, codex.lister], isInteractive: () => true, prompt: skipInventory(prompt) });
     expect(output).toBe(`claude-code: CLI found, 1 session\ncodex: CLI not found, skipped\n${COUNTS}`);
     expect(prompt).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Claude Code"));
     expect(codex.list).not.toHaveBeenCalled();
@@ -357,12 +364,14 @@ describe("mirante sync with several providers", () => {
     expect(harness.stderr).not.toContain("codex program");
   });
 
-  it("does not fail, and does not ask, when the only provider is Codex and it is not found", async () => {
-    const prompt = vi.fn(async () => "y");
+  it("asks no provider question when the only provider is Codex and it is not found, still asks the inventory question, and writes the config file with no provider answer", async () => {
+    const asked: string[] = [];
+    const prompt = async (question: string): Promise<string> => { asked.push(question); return "n"; };
     const output = await harness.run(["sync"], { listers: [fakeCodexLister([], "not-found").lister], isInteractive: () => true, prompt });
     expect(output).toBe("codex: CLI not found, skipped\n");
-    expect(prompt).not.toHaveBeenCalled();
-    expect(await harness.exists(harness.configFile)).toBe(false);
+    expect(asked).toEqual([INVENTORY_QUESTION]);
+    expect(await harness.exists(harness.configFile)).toBe(true);
+    expect(await providers()).toEqual({});
   });
 
   it("asks once per provider with that provider's own text and question, and stores each answer", async () => {
@@ -371,7 +380,7 @@ describe("mirante sync with several providers", () => {
     const prompt = async (question: string): Promise<string> => { asked.push(question); return answers.shift() ?? ""; };
     const claude = fakeLister([discovered("s1")]);
     const codex = fakeCodexLister([codexSession("c1")]);
-    const output = await harness.run(["sync"], { listers: [claude.lister, codex.lister], isInteractive: () => true, prompt });
+    const output = await harness.run(["sync"], { listers: [claude.lister, codex.lister], isInteractive: () => true, prompt: skipInventory(prompt) });
     expect(asked).toEqual([
       "Allow Mirante to read Claude Code session metadata? [y/N] ", "Allow Mirante to start the local codex program to list session metadata? [y/N] ",
     ]);
@@ -392,7 +401,7 @@ describe("mirante sync with several providers", () => {
     const prompt = vi.fn(async () => "y");
     const claude = fakeLister([discovered("s1")]);
     const codex = fakeCodexLister([codexSession("c1")]);
-    const output = await harness.run(["sync", "--yes"], { listers: [claude.lister, codex.lister], isInteractive: () => true, prompt });
+    const output = await harness.run(["sync", "--yes"], { listers: [claude.lister, codex.lister], isInteractive: () => true, prompt: skipInventory(prompt) });
     expect(prompt).not.toHaveBeenCalled();
     expect(output).toContain("codex: CLI found, consent declined, skipped (enable with: mirante config consent grant codex)\n");
     expect(codex.list).not.toHaveBeenCalled();
@@ -629,7 +638,7 @@ describe("mirante sync and list with OpenCode", () => {
     const asked: string[] = [];
     const prompt = async (question: string): Promise<string> => { asked.push(question); return "y"; };
     const opencode = fakeOpencodeLister([opencodeSession("ses_1")]);
-    const output = await harness.run(["sync"], { listers: [opencode.lister], isInteractive: () => true, prompt });
+    const output = await harness.run(["sync"], { listers: [opencode.lister], isInteractive: () => true, prompt: skipInventory(prompt) });
     expect(asked).toEqual(["Allow Mirante to start the local opencode program to list session metadata? [y/N] "]);
     for (const phrase of [
       "starts the local `opencode` program, first once with --version", "any `opencode` found on your PATH is started for this check", "starts it again with --standalone", "before Mirante opens an OpenCode session", "private server that ends with the command", "never starts its background service",
@@ -651,9 +660,10 @@ describe("mirante sync and list with OpenCode", () => {
     expect(opencode.list).not.toHaveBeenCalled();
   });
 
-  it("skips a missing opencode without asking anything", async () => {
+  it("skips a missing opencode with no provider question and nothing on stderr, when the inventory answer is already stored", async () => {
     const prompt = vi.fn(async () => "y");
     const opencode = fakeOpencodeLister([], "not-found");
+    await harness.run(["config", "inventory-consent", "revoke"]); // Answered already, so the one overall question is not asked either.
     expect(await harness.run(["sync"], { listers: [opencode.lister], isInteractive: () => true, prompt })).toBe("opencode: CLI not found, skipped\n");
     expect(prompt).not.toHaveBeenCalled();
     expect(opencode.list).not.toHaveBeenCalled();
@@ -710,5 +720,59 @@ describe("mirante sync and list with OpenCode", () => {
     await harness.run(["config", "consent", "grant", "opencode"]);
     await expect(harness.run(["sync"], { listers: [broken] })).rejects.toThrow("opencode listing failed (OpencodeError, code E_PROTOCOL)");
     expect(harness.stdout + harness.stderr).not.toContain(SENTINEL);
+  });
+});
+
+describe("mirante sync, the inventory consent", () => {
+  const harness = new CliHarness();
+  beforeEach(async () => { await harness.setup(); });
+  afterEach(async () => { await harness.teardown(); });
+
+  const stored = async (): Promise<unknown> => (await harness.readJson(harness.configFile) as { inventory?: unknown }).inventory;
+  const lister = (): SessionLister => fakeLister([]).lister;
+
+  it("asks once, on a terminal, after the provider questions, with the fixed text, and stores a yes with its time", async () => {
+    const asked: string[] = [];
+    const prompt = async (question: string): Promise<string> => { asked.push(question); return "y"; };
+    await harness.run(["sync"], { listers: [lister()], isInteractive: () => true, prompt });
+    expect(asked).toEqual(["Allow Mirante to read Claude Code session metadata? [y/N] ", INVENTORY_QUESTION]);
+    for (const phrase of [
+      "Show MCP servers on the Inventory screen?", "~/.claude.json and ~/.codex/config.toml each time the screen opens",
+      "It takes only server names and types. It never shows or stores commands, URLs, or secrets, and never changes those files.",
+      "Change later with: mirante config inventory-consent grant | revoke",
+    ]) expect(harness.stderr, phrase).toContain(phrase);
+    expect(INVENTORY_QUESTION).toBe("Allow? [y/N] ");
+    expect(await stored()).toEqual({ consent: "granted", consentAt: NOW });
+  });
+
+  it("stores a no as declined", async () => {
+    await harness.run(["sync"], { listers: [lister()], isInteractive: () => true, prompt: async () => "n" });
+    expect(await stored()).toEqual({ consent: "declined", consentAt: NOW });
+  });
+
+  it.each(["granted", "declined"] as const)("does not ask again once the answer is %s, however it was stored", async (answer) => {
+    await harness.run(["config", "inventory-consent", answer === "granted" ? "grant" : "revoke"]);
+    const prompt = vi.fn(async () => "n");
+    await harness.run(["sync"], { listers: [lister()], isInteractive: () => true, prompt: skipInventory(prompt) });
+    expect(harness.stderr).not.toContain("~/.claude.json");
+    expect(await stored()).toMatchObject({ consent: answer });
+  });
+
+  it("asks nothing without a terminal, and --yes does not answer it: it grants providers only", async () => {
+    await harness.run(["sync", "--yes"], { listers: [lister()] });
+    expect(await stored()).toBeUndefined();
+    expect(harness.stderr).not.toContain("~/.claude.json");
+  });
+
+  it("still asks on a terminal with --yes, because --yes covers the providers only", async () => {
+    const asked: string[] = [];
+    await harness.run(["sync", "--yes"], { listers: [lister()], isInteractive: () => true, prompt: async (question) => { asked.push(question); return "n"; } });
+    expect(asked).toEqual([INVENTORY_QUESTION]);
+  });
+
+  it("keeps stdout parseable with --json while it asks: the text and the question go to stderr", async () => {
+    await harness.run(["sync", "--json", "--yes"], { listers: [lister()], isInteractive: () => true, prompt: async () => "y" });
+    expect(JSON.parse(harness.stdout)).toHaveProperty("providers");
+    expect(harness.stderr).toContain("~/.claude.json");
   });
 });

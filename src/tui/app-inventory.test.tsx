@@ -40,7 +40,7 @@ describe("App inventory screen", () => {
     view.inventory.emit(0, { provider: "opencode", version: { state: "none" } });
     await vi.waitFor(() => { expect(view.frame()).toMatch(/Claude\s+yes\s+unknown/); });
     expect(view.frame()).toMatch(/OpenCode\s+not found\s+0/);
-    expect(view.frame()).not.toContain("checking");
+    expect(view.lines().slice(0, 6).join("\n")).not.toContain("checking"); // The CLI block; the MCP block below still says `checking`.
   });
 
   it("shows `not checked` for a provider the probe did not check", async () => {

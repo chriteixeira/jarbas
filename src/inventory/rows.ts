@@ -1,4 +1,6 @@
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
+import { MCP_UNREADABLE } from "./mcp-read.js";
+import type { McpResult } from "./mcp-read.js";
 import { INVENTORY_PROVIDERS } from "./probe.js";
 import type { ProbeUpdate, VersionResult } from "./probe.js";
 
@@ -7,7 +9,8 @@ export interface ProviderProbe {
   installed?: boolean;
   version?: VersionResult;
 }
-export type ProbeState = Readonly<Partial<Record<Provider, ProviderProbe>>>;
+/** The providers' results, and `mcp`: what the MCP config files came to (not set yet means the block is still being checked). */
+export type ProbeState = Readonly<Partial<Record<Provider, ProviderProbe>> & { mcp?: McpResult }>;
 
 /** One row of the Inventory screen, as plain text and numbers. */
 export interface InventoryRow {
@@ -26,14 +29,15 @@ export const NO_PROBE: ProbeState = {};
 
 /** The state after one update. */
 export function applyUpdate(state: ProbeState, update: ProbeUpdate): ProbeState {
+  if ("mcp" in update) return { ...state, mcp: update.mcp };
   const before = state[update.provider] ?? {};
   const after = "installed" in update ? { ...before, installed: update.installed } : { ...before, version: update.version };
   return { ...state, [update.provider]: after };
 }
 
-/** The state when the probe itself failed: every version that is still being checked becomes `unknown`, so no cell stays on `checking`. */
+/** The state when the probe itself failed: every version that is still being checked becomes `unknown` and the MCP block `unreadable`, so nothing stays on `checking`. */
 export function failUnsettled(state: ProbeState): ProbeState {
-  const next: Partial<Record<Provider, ProviderProbe>> = { ...state };
+  const next: Partial<Record<Provider, ProviderProbe>> & { mcp?: McpResult } = { ...state, mcp: state.mcp ?? MCP_UNREADABLE };
   for (const provider of INVENTORY_PROVIDERS) {
     const probe = state[provider] ?? {};
     if (probe.version === undefined) next[provider] = { ...probe, version: { state: "unknown" } };

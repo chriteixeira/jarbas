@@ -1,14 +1,18 @@
 import { Box, Text, useInput } from "ink";
+import type { McpView } from "../inventory/mcp-view.js";
 import type { InventoryRow } from "../inventory/rows.js";
 import { HintLine } from "./hint-line.js";
 import { fitHints, inventoryHintItems } from "./hints.js";
-import { inventoryLayout } from "./inventory-layout.js";
+import { inventoryLayout, mcpLayout } from "./inventory-layout.js";
 import { headerLine, rowSegments } from "./inventory-table.js";
+import { mcpHeaderLine, mcpPieces } from "./mcp-table.js";
 import { PANEL_FRAME_WIDTH, Panel } from "./panel.js";
 import { HEADER_STYLE, agentColor } from "./row.js";
 
 export interface InventoryScreenProps {
   rows: InventoryRow[];
+  /** The lines of the MCP servers block under the CLI rows. */
+  mcp: McpView;
   /** Rows the whole screen may use: the Inventory box and the key hints. */
   height: number;
   /** Columns of the terminal. */
@@ -22,6 +26,7 @@ export interface InventoryScreenProps {
 }
 
 export const INVENTORY_TITLE = "Inventory";
+export const MCP_TITLE = "MCP servers";
 
 /**
  * The Inventory screen: what is installed per native CLI. Read-only. It owns its keys while it is
@@ -29,9 +34,13 @@ export const INVENTORY_TITLE = "Inventory";
  * while it is open). Every line is one line of the width, cut and never wrapped. The Agent cell of each row has
  * the agent's colour (the header keeps the header style); there is no selection here.
  */
-export function InventoryScreen({ rows, height, width, timeZone, onClose, onQuit }: InventoryScreenProps) {
+export function InventoryScreen({ rows, mcp, height, width, timeZone, onClose, onQuit }: InventoryScreenProps) {
   const layout = inventoryLayout(height, rows.length);
   const inner = layout.borders ? Math.max(0, width - PANEL_FRAME_WIDTH) : width;
+  // The MCP block is framed whenever it is drawn, and only after the whole CLI block fits (the CLI block has priority).
+  const mcpShape = mcpLayout(height, { lines: mcp.lines.length, table: mcp.table }, rows.length);
+  const mcpInner = Math.max(0, width - PANEL_FRAME_WIDTH);
+  const mcpLines = mcpShape.more > 0 ? [...mcp.lines.slice(0, mcpShape.lines - 1), { kind: "note" as const, text: `+${mcpShape.more} more` }] : mcp.lines;
 
   useInput((input, key) => {
     // Ctrl and Alt combinations are not screen keys (Ctrl+C is the shell's, in App). Text that arrives in
@@ -50,6 +59,18 @@ export function InventoryScreen({ rows, height, width, timeZone, onClose, onQuit
           return <Text key={row.provider} wrap="truncate"><Text color={agentColor(row.provider)}>{agent}</Text>{rest}</Text>;
         })}
       </Panel>
+      {mcpShape.shown && (
+        <Panel title={MCP_TITLE} width={width} rows={mcpShape.lines + Number(mcpShape.header)} framed>
+          {mcpShape.header && <Text bold={HEADER_STYLE.bold} color={HEADER_STYLE.color} wrap="truncate">{mcpHeaderLine(mcpInner)}</Text>}
+          {mcpLines.slice(0, mcpShape.lines).map((item, index) => (
+            <Text key={index} wrap="truncate">
+              {mcpPieces(item, mcpInner).map((piece, at) => (
+                <Text key={at} color={piece.provider === undefined ? undefined : agentColor(piece.provider)} dimColor={piece.dim}>{piece.text}</Text>
+              ))}
+            </Text>
+          ))}
+        </Panel>
+      )}
       <Box flexGrow={1} />
       {layout.hints && <HintLine items={fitHints(inventoryHintItems(), width)} />}
     </Box>
