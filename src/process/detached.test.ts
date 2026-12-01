@@ -54,6 +54,29 @@ describe("runDetached outcomes", () => {
   });
 });
 
+describe("runDetached error events and a kill that fails", () => {
+  it("survives a second error event, and any later one, and fails once", async () => {
+    const { child, result } = run();
+    child.emit("error", new Error("first"));
+    expect(await result).toBe("failed");
+    expect(() => child.emit("error", new Error("second"))).not.toThrow(); // A listener is still there: with none, emit would throw.
+  });
+
+  it("is still a timeout when the SIGKILL throws (EINVAL, ENOSYS), and nothing is thrown out of the timer", async () => {
+    const { child, result } = run();
+    child.kill.mockImplementation(() => { throw new Error("EINVAL"); });
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+    expect(await result).toBe("timeout");
+  });
+
+  it("is still a timeout when the SIGKILL makes the child emit an error at once (EPERM)", async () => {
+    const { child, result } = run();
+    child.kill.mockImplementation(() => { child.emit("error", new Error("EPERM")); return false; });
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+    expect(await result).toBe("timeout");
+  });
+});
+
 describe("runDetached timeout", () => {
   it("kills the child with SIGKILL only, at the timeout and not before, and answers timeout at once", async () => {
     const { child, result } = run();

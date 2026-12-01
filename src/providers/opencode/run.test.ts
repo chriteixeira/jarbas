@@ -38,8 +38,13 @@ describe("runOpencode", () => {
     expect((failure as Error).message).not.toContain(COMMAND);
   });
 
-  it("says the program is not installed, not an OpencodeError, when it does not exist", async () => {
-    await expect(run({ throws: errnoError("ENOENT") }).result).rejects.toBeInstanceOf(ProviderUnavailableError);
+  it.each([
+    ["a spawn that throws ENOENT", { throws: errnoError("ENOENT") }],
+    ["an asynchronous ENOENT error", { error: errnoError("ENOENT") }],
+  ] as [string, Reply][])("says the program is not installed, not an OpencodeError, for %s", async (_name, reply) => {
+    const failure = await run(reply).result.catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ProviderUnavailableError);
+    expect(failure).not.toBeInstanceOf(OpencodeError);
   });
 
   it("keeps the fixed text of every code, the two that only the listing and the version gate raise included", () => {

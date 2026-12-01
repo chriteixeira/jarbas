@@ -195,6 +195,18 @@ describe("failures", () => {
     expect(child.signals).toEqual([]);
   });
 
+  it("survives a second error event, and any later one, without throwing out of the emitter, and fails once with the first", async () => {
+    const child = new FakeChild();
+    const client = start(child);
+    const pending = client.request("a", {});
+    child.emit("error", Object.assign(new Error("spawn codex EACCES"), { code: "EACCES" }));
+    expect(await failure(pending)).toMatchObject({ code: "E_SPAWN" });
+    expect(() => child.emit("error", Object.assign(new Error("EPERM"), { code: "EPERM" }))).not.toThrow(); // With a `once` listener, this second emit would throw.
+    expect(() => child.emit("error", new Error("EIO"))).not.toThrow();
+    expect(await failure(client.request("b", {}))).toMatchObject({ code: "E_SPAWN" });
+    await client.close();
+  });
+
   it("treats an ENOENT thrown by spawn itself the same way", () => {
     const spawnProcess = () => { throw Object.assign(new Error("spawn codex ENOENT"), { code: "ENOENT" }); };
     expect(() => AppServerClient.start({ command: CODEX, spawnProcess })).toThrow(ProviderUnavailableError);

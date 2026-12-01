@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { errnoError, scriptedOpencode } from "../../test/fake-opencode.js";
 import type { Reply } from "../../test/fake-opencode.js";
+import { runBounded } from "../process/run-bounded.js";
 import { VERSION_DEADLINE_MS, VERSION_GRACE_MS, VERSION_MAX_BYTES, VERSION_STOP_WAIT_MS, VERSION_WORST_CASE_MS, runVersionCheck } from "./check.js";
 import type { VersionCheckOptions } from "./check.js";
+
+// Calls through to the real runner; only records what the check hands it.
+vi.mock("../process/run-bounded.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../process/run-bounded.js")>();
+  return { ...actual, runBounded: vi.fn(actual.runBounded) };
+});
 
 const PROGRAM = "/opt/mirante-test/bin/claude";
 
@@ -64,6 +71,15 @@ describe("runVersionCheck", () => {
     expect(children[0]?.signals).toEqual(["SIGTERM", "SIGKILL"]);
     await vi.advanceTimersByTimeAsync(VERSION_GRACE_MS);
     expect(await result).toBeUndefined();
+  });
+
+  it("hands the runner its own deadline, grace, and cap when the caller passes none, so the constants are the ones used", async () => {
+    // The runner's default grace is also 300 ms, so timing alone cannot tell `VERSION_GRACE_MS` from that default: what the check passes is asserted.
+    await check({ stdout: "2.1.150\n" }).result;
+    expect(vi.mocked(runBounded)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ command: PROGRAM, deadlineMs: VERSION_DEADLINE_MS, graceMs: VERSION_GRACE_MS, maxOutputBytes: VERSION_MAX_BYTES }),
+      ["--version"],
+    );
   });
 
   it("caps stdout at 4096 bytes: one byte more stops the child and counts as unknown, exactly the cap is read", async () => {

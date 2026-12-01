@@ -30,7 +30,7 @@ export interface AppServerProcess {
   stdout: Readable;
   stderr: Readable;
   kill(signal?: NodeJS.Signals): boolean;
-  once(event: "error", listener: (error: NodeJS.ErrnoException) => void): unknown;
+  on(event: "error", listener: (error: NodeJS.ErrnoException) => void): unknown;
   once(event: "exit", listener: () => void): unknown;
 }
 export type SpawnFn = (command: string, args: string[]) => AppServerProcess;
@@ -114,7 +114,8 @@ export class AppServerClient {
     child.stderr.resume(); // Drained and discarded. stderr can quote input and is never read.
     // A write to a dead child fails here. The exit or error event settles pending requests.
     child.stdin.on("error", () => undefined);
-    child.once("error", (error) => { this.onSpawnError(error); });
+    // `on`, not `once`: a second error event with no listener would throw out of the emitter, under Ink too.
+    child.on("error", (error) => { this.onSpawnError(error); });
     child.once("exit", () => { this.markExited(); this.fail(new AppServerError("E_EXIT")); });
   }
 

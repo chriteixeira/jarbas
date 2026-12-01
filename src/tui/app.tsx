@@ -149,6 +149,7 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
    * Leaving Mirante keeps the shell busy: nothing may draw after `exit`.
    */
   async function openTarget(id: OpenTargetId, entry: CatalogEntry): Promise<void> {
+    // Defence in depth, not reachable today: the list's `blocked`, the menu closing before `pick`, and `openNewTab` already cover it, and no test fails without it.
     if (working.current) return;
     working.current = true;
     setBusy(STATUS.opening);
