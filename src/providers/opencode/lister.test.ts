@@ -385,7 +385,8 @@ describe("the OpenCode lister", () => {
     const ID = "ses_de637c6f4ffehpeMi4sI54ZC4O";
     const lookup = (reply: Reply, version: Reply = { stdout: V2 }) => {
       const fake = scriptedOpencode((args) => (isVersion(args) ? version : reply));
-      return { ...fake, lister: createOpencodeLister({ cli: CLI, spawnProcess: fake.spawnProcess, graceMs: 5 }) };
+      // A small budget, so that a hanging process is stopped after 0.4 s and not after the real 1.8 s.
+      return { ...fake, lister: createOpencodeLister({ cli: CLI, spawnProcess: fake.spawnProcess, graceMs: 5, existsBudgetMs: 400 }) };
     };
 
     it("is true for a session OpenCode has, with the version check first and the session.get array", async () => {

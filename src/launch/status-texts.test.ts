@@ -19,7 +19,7 @@ const providerNames = Object.values(CLI_NAMES);
 const signals = ["SIGHUP", "SIGINT", "SIGQUIT", "SIGTERM", "SIGKILL", "SIGWINCH", "SIGVTALRM", "SIGPROF"] as const;
 
 const texts: [string, string][] = [
-  ...Object.entries(REFUSALS),
+  ...Object.entries(REFUSALS).map(([name, text]): [string, string] => [`REFUSALS.${name}`, text]),
   ["OPEN_TEXTS.noDirectory", OPEN_TEXTS.noDirectory],
   ["OPEN_TEXTS.handoffFailed", OPEN_TEXTS.handoffFailed],
   ...Object.entries(OPEN_TEXTS.sessionGone).map(([provider, text]): [string, string] => [`OPEN_TEXTS.sessionGone.${provider}`, text]),
@@ -49,9 +49,22 @@ const texts: [string, string][] = [
   ...Object.entries(STATUS).map(([name, text]): [string, string] => [`STATUS.${name}`, text]),
 ];
 
+/** The exported text tables, by name: the check below walks every string and function in them. */
+const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS };
+
+/** The path of every string and function in a table, such as `OPEN_TEXTS.sessionGone.codex` or `TMUX_TEXTS.opened`. */
+function textPaths(prefix: string, value: unknown): string[] {
+  if (typeof value === "string" || typeof value === "function") return [prefix];
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, inner]) => textPaths(`${prefix}.${key}`, inner));
+}
+
 describe("fixed status texts", () => {
-  it("covers every text the launch and TUI modules export", () => {
-    expect(texts.length).toBeGreaterThan(40);
+  it("covers every text the launch and TUI modules export: each string and function of the tables is in the list that is measured", () => {
+    const names = texts.map(([name]) => name);
+    const missing = Object.entries(TABLES).flatMap(([table, value]) => textPaths(table, value))
+      .filter((path) => !names.some((name) => name === path || name.startsWith(`${path}(`)));
+    expect(missing).toEqual([]);
   });
 
   it("names OpenCode in its refusal and in the upgrade notice, with no ID and no path", () => {
@@ -77,7 +90,7 @@ describe("fixed status texts", () => {
     for (const text of Object.values(SYNC_ERROR_TEXTS)) expect(text).not.toMatch(/[/~\\]/);
   });
 
-  it.each(texts)("fits an 80 column status line: %s", (_name, text) => {
-    expect(text.length).toBeLessThanOrEqual(MAX_STATUS_WIDTH);
+  it("fits an 80 column status line, for every text", () => {
+    for (const [name, text] of texts) expect(text.length, name).toBeLessThanOrEqual(MAX_STATUS_WIDTH);
   });
 });

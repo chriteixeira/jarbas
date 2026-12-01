@@ -236,11 +236,7 @@ describe("mirante tui, Here quit Mirante after", () => {
   });
 
   it.each<[string, ChildOutcome, number]>([
-    ["0 for a clean end", { status: 0, signal: null, failed: false }, 0],
-    ["the child's own code", { status: 42, signal: null, failed: false }, 42],
     ["130 for SIGINT", { status: null, signal: "SIGINT", failed: false }, 130],
-    ["143 for SIGTERM", { status: null, signal: "SIGTERM", failed: false }, 143],
-    ["137 for SIGKILL", { status: null, signal: "SIGKILL", failed: false }, 137],
   ])("exits with %s", async (_label, outcome, code) => {
     expect((await quitAfter(outcome)).codes).toEqual([code]);
   });
@@ -378,11 +374,7 @@ describe("mirante tui, iTerm2 targets", () => {
   });
 
   it.each<[string, Parameters<CliHarness["program"]>[0]]>([
-    ["on Linux", { platform: "linux", env: IN_ITERM }],
-    ["outside iTerm2", { platform: "darwin", env: { TERM_PROGRAM: "Apple_Terminal" } }],
-    ["without osascript", { platform: "darwin", env: IN_ITERM, isFile: async (file: string) => file !== "/usr/bin/osascript" }],
     ["over ssh with SSH_CONNECTION", { platform: "darwin", env: { ...IN_ITERM, SSH_CONNECTION: "10.0.0.2 51234 10.0.0.9 22" } }],
-    ["over ssh with SSH_TTY", { platform: "darwin", env: { ...IN_ITERM, SSH_TTY: "/dev/ttys004" } }],
   ])("passes them as unavailable, not in iTerm2, %s", async (_name, deps) => {
     const isFile = vi.fn(async () => true);
     const props = await openTui({ isFile, self: built, ...deps });

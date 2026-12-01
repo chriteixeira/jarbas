@@ -75,7 +75,8 @@ src/
               program.ts also decides what bare `mirante` runs (entryArgs)
 bin/mirante.ts   CLI entry point
 test/            shared test setup (SDK, codex spawn, opencode spawn, inventory version spawn, launch spawn, tmux spawn, and osascript spawn guards; it strips TMUX, TMUX_PANE,
-                 LC_TERMINAL, TERM_PROGRAM, SSH_CONNECTION, and SSH_TTY), the CLI test harness,
+                 LC_TERMINAL, TERM_PROGRAM, SSH_CONNECTION, and SSH_TTY, and sets the default `vi.waitFor` timeout), the CLI test harness (`cli-harness.ts`) and the real entry point harness (`bin-harness.ts`),
+                 the shared drawing helpers of the split TUI test files (`session-list-fixtures.tsx`, `app-fixtures.tsx`, `inventory-app-fixtures.tsx`),
                  the fake codex child, the fake opencode child (`fake-opencode.ts`: scripted stdout per argument list), and TUI fixtures (entries, key codes including the kitty forms, press helper, `renderUntilExit` for reading
                  what an app exits with)
 ```
@@ -90,6 +91,12 @@ test/            shared test setup (SDK, codex spawn, opencode spawn, inventory 
 - Never run `mirante sync`, `mirante list`, or `mirante tui` (or bare `mirante` on a terminal) against the real home without the user's approval. Use explicit `--catalog` and `--config` paths in a temporary directory.
 - No provider or LLM calls in automated tests. Live checks are manual only.
 - Every bug fix needs a regression test that fails before the fix.
+- Test economy: one owner per behaviour. A rule is tested fully at the lowest layer that can show it (pure function, then component, then `App`, then CLI). A higher layer gets one test per wire (this input reaches that function, its result reaches that place) and does not repeat the lower layer's cases. A new open target, provider, or screen gets its own wiring tests, not a copy of another target's matrix, and a layer that never reads the provider is tested with one provider.
+- A regression test goes where the bug lives: a bug in a pure function gets a pure test, and an Ink test is added only when the bug is in the wiring or the timing. Before adding a test, search for one that already fails for this bug and extend it. When a review asks for a test, the answer names the one layer it goes to.
+- Tables: a row is a new input class or a boundary, not the next integer. A check over a list of constants is one test with a loop and a message per item (`expect(value, name)`). Screen tests that draw many sizes use `BOUNDARY_HEIGHTS` from `test/tui-fixtures.ts`, not every height.
+- Ink tests cost about 30 ms per mount and 12 ms per render. A test file that takes more than 5 s is split, with the shared setup in `test/` (`session-list-fixtures.tsx`, `app-fixtures.tsx`, `inventory-app-fixtures.tsx`, `bin-harness.ts`) and not copied. `test/setup.ts` raises the default `vi.waitFor` timeout from 1 s to 3 s (a call that passes its own timeout keeps it), and a test that draws many screens passes `{ timeout }` so a slow machine does not turn it into a flaky failure.
+- A negative test must be able to fail: name the key or input that would break it, and wait for a positive marker first. Never assert after a fixed sleep or `tick`; where nothing can be shown (nothing may be drawn after an exit), turn the event loop a fixed number of times instead.
+- Never thin these without the owner's approval: privacy tests (titles, fixed error texts, nothing of the failure on screen), safety refusals (ID, paths, payload, alphabet, escaping), process handling (spawn modules, guard, kill order), timing bounds, storage and lock tests.
 
 ## CI
 

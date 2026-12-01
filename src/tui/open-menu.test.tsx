@@ -86,10 +86,12 @@ describe("OpenMenu", () => {
 
   it("selects and confirms the target of a digit, and ignores digits with no target", async () => {
     const view = draw();
-    await press(view.stdin, "0", "3", "9");
-    expect(view.onPick).not.toHaveBeenCalled();
+    // Enter after the digits is the positive marker: it confirms the first row, so none of the digits moved the selection (a digit past the last target would clamp to the last row).
+    await press(view.stdin, "0", "3", "9", ENTER);
+    await vi.waitFor(() => { expect(view.onPick).toHaveBeenCalledExactlyOnceWith(HERE); });
     await press(view.stdin, "2");
-    await vi.waitFor(() => { expect(view.onPick).toHaveBeenCalledExactlyOnceWith(QUIT); });
+    await vi.waitFor(() => { expect(view.onPick).toHaveBeenLastCalledWith(QUIT); });
+    expect(view.onPick).toHaveBeenCalledTimes(2);
   });
 
   it("shows an unavailable target dim with its reason, lets it be selected, and never confirms it", async () => {

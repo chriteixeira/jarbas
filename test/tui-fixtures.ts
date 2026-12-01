@@ -15,6 +15,12 @@ export function layoutLines(layout: Layout): number {
     + layout.menuRows + (layout.menuFrame ? MENU_FRAME_LINES : 0) + Number(layout.status) + Number(layout.hints);
 }
 
+/**
+ * The heights an "every height" screen test draws instead of 0 to 20: every height where a part of the screen appears or goes (without and with the menu
+ * open), plus 20. The ones between follow the formula that `layout.test.ts` covers for every height from 0 to 200. Each Ink screen costs about 12 ms.
+ */
+export const BOUNDARY_HEIGHTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 20] as const;
+
 /** The whole machine, with `/work` as the folder `s` goes back to: the scope most TUI tests draw, so every entry is shown. */
 export const GLOBAL_SCOPE: ScopeStart = { folder: "/work", mode: "global" };
 

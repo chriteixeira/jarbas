@@ -5,7 +5,7 @@ import type { Layout } from "./layout.js";
 
 const none: Layout = { borders: false, header: false, rule: false, rows: 0, details: false, menuRows: 0, menuFrame: false, status: false, hints: false };
 
-/** Every height from 0 to 20, with what it shows. */
+/** The heights where a part of the screen appears, with what it shows, and 20. The rows in between follow `rows = height - 6` (or `- 12` with the Details box), which the loop over every height below checks. */
 const EXPECTED: [number, Layout][] = [
   [0, none],
   [1, { ...none, hints: true }],
@@ -14,8 +14,8 @@ const EXPECTED: [number, Layout][] = [
   [4, { ...none, rows: 2, status: true, hints: true }],
   [5, { ...none, borders: true, rows: 1, status: true, hints: true }],
   [6, { borders: true, header: true, rule: false, rows: 1, details: false, menuRows: 0, menuFrame: false, status: true, hints: true }],
-  ...[7, 8, 9, 10, 11, 12, 13, 14].map((height): [number, Layout] => [height, { borders: true, header: true, rule: true, rows: height - 6, details: false, menuRows: 0, menuFrame: false, status: true, hints: true }]),
-  ...[15, 16, 17, 18, 19, 20].map((height): [number, Layout] => [height, { borders: true, header: true, rule: true, rows: height - 12, details: true, menuRows: 0, menuFrame: false, status: true, hints: true }]),
+  ...[7, 14].map((height): [number, Layout] => [height, { borders: true, header: true, rule: true, rows: height - 6, details: false, menuRows: 0, menuFrame: false, status: true, hints: true }]),
+  ...[15, 20].map((height): [number, Layout] => [height, { borders: true, header: true, rule: true, rows: height - 12, details: true, menuRows: 0, menuFrame: false, status: true, hints: true }]),
 ];
 
 describe("screenLayout", () => {
@@ -76,7 +76,7 @@ describe("screenLayout", () => {
   });
 });
 
-/** Every height from 0 to 20 with the menu open and two targets (the two ways of opening "here"). */
+/** The heights where a part appears with the menu open and two targets (the two ways of opening "here"), and 20. */
 const MENU_EXPECTED: [number, Layout][] = [
   [0, none],
   [1, { ...none, hints: true }],
@@ -84,13 +84,11 @@ const MENU_EXPECTED: [number, Layout][] = [
   [3, { ...none, menuRows: 2, hints: true }],
   [4, { ...none, rows: 1, menuRows: 2, hints: true }],
   [5, { ...none, rows: 1, menuRows: 2, status: true, hints: true }],
-  [6, { ...none, rows: 2, menuRows: 2, status: true, hints: true }],
   [7, { ...none, rows: 1, menuRows: 2, menuFrame: true, status: true, hints: true }],
-  [8, { ...none, rows: 2, menuRows: 2, menuFrame: true, status: true, hints: true }],
   [9, { ...none, borders: true, rows: 1, menuRows: 2, menuFrame: true, status: true, hints: true }],
   [10, { ...none, borders: true, header: true, rows: 1, menuRows: 2, menuFrame: true, status: true, hints: true }],
-  ...Array.from({ length: 10 }, (_, index): [number, Layout] => [
-    11 + index, { ...none, borders: true, header: true, rule: true, rows: index + 1, menuRows: 2, menuFrame: true, status: true, hints: true },
+  ...[11, 20].map((height): [number, Layout] => [
+    height, { ...none, borders: true, header: true, rule: true, rows: height - 10, menuRows: 2, menuFrame: true, status: true, hints: true },
   ]),
 ];
 

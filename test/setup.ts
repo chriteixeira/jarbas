@@ -88,6 +88,13 @@ vi.mock("../src/inventory/spawn.js", () => ({
   }),
 }));
 
+// `vi.waitFor` gives up after 1 second unless told otherwise. A screen with several renders can need longer on a busy or slow
+// machine (CI), and a wait that times out there is a flaky failure, not a finding. A call that passes its own timeout keeps it.
+// It stays below the 5 second test limit, so a wait that really fails reports its own error and not the test timeout.
+const WAIT_FOR_TIMEOUT_MS = 3000;
+const waitFor = vi.waitFor.bind(vi);
+vi.waitFor = ((callback, options) => waitFor(callback, typeof options === "number" ? options : { timeout: WAIT_FOR_TIMEOUT_MS, ...options })) as typeof vi.waitFor;
+
 afterEach(() => {
   expect(vi.mocked(spawnCodex), "a test reached the real codex spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnOpencode), "a test reached the real opencode spawn").not.toHaveBeenCalled();

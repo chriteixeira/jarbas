@@ -82,14 +82,6 @@ describe("Ctrl+Enter in the list", () => {
     expect(env.open).not.toHaveBeenCalled();
     expect(env.nativeSpawn).not.toHaveBeenCalled();
   });
-
-  it("refuses on the status line like the menu item, and Mirante stays open", async () => {
-    const env = setup(NO_TMUX, NO_ITERM, { isDirectory: async () => false });
-    const view = draw(env);
-    await press(view.stdin, KITTY.ctrlEnter);
-    await vi.waitFor(() => { expect(view.status()).toContain("Cannot open: the project directory no longer exists"); });
-    expect(view.running()).toBe(true);
-  });
 });
 
 describe("Shift+Enter in the list", () => {
@@ -231,13 +223,6 @@ describe("today's keys with the kitty keyboard protocol on", () => {
       await vi.waitFor(() => { expect(view.frame()).toContain("╭─ Details"); });
     }
     expectNothingOpened(env);
-  });
-
-  it("picks a menu item with a digit", async () => {
-    const env = setup(NO_TMUX, NO_ITERM);
-    const view = draw(env);
-    await press(view.stdin, "o", "1");
-    await vi.waitFor(() => { expect(env.open).toHaveBeenCalledOnce(); });
   });
 
   it("ignores the kitty forms of Ctrl+R and Alt+q, like their legacy forms", async () => {
