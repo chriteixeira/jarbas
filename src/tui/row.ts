@@ -102,10 +102,21 @@ export function rowCells(parts: Omit<RowParts, "provider">, width: number, longe
 
 /** Claude's brand orange. */
 export const CLAUDE_ORANGE = "#D97757";
+/** Codex's colour: the ChatGPT green. */
+export const CODEX_GREEN = "#10A37F";
+/** OpenCode's colour: a mid grey that reads on dark and light themes (the ANSI `gray` and `dimColor` can vanish on some themes). */
+export const OPENCODE_GREY = "#8A8A8A";
 
-/** Text colour of the Agent cell on an unselected row. Undefined means the terminal's default. */
-export function agentColor(provider: Provider): string | undefined {
-  return provider === "claude-code" ? CLAUDE_ORANGE : undefined;
+/** The colour of each agent's label. A `Record`, so adding a provider without a colour does not compile. */
+const AGENT_COLORS: Record<Provider, string> = { "claude-code": CLAUDE_ORANGE, codex: CODEX_GREEN, opencode: OPENCODE_GREY };
+
+/**
+ * The one source of agent colours: the colour of an agent's label wherever the TUI draws it (the Agent cell of the list, the Agent
+ * column of the Inventory screen, the Agent value of the Details box). Colour is never the only signal: the label text always stays.
+ * The selected list row is drawn without it (see `rowStyle`).
+ */
+export function agentColor(provider: Provider): string {
+  return AGENT_COLORS[provider];
 }
 
 /** The accent colour of the screen (the column header and the keys in the hint line). Cyan reads on light and dark themes. */
@@ -121,9 +132,9 @@ export interface RowStyle {
 }
 
 /**
- * How a row is drawn, the same for both agents: the selected row is inverted, the others are plain
- * with a dim project. The selected row has no agent colour, because an orange name under inverse
- * would turn into orange text on the terminal's own background colour, or orange blocks, and that
+ * How a row is drawn, the same for every agent: the selected row is inverted, the others are plain
+ * with a dim project. The selected row has no agent colour, because a coloured name under inverse
+ * would turn into coloured text on the terminal's own background colour, or coloured blocks, and that
  * is not reliably readable.
  */
 export function rowStyle(selected: boolean): RowStyle {

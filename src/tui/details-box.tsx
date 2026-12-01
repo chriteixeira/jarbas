@@ -14,7 +14,7 @@ export interface DetailsProps {
 
 export const NO_SELECTION = "No session selected.";
 
-/** The content of the Details box: four one-line fields with dim labels, or one dim line when nothing is selected. */
+/** The content of the Details box: four one-line fields with dim labels (the Agent value in the agent's colour), or one dim line when nothing is selected. */
 export function DetailsContent({ entry, home, width, timeZone }: DetailsProps) {
   if (!entry) return <Text dimColor wrap="truncate">{NO_SELECTION}</Text>;
   const lines = detailLines(detailFields(entry, home, timeZone), width);
@@ -22,7 +22,7 @@ export function DetailsContent({ entry, home, width, timeZone }: DetailsProps) {
     <>
       {lines.map((pieces) => (
         <Text key={pieces[0]?.text} wrap="truncate">
-          {pieces.map((piece, index) => <Text key={index} dimColor={piece.label}>{piece.text}</Text>)}
+          {pieces.map((piece, index) => <Text key={index} dimColor={piece.label} color={piece.tint}>{piece.text}</Text>)}
         </Text>
       ))}
     </>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InventoryRow } from "../inventory/rows.js";
-import { headerLine, rowLine, versionWidth } from "./inventory-table.js";
+import { headerLine, rowLine, rowSegments, versionWidth } from "./inventory-table.js";
 import { cellWidth } from "./text.js";
 
 const row = (overrides: Partial<InventoryRow> = {}): InventoryRow => ({
@@ -42,6 +42,18 @@ describe("inventory table", () => {
   it.each([0, 1, 5, 20, 40, 47, 50, 60, 70, 76, 100])("never takes more than %i cells, so a line never wraps", (width) => {
     expect(cellWidth(headerLine(width))).toBeLessThanOrEqual(width);
     expect(cellWidth(rowLine(row({ version: "not checked", provider: "opencode" }), width, "UTC"))).toBeLessThanOrEqual(width);
+  });
+
+  it("splits a row into its Agent cell and the rest, which together are the line", () => {
+    const parts = rowSegments(row(), 76, "UTC");
+    expect(parts.agent).toBe("Claude  ");
+    expect(parts.agent + parts.rest).toBe(rowLine(row(), 76, "UTC"));
+    expect(parts.rest.startsWith("  yes ")).toBe(true);
+  });
+
+  it("cuts the Agent cell with the line: only what is left of it is in the first piece", () => {
+    expect(rowSegments(row({ provider: "opencode" }), 4, "UTC")).toEqual({ agent: "Ope…", rest: "" });
+    expect(rowSegments(row(), 0, "UTC")).toEqual({ agent: "", rest: "" });
   });
 
   it("makes every text printable", () => {

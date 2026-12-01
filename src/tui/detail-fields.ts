@@ -2,7 +2,8 @@ import path from "node:path";
 import { displayTitle } from "../catalog/catalog.js";
 import type { CatalogEntry } from "../catalog/catalog.js";
 import { DATE_WIDTH, formatDate } from "./date.js";
-import { agentLabel } from "./row.js";
+import type { Provider } from "../catalog/catalog.js";
+import { agentColor, agentLabel } from "./row.js";
 import { formatSize } from "./size.js";
 import { cellWidth, fit, fitStart, printable } from "./text.js";
 
@@ -17,12 +18,16 @@ export interface DetailFields {
   updated: string;
   size: string;
   agent: string;
+  /** The session's provider: the Agent value is drawn in its colour. */
+  provider: Provider;
 }
 
-/** One piece of a details line: a dim label or a normal value. */
+/** One piece of a details line: a dim label or a normal value, which may carry a colour (the agent's). */
 export interface DetailPiece {
   text: string;
   label: boolean;
+  /** The text colour of a value. Only the Agent value has one. */
+  tint?: string;
 }
 
 const UNKNOWN = "-";
@@ -81,11 +86,12 @@ export function detailFields(entry: CatalogEntry, home: string, timeZone?: strin
     updated: dateOrUnknown(native?.updatedAt ?? entry.updatedAt, timeZone),
     size: native?.sizeBytes !== undefined ? formatSize(native.sizeBytes) : UNKNOWN,
     agent: agentLabel(entry.provider),
+    provider: entry.provider,
   };
 }
 
 const label = (text: string, width: number): DetailPiece => ({ text: text.padEnd(width), label: true });
-const value = (text: string): DetailPiece => ({ text, label: false });
+const value = (text: string, tint?: string): DetailPiece => ({ text, label: false, ...(tint !== undefined ? { tint } : {}) });
 
 /**
  * The four lines of the Details box for a box `width` cells wide inside: Title, Folder, then
@@ -102,14 +108,14 @@ export function detailLines(fields: DetailFields, width: number): DetailPiece[][
   const branchRoom = width - (LABEL_WIDTH + FIRST_VALUE_WIDTH + SECOND_LABEL_WIDTH + SECOND_VALUE_WIDTH + THIRD_LABEL_WIDTH);
   const branch = fields.branch;
   const withBranch = paired && branch !== undefined && branchRoom >= Math.min(cellWidth(branch), MIN_BRANCH_WIDTH);
-  const second = (text: string): DetailPiece => value(withBranch ? text.padEnd(SECOND_VALUE_WIDTH) : text);
+  const second = (text: string, tint?: string): DetailPiece => value(withBranch ? text.padEnd(SECOND_VALUE_WIDTH) : text, tint);
   return [
     [label("Title", LABEL_WIDTH), value(fit(fields.title, room, false))],
     [label("Folder", LABEL_WIDTH), value(folderText(fields.folder, room))],
     [label("Created", LABEL_WIDTH), first(fields.created), ...(paired ? [label("Updated", SECOND_LABEL_WIDTH), value(fields.updated)] : [])],
     [
       label("Size", LABEL_WIDTH), first(fields.size),
-      ...(paired ? [label("Agent", SECOND_LABEL_WIDTH), second(fields.agent)] : []),
+      ...(paired ? [label("Agent", SECOND_LABEL_WIDTH), second(fields.agent, agentColor(fields.provider))] : []),
       ...(withBranch ? [label("Branch", THIRD_LABEL_WIDTH), value(fit(branch, branchRoom, false))] : []),
     ],
   ];

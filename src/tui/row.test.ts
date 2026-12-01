@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { entry } from "../../test/tui-fixtures.js";
-import { AGENT_WIDTH, ARCHIVED_MARK, CLAUDE_ORANGE, HEADER_PARTS, HEADER_STYLE, agentColor, agentLabel, columnWidths, longestProject, rowCells, rowParts, rowStyle } from "./row.js";
+import { AGENT_WIDTH, ARCHIVED_MARK, CLAUDE_ORANGE, CODEX_GREEN, HEADER_PARTS, OPENCODE_GREY, HEADER_STYLE, agentColor, agentLabel, columnWidths, longestProject, rowCells, rowParts, rowStyle } from "./row.js";
 
 const parts = (overrides: Parameters<typeof entry>[0] = {}) => rowParts(entry(overrides), "UTC");
 
@@ -139,11 +139,20 @@ describe("colour", () => {
     expect(HEADER_STYLE).toEqual({ bold: true, color: "cyan" });
   });
 
-  it("colours only Claude's agent name, orange, and leaves Codex's in the terminal default", () => {
+  it("gives every agent its own colour: Claude orange, Codex green, OpenCode a mid grey", () => {
     expect(agentColor("claude-code")).toBe("#D97757");
+    expect(agentColor("codex")).toBe("#10A37F");
+    expect(agentColor("opencode")).toBe("#8A8A8A");
     expect(agentColor("claude-code")).toBe(CLAUDE_ORANGE);
-    expect(agentColor("codex")).toBeUndefined();
-    expect(agentColor("opencode")).toBeUndefined();
+    expect(agentColor("codex")).toBe(CODEX_GREEN);
+    expect(agentColor("opencode")).toBe(OPENCODE_GREY);
+  });
+
+  it("has a colour for every provider, and no two agents share one", () => {
+    const providers = ["claude-code", "codex", "opencode"] as const;
+    const colours = providers.map((provider) => agentColor(provider));
+    for (const colour of colours) expect(colour).toMatch(/^#[0-9A-F]{6}$/);
+    expect(new Set(colours).size).toBe(providers.length);
   });
 
   it("draws an unselected row plain with a dim project, the same for both agents", () => {

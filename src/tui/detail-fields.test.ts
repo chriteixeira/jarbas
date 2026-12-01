@@ -50,7 +50,7 @@ describe("detailFields", () => {
       native: { createdAt: "2026-11-20T10:12:00.000Z", updatedAt: "2026-11-23T18:45:00.000Z", gitBranch: "main", sizeBytes: 1468006 },
     }), "/home/me", "UTC");
     expect(fields).toEqual({
-      title: "TUI layout", folder: "~/project/mirante", branch: "main", created: "20/11/26 10:12", updated: "23/11/26 18:45", size: "1.4 MB", agent: "Claude",
+      title: "TUI layout", folder: "~/project/mirante", branch: "main", created: "20/11/26 10:12", updated: "23/11/26 18:45", size: "1.4 MB", agent: "Claude", provider: "claude-code",
     });
   });
 
@@ -71,7 +71,7 @@ describe("detailFields", () => {
 
   it("uses dashes for what is unknown and the catalog time when there is no native time", () => {
     const fields = detailFields(entry({ provider: "codex", projectPath: "/work/api", native: undefined, updatedAt: "2026-11-18T12:00:00.000Z" }), "/home/me", "UTC");
-    expect(fields).toEqual({ title: "Untitled", folder: "/work/api", branch: undefined, created: "-", updated: "18/11/26 12:00", size: "-", agent: "Codex" });
+    expect(fields).toEqual({ title: "Untitled", folder: "/work/api", branch: undefined, created: "-", updated: "18/11/26 12:00", size: "-", agent: "Codex", provider: "codex" });
   });
 
   it("uses a dash for an unparseable date", () => {
@@ -86,7 +86,7 @@ describe("detailFields", () => {
 
 describe("detailLines", () => {
   const fields: DetailFields = {
-    title: "TUI layout", folder: "~/project/chriteixeira/mirante", branch: "main", created: "20/11/26 10:12", updated: "23/11/26 18:45", size: "1.4 MB", agent: "Claude",
+    title: "TUI layout", folder: "~/project/chriteixeira/mirante", branch: "main", created: "20/11/26 10:12", updated: "23/11/26 18:45", size: "1.4 MB", agent: "Claude", provider: "claude-code",
   };
 
   it("lays out four lines with labels and values, Branch last on the fourth for Claude Code", () => {
@@ -99,7 +99,7 @@ describe("detailLines", () => {
   });
 
   it("shows no Branch label and no value for Codex, and still has four lines", () => {
-    const lines = detailLines({ ...fields, agent: "Codex", branch: undefined }, 80).map(join);
+    const lines = detailLines({ ...fields, agent: "Codex", provider: "codex", branch: undefined }, 80).map(join);
     expect(lines).toHaveLength(4);
     expect(lines[3]).toBe("Size     1.4 MB           Agent   Codex");
     expect(lines.join("\n")).not.toContain("Branch");
@@ -128,6 +128,22 @@ describe("detailLines", () => {
     expect(dated(47)).toBe("Created  20/11/26 10:12");
     expect(detailLines({ ...fields, branch: "-" }, 58).map(join)[3]).toBe("Size     1.4 MB           Agent   Claude         Branch  -");
     expect(detailLines({ ...fields, branch: "-" }, 57).map(join)[3]).toBe("Size     1.4 MB           Agent   Claude");
+  });
+
+  it.each([["claude-code", "Claude", "#D97757"], ["codex", "Codex", "#10A37F"], ["opencode", "OpenCode", "#8A8A8A"]] as const)("gives the Agent value of %s its colour, and nothing else a colour", (provider, agent, tint) => {
+    for (const width of [80, 48]) {
+      const pieces = detailLines({ ...fields, provider, agent, branch: undefined }, width).flat();
+      expect(pieces.filter((piece) => piece.tint !== undefined)).toEqual([{ text: agent, label: false, tint }]);
+    }
+  });
+
+  it("colours the Agent value with the same text the line shows, padded when Branch follows", () => {
+    const piece = detailLines(fields, 80)[3]?.find((candidate) => candidate.tint !== undefined);
+    expect(piece).toEqual({ text: "Claude".padEnd(15), label: false, tint: "#D97757" });
+  });
+
+  it("has no Agent piece, so no colour, when the Agent does not fit", () => {
+    expect(detailLines(fields, 47).flat().some((piece) => piece.tint !== undefined)).toBe(false);
   });
 
   it("marks the labels so the screen can dim them", () => {
