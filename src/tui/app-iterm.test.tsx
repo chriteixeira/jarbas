@@ -11,7 +11,7 @@ import type { ItermAvailability, OsascriptSpawn } from "../launch/iterm.js";
 import { encodePayload } from "../launch/native-payload.js";
 import type { NativeRequest } from "../launch/native-payload.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { ENTER, GLOBAL_SCOPE, enterArea, entry, press } from "../../test/tui-fixtures.js";
+import { ENTER, GLOBAL_SCOPE, SAVED_SETUP, enterArea, entry, press } from "../../test/tui-fixtures.js";
 import { App } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 
@@ -43,7 +43,7 @@ async function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
   const open = vi.fn(async () => "the native open ran");
   const openTmux = vi.fn(async () => "the test did not expect a tmux open");
   const props: TuiProps = {
-    entries: items, notices: [], reload: async (): Promise<TuiData> => ({ entries: items, notices: [] }), open,
+    ...SAVED_SETUP, entries: items, notices: [], reload: async (): Promise<TuiData> => ({ entries: items, notices: [] }), open,
     prepare: env.prepare, tmux: { available: false, reason: "not inside tmux" }, openTmux,
     iterm: env.iterm, openIterm: env.openIterm, versions: async () => undefined, mcp: async () => undefined, height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
   };

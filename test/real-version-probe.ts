@@ -23,7 +23,7 @@ export function realProbe(reply: Reply, graceMs = 40) {
     provider, detect: async () => ({ cli: "found" as const, path: `/opt/mirante-test/bin/${provider}` }), list: async () => ({ sessions: [], skipped: 0 }),
   }));
   const probe = createVersionProbe({
-    listers, detectTimeoutMs: 100, granted: async () => new Set(INVENTORY_PROVIDERS),
+    listers, detectTimeoutMs: 100, allowed: async () => new Set(INVENTORY_PROVIDERS),
     checkVersion: (program, signal) => runVersionCheck(program, {
       graceMs, signal, processHook: hook,
       spawnProcess: (command, args) => { peakLive = Math.max(peakLive, live() + 1); return fake.spawnProcess(command, args); },

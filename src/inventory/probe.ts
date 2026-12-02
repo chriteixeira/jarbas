@@ -9,8 +9,8 @@ import type { McpRead, McpResult } from "./mcp-read.js";
 export const INVENTORY_PROVIDERS: readonly Provider[] = ["claude-code", "codex", "opencode"];
 
 /**
- * The most one read of the config may take, in milliseconds: the consent read and the MCP files each. A read that stalls (a
- * network mount, a file that has to be fetched first) counts as no consent or as unreadable, so a step never holds the run, and with
+ * The most one read of the config may take, in milliseconds: the setup read and the MCP files each. A read that stalls (a
+ * network mount, a file that has to be fetched first) allows nothing or is unreadable, so a step never holds the run, and with
  * it every later run and every terminal handoff, for good.
  */
 export const MCP_READ_TIMEOUT_MS = 2000;
@@ -40,8 +40,8 @@ export interface VersionDeps {
   listers: SessionLister[];
   /** The most one detection may take, in milliseconds. A timeout counts as not found. */
   detectTimeoutMs: number;
-  /** The providers whose discovery consent is granted, read from the config at the start of every probe. A throw means none. */
-  granted: () => Promise<ReadonlySet<Provider>>;
+  /** The providers whose version check is allowed (the CLI is checked in the saved setup), read from the config at the start of every probe. A throw means none. */
+  allowed: () => Promise<ReadonlySet<Provider>>;
   /** Runs `<absolute path> --version` and returns the parsed version, or undefined. Never rejects. `signal` stops it. */
   checkVersion: (command: string, signal: AbortSignal) => Promise<string | undefined>;
   /** The most a config read may take, in milliseconds (default `MCP_READ_TIMEOUT_MS`; tests pass a small one). */
@@ -50,10 +50,10 @@ export interface VersionDeps {
 
 /** What the MCP servers read needs. */
 export interface McpDeps {
-  /** Whether the inventory consent (to read the MCP config files) is granted, read from the config at the start of every probe. A throw means no. */
-  mcpAllowed: () => Promise<boolean>;
-  /** Reads the two config files and returns their servers. Called only after `mcpAllowed` said yes. Never rejects. */
-  readMcp: () => Promise<McpRead>;
+  /** The providers whose MCP config file may be read (the CLI and Read MCP servers are both checked in the saved setup), read from the config at the start of every probe. A throw means none. */
+  allowed: () => Promise<ReadonlySet<Provider>>;
+  /** Reads the config files of `allowed` and returns their servers. Called only when at least one provider is allowed. Never rejects. */
+  readMcp: (allowed: ReadonlySet<Provider>) => Promise<McpRead>;
   /** The most a config read may take, in milliseconds (default `MCP_READ_TIMEOUT_MS`; tests pass a small one). */
   readTimeoutMs?: number;
 }
@@ -62,19 +62,19 @@ type Emit = (update: ProbeUpdate) => void;
 
 /**
  * One provider, in order: detect (no process), then the version check, which starts the program only
- * when it was found and its discovery consent is granted. Always ends with a `version` update, so a cell
+ * when it was found and its CLI is checked in the saved setup. Always ends with a `version` update, so a cell
  * never stays on `checking`, unless the run was aborted: it then ends without reporting more and starts nothing.
- * The signal is checked after detection and after the consent is read, the two places where time passes before a start.
+ * The signal is checked after detection and after the setup is read, the two places where time passes before a start.
  */
-async function probeProvider(deps: VersionDeps, provider: Provider, granted: Promise<ReadonlySet<Provider>>, emit: Emit, signal: AbortSignal): Promise<void> {
+async function probeProvider(deps: VersionDeps, provider: Provider, allowed: Promise<ReadonlySet<Provider>>, emit: Emit, signal: AbortSignal): Promise<void> {
   const lister = deps.listers.find((candidate) => candidate.provider === provider);
   const program = await findCli(lister, deps.detectTimeoutMs);
   if (signal.aborted) return; // The user left: nothing is reported and nothing is started.
   emit({ provider, installed: program !== undefined });
   if (program === undefined) { emit({ provider, version: { state: "none" } }); return; }
-  const allowed = (await granted).has(provider);
+  const checked = (await allowed).has(provider);
   if (signal.aborted) return;
-  if (!allowed) { emit({ provider, version: { state: "not-checked" } }); return; }
+  if (!checked) { emit({ provider, version: { state: "not-checked" } }); return; }
   let version: string | undefined;
   try {
     version = await deps.checkVersion(program, signal);
@@ -102,16 +102,16 @@ function bounded<T>(deps: { readTimeoutMs?: number }, signal: AbortSignal, task:
 }
 
 /**
- * The MCP block: asks for the inventory consent first and opens no file without it (`not-checked`), then reads the
- * two config files. Both steps are bounded (`MCP_READ_TIMEOUT_MS`): a consent that cannot be read in time counts as no consent, and
+ * The MCP block: asks which providers may be read first and opens no file when there is none (`not-checked`), then reads the
+ * files of those. Both steps are bounded (`MCP_READ_TIMEOUT_MS`): a setup that cannot be read in time allows nothing, and
  * files that cannot be read in time are `unreadable`. Always ends with one `mcp` update, so the block never stays on `checking`,
  * unless the run was aborted: it then reports nothing and ends at once. The signal is checked after each step.
  */
 async function probeMcp(deps: McpDeps, emit: Emit, signal: AbortSignal): Promise<void> {
-  const allowed = await bounded(deps, signal, deps.mcpAllowed);
+  const allowed = await bounded(deps, signal, deps.allowed);
   if (signal.aborted) return;
-  if (allowed !== true) { emit({ mcp: { state: "not-checked" } }); return; }
-  const read = await bounded(deps, signal, deps.readMcp);
+  if (allowed === undefined || allowed.size === 0) { emit({ mcp: { state: "not-checked" } }); return; }
+  const read = await bounded(deps, signal, () => deps.readMcp(allowed));
   if (signal.aborted) return;
   emit({ mcp: read === undefined ? MCP_UNREADABLE : { state: "read", ...read } });
 }
@@ -123,8 +123,8 @@ async function probeMcp(deps: McpDeps, emit: Emit, signal: AbortSignal): Promise
 export function createVersionProbe(deps: VersionDeps): InventoryProbe {
   return async (onUpdate, signal) => {
     if (signal.aborted) return;
-    const granted = bounded(deps, signal, deps.granted).then((set): ReadonlySet<Provider> => set ?? new Set());
-    await Promise.all(INVENTORY_PROVIDERS.map((provider) => probeProvider(deps, provider, granted, onUpdate, signal).catch(() => undefined)));
+    const allowed = bounded(deps, signal, deps.allowed).then((set): ReadonlySet<Provider> => set ?? new Set());
+    await Promise.all(INVENTORY_PROVIDERS.map((provider) => probeProvider(deps, provider, allowed, onUpdate, signal).catch(() => undefined)));
   };
 }
 

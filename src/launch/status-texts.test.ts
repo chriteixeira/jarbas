@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { SYNC_ERROR_TEXTS, statusWarningText } from "../cli/sync.js";
+import { NOTHING_TO_SYNC, NOT_SET_UP, SYNC_ERROR_TEXTS, statusWarningText } from "../cli/sync.js";
 import { providerSchema } from "../catalog/catalog.js";
 import { MCP_TEXTS } from "../inventory/mcp-view.js";
 import { TUI_HINT } from "../cli/tui.js";
 import { STATUS } from "../tui/app.js";
+import { AREAS } from "../tui/areas.js";
+import { visibleText } from "../tui/code-spans.js";
+import { DETAILS_MAX_WIDTH, TEXT_MAX_WIDTH } from "../tui/description.js";
+import { SETUP_ITEMS, SETUP_TEXTS } from "../tui/setup-items.js";
 import { SYNC_TEXTS } from "../tui/sync-line.js";
 import { agentLabel } from "../tui/row.js";
 import { CLI_NAMES, REFUSALS } from "./command.js";
@@ -51,6 +55,9 @@ const texts: [string, string][] = [
   ...Object.entries(SYNC_ERROR_TEXTS).map(([name, text]): [string, string] => [`SYNC_ERROR_TEXTS.${name}`, text]),
   ...providerSchema.options.flatMap((provider): [string, string][] => (["empty", "incomplete"] as const).map((kind): [string, string] => [`statusWarningText(${provider}, ${kind})`, statusWarningText({ provider, kind, message: "" })])),
   ["TUI_HINT", TUI_HINT],
+  ["NOT_SET_UP", NOT_SET_UP],
+  ["NOTHING_TO_SYNC", NOTHING_TO_SYNC],
+  ...Object.entries(SETUP_TEXTS).map(([name, text]): [string, string] => [`SETUP_TEXTS.${name}`, text]),
   // The sync line on Home: the fixed texts, and the finished one with the longest time and a count no catalog reaches.
   ...Object.entries(SYNC_TEXTS).filter(([, text]) => typeof text === "string").map(([name, text]): [string, string] => [`SYNC_TEXTS.${name}`, String(text)]),
   ["SYNC_TEXTS.finished(23:59, 1 notice)", SYNC_TEXTS.finished("23:59", 1)],
@@ -58,11 +65,11 @@ const texts: [string, string][] = [
   ...Object.entries(STATUS).map(([name, text]): [string, string] => [`STATUS.${name}`, text]),
   ...Object.entries(MCP_TEXTS).map(([name, text]): [string, string] => [`MCP_TEXTS.${name}`, text]),
   // The per-CLI lines of the MCP block: the agent label, a colon, and the fixed state.
-  ...providerSchema.options.flatMap((provider): [string, string][] => (["noFile", "unreadable"] as const).map((state): [string, string] => [`MCP state line (${provider}, ${state})`, `${agentLabel(provider)}: ${MCP_TEXTS[state]}`])),
+  ...providerSchema.options.flatMap((provider): [string, string][] => (["noFile", "unreadable", "off"] as const).map((state): [string, string] => [`MCP state line (${provider}, ${state})`, `${agentLabel(provider)}: ${MCP_TEXTS[state]}`])),
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */
-const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SYNC_TEXTS };
+const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SYNC_TEXTS, SETUP_TEXTS };
 
 /** The path of every string and function in a table, such as `OPEN_TEXTS.sessionGone.codex` or `TMUX_TEXTS.opened`. */
 function textPaths(prefix: string, value: unknown): string[] {
@@ -104,5 +111,73 @@ describe("fixed status texts", () => {
 
   it("fits an 80 column status line, for every text", () => {
     for (const [name, text] of texts) expect(text.length, name).toBeLessThanOrEqual(MAX_STATUS_WIDTH);
+  });
+
+  describe("the short and details texts of the CLIs, the features, and the areas", () => {
+    /** Every item with a text: its name, and its short and details lines. */
+    const items = [
+      ...SETUP_ITEMS.map((item) => ({ name: `${item.kind} ${item.kind === "cli" ? item.provider : item.feature}`, texts: item.texts })),
+      ...AREAS.map((area) => ({ name: `area ${area.id}`, texts: area.texts })),
+    ];
+
+    it("has a text for every CLI of the catalog, the two features, and every area, in the order the screens draw them", () => {
+      expect(items.map((item) => item.name)).toEqual(["cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "area sessions", "area mcp", "area settings"]);
+    });
+
+    it("gives every item exactly one short line, which is not empty, and a details text that is not empty", () => {
+      for (const { name, texts } of items) {
+        expect(typeof texts.short, name).toBe("string");
+        expect(texts.short, name).not.toBe("");
+        expect(texts.short, name).not.toContain("\n");
+        expect(texts.details.length, name).toBeGreaterThan(0);
+      }
+    });
+
+    it("fits every short line in 78 characters (whole at 80 columns with the indent), and every details line in 76 (whole inside the popup's frame), counting the visible text: the backticks of a code span are not drawn", () => {
+      expect(TEXT_MAX_WIDTH).toBe(MAX_STATUS_WIDTH);
+      expect(DETAILS_MAX_WIDTH).toBe(76);
+      for (const { name, texts } of items) {
+        expect(visibleText(texts.short).length, `${name}: ${texts.short}`).toBeLessThanOrEqual(TEXT_MAX_WIDTH);
+        for (const line of texts.details) expect(visibleText(line).length, `${name}: ${line}`).toBeLessThanOrEqual(DETAILS_MAX_WIDTH);
+      }
+    });
+
+    it("pairs every backtick of a text, so none is drawn and none is left over", () => {
+      for (const { name, texts } of items) {
+        for (const line of [texts.short, ...texts.details]) {
+          expect((line.match(/`/g) ?? []).length % 2, `${name}: ${line}`).toBe(0);
+          expect(visibleText(line), `${name}: ${line}`).not.toContain("`");
+        }
+      }
+    });
+
+    it("never carries a path other than the fixed names of the files Mirante reads or writes, and never a user name", () => {
+      const allowed = new Set(["~/.codex", "~/.claude.json", "~/.codex/config.toml", "~/.mirante/catalog.json", "~/.mirante/config.json"]);
+      for (const { name, texts } of items) {
+        for (const line of [texts.short, ...texts.details].map(visibleText)) {
+          for (const found of line.match(/~\/[^\s,;)]*/g) ?? []) expect(allowed.has(found.replace(/[.:]$/, "")), `${name}: ${found}`).toBe(true);
+          expect(line, name).not.toMatch(/\/Users\/|\/home\/|[A-Za-z]:\\/);
+        }
+      }
+    });
+
+    it("keeps the one risky fact of Codex and of OpenCode in the short text, and the facts of the old consent texts in the details", () => {
+      const codex = SETUP_ITEMS.find((item) => item.kind === "cli" && item.provider === "codex")?.texts;
+      const opencode = SETUP_ITEMS.find((item) => item.kind === "cli" && item.provider === "opencode")?.texts;
+      const settings = AREAS.find((area) => area.id === "settings")?.texts.details.join(" ");
+      expect(settings).toContain("except that opening a session always starts its CLI");
+      expect(codex?.short).toContain("may update its own files in ~/.codex");
+      expect(opencode?.short).toContain("may upgrade its database to 2.x");
+      const claude = SETUP_ITEMS.find((item) => item.kind === "cli" && item.provider === "claude-code")?.texts;
+      const has = (texts: { details: readonly string[] } | undefined, phrases: string[]): void => {
+        const text = (texts?.details ?? []).join(" ");
+        for (const phrase of phrases) expect(text, phrase).toContain(phrase);
+      };
+      has(claude, ["listSessions", "beginning and end", "metadata only", "/rename", "does not copy transcripts", "starts the local `claude` program once with --version", "when you press r"]);
+      has(codex, ["app-server mode with plugins", "does not read", "housekeeping files in ~/.codex", "No prompt is sent and no model is called", "never saves the preview", "Archived Codex sessions are not", "starts `codex` once with --version"]);
+      has(opencode, ["first once with --version", "any `opencode` found on your PATH", "--standalone", "private server", "opens no port", "upgrade its database to", "No prompt is sent and no model is called", "cannot compare it with the first", "ACP, SDK", "child (subagent) sessions", "starts `opencode` once with --version"]);
+      const mcp = SETUP_ITEMS.find((item) => item.kind === "feature" && item.feature === "mcp")?.texts;
+      has(mcp, ["~/.claude.json", "~/.codex/config.toml", "server names and types", "never shows or stores commands, URLs, or secrets", "never changes those files"]);
+    });
   });
 });

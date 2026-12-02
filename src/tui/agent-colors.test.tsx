@@ -7,11 +7,12 @@ vi.hoisted(() => { process.env.FORCE_COLOR = "3"; });
 import { cleanup, render } from "ink-testing-library";
 import type { McpView } from "../inventory/mcp-view.js";
 import type { InventoryRow } from "../inventory/rows.js";
-import { entry } from "../../test/tui-fixtures.js";
+import { entry, press } from "../../test/tui-fixtures.js";
 import { DetailsContent } from "./details-box.js";
 import { HomeScreen } from "./home-screen.js";
 import { McpScreen } from "./mcp-screen.js";
 import { SessionList } from "./session-list.js";
+import { SetupScreen } from "./setup-screen.js";
 import { SLOPE_LEFT, SLOPE_RIGHT } from "./terminal-art.js";
 import type { SessionListProps } from "./session-list.js";
 import { cellWidth } from "./text.js";
@@ -103,7 +104,16 @@ describe("agent colours on screen", () => {
       const frame = draw();
       expect(coloured(lineWith(frame, "12  20/11/26"), START.claude)?.trim()).toBe("Claude");
       expect(coloured(lineWith(frame, "0.167.2"), START.codex)?.trim()).toBe("Codex");
-      expect(coloured(lineWith(frame, "not found"), START.opencode)?.trim()).toBe("OpenCode");
+      // The next colour (the status word) ends the agent colour in the escape codes, so the run is read up to the first reset.
+      expect(coloured(lineWith(frame, "not found"), START.opencode)).toMatch(/^OpenCode/);
+    });
+
+    it("colours the experimental word magenta, apart from the agent colour, with the word kept for a screen without colour", () => {
+      const line = lineWith(draw(), "not found");
+      expect(coloured(line, `${ESC}[35m`)?.trim()).toBe("experimental");
+      expect(strip(line)).toContain("OpenCode experimental");
+      expect(line).not.toContain(`${ESC}[35mOpenCode`);
+      expect(lineWith(draw(), "12  20/11/26")).not.toContain(`${ESC}[35m`);
     });
 
     it("colours nothing else of the table: the header and the other columns have no agent colour", () => {
@@ -134,7 +144,7 @@ describe("agent colours on screen", () => {
       for (const width of [10, 30, 60, 80]) {
         for (const line of draw(width, 12).split("\n")) expect(cellWidth(strip(line)), `width ${String(width)}`).toBeLessThanOrEqual(width);
       }
-      expect(strip(draw(80)).split("\n")[7]).toBe(" Claude    yes        2.1.150                     12  20/11/26 08:30");
+      expect(strip(draw(80)).split("\n")[7]).toBe(" Claude                 yes        2.1.150                   12  20/11/26 08:30");
     });
 
     it("colours only the part of the Agent cell that was left after cutting", () => {
@@ -181,5 +191,76 @@ describe("agent colours on screen", () => {
     it("has no colour when the Agent value is left out for lack of width", () => {
       expect(lineOf("codex", 40)).toBe("");
     });
+  });
+});
+
+describe("the Setup screen's colours", () => {
+  const GREEN = `${ESC}[32m`;
+  const YELLOW = `${ESC}[33m`;
+  const MAGENTA = `${ESC}[35m`;
+  const RED = `${ESC}[31m`;
+  const draw = (notice?: string) => render(<SetupScreen initial={{ clis: ["claude-code"], features: ["sync"] }} installed={new Set(["claude-code", "codex"])} first height={24} width={80} active notice={notice} onSave={vi.fn()} onLeave={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "";
+
+  it("colours a checked box green, `(not found)` yellow, and `experimental` magenta, each only where it belongs, and leaves an unchecked box plain", () => {
+    const frame = draw();
+    expect(coloured(lineWith(frame, "Claude Code"), GREEN)).toBe("[x]");
+    expect(coloured(lineWith(frame, "Sync sessions"), GREEN)).toBe("[x]");
+    expect(lineWith(frame, "Codex")).not.toContain(GREEN); // Unchecked: plain.
+    expect(coloured(lineWith(frame, "OpenCode"), YELLOW)?.trim()).toBe("(not found)");
+    // A colour ends at the first reset in the escape codes, and the next colour starts without one, so the magenta run is read up to there.
+    expect(coloured(lineWith(frame, "OpenCode"), MAGENTA)?.trim()).toMatch(/^experimental/);
+    expect(frame.split("\n").filter((line) => line.includes(YELLOW))).toHaveLength(1); // Codex is found; only OpenCode is not.
+    expect(frame.split("\n").filter((line) => line.includes(MAGENTA))).toHaveLength(1);
+  });
+
+  it("reads the same without colour: every box, label, and word is text", () => {
+    const lines = strip(draw()).split("\n");
+    expect(lines.slice(lines.indexOf(" CLIs") + 1, lines.indexOf(" CLIs") + 8)).toEqual([
+      " > [x] Claude Code", "   [ ] Codex", "   [ ] OpenCode  experimental  (not found)", "", " Features", "   [x] Sync sessions", "   [ ] Read MCP servers",
+    ]);
+  });
+
+  it("uses red for a failure only: nothing is red until a save fails", () => {
+    expect(draw()).not.toContain(RED);
+    const frame = draw("The setup could not be saved: the config file could not be used.");
+    expect(coloured(lineWith(frame, "could not be saved"), RED)).toBe(" The setup could not be saved: the config file could not be used.");
+  });
+});
+
+describe("code spans in the fixed texts", () => {
+  const CYAN = `${ESC}[36m`;
+  const setup = (height = 24, width = 80) => render(<SetupScreen initial={{ clis: ["claude-code"], features: ["sync"] }} installed={new Set(["claude-code", "codex"])} first={false} height={height} width={width} active onSave={vi.fn()} onLeave={vi.fn()} onQuit={vi.fn()} />);
+
+  it("draws a span between backticks in cyan, without the backticks, in the description bar", () => {
+    const line = lineWith(setup().lastFrame() ?? "", "Claude Code sessions");
+    expect(coloured(line, CYAN)).toBe("claude --version");
+    expect(strip(line)).toBe(" Lists your Claude Code sessions and runs claude --version at start.");
+    expect(line).not.toContain("`");
+  });
+
+  it("draws the spans of the details popup in cyan without the backticks, and keeps every line inside the frame", async () => {
+    const view = setup();
+    await press(view.stdin, "j", "?");
+    await vi.waitFor(() => { expect(strip(view.lastFrame() ?? "")).toContain("╭─ Codex"); });
+    const frame = view.lastFrame() ?? "";
+    expect(frame).not.toContain("`");
+    expect(coloured(lineWith(frame, "app-server mode"), CYAN)).toBe("codex");
+    for (const line of frame.split("\n")) expect(cellWidth(strip(line)), strip(line)).toBeLessThanOrEqual(80);
+    // The frame closes in the same column on every text line: the backticks took no cell.
+    const rights = frame.split("\n").map(strip).filter((line) => line.startsWith("│ ")).map((line) => cellWidth(line));
+    expect(new Set(rights).size).toBe(1);
+  });
+
+  it("draws them in the full-screen fallback too, and cuts by the visible width: nothing is cut early", async () => {
+    const view = setup(6);
+    await press(view.stdin, "j", "?");
+    await vi.waitFor(() => { expect(strip(view.lastFrame() ?? "")).toContain(" Codex"); });
+    const frame = view.lastFrame() ?? "";
+    expect(frame).not.toContain("`");
+    expect(coloured(lineWith(frame, "app-server mode"), CYAN)).toBe("codex");
+    const narrow = setup(24, 30).lastFrame() ?? "";
+    expect(strip(narrow)).toContain("…");
+    expect(narrow).not.toContain("`");
+    for (const line of narrow.split("\n")) expect(cellWidth(strip(line))).toBeLessThanOrEqual(30);
   });
 });

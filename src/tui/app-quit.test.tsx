@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LISTER_TIMEOUT_MS } from "../discovery/sync.js";
 import type { TuiData, TuiProps } from "./app.js";
 import { App, QUIT_WAIT_MS } from "./app.js";
-import { CTRL_C, GLOBAL_SCOPE, cleanupUntilExit, enterArea, entry, press, renderUntilExit } from "../../test/tui-fixtures.js";
+import { CTRL_C, GLOBAL_SCOPE, SAVED_SETUP, cleanupUntilExit, enterArea, entry, press, renderUntilExit } from "../../test/tui-fixtures.js";
 
 afterEach(() => { cleanupUntilExit(); });
 
@@ -11,7 +11,7 @@ const items = [entry({ title: "Alpha" })];
 async function start(reload: TuiProps["reload"], quitWaitMs?: number) {
   const tree = (
     <App
-      entries={items} notices={[]} reload={reload} open={async () => ""} prepare={async () => ({ refusal: "x" })}
+      {...SAVED_SETUP} entries={items} notices={[]} reload={reload} open={async () => ""} prepare={async () => ({ refusal: "x" })}
       tmux={{ available: false, reason: "not inside tmux" }} openTmux={async () => ""}
       iterm={{ available: false, reason: "not in iTerm2" }} openIterm={async () => ""} versions={async () => undefined} mcp={async () => undefined}
       height={8} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} quitWaitMs={quitWaitMs}

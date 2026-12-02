@@ -2,12 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { CTRL_C, ENTER, ESCAPE, enterArea, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import { drawHome, here, onHome, onMcp, selectedRow, listLive } from "../../test/home-app-fixtures.js";
+import type { Provider } from "../catalog/catalog.js";
 import { readMcpServers } from "../inventory/mcp-read.js";
 import type { McpRead } from "../inventory/mcp-read.js";
 import { createMcpProbe, createVersionProbe } from "../inventory/probe.js";
 import type { InventoryProbe } from "../inventory/probe.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
+
+const BOTH: ReadonlySet<Provider> = new Set<Provider>(["claude-code", "codex"]);
 
 /** The app on Home, then the real `2` key into the MCP servers area, ready for keys. */
 async function drawMcp(props: Parameters<typeof drawHome>[0] = {}) {
@@ -33,9 +36,9 @@ describe("App MCP servers area", () => {
     expect(view.lines().at(-1)).toBe(" esc home · q quit");
   });
 
-  it("shows the fixed not-checked line when the probe reports no inventory consent", async () => {
+  it("shows the fixed not-checked line when the probe reports that no CLI is allowed", async () => {
     const view = await drawMcp();
-    expect(view.frame()).toContain("MCP servers: not checked. Allow with: mirante config inventory-consent grant");
+    expect(view.frame()).toContain("MCP servers: not checked. Check a CLI and Read MCP servers in Settings.");
   });
 
   it("puts nothing but the name, the type, and the disabled flag on screen, whatever the config files hold: no frame ever carries a marker", async () => {
@@ -48,8 +51,8 @@ describe("App MCP servers area", () => {
       "/fake/home/.codex/config.toml": `model = "${MARKER}"\n[mcp_servers.search]\ncommand = "${MARKER}"\nenabled = false\nenv = { K = "${MARKER}" }\n`,
     };
     const mcp = createMcpProbe({
-      mcpAllowed: async () => true,
-      readMcp: () => readMcpServers({ home: "/fake/home", env: {}, read: async (file) => (files[file] === undefined ? { state: "missing" } : { state: "text", text: files[file] }) }),
+      allowed: async () => BOTH,
+      readMcp: (allowed) => readMcpServers({ home: "/fake/home", env: {}, allowed, read: async (file) => (files[file] === undefined ? { state: "missing" } : { state: "text", text: files[file] }) }),
     });
     const view = drawHome({ mcp, height: 16 });
     await press(view.stdin, "2");
@@ -60,53 +63,53 @@ describe("App MCP servers area", () => {
   });
 
   describe("when the config files are read", () => {
-    /** The real probes (both) over a fake read: what was asked, and the consent. */
-    function realProbes(allowed: () => Promise<boolean>) {
+    /** The real probes (both) over a fake read: what was asked, and the setup. */
+    function realProbes(allowed: () => Promise<ReadonlySet<Provider>>) {
       const readMcp = vi.fn(async (): Promise<McpRead> => ({ claude: { state: "no-file" }, codex: { state: "no-file" } }));
       const mcpAllowed = vi.fn(allowed);
-      const mcp = createMcpProbe({ mcpAllowed, readMcp });
+      const mcp = createMcpProbe({ allowed: mcpAllowed, readMcp });
       const versions = createVersionProbe({
-        listers: [], detectTimeoutMs: 50, granted: async () => new Set(), checkVersion: async () => undefined,
+        listers: [], detectTimeoutMs: 50, allowed: async () => new Set(), checkVersion: async () => undefined,
       });
       return { readMcp, mcpAllowed, mcp, versions };
     }
 
-    it("never on Home, even with the inventory consent granted: the version checks run, no consent is read and no file is opened", async () => {
-      const real = realProbes(async () => true);
+    it("never on Home, even with every CLI and Read MCP servers checked: the version checks run, no setup is read for the MCP block and no file is opened", async () => {
+      const real = realProbes(async () => BOTH);
       const reload = vi.fn(async () => ({ entries: [], notices: [], sync: { kind: "finished", at: "2026-12-01T10:05:00.000Z" } as const }));
       const view = drawHome({ versions: real.versions, mcp: real.mcp, reload });
       // The version checks have finished: with no lister every provider is `not found`, and the whole table says so.
-      await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+not found/); });
+      await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+experimental\s+not found/); });
       await press(view.stdin, "r"); // And again on `r`: still no file.
       await vi.waitFor(() => { expect(view.frame()).toContain("Sync: finished"); });
       expect(real.mcpAllowed).not.toHaveBeenCalled();
       expect(real.readMcp).not.toHaveBeenCalled();
     });
 
-    it("only when the area opens, once per opening, and only with the consent: the consent is asked first, then the files are read", async () => {
-      const real = realProbes(async () => true);
+    it("only when the area opens, once per opening, and only for the allowed CLIs: the setup is read first, then the files", async () => {
+      const real = realProbes(async () => BOTH);
       const view = drawHome({ versions: real.versions, mcp: real.mcp });
-      await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+not found/); });
+      await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+experimental\s+not found/); });
       await press(view.stdin, "2");
-      await vi.waitFor(() => { expect(real.readMcp).toHaveBeenCalledOnce(); });
+      await vi.waitFor(() => { expect(real.readMcp).toHaveBeenCalledExactlyOnceWith(BOTH); });
       expect(real.mcpAllowed).toHaveBeenCalledOnce();
       await vi.waitFor(() => { expect(view.frame()).toContain("Codex: no config file"); }); // Both files said `no config file`: the block says so for each.
     });
 
-    it("never without the consent: nothing is read, and the block says how to allow it", async () => {
-      const real = realProbes(async () => false);
+    it("never when no CLI is allowed: nothing is read, and the block says where to allow it", async () => {
+      const real = realProbes(async () => new Set<Provider>());
       const view = drawHome({ versions: real.versions, mcp: real.mcp });
-      await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+not found/); });
+      await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+experimental\s+not found/); });
       await press(view.stdin, "2");
-      await vi.waitFor(() => { expect(view.frame()).toContain("MCP servers: not checked. Allow with: mirante config inventory-consent grant"); });
+      await vi.waitFor(() => { expect(view.frame()).toContain("MCP servers: not checked. Check a CLI and Read MCP servers in Settings."); });
       expect(real.mcpAllowed).toHaveBeenCalledOnce();
       expect(real.readMcp).not.toHaveBeenCalled();
     });
 
-    it("asks the consent again every time the area opens", async () => {
-      const real = realProbes(async () => true);
+    it("reads the setup again every time the area opens", async () => {
+      const real = realProbes(async () => BOTH);
       const view = drawHome({ versions: real.versions, mcp: real.mcp });
-      await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+not found/); });
+      await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+experimental\s+not found/); });
       await press(view.stdin, "2");
       await vi.waitFor(() => { expect(real.mcpAllowed).toHaveBeenCalledOnce(); });
       await vi.waitFor(() => { expect(view.frame()).toContain("Codex: no config file"); });

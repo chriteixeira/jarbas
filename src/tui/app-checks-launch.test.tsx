@@ -5,7 +5,7 @@ import type { PrepareOpen } from "../launch/open.js";
 import type { InventoryProbe, ProbeUpdate } from "../inventory/probe.js";
 import type { ResumeCommand } from "../launch/command.js";
 import { realProbe } from "../../test/real-version-probe.js";
-import { CTRL_C, KITTY, enterArea, press, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
+import { CTRL_C, KITTY, SAVED_SETUP, enterArea, press, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import { FOLDER, drawHome, here, listLive } from "../../test/home-app-fixtures.js";
 import { App } from "./app.js";
 
@@ -42,7 +42,7 @@ describe("App version checks that outlive Home, leaving with a command", () => {
     const tracked: InventoryProbe = async (onUpdate: (update: ProbeUpdate) => void, signal) => { await real.probe(onUpdate, signal); ended = true; };
     const tree = (
       <App
-        entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={prepare}
+        {...SAVED_SETUP} entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={prepare}
         tmux={{ available: false, reason: "not inside tmux" }} openTmux={async () => ""}
         iterm={{ available: false, reason: "not in iTerm2" }} openIterm={async () => ""}
         versions={tracked} mcp={async () => undefined} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }}

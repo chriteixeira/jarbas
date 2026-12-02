@@ -3,11 +3,22 @@ import { expect, vi } from "vitest";
 import { render as inkRender } from "ink";
 import type { ReactElement } from "react";
 import type { CatalogEntry } from "../src/catalog/catalog.js";
+import type { TuiProps } from "../src/tui/app.js";
 import { DETAILS_HEIGHT, MENU_FRAME_LINES } from "../src/tui/layout.js";
 import type { Layout } from "../src/tui/layout.js";
 import type { ScopeStart } from "../src/tui/scope.js";
 
 let counter = 0;
+
+/**
+ * The setup props of an app that was set up before: every CLI and both features checked, every CLI found, and a save that works. An app
+ * with these starts on Home, as most tests want. A test of the first start passes `setup: undefined` over them.
+ */
+export const SAVED_SETUP: Pick<TuiProps, "setup" | "installed" | "saveSetup"> = {
+  setup: { clis: ["claude-code", "codex", "opencode"], features: ["sync", "mcp"] },
+  installed: new Set(["claude-code", "codex", "opencode"]),
+  saveSetup: async () => undefined,
+};
 
 /** Lines a list layout takes: equal to the height it was made for. */
 export function layoutLines(layout: Layout): number {

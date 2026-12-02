@@ -72,7 +72,7 @@ describe("inventoryRows", () => {
       expect(row({ codex: { installed: true, version: { state: "unknown" } } })).toMatchObject({ version: "unknown" });
     });
 
-    it("show `not checked` without consent", () => {
+    it("show `not checked` when the CLI is not checked", () => {
       expect(row({ codex: { installed: true, version: { state: "not-checked" } } })).toMatchObject({ installed: "yes", version: "not checked" });
     });
 

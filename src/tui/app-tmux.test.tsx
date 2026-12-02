@@ -9,7 +9,7 @@ import type { ChildOutcome } from "../launch/spawn.js";
 import { createTmuxOpener, tmuxAvailability } from "../launch/tmux.js";
 import type { TmuxAvailability, TmuxSpawn } from "../launch/tmux.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { ENTER, GLOBAL_SCOPE, enterArea, cleanupUntilExit, entry, press } from "../../test/tui-fixtures.js";
+import { ENTER, GLOBAL_SCOPE, SAVED_SETUP, enterArea, cleanupUntilExit, entry, press } from "../../test/tui-fixtures.js";
 import { App } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 
@@ -40,7 +40,7 @@ function setup(deps: Partial<LauncherDeps> = {}, tmuxSpawn: TmuxSpawn = async ()
 async function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
   const open = vi.fn(async () => "the native open ran");
   const props: TuiProps = {
-    entries: items, notices: [], reload: async (): Promise<TuiData> => ({ entries: items, notices: [] }), open,
+    ...SAVED_SETUP, entries: items, notices: [], reload: async (): Promise<TuiData> => ({ entries: items, notices: [] }), open,
     prepare: env.prepare, tmux: env.tmux, openTmux: env.openTmux, iterm: { available: false, reason: "not in iTerm2" }, openIterm: async () => "the test did not expect an iTerm2 open", versions: async () => undefined, mcp: async () => undefined, height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
   };
   const tree = <App {...props} />;

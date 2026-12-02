@@ -5,16 +5,20 @@ import type { InventoryRow } from "../inventory/rows.js";
 import { AREAS, areaForDigit } from "./areas.js";
 import type { Area, AreaId } from "./areas.js";
 import { headerLine, rowSegments } from "./inventory-table.js";
+import { ArtHeader } from "./art-header.js";
+import { DescriptionBar } from "./description-bar.js";
+import { DETAILS_HINTS, barRows, detailsGeometry, detailsMaxScroll } from "./description.js";
+import { DetailsPopup, DetailsView } from "./details-view.js";
 import { HintLine } from "./hint-line.js";
 import { fitHints, homeHintItems } from "./hints.js";
-import { ART_GAP, HOME_INDENT, TITLE_ART_ROW, areaLine, sessionsDetail, titleLines } from "./home-lines.js";
+import { HOME_INDENT, areaLine, sessionsDetail, titleLines } from "./home-lines.js";
 import { homeLayout } from "./home-layout.js";
-import { HEADER_STYLE, agentColor } from "./row.js";
+import { HEADER_STYLE, EXPERIMENTAL_COLOR, agentColor } from "./row.js";
 import { syncLine } from "./sync-line.js";
 import type { SyncState } from "./sync-line.js";
-import { HOME_ART } from "./terminal-art.js";
 import { cellWidth } from "./text.js";
 import { moveSelection } from "./selection.js";
+import { useDetails } from "./use-details.js";
 import { scrollTop } from "./window.js";
 
 export interface HomeScreenProps {
@@ -61,6 +65,8 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
   const [selected, setSelected] = useState(0);
   // The selection as the last key left it: state changes only after a render, and two keys before one must both count.
   const selectedNow = useRef(0);
+  // `?` opens the details of the focused area in place of Home. Its own state and ref: a key in the same tick as the `?` or the Escape that changes it sees the latest.
+  const details = useDetails();
 
   function move(delta: number): void {
     const next = moveSelection(selectedNow.current, delta, AREAS.length);
@@ -79,37 +85,42 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
     // or started a sync (`blocked`) still reaches this handler.
     if (!active || hidden || blocked?.()) return;
     if (key.ctrl || key.meta) return;
+    const area = AREAS[selectedNow.current];
+    if (details.isOpen()) {
+      const geometry = detailsGeometry(height, area?.texts.details.length ?? 0, AREAS.length);
+      details.key(input, key, geometry.textRows, detailsMaxScroll(area?.texts.details.length ?? 0, geometry));
+      return;
+    }
     if (key.upArrow) move(-1);
     else if (key.downArrow) move(1);
     else if (key.return) openSelected(key.shift);
     // A paste arrives as one string and matches none of these single keys, on purpose.
     else if (input === "j") move(1);
     else if (input === "k") move(-1);
+    else if (input === "?") details.show();
     else if (input === "r") onReload();
     else if (input === "q") onQuit();
     else {
-      const area = areaForDigit(input);
-      if (area) onOpenArea(area.id);
+      const typed = areaForDigit(input);
+      if (typed) onOpenArea(typed.id);
     }
   }, { isActive: active && !hidden });
 
   // After every hook: the selection stays alive while an area covers Home.
   if (hidden) return null;
-  const layout = homeLayout(height, width, version);
+  const focused = AREAS[selected];
+  const geometry = details.open && focused ? detailsGeometry(height, focused.texts.details.length, AREAS.length) : undefined;
+  if (geometry?.mode === "full" && focused) return <DetailsView title={focused.label} details={focused.texts.details} scroll={details.scroll} height={height} width={width} />;
+  // With the popup open it takes the place of the description bar, and what is left of the height is laid out as usual: the art goes first.
+  const popupRows = geometry?.rows ?? 0;
+  const layout = homeLayout(height - popupRows, width, version, AREAS.length, popupRows > 0 ? 0 : barRows(focused?.texts));
   const inner = Math.max(0, width - 2 * cellWidth(HOME_INDENT));
   const [title, tagline] = titleLines(version);
   const top = scrollTop(0, selected, layout.areaRows, AREAS.length);
   return (
     <Box flexDirection="column" width={width} height={Math.max(0, height)}>
       {layout.art
-        ? HOME_ART.map((segments, index) => (
-          <Text key={index} wrap="truncate">
-            {HOME_INDENT}
-            {segments.map((segment, at) => <Text key={at} color={segment.color}>{segment.text}</Text>)}
-            {index === TITLE_ART_ROW && <Text bold>{ART_GAP}{title}</Text>}
-            {index === TITLE_ART_ROW + 1 && <Text dimColor>{ART_GAP}{tagline}</Text>}
-          </Text>
-        ))
+        ? <ArtHeader version={version} />
         : <>
           {layout.title >= 1 && <Text bold wrap="truncate">{HOME_INDENT}{title}</Text>}
           {layout.title >= 2 && <Text dimColor wrap="truncate">{HOME_INDENT}{tagline}</Text>}
@@ -117,8 +128,8 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
       {layout.gaps && <Text> </Text>}
       {layout.cliHeader && <Text bold={HEADER_STYLE.bold} color={HEADER_STYLE.color} wrap="truncate">{HOME_INDENT}{headerLine(inner)}</Text>}
       {rows.slice(0, layout.cliRows).map((row) => {
-        const { agent, rest } = rowSegments(row, inner, timeZone);
-        return <Text key={row.provider} wrap="truncate">{HOME_INDENT}<Text color={agentColor(row.provider)}>{agent}</Text>{rest}</Text>;
+        const { agent, status, rest } = rowSegments(row, inner, timeZone);
+        return <Text key={row.provider} wrap="truncate">{HOME_INDENT}<Text color={agentColor(row.provider)}>{agent}</Text>{status.trim() === "" ? status : <Text color={EXPERIMENTAL_COLOR}>{status}</Text>}{rest}</Text>;
       })}
       {layout.sync && <Text dimColor wrap="truncate">{HOME_INDENT}{syncLine(sync, timeZone)}</Text>}
       {layout.gaps && <Text> </Text>}
@@ -131,7 +142,9 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
         );
       })}
       <Box flexGrow={1} />
-      {layout.hints && <HintLine items={fitHints(homeHintItems(active), width)} />}
+      {geometry && focused && <DetailsPopup title={focused.label} details={focused.texts.details} scroll={details.scroll} width={width} textRows={geometry.textRows} />}
+      {layout.bar && <DescriptionBar texts={focused?.texts} width={width} />}
+      {layout.hints && <HintLine items={fitHints(geometry ? [...DETAILS_HINTS] : homeHintItems(active), width)} />}
     </Box>
   );
 }

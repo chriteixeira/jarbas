@@ -18,10 +18,11 @@ Status: alpha. The package is private and is not published to npm.
 
 ## Features
 
-- Discovery of Claude Code, Codex, and OpenCode sessions, with consent asked once per provider. OpenCode support is experimental: it passes the automated tests but has not been run against a real OpenCode yet.
-- A Home screen, where Mirante starts: a small mountain in terminal art, Mirante's version, a table that shows for Claude Code, Codex, and OpenCode whether the program is installed, its version, how many sessions Mirante knows, and the last use, one line about the sync, and the areas to open (`1 Sessions`, `2 MCP servers`). Home is read-only and stores nothing.
+- A Setup screen on the first start, where you check which CLIs Mirante may use and which features it may turn on. Nothing runs until you save it, and Home's `3 Settings` opens it again.
+- Discovery of Claude Code, Codex, and OpenCode sessions, for the CLIs you checked. OpenCode support is experimental (a label on the Setup screen and Home): it passes the automated tests but has not been run against a real OpenCode yet.
+- A Home screen, where Mirante starts: a small mountain in terminal art, Mirante's version, a table that shows for Claude Code, Codex, and OpenCode whether the program is installed, its version, how many sessions Mirante knows, and the last use, one line about the sync, and the areas to open (`1 Sessions`, `2 MCP servers`, `3 Settings`), with a short description of the focused area above the key hints. Home is read-only and stores nothing.
 - A full-screen session list (the Sessions area) with search and a details panel.
-- An MCP servers area that lists the user-level MCP servers of Claude Code and Codex, one row per server with its type and the CLIs that have it (`Claude, Codex`), once you allow reading their config files (names and types only). It is read-only and stores nothing.
+- An MCP servers area that lists the user-level MCP servers of Claude Code and Codex, one row per server with its type and the CLIs that have it (`Claude, Codex`), once you check Read MCP servers in Settings (names and types only). It is read-only and stores nothing.
 - Open a session in place, open it and quit Mirante, open it in a new tmux window or split, or in a new iTerm2 tab or window.
 - Labels: rename a session and archive or unarchive it.
 - Metadata only. Mirante does not copy conversation content.
@@ -51,11 +52,22 @@ During development you can run the TypeScript source with `pnpm mirante <command
 
 ## Usage
 
-Run `mirante` on a terminal to open the terminal UI. It is the same as `mirante tui`. It starts on Home. Press Enter on an area, or its number, to open it, and Escape to come back to Home.
+Run `mirante` on a terminal to open the terminal UI. It is the same as `mirante tui`. It starts on Home. The first time, it shows the Setup screen (see First run). Afterwards, press Enter on an area, or its number, to open it, and Escape to come back to Home. A one-line description of the focused option sits between two dividers at the bottom of Home and Setup, and `?` opens the longer explanation as a popup above the hint line, with the screen still visible above it.
 
 The Sessions area shows the sessions of the folder you started it in and everything below it. If that folder has none, it starts with all sessions and says so on the status line. `mirante --global` (or `mirante tui --global`) shows the entire machine, and `mirante --path <folder>` shows another folder and below. Press `s` to switch between that folder and all sessions. Sync is always for the whole machine; the folder only filters what the screen shows.
 
-The first time, run `mirante sync`. It asks for your consent for each provider, then one more question on a terminal: whether the MCP servers screen may read the MCP config files (see Privacy and safety). It then adds the sessions it finds to the catalog. After that, `mirante list` and the UI start-up sync on their own while sync mode is `auto`. IDs for the CLI commands come from `mirante list`.
+### First run
+
+The first time, `mirante` shows the Setup screen. It starts with the same header as Home (the mountain art, Mirante's version, and the tagline) and a short welcome text that says what Mirante keeps (session metadata only, MCP server names and types shown but not saved, no copies of conversations, secrets, or tokens). The art goes first when the terminal is short, then the welcome text from its last line up. It has two lists:
+
+- **CLIs**: Claude Code, Codex, and OpenCode (marked `experimental`). A CLI that is not on your `PATH` shows `(not found)` and can still be checked, so it works once it is installed.
+- **Features**: Sync sessions, and Read MCP servers.
+
+Found, stable CLIs and Sync sessions start checked. OpenCode and Read MCP servers start unchecked. Space checks or unchecks, `?` explains the focused option, and Enter saves and goes to Home. `q` or Ctrl+C quits and saves nothing, and the screen comes back at the next start. Nothing runs before you save: no sync, no version check, and no native CLI config file is read.
+
+An action runs only when its CLI and its feature are both checked: sync needs the CLI and Sync sessions, the MCP servers area needs the CLI and Read MCP servers. The version check on Home needs only the CLI. Opening a session is never gated by the setup. Unchecking something stops future runs and does not delete catalog entries.
+
+To change your choices later, open `3 Settings` on Home. Escape leaves without saving, and Enter saves and refreshes Home. For scripts and terminals without the UI, `mirante config cli <name> on|off` and `mirante config feature <name> on|off` make the same choices, and `mirante sync` then syncs without asking anything. After the setup, `mirante list` and the UI start-up sync on their own while sync mode is `auto`. IDs for the CLI commands come from `mirante list`.
 
 ### Keys
 
@@ -65,11 +77,23 @@ Home:
 | --- | --- |
 | Up, Down, `j`, `k` | Move between the areas |
 | Enter | Open the selected area |
-| `1` to `9` | Open that area directly (`1` Sessions, `2` MCP servers) |
+| `1` to `9` | Open that area directly (`1` Sessions, `2` MCP servers, `3` Settings) |
+| `?` | Show the details of the focused area in a popup; `?` or Escape closes it, and Up, Down, `j`, `k` scroll it |
 | `r` | Sync, and run the version checks again |
 | `q`, Ctrl+C | Quit |
 
-The version checks run when Mirante starts and again on `r`, and their results are kept in memory for that run. The MCP config files are read only when the MCP servers area opens. In the MCP servers area, Escape goes back to Home and `q` quits.
+The version checks run when Mirante starts (once the setup is saved) and again on `r`, and their results are kept in memory for that run. The MCP config files are read only when the MCP servers area opens. In the MCP servers area, Escape goes back to Home and `q` quits.
+
+Setup and Settings:
+
+| Key | What it does |
+| --- | --- |
+| Up, Down, `j`, `k` | Move through both lists as one |
+| Space | Check or uncheck |
+| Enter | Save and go to Home |
+| `?` | Show the details of the focused option in a popup; `?` or Escape closes it, and Up, Down, `j`, `k` scroll it |
+| Escape | From Home's Settings, go back without saving. Nothing on the first start |
+| `q`, Ctrl+C | Quit without saving |
 
 Sessions area:
 
@@ -96,7 +120,7 @@ Ctrl+Enter (open here and quit) and Shift+Enter (open in a new tmux window or iT
 | Command | What it does |
 | --- | --- |
 | `mirante tui` | Open the terminal UI for the current folder and below. Bare `mirante` on a terminal does the same, also with `--global` or `--path`. |
-| `mirante sync` | Find Claude Code, Codex, and OpenCode sessions and add them to the catalog. Asks for consent once per provider, and on a terminal once for the MCP servers screen's config file reads. Never imports projects in temporary directories. |
+| `mirante sync` | Find Claude Code, Codex, and OpenCode sessions and add them to the catalog. Asks nothing: it needs a saved setup (the Setup screen, or `mirante config cli` and `mirante config feature`) and syncs the CLIs that are checked together with Sync sessions. Without a saved setup it prints one line that says to run `mirante`, and exits with a non-zero code. Never imports projects in temporary directories. |
 | `mirante list` | List catalog entries. Archived ones are hidden unless you use `--all`. Syncs first when sync mode is `auto`. |
 | `mirante show <id>` | Show one entry by its Mirante ID. |
 | `mirante add` | Register a session by hand. Mirante does not check that the native session exists. |
@@ -108,8 +132,8 @@ Ctrl+Enter (open here and quit) and Shift+Enter (open in a new tmux window or iT
 | `mirante config sync-mode <auto\|manual>` | Choose whether `mirante list` and the UI start-up sync first. `r` in the UI always syncs. |
 | `mirante config include <add\|remove> <path>` | Import only the listed projects. Applies to new sessions. |
 | `mirante config exclude <add\|remove> <path>` | Leave the listed projects out. Exclude wins over include. Applies to new sessions. |
-| `mirante config consent <grant\|revoke> [provider]` | Change consent for one provider, or for all when none is named. Revoking alone keeps the entries. |
-| `mirante config inventory-consent <grant\|revoke>` | Change the one answer for reading the MCP config files on the MCP servers screen. It does not touch the provider consent. |
+| `mirante config cli <name> <on\|off>` | Check or uncheck a CLI (`claude-code`, `codex`, or `opencode`), the same choice as the Setup screen. The first such command saves the setup with only what it names. Unchecking keeps the catalog entries. |
+| `mirante config feature <name> <on\|off>` | Check or uncheck a feature: `sync` (Sync sessions) or `mcp` (Read MCP servers). |
 
 Providers are `claude-code`, `codex`, and `opencode`.
 
@@ -127,10 +151,9 @@ Providers are `claude-code`, `codex`, and `opencode`.
 | `--all` | `list` | Include archived entries. |
 | `--no-sync` | `list` | Skip discovery and show the cached catalog. |
 | `--json` | `list`, `show`, `sync` | Print JSON. |
-| `--yes` | `sync` | Grant consent to every provider with no stored answer, without asking. A stored "declined" is kept. The MCP servers question is separate: it is still asked on a terminal and `--yes` never answers it. |
 | `--provider <provider>` | `add` | Required. `claude-code`, `codex`, or `opencode`. |
 | `--session-id <id>` | `add` | Required. The native session ID. |
-| `--purge` | `config consent revoke` | Also delete the catalog entries that discovery added for the provider (for all providers when none is named). Entries you added with `mirante add` are kept. |
+| `--purge` | `config cli <name> off` | Also delete the catalog entries that discovery added for that CLI. Entries you added with `mirante add` are kept. |
 | `--project <dir>` | `add` | Required. The project directory. It must exist. |
 | `--title <title>` | `add` | Required. The local title. |
 | `--purpose <text>` | `add` | A local note about the session. |
@@ -141,9 +164,9 @@ Relative paths are resolved from the directory where you run the command.
 
 - **Metadata only.** Mirante stores the session ID, project folder, title, times, git branch, and session file size. It never copies conversation content.
 - **Titles come from the provider.** A title that repeats your first prompt is dropped. This check is a best effort, not a proof. OpenCode titles are stored as OpenCode reports them.
-- **Consent first.** Mirante reads a provider's sessions only after you consent for that provider. `mirante config consent revoke` withdraws it. Add `--purge` to also delete the entries that discovery added.
-- **The MCP servers screen reads two config files, with its own consent.** `mirante sync` asks once, on a terminal, after the provider questions (`--yes` does not answer it, and the UI never asks). Without a "yes" no config file is opened, and the block says `MCP servers: not checked. Allow with: mirante config inventory-consent grant` With it, each time the MCP servers screen opens (never on Home) Mirante reads `~/.claude.json` (the user-level `mcpServers` only) and `~/.codex/config.toml` (the `mcp_servers` table only), or the same files in the folders named by `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when those are set to absolute paths (the question names the default places; the variables are honoured). Those files can hold secrets and account data, so only the server name, its type (`stdio`, `http`, `sse`, `ws`, `sdk`, or `unknown`), and whether a Codex server is `enabled = false` are taken from them. Commands, arguments, URLs, environment values, headers, tokens, project entries, and everything else are never shown, stored, or logged, and the files are never written. Server names are shown as written (terminal control characters replaced, cut to 40 cells). An entry whose `type` is not one of the known ones shows `unknown`. Per-project servers, plugin servers, claude.ai connectors, and OpenCode are not covered. `mirante config inventory-consent revoke` withdraws the answer.
-- **Programs it starts.** The native CLI, to open a session, list sessions (`codex app-server`, `opencode api`), or read its version (`--version`, when Mirante starts and on `r` at Home, and only for a provider you gave consent to). `tmux` and `/usr/bin/osascript` for the tmux and iTerm2 targets. Always by absolute path, with an argument list, without a shell, and without added permission flags.
+- **Your choice first.** Mirante starts or reads nothing for a provider until you save the Setup screen, and then only for a CLI you checked, for the feature you checked. The one exception is opening a session: it always starts its CLI, whatever the setup says. `mirante config cli <name> off` withdraws a CLI. Add `--purge` to also delete the entries that discovery added.
+- **The MCP servers screen reads two config files, only when you check Read MCP servers.** Without it no config file is opened, and the block says `MCP servers: not checked. Check a CLI and Read MCP servers in Settings.` A file is read only for a CLI that is checked too. With both checked, each time the MCP servers screen opens (never on Home) Mirante reads `~/.claude.json` (the user-level `mcpServers` only) and `~/.codex/config.toml` (the `mcp_servers` table only), or the same files in the folders named by `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when those are set to absolute paths. Those files can hold secrets and account data, so only the server name, its type (`stdio`, `http`, `sse`, `ws`, `sdk`, or `unknown`), and whether a Codex server is `enabled = false` are taken from them. Commands, arguments, URLs, environment values, headers, tokens, project entries, and everything else are never shown, stored, or logged, and the files are never written. Server names are shown as written (terminal control characters replaced, cut to 40 cells). An entry whose `type` is not one of the known ones shows `unknown`. Per-project servers, plugin servers, claude.ai connectors, and OpenCode are not covered. `mirante config feature mcp off` turns it off.
+- **Programs it starts.** The native CLI, to open a session, list sessions (`codex app-server`, `opencode api`), or read its version (`--version`, when Mirante starts and on `r` at Home, and only for a CLI you checked). `tmux` and `/usr/bin/osascript` for the tmux and iTerm2 targets. Always by absolute path, with an argument list, without a shell, and without added permission flags.
 - **A check before opening.** A Claude Code or OpenCode session that the provider says no longer exists is not opened.
 - **Your setup stays untouched.** Mirante never edits a native CLI's config. It runs no server and no background daemon, and leaves no port open. OpenCode itself may create or upgrade its own database when Mirante starts it.
 - **Private files.** `~/.mirante/` is created with mode 0700 and its files with mode 0600.
@@ -159,7 +182,7 @@ Relative paths are resolved from the directory where you run the command.
 ## Files
 
 - `~/.mirante/catalog.json`: your sessions and their labels.
-- `~/.mirante/config.json`: consent per provider, the MCP servers consent, sync mode, and the include and exclude lists.
+- `~/.mirante/config.json`: the setup (whether it was saved, the checked CLIs and features, and when), sync mode, and the include and exclude lists. A config file from an earlier version has no setup, so the Setup screen comes first, and the first write to it (the first save, or any `mirante config` change) replaces it with the new format.
 
 ## License
 

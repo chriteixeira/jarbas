@@ -7,7 +7,7 @@ export type SyncOutcome =
   | { kind: "nothing" }
   | { kind: "skipped" };
 
-/** What the sync line on Home says. `skipped` carries one of the existing fixed short texts (the consent hint, a sync error, or a failed reload). */
+/** What the sync line on Home says. `skipped` carries one of the existing fixed short texts (the not-set-up hint, a sync error, or a failed reload). */
 export type SyncState =
   | { kind: "running" }
   | { kind: "finished"; at: string; notices: number }

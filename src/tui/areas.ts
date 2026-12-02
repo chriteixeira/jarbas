@@ -1,20 +1,71 @@
-/** The ids of the areas Home opens. */
-export type AreaId = "sessions" | "mcp";
+import type { ItemTexts } from "./description.js";
 
-/** One area of Home: a screen the user can open, with the number that opens it directly. */
+/** The ids of the areas Home opens. `settings` is also the screen Mirante starts on, the first time, before anything is saved. */
+export type AreaId = "sessions" | "mcp" | "settings";
+
+/** One area of Home: a screen the user can open, with the number that opens it directly, and its texts for the description bar and the details view. */
 export interface Area {
   id: AreaId;
   label: string;
   number: number;
+  texts: ItemTexts;
 }
 
 /**
- * The areas, in the order Home lists them. A new area (Skills, Settings) is one more item with the next number, plus its screen in
+ * The areas, in the order Home lists them. A new area (Skills) is one more item with the next number, plus its screen in
  * `App`; Home draws whatever this returns, the way the "Open in" menu draws `openTargets()`. Numbers `1` to `9` are keys, so there are at most nine.
  */
 export const AREAS: readonly Area[] = [
-  { id: "sessions", label: "Sessions", number: 1 },
-  { id: "mcp", label: "MCP servers", number: 2 },
+  {
+    id: "sessions", label: "Sessions", number: 1,
+    texts: {
+      short: "Browse your catalog's sessions and open one in its native CLI.",
+      details: [
+        "The sessions in your catalog, for this folder and everything below it. Press",
+        "s to show the whole machine.",
+        "",
+        "Enter opens the session in its native CLI in this terminal. o picks another",
+        "way: a new tmux window or split, or a new iTerm2 tab or window. / searches",
+        "the title, the folder, the branch, and the agent. a shows or hides archived",
+        "sessions. r syncs again.",
+        "",
+        "Opening a session only starts the CLI that owns it. Mirante keeps metadata",
+        "only and never copies a conversation.",
+      ],
+    },
+  },
+  {
+    id: "mcp", label: "MCP servers", number: 2,
+    texts: {
+      short: "The MCP servers of Claude Code and Codex: name and type only.",
+      details: [
+        "The user-level MCP servers of Claude Code and Codex, merged by name, with",
+        "their type and the CLIs that have them.",
+        "",
+        "Mirante reads ~/.claude.json and ~/.codex/config.toml each time this screen",
+        "opens, only for a CLI that is checked in Settings, and only when Read MCP",
+        "servers is checked. It never shows or stores commands, URLs, or secrets, and",
+        "never changes those files.",
+      ],
+    },
+  },
+  {
+    id: "settings", label: "Settings", number: 3,
+    texts: {
+      short: "Choose which CLIs and features Mirante may use.",
+      details: [
+        "The CLIs Mirante may start and the features it may use. Nothing runs for a",
+        "CLI or a feature that is not checked, except that opening a session always",
+        "starts its CLI.",
+        "",
+        "Space checks or unchecks. Enter saves, and Home then refreshes under the new",
+        "choices. Escape leaves without saving. A CLI that is not found can still be",
+        "checked: it works once it is installed.",
+        "",
+        "Unchecking stops future runs. It does not delete anything from the catalog.",
+      ],
+    },
+  },
 ];
 
 /** The area a typed key opens: a single digit that is an area's number. Anything else (a paste of two digits, `0`, a letter) is none. */

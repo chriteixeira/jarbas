@@ -122,6 +122,17 @@ export function agentColor(provider: Provider): string {
 /** The accent colour of the screen (the column header and the keys in the hint line). Cyan reads on light and dark themes. */
 export const CYAN = "cyan";
 
+/**
+ * What the colours mean, in the Setup screen and Home's CLI table. Every one is also a word or a mark on screen, so nothing needs colour to read:
+ * `(not found)` is yellow, `experimental` magenta, a checked box green, and red is only for a failure.
+ */
+export const NOT_FOUND_COLOR = "yellow";
+export const EXPERIMENTAL_COLOR = "magenta";
+export const CHECKED_COLOR = "green";
+export const FAILURE_COLOR = "red";
+/** A span written between backticks in a fixed text (a program or a command) is drawn in this colour, without the backticks. A terminal cannot change the font. */
+export const CODE_COLOR = "cyan";
+
 /** How the column header is drawn: bold cyan. */
 export const HEADER_STYLE = { bold: true, color: CYAN } as const;
 

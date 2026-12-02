@@ -44,9 +44,9 @@ describe("mergeServers", () => {
 });
 
 describe("mcpView", () => {
-  it("is `checking` until the probe has answered, and the fixed not-checked line without consent", () => {
+  it("is `checking` until the probe has answered, and the fixed not-checked line when no CLI is allowed", () => {
     expect(mcpView(undefined)).toEqual({ table: false, lines: [{ kind: "note", text: "checking" }] });
-    expect(mcpView({ state: "not-checked" })).toEqual({ table: false, lines: [{ kind: "note", text: "MCP servers: not checked. Allow with: mirante config inventory-consent grant" }] });
+    expect(mcpView({ state: "not-checked" })).toEqual({ table: false, lines: [{ kind: "note", text: "MCP servers: not checked. Check a CLI and Read MCP servers in Settings." }] });
   });
 
   it("is a table of the merged servers when there are servers", () => {
@@ -59,6 +59,10 @@ describe("mcpView", () => {
     expect(read({ state: "no-file" }, servers([server("codex", "a")])).lines).toEqual([
       expect.objectContaining({ kind: "server", name: "a" }),
       { kind: "state", provider: "claude-code", text: "no config file" },
+    ]);
+    expect(read({ state: "off" }, servers([server("codex", "a")])).lines).toEqual([
+      expect.objectContaining({ kind: "server", name: "a" }),
+      { kind: "state", provider: "claude-code", text: "CLI not checked in Settings" },
     ]);
     expect(read({ state: "unreadable" }, { state: "no-file" }).lines).toEqual([
       { kind: "state", provider: "claude-code", text: "unreadable" },

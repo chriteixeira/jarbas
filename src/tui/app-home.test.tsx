@@ -1,3 +1,4 @@
+import { TUI_HINT } from "../cli/tui.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { ARROW_DOWN, CTRL_C, ENTER, ESCAPE, KITTY, enterArea, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
@@ -17,7 +18,8 @@ describe("App on Home", () => {
     expect(view.lines().find((line) => line.includes("Codex"))).toMatch(/Codex\s+checking\s+1 /); // Archived counts, missing does not.
     expect(areaLine(view, "Sessions")).toMatch(/^ > 1 Sessions\s+2 sessions$/);
     expect(areaLine(view, "MCP servers")).toBe("   2 MCP servers");
-    expect(view.lines().at(-1)).toBe(" enter open · r sync · ↑↓ jk move · q quit");
+    expect(view.lines().at(-1)).toBe(" enter open · r sync · ? details · ↑↓ jk move · q quit");
+    expect(areaLine(view, "Settings")).toBe("   3 Settings");
     expect(view.frame()).not.toContain("Sessions ·"); // The list's title.
     expect(view.frame()).not.toContain("Details");
   });
@@ -36,7 +38,7 @@ describe("App on Home", () => {
     view.versions.emit(0, { provider: "opencode", installed: false });
     view.versions.emit(0, { provider: "opencode", version: { state: "none" } });
     await vi.waitFor(() => { expect(view.frame()).toMatch(/Codex\s+yes\s+0\.167\.2/); });
-    expect(view.frame()).toMatch(/OpenCode\s+not found\s+0/);
+    expect(view.frame()).toMatch(/OpenCode\s+experimental\s+not found\s+0/);
     expect(view.frame()).toMatch(/Claude\s+checking/);
     await enterArea(view, view.tree);
     // A result that arrives while an area is open is kept for Home.
@@ -67,8 +69,8 @@ describe("App on Home", () => {
   });
 
   it("keeps the notices off Home's sync line text, and on the status line of the list", async () => {
-    const view = await drawSessions({ notices: ["Discovery is off until you consent."], sync: { kind: "skipped" } }, TWO());
-    expect(view.lines().at(-2)).toBe("Discovery is off until you consent.");
+    const view = await drawSessions({ notices: [TUI_HINT], sync: { kind: "skipped" } }, TWO());
+    expect(view.lines().at(-2)).toBe(TUI_HINT);
   });
 
   describe("opening an area", () => {
@@ -93,7 +95,7 @@ describe("App on Home", () => {
     it("ignores a digit with no area and a paste of digits", async () => {
       const view = drawHome();
       await view.homeLive();
-      await press(view.stdin, "3", "0", "12", "q");
+      await press(view.stdin, "4", "0", "12", "q");
       await vi.waitFor(() => { expect(view.running()).toBe(false); }); // `q` is the marker: it quit, and nothing opened before it.
       expect(view.mcp.probe).not.toHaveBeenCalled();
     });

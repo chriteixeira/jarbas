@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HINT_DROP_ORDER, fitHints, hintItems, hintText, homeHintItems, mcpHintItems } from "./hints.js";
+import { HINT_DROP_ORDER, fitHints, hintItems, hintText, homeHintItems, mcpHintItems, setupHintItems } from "./hints.js";
 import type { HintState } from "./hints.js";
 import { cellWidth } from "./text.js";
 
@@ -87,8 +87,8 @@ describe("hintItems", () => {
 });
 
 describe("homeHintItems", () => {
-  it("lists enter open, r sync, the movement hint, and q quit, with no digits (the area lines show their numbers)", () => {
-    expect(hintText(homeHintItems(true))).toBe(" enter open · r sync · ↑↓ jk move · q quit");
+  it("lists enter open, r sync, ? details, the movement hint, and q quit, with no digits (the area lines show their numbers)", () => {
+    expect(hintText(homeHintItems(true))).toBe(" enter open · r sync · ? details · ↑↓ jk move · q quit");
   });
 
   it("shows only Ctrl+C while the shell is busy, as the list does", () => {
@@ -96,11 +96,29 @@ describe("homeHintItems", () => {
   });
 
   it("uses each key once, because the line is keyed by it, and only keys that have a drop rank", () => {
-    for (const items of [homeHintItems(true), homeHintItems(false), mcpHintItems()]) {
+    for (const items of [homeHintItems(true), homeHintItems(false), mcpHintItems(), setupHintItems(true, true), setupHintItems(true, false), setupHintItems(false, false)]) {
       const keys = items.map((item) => item.keys);
       expect(new Set(keys).size).toBe(keys.length);
       for (const key of keys) expect(HINT_DROP_ORDER).toContain(key);
     }
+  });
+});
+
+describe("setupHintItems", () => {
+  it("lists space toggle, ? details, enter save, move, and q quit, with esc back only from Home's Settings (the first start has nowhere to go back to)", () => {
+    expect(hintText(setupHintItems(true, true))).toBe(" space toggle · ? details · enter save · ↑↓ jk move · q quit");
+    expect(hintText(setupHintItems(true, false))).toBe(" space toggle · ? details · enter save · ↑↓ jk move · esc back · q quit");
+    expect(hintText(setupHintItems(false, false))).toBe(" ctrl+c quit");
+  });
+
+  it("drops ? before esc, esc before space, and space before enter and q, and keeps the line whole at 80 columns", () => {
+    const rank = (key: string): number => HINT_DROP_ORDER.indexOf(key);
+    expect(rank("?")).toBeLessThan(rank("esc"));
+    expect(rank("esc")).toBeLessThan(rank("space"));
+    expect(rank("space")).toBeLessThan(rank("enter"));
+    expect(rank("enter")).toBeLessThan(rank("q"));
+    expect(rank("↑↓ jk")).toBeLessThan(rank("?"));
+    expect(cellWidth(hintText(setupHintItems(true, false)))).toBeLessThanOrEqual(80);
   });
 });
 

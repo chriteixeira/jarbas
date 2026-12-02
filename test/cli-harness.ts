@@ -5,6 +5,8 @@ import { Command } from "commander";
 import { vi } from "vitest";
 import { registerSessions } from "../src/cli/sessions.js";
 import type { CliDeps } from "../src/cli/context.js";
+import type { Provider } from "../src/catalog/catalog.js";
+import type { Feature } from "../src/config/setup.js";
 import { ProviderUnsupportedError } from "../src/providers/types.js";
 import type { CliDetection, DiscoveredSession, ListResult, SessionLister } from "../src/providers/types.js";
 
@@ -70,7 +72,7 @@ export class CliHarness {
       cwd: this.project, home: this.home, now: () => new Date(NOW), tempRoots: ["/nowhere-temporary"], listers: [],
       newId: () => `00000000-0000-4000-8000-${String(++this.counter).padStart(12, "0")}`,
       write: (text) => { this.stdout += text; }, writeError: (text) => { this.stderr += text; },
-      env: {}, isInteractive: () => false, isTerminal: () => false, prompt: async () => { throw new Error("unexpected prompt"); },
+      env: {}, isTerminal: () => false,
       ...deps,
     });
     return command;
@@ -81,6 +83,16 @@ export class CliHarness {
     this.stderr = "";
     await this.program(deps).parseAsync(args, { from: "user" });
     return this.stdout;
+  }
+
+  /**
+   * Saves a setup the way a script does: `mirante config cli <name> on` for each CLI and `mirante config feature <name> on` for each
+   * feature (Sync sessions by default). The first command saves the setup with only what it names.
+   */
+  async enable(clis: Provider[], features: Feature[] = ["sync"]): Promise<void> {
+    for (const cli of clis) await this.run(["config", "cli", cli, "on"]);
+    for (const feature of features) await this.run(["config", "feature", feature, "on"]);
+    if (clis.length === 0 && features.length === 0) await this.run(["config", "feature", "sync", "off"]); // A saved setup with nothing checked.
   }
 
   async readJson(file: string): Promise<unknown> {

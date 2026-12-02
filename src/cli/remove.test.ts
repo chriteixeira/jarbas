@@ -7,7 +7,7 @@ const ID_1 = "00000000-0000-4000-8000-000000000001";
 const ID_2 = "00000000-0000-4000-8000-000000000002";
 const ID_3 = "00000000-0000-4000-8000-000000000003";
 
-describe("mirante remove and consent revoke --purge", () => {
+describe("mirante remove and config cli off --purge", () => {
   const harness = new CliHarness();
   beforeEach(async () => { await harness.setup(); });
   afterEach(async () => { await harness.teardown(); });
@@ -61,7 +61,7 @@ describe("mirante remove and consent revoke --purge", () => {
     });
   });
 
-  describe("config consent revoke --purge", () => {
+  describe("config cli <name> off --purge", () => {
     /** Two manual entries (a claude-code one and a codex one), then discovery adds a claude-code and a codex entry. */
     async function seedMixed(): Promise<{ manual: string[]; discovered: string[] }> {
       await add("claude-code", "hand-claude");
@@ -69,15 +69,16 @@ describe("mirante remove and consent revoke --purge", () => {
       const manual = await ids();
       const claude = fakeLister([discovered("found-claude", { projectPath: harness.project })]);
       const codex = fakeCodexLister([discovered("found-codex", { provider: "codex", projectPath: harness.project })]);
-      await harness.run(["sync", "--yes"], { listers: [claude.lister, codex.lister] });
+      await harness.enable(["claude-code", "codex"]);
+      await harness.run(["sync"], { listers: [claude.lister, codex.lister] });
       return { manual, discovered: (await ids()).filter((id) => !manual.includes(id)) };
     }
 
     it("deletes only the entries discovery added for the named provider, and keeps the manual ones", async () => {
       const { manual, discovered: found } = await seedMixed();
       expect(found).toHaveLength(2);
-      expect(await harness.run(["config", "consent", "revoke", "claude-code", "--purge"]))
-        .toBe("claude-code consent: declined\nPurged 1 discovered catalog entry.\n");
+      expect(await harness.run(["config", "cli", "claude-code", "off", "--purge"]))
+        .toBe("claude-code: off\nPurged 1 discovered catalog entry.\n");
       const left = await ids();
       expect(left).toHaveLength(3);
       for (const id of manual) expect(left).toContain(id);
@@ -85,45 +86,38 @@ describe("mirante remove and consent revoke --purge", () => {
       expect(left).not.toContain(found[0]);
     });
 
-    it("applies to every provider when none is named, and still keeps the manual entries", async () => {
-      const { manual } = await seedMixed();
-      expect(await harness.run(["config", "consent", "revoke", "--purge"]))
-        .toBe("claude-code consent: declined\ncodex consent: declined\nopencode consent: declined\nPurged 2 discovered catalog entries.\n");
-      expect(await ids()).toEqual(manual);
-    });
-
     it("prints 0 and keeps everything when only manual entries exist, without creating a catalog when there is none", async () => {
-      expect(await harness.run(["config", "consent", "revoke", "codex", "--purge"])).toBe("codex consent: declined\nPurged 0 discovered catalog entries.\n");
+      expect(await harness.run(["config", "cli", "codex", "off", "--purge"])).toBe("codex: off\nPurged 0 discovered catalog entries.\n");
       expect(await harness.exists(harness.catalogFile)).toBe(false);
       await add("codex", "only");
-      expect(await harness.run(["config", "consent", "revoke", "codex", "--purge"])).toBe("codex consent: declined\nPurged 0 discovered catalog entries.\n");
+      expect(await harness.run(["config", "cli", "codex", "off", "--purge"])).toBe("codex: off\nPurged 0 discovered catalog entries.\n");
       expect(await ids()).toEqual([ID_1]);
     });
 
     it("does not delete anything without --purge, as before", async () => {
       await seedMixed();
       const before = await ids();
-      expect(await harness.run(["config", "consent", "revoke", "claude-code"])).toBe("claude-code consent: declined\n");
+      expect(await harness.run(["config", "cli", "claude-code", "off"])).toBe("claude-code: off\n");
       expect(await ids()).toEqual(before);
     });
 
-    it("refuses --purge with grant, and changes nothing", async () => {
+    it("refuses --purge with on, and changes nothing", async () => {
       await seedMixed();
       const before = await ids();
-      await expect(harness.run(["config", "consent", "grant", "codex", "--purge"])).rejects.toThrow("--purge only works with revoke");
+      await expect(harness.run(["config", "cli", "codex", "on", "--purge"])).rejects.toThrow("--purge only works with off");
       expect(await ids()).toEqual(before);
     });
 
-    it("says plainly that consent was revoked and the entries were kept when the purge fails", async () => {
+    it("says plainly that the CLI was switched off and the entries were kept when the purge fails", async () => {
       await seedMixed();
       const before = await fs.readFile(harness.catalogFile, "utf8");
       await fs.writeFile(`${harness.catalogFile}.lock`, JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() }));
-      const error = await harness.run(["config", "consent", "revoke", "claude-code", "--purge"]).catch((caught: unknown) => caught);
+      const error = await harness.run(["config", "cli", "claude-code", "off", "--purge"]).catch((caught: unknown) => caught);
       expect(error).toBeInstanceOf(Error);
-      expect((error as Error).message).toMatch(/^Consent was revoked, but the purge failed and the catalog entries were kept: Catalog is locked/);
+      expect((error as Error).message).toMatch(/^The CLI was switched off, but the purge failed and the catalog entries were kept: Catalog is locked/);
       expect(await fs.readFile(harness.catalogFile, "utf8")).toBe(before);
-      const config = (await harness.readJson(harness.configFile)) as { discovery: { providers: Record<string, { consent: string }> } };
-      expect(config.discovery.providers["claude-code"]?.consent).toBe("declined");
+      const config = (await harness.readJson(harness.configFile)) as { setup: { clis: string[] } };
+      expect(config.setup.clis).toEqual(["codex"]);
     });
   });
 });

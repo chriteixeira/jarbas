@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { Provider } from "../catalog/catalog.js";
 import type { FileRead, ReadConfigFile } from "./config-file.js";
 import { claudeServers } from "./mcp-claude.js";
 import { codexServers } from "./mcp-codex.js";
@@ -9,8 +10,11 @@ export const CLAUDE_MAX_BYTES = 32 * 1024 * 1024;
 /** The most bytes of Codex's `config.toml` that are read. A larger file is `unreadable`. */
 export const CODEX_MAX_BYTES = 1024 * 1024;
 
-/** What one config file came to: its servers (maybe none), no file, or a file that could not be used. Never an error text. */
-export type McpFileResult = { state: "servers"; servers: McpServer[] } | { state: "no-file" } | { state: "unreadable" };
+/** The providers whose MCP config file Mirante can read, in the order of the block. */
+export const MCP_PROVIDERS: readonly Provider[] = ["claude-code", "codex"];
+
+/** What one config file came to: its servers (maybe none), no file, a file that could not be used, or `off`: not opened, because its CLI is not checked in the setup. Never an error text. */
+export type McpFileResult = { state: "servers"; servers: McpServer[] } | { state: "no-file" } | { state: "unreadable" } | { state: "off" };
 
 /** The two files, read. */
 export interface McpRead {
@@ -18,7 +22,7 @@ export interface McpRead {
   codex: McpFileResult;
 }
 
-/** What the probe reports for the MCP block. `not-checked` is the inventory consent not being granted: no file was opened. */
+/** What the probe reports for the MCP block. `not-checked` is no CLI being allowed (the feature or every CLI is unchecked in the setup): no file was opened. */
 export type McpResult = { state: "not-checked" } | ({ state: "read" } & McpRead);
 
 /** The result for a probe that failed: both files count as unreadable. */
@@ -50,9 +54,12 @@ export interface McpReadDeps {
   home: string;
   env: NodeJS.ProcessEnv;
   read: ReadConfigFile;
+  /** The providers whose file may be opened (the CLI and Read MCP servers are both checked). The file of any other is `off` and is never opened. */
+  allowed: ReadonlySet<Provider>;
 }
 
-async function readOne(read: ReadConfigFile, file: string, maxBytes: number, parse: (text: string) => McpServer[] | undefined): Promise<McpFileResult> {
+async function readOne(read: ReadConfigFile, allowed: boolean, file: string, maxBytes: number, parse: (text: string) => McpServer[] | undefined): Promise<McpFileResult> {
+  if (!allowed) return { state: "off" };
   try {
     const outcome: FileRead = await read(file, maxBytes);
     if (outcome.state === "missing") return { state: "no-file" };
@@ -65,14 +72,14 @@ async function readOne(read: ReadConfigFile, file: string, maxBytes: number, par
 }
 
 /**
- * Reads the two files and returns their MCP servers. The caller has checked the consent: nothing here asks for it. The files are read
- * in parallel and never rejected, and neither the text nor a path is kept.
+ * Reads the files of the allowed providers and returns their MCP servers; the file of a provider that is not allowed is not opened. The
+ * files are read in parallel and never rejected, and neither the text nor a path is kept.
  */
-export async function readMcpServers({ home, env, read }: McpReadDeps): Promise<McpRead> {
+export async function readMcpServers({ home, env, read, allowed }: McpReadDeps): Promise<McpRead> {
   const locations = mcpLocations(home, env);
   const [claude, codex] = await Promise.all([
-    readOne(read, locations.claude, CLAUDE_MAX_BYTES, claudeServers),
-    readOne(read, locations.codex, CODEX_MAX_BYTES, codexServers),
+    readOne(read, allowed.has("claude-code"), locations.claude, CLAUDE_MAX_BYTES, claudeServers),
+    readOne(read, allowed.has("codex"), locations.codex, CODEX_MAX_BYTES, codexServers),
   ]);
   return { claude, codex };
 }

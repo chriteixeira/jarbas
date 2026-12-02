@@ -14,8 +14,9 @@ function begin(runner: ProbeRunner, probe: InventoryProbe, setState: Dispatch<Se
 /**
  * The checks behind Home and the MCP servers area, and what they have reported. Two runners, because the two live differently:
  *
- * - the version checks start when the app mounts (Home is the first screen), once per Mirante start, and again on `restartVersions`
- *   (`r` on Home, after its sync has ended). Their results are kept in memory for the run. Leaving Home does not stop them: only unmounting, `stop` (before a
+ * - the version checks start when the app mounts when the setup was saved before (`startVersions`), and when it is saved for the first time
+ *   (the app then calls `restartVersions`): nothing runs before the first save. They run again on `restartVersions`
+ *   (`r` on Home, or a save of the setup, after the sync has ended). Their results are kept in memory for the run. Leaving Home does not stop them: only unmounting, `stop` (before a
  *   handoff), and a restart do;
  * - the MCP read starts when the MCP servers area opens (`openMcp`) and is aborted when it closes (`closeMcp`). Nothing reads a config file
  *   on Home.
@@ -23,16 +24,16 @@ function begin(runner: ProbeRunner, probe: InventoryProbe, setState: Dispatch<Se
  * A sync and every open abort the version checks first (`abortVersions`, no wait), so no version check runs next to the programs they start. `stop` aborts both and waits, bounded, for them to end: no `--version` child started by Mirante may be alive when the terminal is handed
  * over. A version that was still being checked then shows `unknown` (see `failVersions`), so no cell stays on `checking` for good.
  */
-export function useInventoryProbe(versionProbe: InventoryProbe, mcpProbe: InventoryProbe) {
+export function useInventoryProbe(versionProbe: InventoryProbe, mcpProbe: InventoryProbe, startVersions: boolean) {
   // Taken once: the app's probes are built once at start, and a changed prop must not start another run.
-  const [probes] = useState(() => ({ versions: versionProbe, mcp: mcpProbe }));
+  const [probes] = useState(() => ({ versions: versionProbe, mcp: mcpProbe, start: startVersions }));
   const [versionRunner] = useState(() => createProbeRunner());
   const [mcpRunner] = useState(() => createProbeRunner());
   const [state, setState] = useState<ProbeState>(NO_PROBE);
 
-  // The first run starts with the first paint. Unmounting (quit) aborts what is still running, so no check outlives the screen.
+  // The first run starts with the first paint, unless nothing was saved yet. Unmounting (quit) aborts what is still running, so no check outlives the screen.
   useEffect(() => {
-    begin(versionRunner, probes.versions, setState, failVersions);
+    if (probes.start) begin(versionRunner, probes.versions, setState, failVersions);
     return () => { versionRunner.abort(); mcpRunner.abort(); };
   }, [probes, versionRunner, mcpRunner]);
 

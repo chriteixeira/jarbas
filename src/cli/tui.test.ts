@@ -42,14 +42,15 @@ async function openTui(deps: Parameters<CliHarness["program"]>[0] = {}, ...args:
   return props;
 }
 
-const grant = (): Promise<void> => run({}, "config", "consent", "grant");
+/** The setup of a person who checked every CLI and Sync sessions. */
+const grant = (): Promise<void> => harness.enable(["claude-code", "codex", "opencode"]);
 
 describe("mirante tui", () => {
   it("refuses to start without an interactive terminal, before syncing", async () => {
     await grant();
     const runTui = vi.fn(async () => undefined);
     const { lister, list } = fakeLister([discovered("s1")]);
-    await expect(run({ runTui, listers: [lister], isInteractive: () => true }, "tui")).rejects.toThrow(NOT_A_TERMINAL);
+    await expect(run({ runTui, listers: [lister] }, "tui")).rejects.toThrow(NOT_A_TERMINAL);
     expect(runTui).not.toHaveBeenCalled();
     expect(list).not.toHaveBeenCalled();
   });
@@ -74,13 +75,52 @@ describe("mirante tui", () => {
     expect((await openTui()).home).toBe(harness.home);
   });
 
-  it("puts the TUI hint on the status line, not on stderr, when there is no consent", async () => {
-    const props = await openTui();
-    expect(props.notices).toEqual([TUI_HINT]);
+  it("runs nothing before the first save: no sync, no status text, nothing written, and the screen is told there is no saved setup", async () => {
+    const { lister, list } = fakeLister([discovered("s1")]);
+    const props = await openTui({ listers: [lister] });
+    expect(props.setup).toBeUndefined();
+    expect(list).not.toHaveBeenCalled();
+    expect(props.notices).toEqual([]);
+    expect(props.entries).toEqual([]);
+    expect(await harness.exists(path.join(harness.home, ".mirante"))).toBe(false);
+    expect(harness.stderr + harness.stdout).toBe("");
+  });
+
+  it("finds the CLIs on PATH for the Setup screen without starting anything: a missing, hung, or throwing detection, or one without an absolute path, is not found", async () => {
+    const make = (provider: SessionLister["provider"], detect: SessionLister["detect"]): SessionLister => ({ provider, detect, list: async () => ({ sessions: [], skipped: 0 }) });
+    const at = (name: string) => async () => ({ cli: "found" as const, path: `/opt/mirante-test/bin/${name}` });
+    const props = await openTui({ listers: [make("claude-code", at("claude")), make("codex", () => new Promise(() => undefined)), make("opencode", async () => { throw new Error("secret"); })], detectTimeoutMs: 20 });
+    expect([...props.installed]).toEqual(["claude-code"]);
+    const other = await openTui({ listers: [make("claude-code", async () => ({ cli: "not-found" })), make("codex", at("codex")), make("opencode", async () => ({ cli: "found", path: "relative/opencode" }))] });
+    expect([...other.installed]).toEqual(["codex"]);
+  });
+
+  it("passes the saved choice to the screen, and saves a new one with its time, replacing the first only when asked", async () => {
+    await harness.enable(["codex"], ["mcp"]);
+    const props = await openTui({ listers: [] });
+    expect(props.setup).toEqual({ clis: ["codex"], features: ["mcp"] });
+    await props.saveSetup({ clis: ["claude-code", "codex"], features: ["sync"] });
+    expect((await harness.readJson(harness.configFile) as { setup: unknown }).setup).toEqual({ saved: true, clis: ["claude-code", "codex"], features: ["sync"], savedAt: NOW });
+    expect((await openTui({ listers: [] })).setup).toEqual({ clis: ["claude-code", "codex"], features: ["sync"] });
+  });
+
+  it("saves the first choice from the screen, and the refresh after it obeys the sync mode: it syncs in auto mode, and not in manual mode", async () => {
+    const { lister, list } = fakeLister([discovered("s1", { projectPath: harness.project })]);
+    const props = await openTui({ listers: [lister] });
+    await props.saveSetup({ clis: ["claude-code"], features: ["sync"] });
+    expect((await props.reload(false)).sync).toEqual({ kind: "finished", at: NOW });
+    expect(list).toHaveBeenCalledOnce();
+    await run({}, "config", "sync-mode", "manual");
+    expect((await props.reload(false)).sync).toEqual({ kind: "manual" });
+    expect(list).toHaveBeenCalledOnce();
+  });
+
+  it("puts the fixed not-set-up text, nothing else, on a reload while the setup is not saved, and syncs nothing", async () => {
+    const { lister, list } = fakeLister([discovered("s1")]);
+    const props = await openTui({ listers: [lister] });
+    expect((await props.reload(true)).notices).toEqual([TUI_HINT]);
     expect(TUI_HINT).not.toContain("--no-sync");
-    expect(TUI_HINT.length).toBeLessThanOrEqual(79);
-    expect(harness.stderr).toBe("");
-    expect(harness.stdout).toBe("");
+    expect(list).not.toHaveBeenCalled();
   });
 
   it("syncs first, like list, and passes sync problems as notices instead of writing them", async () => {
@@ -117,7 +157,7 @@ describe("mirante tui", () => {
   });
 
   it("passes the fixed OpenCode upgrade notice as a notice, not as a sync failure", async () => {
-    await run({}, "config", "consent", "grant", "opencode");
+    await harness.enable(["opencode"]);
     const props = await openTui({ listers: [oldOpencodeLister().lister] });
     expect(props.notices).toEqual(["OpenCode 2.0 or newer is needed"]);
     expect(props.notices[0]?.length).toBeLessThanOrEqual(78);
@@ -125,16 +165,13 @@ describe("mirante tui", () => {
   });
 
   it("tells the screen what the sync came to, for the sync line on Home", async () => {
-    // No answer yet: the hint is the one notice and nothing ran.
-    expect((await openTui()).sync).toEqual({ kind: "skipped" });
     await grant();
     const ran = await openTui({ listers: [fakeLister([discovered("s1", { projectPath: harness.project })]).lister] });
     expect(ran.sync).toEqual({ kind: "finished", at: NOW });
     // A reload reports the same way, with the time of its own run.
-    expect((await ran.reload()).sync).toEqual({ kind: "finished", at: NOW });
-    // Granted, but the provider's program is not on PATH: no provider could be listed.
-    await run({}, "config", "consent", "revoke", "claude-code");
-    await run({}, "config", "consent", "grant", "codex");
+    expect((await ran.reload(true)).sync).toEqual({ kind: "finished", at: NOW });
+    // Checked, but the provider's program is not on PATH: no provider could be listed.
+    await run({}, "config", "cli", "claude-code", "off");
     const codexMissing: SessionLister = { provider: "codex", needsCli: true, detect: async () => ({ cli: "not-found" }), list: async () => ({ sessions: [], skipped: 0 }) };
     expect((await openTui({ listers: [codexMissing] })).sync).toEqual({ kind: "nothing" });
     await run({}, "config", "sync-mode", "manual");
@@ -146,7 +183,7 @@ describe("mirante tui", () => {
     const { lister, list } = fakeLister([discovered("s1", { nativeTitle: "Found later", projectPath: harness.project })]);
     const props = await openTui({ listers: [lister] });
     expect(list).toHaveBeenCalledOnce();
-    const again = await props.reload();
+    const again = await props.reload(true);
     expect(list).toHaveBeenCalledTimes(2);
     expect(again.notices).toEqual([]);
     expect(again.entries.map((entry) => entry.native?.title)).toEqual(["Found later"]);
@@ -171,33 +208,23 @@ describe("mirante tui", () => {
       await manual();
       const { lister, list } = fakeLister([discovered("s1", { nativeTitle: "Found by r", projectPath: harness.project })]);
       const props = await openTui({ listers: [lister] });
-      const again = await props.reload();
+      const again = await props.reload(true);
       expect(list).toHaveBeenCalledOnce();
       expect(again.entries.map((entry) => entry.native?.title)).toEqual(["Found by r"]);
       expect(again.notices).toEqual([]);
     });
 
-    it("still lists only providers with granted consent and never asks the consent question", async () => {
-      await run({}, "config", "consent", "grant", "claude-code");
-      await run({}, "config", "consent", "revoke", "codex");
+    it("still lists only the checked providers", async () => {
+      await harness.enable(["claude-code"]);
       await manual();
-      const granted = fakeLister([discovered("s1", { projectPath: harness.project })]);
-      const declined: SessionLister = { provider: "codex", detect: async () => ({ cli: "found" }), list: vi.fn(async () => ({ sessions: [], skipped: 0 })) };
-      const prompt = vi.fn(async () => "y");
-      const props = await openTui({ listers: [granted.lister, declined], prompt, isInteractive: () => true });
-      await props.reload();
-      expect(granted.list).toHaveBeenCalledOnce();
-      expect(declined.list).not.toHaveBeenCalled();
-      expect(prompt).not.toHaveBeenCalled();
+      const checked = fakeLister([discovered("s1", { projectPath: harness.project })]);
+      const unchecked: SessionLister = { provider: "codex", detect: async () => ({ cli: "found" }), list: vi.fn(async () => ({ sessions: [], skipped: 0 })) };
+      const props = await openTui({ listers: [checked.lister, unchecked] });
+      await props.reload(true);
+      expect(checked.list).toHaveBeenCalledOnce();
+      expect(unchecked.list).not.toHaveBeenCalled();
     });
 
-    it("still shows the hint on reload when no provider has an answer, and syncs nothing", async () => {
-      await manual();
-      const { lister, list } = fakeLister([discovered("s1")]);
-      const props = await openTui({ listers: [lister] });
-      expect((await props.reload()).notices).toEqual([TUI_HINT]);
-      expect(list).not.toHaveBeenCalled();
-    });
   });
 
   it("opens with the injected launch spawn and the path that the lister detected", async () => {
@@ -524,7 +551,7 @@ describe("mirante tui, scope", () => {
       expect(props.entries.map((item) => item.nativeSessionId).sort()).toEqual(["in", "out"]);
     }
     expect(list).toHaveBeenCalledTimes(3);
-    const again = await (await openScoped({ listers: [lister] }, "--path", "inside")).reload();
+    const again = await (await openScoped({ listers: [lister] }, "--path", "inside")).reload(true);
     expect(again.entries).toHaveLength(2);
   });
 
@@ -586,7 +613,7 @@ describe("mirante tui, version checks", () => {
     return { ...fake, screen, ...(await runInventory(screen)) };
   }
 
-  it("passes the screen version checks that check the version of every found provider with consent, through the injected spawn", async () => {
+  it("passes the screen version checks that check the version of every found provider whose CLI is checked, through the injected spawn", async () => {
     await grant();
     const { calls, version, updates } = await probe();
     expect(calls.map((call) => call.command).sort()).toEqual(Object.values(PATHS).sort());
@@ -604,24 +631,23 @@ describe("mirante tui, version checks", () => {
     expect(version("claude-code")).toEqual({ provider: "claude-code", version: { state: "none" } });
   });
 
-  it("starts nothing without consent: before any answer, after a decline, and for the providers that have none", async () => {
+  it("starts nothing for a CLI that is not checked: before any save, and for the ones left unchecked; the feature is not needed", async () => {
     const none = await probe();
     expect(none.calls).toEqual([]);
     expect(none.version("codex")).toEqual({ provider: "codex", version: { state: "not-checked" } });
 
-    await run({}, "config", "consent", "grant", "codex");
-    await run({}, "config", "consent", "revoke", "claude-code");
+    await harness.enable(["codex"], []); // Only the CLI: the version check needs nothing else.
     const partial = await probe();
     expect(partial.calls.map((call) => call.command)).toEqual([PATHS.codex]);
     expect(partial.version("claude-code")).toEqual({ provider: "claude-code", version: { state: "not-checked" } });
     expect(partial.version("opencode")).toEqual({ provider: "opencode", version: { state: "not-checked" } });
   });
 
-  it("reads the consent again every time the checks run, so a revoke made since the start is honoured", async () => {
+  it("reads the setup again every time the checks run, so an uncheck made since the start is honoured", async () => {
     await grant();
     const first = await probe(["codex"]);
     expect(first.calls).toHaveLength(1);
-    await run({}, "config", "consent", "revoke", "codex");
+    await run({}, "config", "cli", "codex", "off");
     const again = await runInventory(first.screen);
     expect(first.calls).toHaveLength(1);
     expect(again.version("codex")).toEqual({ provider: "codex", version: { state: "not-checked" } });
@@ -648,32 +674,29 @@ describe("mirante tui, MCP servers read", () => {
     return { read, run, opened: (): string[] => read.mock.calls.map(([file]) => file).sort() };
   }
 
-  it("opens no file and reports `not-checked` without the inventory consent, before any answer and after a decline", async () => {
+  const ALL = ["claude-code", "codex", "opencode"] as const;
+
+  it("opens no file and reports `not-checked` while no CLI is allowed: before any save, with only the CLIs checked, and with only the feature checked", async () => {
     const { read, run } = await inventory();
     expect(await run()).toEqual({ mcp: { state: "not-checked" } });
-    await harness.run(["config", "inventory-consent", "revoke"]);
+    await harness.enable([...ALL], ["sync"]);
+    expect(await run()).toEqual({ mcp: { state: "not-checked" } });
+    for (const cli of ALL) await harness.run(["config", "cli", cli, "off"]);
+    await harness.run(["config", "feature", "mcp", "on"]);
     expect(await run()).toEqual({ mcp: { state: "not-checked" } });
     expect(read).not.toHaveBeenCalled();
   });
 
-  it("is independent of the providers' discovery consent: a granted provider consent alone opens nothing", async () => {
-    await grant();
-    const { read, run } = await inventory();
-    await run();
-    expect(read).not.toHaveBeenCalled();
-  });
-
-  it("keeps the version checks away from the files: they open none, even with both consents granted", async () => {
-    await grant();
-    await harness.run(["config", "inventory-consent", "grant"]);
+  it("keeps the version checks away from the files: they open none, even with every CLI and Read MCP servers checked", async () => {
+    await harness.enable([...ALL], ["sync", "mcp"]);
     const read = vi.fn<ReadConfigFile>(async () => ({ state: "missing" }));
     const screen = await openTui({ readConfigFile: read, listers: [], env: { CLAUDE_CONFIG_DIR: "/fake/claude-dir", CODEX_HOME: "/fake/codex-dir" } });
     await screen.versions(() => undefined, new AbortController().signal);
     expect(read).not.toHaveBeenCalled();
   });
 
-  it("opens only the two files, at the places the injected environment says, once the consent is granted, and keeps no value", async () => {
-    await harness.run(["config", "inventory-consent", "grant"]);
+  it("opens only the files of a CLI that is checked together with Read MCP servers, and keeps no value", async () => {
+    await harness.enable(["claude-code", "codex"], ["mcp"]);
     const { run, opened } = await inventory();
     const update = await run();
     expect(opened()).toEqual([CLAUDE_FILE, CODEX_FILE]);
@@ -683,20 +706,21 @@ describe("mirante tui, MCP servers read", () => {
     expect(JSON.stringify(update)).not.toContain("MARKER");
   });
 
-  it("reads the consent again every time the screen opens, so a revoke made since the start is honoured", async () => {
-    await harness.run(["config", "inventory-consent", "grant"]);
+  it("never opens the file of a CLI that is not checked, whichever it is: the other is reported as off", async () => {
+    await harness.enable(["codex"], ["mcp"]);
+    const { run, opened } = await inventory();
+    expect(opened()).toEqual([]);
+    expect(await run()).toMatchObject({ mcp: { state: "read", claude: { state: "off" }, codex: { state: "servers" } } });
+    expect(opened()).toEqual([CODEX_FILE]);
+  });
+
+  it("reads the setup again every time the screen opens, so an uncheck made since the start is honoured", async () => {
+    await harness.enable(["claude-code", "codex"], ["mcp"]);
     const { read, run } = await inventory();
     await run();
     const opened = read.mock.calls.length;
-    await harness.run(["config", "inventory-consent", "revoke"]);
+    await harness.run(["config", "feature", "mcp", "off"]);
     expect(await run()).toEqual({ mcp: { state: "not-checked" } });
     expect(read).toHaveBeenCalledTimes(opened);
-  });
-
-  it("never asks the question itself: the screen starts without a prompt and without storing an answer", async () => {
-    const prompt = vi.fn(async () => "y");
-    await openTui({ prompt, isInteractive: () => true, listers: [] });
-    expect(prompt).not.toHaveBeenCalled();
-    expect(await harness.exists(harness.configFile)).toBe(false);
   });
 });

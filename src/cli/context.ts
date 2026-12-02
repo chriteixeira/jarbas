@@ -20,7 +20,6 @@ import type { TmuxSpawn } from "../launch/tmux.js";
 import type { SessionLister } from "../providers/types.js";
 import type { TuiProps } from "../tui/app.js";
 import type { TuiResult } from "../tui/result.js";
-import { askLine } from "./prompt.js";
 
 export interface CliDeps extends CatalogDeps {
   home?: string;
@@ -29,10 +28,6 @@ export interface CliDeps extends CatalogDeps {
   writeError?: (output: string) => void;
   /** Provider listers. Defaults to the Claude Code, Codex, and OpenCode listers; tests inject fakes. */
   listers?: SessionLister[];
-  /** Asks one question and returns the typed answer. */
-  prompt?: (question: string) => Promise<string>;
-  /** True when a person can answer a question. */
-  isInteractive?: () => boolean;
   /** True when the TUI can read keys and draw: stdin and stdout are both terminals. */
   isTerminal?: () => boolean;
   /** Overrides the always-excluded temporary roots (tests). */
@@ -75,8 +70,6 @@ export interface CliContext {
   listers: SessionLister[];
   write: (output: string) => void;
   writeError: (output: string) => void;
-  prompt: (question: string) => Promise<string>;
-  isInteractive: () => boolean;
   isTerminal: () => boolean;
   setExitCode: (code: number) => void;
   platform: NodeJS.Platform;
@@ -151,8 +144,6 @@ export function createContext(program: Command, deps: CliDeps): CliContext {
     listers: deps.listers ?? [createClaudeLister(undefined, cli), createCodexLister({ cli }), createOpencodeLister({ cli })],
     write: deps.write ?? ((output) => { process.stdout.write(output); }),
     writeError: deps.writeError ?? ((output) => { process.stderr.write(output); }),
-    prompt: deps.prompt ?? ((question) => askLine(question, process.stdin, process.stderr)),
-    isInteractive: deps.isInteractive ?? (() => Boolean(process.stdin.isTTY && process.stderr.isTTY)),
     isTerminal: deps.isTerminal ?? stdioIsTerminal,
     setExitCode: deps.setExitCode ?? ((code) => { process.exitCode = code; }),
     platform: deps.platform ?? process.platform,

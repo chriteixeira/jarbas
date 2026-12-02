@@ -1,8 +1,8 @@
 import type { Command } from "commander";
 import type { Provider } from "../catalog/catalog.js";
-import { consentOf, inventoryConsentOf, setConsent, setInventoryConsent } from "../config/config.js";
 import type { DiscoveryConfig } from "../config/config.js";
-import { INVENTORY_QUESTION, consentQuestion, consentText, inventoryConsentText, isYes } from "../discovery/consent.js";
+import { allows } from "../config/setup.js";
+import type { Setup } from "../config/setup.js";
 import { NO_COUNTS, syncCatalog } from "../discovery/sync.js";
 import type { SyncCounts, SyncFailure, SyncOutcome, SyncWarning } from "../discovery/sync.js";
 import { DETECT_TIMEOUT_MS, detectWithTimeout } from "../launch/open.js";
@@ -11,9 +11,11 @@ import { LockedError } from "../storage/lock-file.js";
 import type { CliContext } from "./context.js";
 import { terminalSafe } from "./context.js";
 
-const NON_INTERACTIVE = "Discovery needs your consent and this is not a terminal. Run `mirante sync` in a terminal, or pass --yes to grant it.";
-const NO_ENABLED_PROVIDER = "No provider has consent, so nothing was read. Run `mirante config consent grant <provider>` to enable one.";
-const LIST_HINT = "discovery is off until you consent. Run `mirante sync` to review and enable it, or pass --no-sync to hide this hint.";
+/** What `mirante sync` says, and exits non-zero, when the setup was never saved. One fixed line. */
+export const NOT_SET_UP = "Mirante is not set up. Run `mirante` in a terminal to choose what it may do.";
+/** What `mirante sync` says, and exits non-zero, when the setup is saved but no CLI is checked together with Sync sessions. */
+export const NOTHING_TO_SYNC = "Nothing is set to sync. Check a CLI and Sync sessions: run `mirante`.";
+const LIST_HINT = "Mirante is not set up, so nothing was synced. Run `mirante` to set it up, or pass --no-sync to hide this hint.";
 
 /**
  * What the TUI's status line says when the sync itself could not run (the config or the catalog). Fixed texts of at most 78
@@ -34,7 +36,7 @@ export function statusWarningText(warning: SyncWarning): string {
     : `Sync warning: ${warning.provider} listing incomplete; missing ones were not checked.`;
 }
 
-export type ProviderStatus = "synced" | "not-installed" | "unsupported" | "declined" | "no-consent" | "failed";
+export type ProviderStatus = "synced" | "not-installed" | "unsupported" | "off" | "failed";
 /** One provider's line in the `sync` report. `detail` is fixed text, set only for a failed or unsupported provider. */
 export interface ProviderReport {
   provider: Provider;
@@ -67,8 +69,7 @@ function reportDetail(report: ProviderReport): string {
     case "synced": return `${report.sessions ?? 0} session${report.sessions === 1 ? "" : "s"}`;
     case "not-installed": return "skipped";
     case "unsupported": return `skipped (${terminalSafe(report.detail ?? "this version is not supported")})`;
-    case "declined": return `consent declined, skipped (enable with: mirante config consent grant ${report.provider})`;
-    case "no-consent": return "no consent yet, skipped";
+    case "off": return `off in the setup, skipped (turn on with: mirante config cli ${report.provider} on)`;
     case "failed": return `listing failed (${terminalSafe(report.detail ?? "unknown error")})`;
   }
 }
@@ -95,35 +96,18 @@ async function runDiscovery(context: CliContext, command: Command, discovery: Di
   });
 }
 
-/** Shows one provider's consent text, asks unless `yes`, and stores the answer. Returns true when granted. */
-async function askConsent(context: CliContext, command: Command, provider: Provider, yes: boolean | undefined): Promise<boolean> {
-  const locations = { catalogFile: terminalSafe(context.catalog(command).file), configFile: terminalSafe(context.config(command).file) };
-  context.writeError(`${consentText(provider, locations)}\n`);
-  const granted = yes === true || isYes(await context.prompt(consentQuestion(provider)));
-  await context.config(command).update((discovery, now) => setConsent(discovery, provider, granted ? "granted" : "declined", now));
-  return granted;
-}
-
-/**
- * A provider that needs its CLI and has none is skipped before any question. A stored answer is
- * never overridden, not even by `--yes`, and a stored decline is not asked again.
- */
-async function decide(context: CliContext, command: Command, found: Detected, discovery: DiscoveryConfig, yes: boolean | undefined): Promise<Decision> {
+/** A provider that is not checked, or whose Sync sessions is off, is skipped. One that needs its CLI and has none is skipped too. */
+function decide(setup: Setup, found: Detected): Decision {
   const { provider, needsCli } = found.lister;
-  if (needsCli && found.cli === "not-found") return { status: "not-installed" };
-  const stored = consentOf(discovery, provider);
-  if (stored === "granted") return { status: "sync" };
-  if (stored === "declined") return { status: "declined" };
-  if (!yes && !context.isInteractive()) return { status: "no-consent" };
-  return (await askConsent(context, command, provider, yes)) ? { status: "sync" } : { status: "declined" };
+  if (!allows(setup, "sync", provider)) return { status: "off" };
+  return needsCli && found.cli === "not-found" ? { status: "not-installed" } : { status: "sync" };
 }
 
-async function decideAll(context: CliContext, command: Command, detected: Detected[], yes: boolean | undefined): Promise<{ reports: ProviderReport[]; toSync: SessionLister[] }> {
-  const { discovery } = await context.config(command).read();
+function decideAll(setup: Setup, detected: Detected[]): { reports: ProviderReport[]; toSync: SessionLister[] } {
   const reports: ProviderReport[] = [];
   const toSync: SessionLister[] = [];
-  for (const found of detected) { // One at a time: each may ask a question.
-    const decision = await decide(context, command, found, discovery, yes);
+  for (const found of detected) {
+    const decision = decide(setup, found);
     if (decision.status === "sync") { toSync.push(found.lister); continue; }
     reports.push({ provider: found.lister.provider, cli: found.cli, status: decision.status });
   }
@@ -155,56 +139,32 @@ function printReport(context: CliContext, reports: ProviderReport[], counts: Syn
   if (listedAny) context.write(`${formatCounts(counts)}\n`);
 }
 
-/** Nothing could be asked and nothing is enabled: that is an error, as before. */
-function refusal(reports: ProviderReport[], yes: boolean | undefined, interactive: boolean): string | undefined {
-  if (yes || interactive) return undefined;
-  if (reports.some((report) => report.status === "no-consent")) return NON_INTERACTIVE;
-  return reports.some((report) => report.status === "declined") ? NO_ENABLED_PROVIDER : undefined;
-}
-
-/**
- * The one overall question about reading the MCP config files, asked after the provider questions. Only on a terminal and
- * only when there is no answer yet: a stored answer (either one) is never asked again, a script gets no question, and `--yes` does
- * not answer it (that flag grants provider discovery; this is a new permission to read files that can hold secrets).
- */
-async function askInventoryConsent(context: CliContext, command: Command): Promise<void> {
-  if (!context.isInteractive()) return;
-  const store = context.config(command);
-  if (inventoryConsentOf(await store.read()) !== undefined) return;
-  context.writeError(`${inventoryConsentText()}\n`);
-  const granted = isYes(await context.prompt(INVENTORY_QUESTION));
-  await store.updateConfig((config, now) => setInventoryConsent(config, granted ? "granted" : "declined", now));
-}
-
-async function syncCommand(context: CliContext, command: Command, opts: { yes?: boolean; json?: boolean }): Promise<void> {
+/** `mirante sync`: asks nothing. It needs a saved setup (the Setup screen, or `mirante config cli|feature`), and syncs the CLIs that are checked together with Sync sessions. With none to sync it prints the report (every CLI `off`), then fails. */
+async function syncCommand(context: CliContext, command: Command, opts: { json?: boolean }): Promise<void> {
+  const { setup, discovery } = await context.config(command).read();
+  if (!setup.saved) throw new Error(NOT_SET_UP);
+  const nothing = !context.listers.some((lister) => allows(setup, "sync", lister.provider));
   const detected = await detectAll(context, context.listers);
-  const { reports, toSync } = await decideAll(context, command, detected, opts.yes);
-  await askInventoryConsent(context, command);
-  const none = toSync.length === 0;
-  const refused = none ? refusal(reports, opts.yes, context.isInteractive()) : undefined;
-  const outcome = none ? undefined : await runDiscovery(context, command, (await context.config(command).read()).discovery, toSync);
+  const { reports, toSync } = decideAll(setup, detected);
+  const outcome = toSync.length === 0 ? undefined : await runDiscovery(context, command, discovery, toSync);
   if (outcome) applyOutcome(reports, detected, outcome);
   const warnings = (outcome?.warnings ?? []).map(formatWarning);
   printReport(context, inListerOrder(reports, context.listers), outcome?.counts ?? NO_COUNTS, warnings, (outcome?.listed.length ?? 0) > 0, opts.json);
   for (const warning of warnings) context.writeError(`mirante: ${warning}\n`);
-  if (refused) throw new Error(refused);
+  if (nothing) throw new Error(NOTHING_TO_SYNC); // After the report, so a script that asked for --json still gets the JSON on stdout.
   if (outcome && outcome.failures.length > 0) throw new Error(outcome.failures.map(formatFailure).join("; "));
 }
 
-function hasAnyAnswer(discovery: DiscoveryConfig): boolean {
-  return Object.keys(discovery.providers).length > 0;
-}
-
 /**
- * Granted providers that can be listed. Only a provider that needs its CLI is checked for it, and
+ * The providers that can be listed: checked, with Sync sessions checked. Only a provider that needs its CLI is checked for it, and
  * one without the CLI is left out silently. The others are not detected at all.
  */
-async function listable(context: CliContext, discovery: DiscoveryConfig): Promise<SessionLister[]> {
-  const granted = context.listers.filter((lister) => consentOf(discovery, lister.provider) === "granted");
+async function listable(context: CliContext, setup: Setup): Promise<SessionLister[]> {
+  const allowed = context.listers.filter((lister) => allows(setup, "sync", lister.provider));
   const missing = new Set<SessionLister>();
-  const detected = await detectAll(context, granted.filter((lister) => lister.needsCli));
+  const detected = await detectAll(context, allowed.filter((lister) => lister.needsCli));
   for (const found of detected) if (found.cli === "not-found") missing.add(found.lister);
-  return granted.filter((lister) => !missing.has(lister));
+  return allowed.filter((lister) => !missing.has(lister));
 }
 
 export interface SyncNoticeOptions {
@@ -219,7 +179,7 @@ function errorNotice(error: unknown, statusLine: boolean): string {
   return error instanceof LockedError ? SYNC_ERROR_TEXTS.locked : SYNC_ERROR_TEXTS.failed;
 }
 
-/** What `runSync` did: it `ran`, it did nothing in manual mode (`manual`), no provider could be listed (`nothing`), or it could not run (`skipped`: no consent answer yet, or an error; the one notice is the fixed text). */
+/** What `runSync` did: it `ran`, it did nothing in manual mode (`manual`), no provider could be listed (`nothing`), or it could not run (`skipped`: the setup is not saved, or an error; the one notice is the fixed text). */
 export type SyncKind = "ran" | "manual" | "nothing" | "skipped";
 
 export interface SyncRun {
@@ -228,20 +188,20 @@ export interface SyncRun {
 }
 
 /**
- * Syncs the way `list` does and returns its notices instead of writing them, and what happened (`SyncKind`): `hint` when no provider
- * has an answer yet, one line per failure and warning otherwise. Never prompts and never throws, so
+ * Syncs the way `list` does and returns its notices instead of writing them, and what happened (`SyncKind`): `hint` when the setup was
+ * never saved, one line per failure and warning otherwise. Never prompts and never throws, so
  * the cached catalog can still be shown. It says nothing about detection, and detection runs only for
  * providers that need their CLI. The TUI shows these lines on its status line (`statusLine`). Sync mode `manual` makes
  * it do nothing, unless `explicit` is set: the user asked for this sync (`r` in the TUI). An explicit
- * sync still lists only providers with granted consent and never asks the consent question.
+ * sync still lists only the providers that are checked with Sync sessions.
  */
 export async function runSync(context: CliContext, command: Command, hint: string, options: SyncNoticeOptions = {}): Promise<SyncRun> {
   const store = context.config(command); // A bad --config is a usage error, not a sync problem.
   try {
-    const { discovery } = await store.read();
-    if (!hasAnyAnswer(discovery)) return { notices: [hint], kind: "skipped" };
+    const { setup, discovery } = await store.read();
+    if (!setup.saved) return { notices: [hint], kind: "skipped" };
     if (discovery.syncMode !== "auto" && !options.explicit) return { notices: [], kind: "manual" };
-    const listers = await listable(context, discovery);
+    const listers = await listable(context, setup);
     if (listers.length === 0) return { notices: [], kind: "nothing" };
     const { failures, warnings, unsupported } = await runDiscovery(context, command, discovery, listers);
     return {
@@ -269,10 +229,9 @@ export async function syncBeforeList(context: CliContext, command: Command): Pro
 
 export function registerSync(program: Command, context: CliContext): void {
   program.command("sync")
-    .description("Find native Claude Code, Codex, and OpenCode sessions and add them to the catalog. Reports each provider. Asks for consent per provider the first time, and on a terminal once more for the MCP servers screen's config file reads.")
-    .option("--yes", "grant consent to every provider that has no stored answer, without asking (the MCP servers question is separate: on a terminal it is still asked, and --yes never answers it)")
+    .description("Find native Claude Code, Codex, and OpenCode sessions and add them to the catalog. Reports each provider. Asks nothing: it needs a saved setup (run `mirante`, or use `mirante config cli` and `mirante config feature`) and syncs the CLIs that are checked together with Sync sessions.")
     .option("--json", "print the provider report, counts, and warnings as one JSON object")
-    .action(context.action(async (opts: { yes?: boolean; json?: boolean }, command: Command) => {
+    .action(context.action(async (opts: { json?: boolean }, command: Command) => {
       await syncCommand(context, command, opts);
     }));
 }

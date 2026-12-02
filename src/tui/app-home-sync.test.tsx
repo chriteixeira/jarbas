@@ -15,16 +15,16 @@ describe("App, r on Home", () => {
     const reload = vi.fn(() => new Promise<TuiData>((resolve) => { finish = resolve; }));
     const view = drawHome({ reload, sync: { kind: "manual" } });
     await view.homeLive();
-    expect(view.frame()).toMatch(/OpenCode\s+yes/);
+    expect(view.frame()).toMatch(/OpenCode\s+experimental\s+yes/);
     await press(view.stdin, "r");
     await vi.waitFor(() => { expect(view.frame()).toContain("Sync: running"); });
-    expect(view.frame()).toMatch(/OpenCode\s+checking/); // Back to `checking`, not the old result.
+    expect(view.frame()).toMatch(/OpenCode\s+experimental\s+checking/); // Back to `checking`, not the old result.
     expect(view.versions.probe).toHaveBeenCalledOnce(); // The checks start again only after the sync has ended.
     expect(view.lines().at(-1)).toBe(" ctrl+c quit");
     finish({ entries: [], notices: ["a"], sync: { kind: "finished", at: "2026-12-01T10:05:00.000Z" } });
     await vi.waitFor(() => { expect(view.frame()).toContain("Sync: finished at 10:05 (1 notice)"); });
     await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledTimes(2); });
-    expect(view.lines().at(-1)).toBe(" enter open · r sync · ↑↓ jk move · q quit");
+    expect(view.lines().at(-1)).toBe(" enter open · r sync · ? details · ↑↓ jk move · q quit");
   });
 
   it("ignores Enter, a digit, and q while it syncs, and a second r in the same tick", async () => {

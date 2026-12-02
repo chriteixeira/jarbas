@@ -8,11 +8,11 @@ describe("mirante config", () => {
   beforeEach(async () => { await harness.setup(); });
   afterEach(async () => { await harness.teardown(); });
 
-  const show = async (...global: string[]): Promise<{ version: number; discovery: Record<string, unknown> }> =>
+  const show = async (...global: string[]): Promise<{ version: number; discovery: Record<string, unknown>; setup: { saved: boolean; clis: string[]; features: string[]; savedAt?: string } }> =>
     JSON.parse(await harness.run([...global, "config", "show"]));
 
   it("shows the defaults without creating the config file or the data directory", async () => {
-    expect(await show()).toEqual({ version: 2, discovery: { syncMode: "auto", include: [], exclude: [], providers: {} } });
+    expect(await show()).toEqual({ version: 3, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: { saved: false, clis: [], features: [] } });
     expect(await harness.exists(path.join(harness.home, ".mirante"))).toBe(false);
   });
 
@@ -23,53 +23,52 @@ describe("mirante config", () => {
     expect((await show()).discovery.syncMode).toBe("manual");
   });
 
-  const providers = async (): Promise<unknown> => (await show()).discovery.providers;
+  const setup = async (): Promise<unknown> => (await show()).setup;
 
-  it("grants and revokes consent for every provider with a timestamp when no provider is named", async () => {
-    expect(await harness.run(["config", "consent", "grant"])).toBe("claude-code consent: granted\ncodex consent: granted\nopencode consent: granted\n");
-    expect(await providers()).toEqual({ "claude-code": { consent: "granted", consentAt: NOW }, codex: { consent: "granted", consentAt: NOW }, opencode: { consent: "granted", consentAt: NOW } });
-    expect(await harness.run(["config", "consent", "revoke"])).toBe("claude-code consent: declined\ncodex consent: declined\nopencode consent: declined\n");
-    expect(await providers()).toEqual({ "claude-code": { consent: "declined", consentAt: NOW }, codex: { consent: "declined", consentAt: NOW }, opencode: { consent: "declined", consentAt: NOW } });
-    await expect(harness.run(["config", "consent", "maybe"])).rejects.toThrow();
+  it("checks and unchecks CLIs one at a time, with the time of the save, and keeps the others", async () => {
+    expect(await harness.run(["config", "cli", "codex", "on"])).toBe("codex: on\n");
+    expect(await setup()).toEqual({ saved: true, clis: ["codex"], features: [], savedAt: NOW });
+    await harness.run(["config", "cli", "claude-code", "on"]);
+    expect((await setup() as { clis: string[] }).clis).toEqual(["codex", "claude-code"]);
+    expect(await harness.run(["config", "cli", "codex", "off"])).toBe("codex: off\n");
+    expect((await setup() as { clis: string[] }).clis).toEqual(["claude-code"]);
   });
 
-  it("changes only the named provider", async () => {
-    expect(await harness.run(["config", "consent", "grant", "codex"])).toBe("codex consent: granted\n");
-    expect(await providers()).toEqual({ codex: { consent: "granted", consentAt: NOW } });
-    await harness.run(["config", "consent", "revoke", "claude-code"]);
-    expect(await providers()).toEqual({ codex: { consent: "granted", consentAt: NOW }, "claude-code": { consent: "declined", consentAt: NOW } });
+  it("checks and unchecks the features sync and mcp, and rejects another name", async () => {
+    expect(await harness.run(["config", "feature", "mcp", "on"])).toBe("mcp: on\n");
+    await harness.run(["config", "feature", "sync", "on"]);
+    expect(await setup()).toEqual({ saved: true, clis: [], features: ["mcp", "sync"], savedAt: NOW });
+    await harness.run(["config", "feature", "mcp", "off"]);
+    expect((await setup() as { features: string[] }).features).toEqual(["sync"]);
+    await expect(harness.run(["config", "feature", "skills", "on"])).rejects.toThrow("mcp");
   });
 
-  it("rejects an unknown provider without writing", async () => {
-    await expect(harness.run(["config", "consent", "grant", "gemini"])).rejects.toThrow("claude-code, codex");
+  it("saves a fresh setup with only what the first command names, and counts an off as a save", async () => {
+    await harness.run(["config", "cli", "opencode", "off"]);
+    expect(await setup()).toEqual({ saved: true, clis: [], features: [], savedAt: NOW });
+  });
+
+  it("rejects an unknown CLI, a state that is not on or off, and a purge with on, without writing", async () => {
+    await expect(harness.run(["config", "cli", "gemini", "on"])).rejects.toThrow("claude-code, codex");
+    await expect(harness.run(["config", "cli", "codex", "maybe"])).rejects.toThrow();
+    await expect(harness.run(["config", "cli", "codex", "on", "--purge"])).rejects.toThrow("--purge only works with off");
     expect(await harness.exists(harness.configFile)).toBe(false);
   });
 
-  it("grants and revokes the one overall inventory consent, with a time, and leaves the provider answers alone", async () => {
-    await harness.run(["config", "consent", "grant", "codex"]);
-    expect(await harness.run(["config", "inventory-consent", "grant"])).toBe("inventory consent: granted\n");
-    expect((await show() as { inventory?: unknown }).inventory).toEqual({ consent: "granted", consentAt: NOW });
-    expect(await harness.run(["config", "inventory-consent", "revoke"])).toBe("inventory consent: declined\n");
-    expect((await show() as { inventory?: unknown }).inventory).toEqual({ consent: "declined", consentAt: NOW });
-    expect(await providers()).toEqual({ codex: { consent: "granted", consentAt: NOW } });
-    await expect(harness.run(["config", "inventory-consent", "maybe"])).rejects.toThrow();
+  it("has no consent commands any more", async () => {
+    await expect(harness.run(["config", "consent", "grant"])).rejects.toThrow();
+    await expect(harness.run(["config", "inventory-consent", "grant"])).rejects.toThrow();
   });
 
-  it("writes nothing for an inventory answer that is already stored, and none of the provider consent commands touch it", async () => {
-    await harness.run(["config", "inventory-consent", "grant"]);
-    const before = await fs.readFile(harness.configFile, "utf8");
-    await harness.run(["config", "inventory-consent", "grant"]);
-    await harness.run(["config", "consent", "revoke"]);
-    expect(JSON.parse(await fs.readFile(harness.configFile, "utf8"))).toMatchObject({ inventory: JSON.parse(before).inventory });
-  });
-
-  it("migrates a version 1 consent to the claude-code entry and writes version 2", async () => {
+  it("reads an old format file as not set up, leaves it alone, and replaces it at the first save", async () => {
     await fs.mkdir(path.dirname(harness.configFile), { recursive: true });
-    await fs.writeFile(harness.configFile, JSON.stringify({ version: 1, discovery: { consent: "granted", consentAt: NOW, syncMode: "auto", include: [], exclude: [] } }));
-    expect(await providers()).toEqual({ "claude-code": { consent: "granted", consentAt: NOW } });
-    await harness.run(["config", "consent", "grant", "codex"]);
+    const old = JSON.stringify({ version: 2, discovery: { syncMode: "manual", include: [], exclude: [], providers: { codex: { consent: "granted", consentAt: NOW } } } });
+    await fs.writeFile(harness.configFile, old);
+    expect(await setup()).toEqual({ saved: false, clis: [], features: [] });
+    expect(await fs.readFile(harness.configFile, "utf8")).toBe(old);
+    await harness.run(["config", "cli", "claude-code", "on"]);
     expect(await harness.readJson(harness.configFile)).toEqual({
-      version: 2, discovery: { syncMode: "auto", include: [], exclude: [], providers: { "claude-code": { consent: "granted", consentAt: NOW }, codex: { consent: "granted", consentAt: NOW } } },
+      version: 3, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: { saved: true, clis: ["claude-code"], features: [], savedAt: NOW },
     });
   });
 
@@ -94,17 +93,18 @@ describe("mirante config", () => {
     expect((await show()).discovery.include).toEqual([]);
   });
 
-  it("does not write when an add repeats or a remove finds nothing", async () => {
+  it("does not write when an add repeats, a remove finds nothing, or a setup answer is already saved", async () => {
     await harness.run(["config", "exclude", "add", "/x"]);
     const before = await fs.readFile(harness.configFile, "utf8");
     await harness.run(["config", "exclude", "add", "/x"]);
     await harness.run(["config", "exclude", "remove", "/never-added"]);
     await harness.run(["config", "sync-mode", "auto"]);
-    await harness.run(["config", "consent", "grant"]);
-    const granted = await fs.readFile(harness.configFile, "utf8");
-    await harness.run(["config", "consent", "grant"]);
-    await harness.run(["config", "consent", "grant", "codex"]);
-    expect(await fs.readFile(harness.configFile, "utf8")).toBe(granted);
+    await harness.run(["config", "cli", "codex", "on"]);
+    const checked = await fs.readFile(harness.configFile, "utf8");
+    await harness.run(["config", "cli", "codex", "on"]);
+    await harness.run(["config", "cli", "claude-code", "off"]);
+    await harness.run(["config", "feature", "mcp", "off"]);
+    expect(await fs.readFile(harness.configFile, "utf8")).toBe(checked);
     expect(JSON.parse(before).discovery.exclude).toEqual(["/x"]);
   });
 

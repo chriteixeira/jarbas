@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
+import { MCP_TEXTS } from "../inventory/mcp-view.js";
 import type { McpLine, McpView } from "../inventory/mcp-view.js";
 import { ALT_Q, BOUNDARY_HEIGHTS, CTRL_Q, ENTER, ESCAPE, KITTY, press } from "../../test/tui-fixtures.js";
 import { McpScreen } from "./mcp-screen.js";
@@ -34,7 +35,7 @@ describe("McpScreen", () => {
   });
 
   it("shows a fixed line, with no column header, when the block is not a table", () => {
-    const text = "MCP servers: not checked. Allow with: mirante config inventory-consent grant";
+    const text = MCP_TEXTS.notChecked;
     const lines = draw({ view: { table: false, lines: [{ kind: "note", text }] } }).lines();
     expect(lines[1]).toContain(text);
     expect(lines.join("\n")).not.toContain("Server ");

@@ -4,11 +4,12 @@ import type { McpFileResult, McpResult } from "./mcp-read.js";
 
 /** The fixed lines of the MCP block that are not servers. Each is at most 78 characters (the per-CLI ones with the agent label in front). */
 export const MCP_TEXTS = {
-  notChecked: "MCP servers: not checked. Allow with: mirante config inventory-consent grant",
+  notChecked: "MCP servers: not checked. Check a CLI and Read MCP servers in Settings.",
   checking: "checking",
   none: "No MCP servers found.",
   noFile: "no config file",
   unreadable: "unreadable",
+  off: "CLI not checked in Settings",
 } as const;
 
 /** The type cell of a server that the CLIs do not agree on. */
@@ -22,7 +23,7 @@ export interface McpAgent {
 
 /**
  * One line of the MCP block. A `server` line is one server merged across the CLIs that have it, a `state` line is the fixed
- * state of one CLI's file (`no config file`, `unreadable`), and a `note` line is fixed text with no agent.
+ * state of one CLI's file (`no config file`, `unreadable`, `CLI not checked in Settings`), and a `note` line is fixed text with no agent.
  */
 export type McpLine =
   | { kind: "server"; name: string; type: McpType | typeof MIXED_TYPE; agents: McpAgent[] }
@@ -67,6 +68,7 @@ function stateLine(provider: Provider, file: McpFileResult): McpLine[] {
     case "servers": return [];
     case "no-file": return [{ kind: "state", provider, text: MCP_TEXTS.noFile }];
     case "unreadable": return [{ kind: "state", provider, text: MCP_TEXTS.unreadable }];
+    case "off": return [{ kind: "state", provider, text: MCP_TEXTS.off }];
   }
 }
 

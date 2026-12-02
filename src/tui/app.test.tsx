@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import type { CatalogEntry } from "../catalog/catalog.js";
+import { TUI_HINT } from "../cli/tui.js";
 import { OPEN_TEXTS } from "../launch/open.js";
 import type { LauncherDeps, OpenSession } from "../launch/open.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
@@ -24,7 +25,7 @@ describe("App", () => {
   });
 
   it("shows the sync notices on the status line", async () => {
-    expect((await draw({ notices: ["Discovery is off until you consent."] })).frame()).toContain("Discovery is off until you consent.");
+    expect((await draw({ notices: [TUI_HINT] })).frame()).toContain(TUI_HINT);
   });
 
   it("uses the full height", async () => {
@@ -84,15 +85,15 @@ describe("App scope", () => {
   });
 
   it("shows the fixed text before the sync notices", async () => {
-    const view = await draw({ entries: [elsewhere], scope: { folder: FOLDER, mode: "here" }, notices: ["Discovery is off until you consent."] });
-    expect(view.frame()).toContain(`${STATUS.noneHere}  Discovery is off until you consent.`.slice(0, 78));
+    const view = await draw({ entries: [elsewhere], scope: { folder: FOLDER, mode: "here" }, notices: [TUI_HINT] });
+    expect(view.frame()).toContain(`${STATUS.noneHere}  ${TUI_HINT}`.slice(0, 78));
   });
 
   it("does not claim sessions are shown when the catalog has none, and keeps the sync notice whole", async () => {
-    const view = await draw({ entries: [], scope: { folder: FOLDER, mode: "here" }, notices: ["Discovery is off until you consent."] });
+    const view = await draw({ entries: [], scope: { folder: FOLDER, mode: "here" }, notices: [TUI_HINT] });
     expect(title(view)).toContain("Sessions · all");
     expect(view.frame()).not.toContain(STATUS.noneHere);
-    expect(view.frame()).toContain("Discovery is off until you consent.");
+    expect(view.frame()).toContain(TUI_HINT);
   });
 
   it("treats a folder with only missing sessions as empty", async () => {

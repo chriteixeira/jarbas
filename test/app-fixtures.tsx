@@ -11,7 +11,7 @@ import type { ItermAvailability, OpenInIterm } from "../src/launch/iterm.js";
 import type { CliDetection, SessionLister } from "../src/providers/types.js";
 import { App } from "../src/tui/app.js";
 import type { TuiData, TuiProps } from "../src/tui/app.js";
-import { GLOBAL_SCOPE, enterArea } from "./tui-fixtures.js";
+import { GLOBAL_SCOPE, SAVED_SETUP, enterArea } from "./tui-fixtures.js";
 
 export const CLAUDE = "/opt/mirante-test/bin/claude";
 export const CODEX = "/opt/mirante-test/bin/codex";
@@ -45,7 +45,7 @@ export function drawHome(props: Partial<TuiProps> = {}) {
   const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "the test did not expect a check" }));
   const openTmux = vi.fn<OpenInTmux>(async () => "the test did not expect a tmux open");
   const openIterm = vi.fn<OpenInIterm>(async () => "the test did not expect an iTerm2 open");
-  const tree = <App entries={[]} notices={[]} reload={reload} open={open} prepare={prepare} tmux={OUTSIDE} openTmux={openTmux} iterm={NOT_ITERM} openIterm={openIterm} {...NO_PROBES} height={8} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />;
+  const tree = <App {...SAVED_SETUP} entries={[]} notices={[]} reload={reload} open={open} prepare={prepare} tmux={OUTSIDE} openTmux={openTmux} iterm={NOT_ITERM} openIterm={openIterm} {...NO_PROBES} height={8} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />;
   const view = render(tree);
   const frame = (): string => view.lastFrame() ?? "";
   const selected = (): string => /^│ > .*$/m.exec(frame())?.[0] ?? "";

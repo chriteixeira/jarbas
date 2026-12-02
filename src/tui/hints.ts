@@ -30,11 +30,11 @@ export const HINT_INDENT = " ";
  * The keys in the order they are dropped when the line is too narrow: the first is the first to go,
  * the last (`q`, and `ctrl+c` while busy) the last. The movement hint is shortened first, then `r`,
  * `s`, and `a` go, and only then the movement hint (so movement stays visible at 80 columns), then
- * `o`, `esc` (`esc home` or `esc clear`, so the way back to Home stays visible), `/`, and `enter`. In the menu `1-9` goes before its movement hint. An item is ranked by
+ * `?` (details, on Home and Setup), `o`, `esc` (`esc home` or `esc clear`, so the way back to Home stays visible), `/`, `space` (Setup), and `enter`. In the menu `1-9` goes before its movement hint. An item is ranked by
  * its short keys when it has them, because it is dropped only after it has been shortened (`↑↓ jk` in
  * the list and the menu, `↑↓` while searching). A key that is not listed is never dropped before a listed one.
  */
-export const HINT_DROP_ORDER: readonly string[] = ["r", "s", "a", "1-9", "↑↓ jk", "↑↓", "o", "esc", "/", "enter", "q", "ctrl+c"];
+export const HINT_DROP_ORDER: readonly string[] = ["r", "s", "a", "1-9", "↑↓ jk", "↑↓", "?", "o", "esc", "/", "space", "enter", "q", "ctrl+c"];
 
 const MOVE_LIST: HintItem = { keys: "↑↓ jk pgup pgdn g/G", shortKeys: "↑↓ jk", label: "move" };
 /** While searching letters are text, so only the arrows and the page keys move the selection. */
@@ -78,7 +78,24 @@ export function homeHintItems(active: boolean): HintItem[] {
   return [
     { keys: "enter", label: "open" },
     { keys: "r", label: "sync" },
+    { keys: "?", label: "details" },
     { keys: "↑↓ jk", label: "move" },
+    { keys: "q", label: "quit" },
+  ];
+}
+
+/**
+ * The hints of the Setup screen. On the first start there is nowhere to go back to, so Escape is not listed and `q` quits without saving.
+ * From Home (`first` false) Escape goes back without saving, and `q` still quits. While the shell is busy (the save runs) only `ctrl+c quit` works.
+ */
+export function setupHintItems(active: boolean, first: boolean): HintItem[] {
+  if (!active) return [{ keys: "ctrl+c", label: "quit" }];
+  return [
+    { keys: "space", label: "toggle" },
+    { keys: "?", label: "details" },
+    { keys: "enter", label: "save" },
+    { keys: "↑↓ jk", label: "move" },
+    ...(first ? [] : [{ keys: "esc", label: "back" }]),
     { keys: "q", label: "quit" },
   ];
 }

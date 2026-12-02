@@ -75,7 +75,7 @@ export function registerSessions(program: Command, deps: SessionsDeps = {}): voi
     }));
 
   program.command("list")
-    .description("List catalog entries; excludes archived entries unless --all is set. Syncs discovered sessions first when consent is granted and sync mode is auto.")
+    .description("List catalog entries; excludes archived entries unless --all is set. Syncs discovered sessions first when the setup is saved and sync mode is auto.")
     .option("--search <text>", "case-insensitive metadata substring")
     .option("--provider <provider>", PROVIDER_HELP)
     .option("--project <dir>", "existing project directory, relative to invocation directory")

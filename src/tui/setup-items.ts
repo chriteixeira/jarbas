@@ -1,0 +1,144 @@
+import type { Provider } from "../catalog/catalog.js";
+import { providerSchema } from "../catalog/catalog.js";
+import { FEATURES } from "../config/setup.js";
+import type { Feature } from "../config/setup.js";
+import type { ItemTexts } from "./description.js";
+
+/** One line of the Setup screen's two lists: a CLI to use, or a feature to turn on. The texts are data next to the item. */
+export type SetupItem =
+  | { kind: "cli"; provider: Provider; label: string; texts: ItemTexts }
+  | { kind: "feature"; feature: Feature; label: string; texts: ItemTexts };
+
+/**
+ * The welcome block of the first start: the title line, then (after a blank line) three lines about what Mirante keeps. Each claim is true to the code:
+ * the catalog keeps session metadata only (ID, project path, title, times, branch, file size), the MCP reader returns only names and types and nothing
+ * of it is stored, and the titles come from the CLIs (they can reflect what was discussed), so the text says so instead of claiming no conversation text.
+ */
+export function welcomeLines(): readonly string[] {
+  return [SETUP_TEXTS.welcomeTitle, SETUP_TEXTS.welcomeChoose, SETUP_TEXTS.welcomeKeeps, SETUP_TEXTS.welcomeNever];
+}
+
+/** The fixed words of the Setup screen. Each is at most 78 characters (`status-texts.test.ts`). */
+export const SETUP_TEXTS = {
+  titleFirst: "Set up Mirante",
+  titleSettings: "Settings",
+  welcomeTitle: "Welcome to Mirante.",
+  welcomeChoose: "Before you start, choose what Mirante may read.",
+  welcomeKeeps: "It keeps only session metadata, and only shows MCP server names and types.",
+  welcomeNever: "It never copies conversations, secrets, or tokens. Titles come from each CLI.",
+  clis: "CLIs",
+  features: "Features",
+  notFound: "(not found)",
+  saveFailed: "The setup could not be saved: the config file could not be used.",
+} as const;
+
+const CLI_LABELS: Record<Provider, string> = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode" };
+
+const CLI_TEXTS: Record<Provider, ItemTexts> = {
+  "claude-code": {
+    short: "Lists your Claude Code sessions and runs `claude --version` at start.",
+    details: [
+      "Mirante calls the official Claude Agent SDK listing function (listSessions).",
+      "To build its metadata, that function may read the beginning and end of your",
+      "Claude Code conversation files.",
+      "",
+      "Mirante saves metadata only: session ID, project path, title, times, git",
+      "branch, and session file size. The title comes from Claude Code. It is the",
+      "one you set with /rename or one that Claude generated from the conversation,",
+      "so it can reflect what was discussed. A title that repeats the first prompt",
+      "is dropped. Mirante does not copy transcripts or other conversation content.",
+      "",
+      "The Home screen starts the local `claude` program once with --version each",
+      "time Mirante starts and when you press r, to show its version. Opening a",
+      "session in this CLI always starts it, whatever this box says.",
+    ],
+  },
+  codex: {
+    short: "Lists Codex sessions. Starting Codex may update its own files in ~/.codex.",
+    details: [
+      "Mirante starts the local `codex` program in its app-server mode with plugins",
+      "switched off. It asks Codex for its session index and does not read",
+      "conversation files itself. No prompt is sent and no model is called. Codex",
+      "may update its own housekeeping files in ~/.codex when it is started.",
+      "",
+      "Mirante saves metadata only: session ID, project path, title, times, and git",
+      "branch. It never saves the preview. The title comes from Codex, and a title",
+      "that repeats the first prompt is dropped. Archived Codex sessions are not",
+      "imported.",
+      "",
+      "The Home screen starts `codex` once with --version each time Mirante starts",
+      "and when you press r, to show its version. Opening a session in this CLI",
+      "always starts it, whatever this box says.",
+    ],
+  },
+  opencode: {
+    short: "Lists OpenCode sessions. Starting it may upgrade its database to 2.x.",
+    details: [
+      "Experimental: Mirante has only been tested against a fake OpenCode, not a",
+      "real one yet.",
+      "",
+      "Mirante starts the local `opencode` program, first once with --version to",
+      "check that it is version 2 or newer (any `opencode` found on your PATH is",
+      "started for this check). If it is, Mirante starts it again with",
+      "--standalone, so OpenCode uses a private server that ends with the command",
+      "and never starts its background service. That server listens on a local port",
+      "behind a password for the length of one command. Mirante itself opens no",
+      "port. It asks OpenCode for its session list and does not read conversation",
+      "files itself. No prompt is sent and no model is called. OpenCode may create",
+      "or update its own database and log files when it starts. If you have only",
+      "used OpenCode 1.x before, this can upgrade its database to the 2.x format.",
+      "",
+      "Mirante saves metadata only: session ID, project path, title, and times. The",
+      "title comes from OpenCode. It can be generated from the conversation, so it",
+      "can reflect what was discussed. Mirante cannot compare it with the first",
+      "prompt, so it cannot drop a title that repeats it. Sessions from every",
+      "OpenCode client (the terminal, run, ACP, SDK) are included. Archived",
+      "sessions and child (subagent) sessions are not imported.",
+      "",
+      "The Home screen starts `opencode` once with --version each time Mirante",
+      "starts and when you press r, to show its version. Opening an OpenCode",
+      "session runs the same two steps first, to check that OpenCode still has it,",
+      "whatever this box says.",
+    ],
+  },
+};
+
+const FEATURE_LABELS: Record<Feature, string> = { sync: "Sync sessions", mcp: "Read MCP servers" };
+
+const FEATURE_TEXTS: Record<Feature, ItemTexts> = {
+  sync: {
+    short: "Finds the sessions of the checked CLIs and saves their metadata only.",
+    details: [
+      "Mirante finds your existing sessions so that you do not have to add them by",
+      "hand. It lists the sessions of every checked CLI at start (in automatic sync",
+      "mode) and when you press r, and adds them to its catalog. A CLI that is not",
+      "checked is never started or read for this. A CLI that is not found is",
+      "skipped until you install it.",
+      "",
+      "Mirante saves metadata only (see each CLI for the fields). It never copies",
+      "transcripts or other conversation content. Unchecking this stops future",
+      "syncs. It does not delete catalog entries.",
+      "",
+      "By default the catalog is ~/.mirante/catalog.json and your choices are in",
+      "~/.mirante/config.json.",
+    ],
+  },
+  mcp: {
+    short: "Reads ~/.claude.json and ~/.codex/config.toml: names and types only.",
+    details: [
+      "Shows the MCP servers of Claude Code and Codex on the MCP servers screen.",
+      "Mirante reads ~/.claude.json and ~/.codex/config.toml each time that screen",
+      "opens, and only for a CLI that is checked. CLAUDE_CONFIG_DIR and CODEX_HOME",
+      "move those files.",
+      "",
+      "It takes only server names and types. It never shows or stores commands,",
+      "URLs, or secrets, and never changes those files.",
+    ],
+  },
+};
+
+/** The Setup screen's items: first the CLIs in the order of the CLI table, then the features. Focus moves through both as one list. */
+export const SETUP_ITEMS: readonly SetupItem[] = [
+  ...providerSchema.options.map((provider): SetupItem => ({ kind: "cli", provider, label: CLI_LABELS[provider], texts: CLI_TEXTS[provider] })),
+  ...FEATURES.map((feature): SetupItem => ({ kind: "feature", feature, label: FEATURE_LABELS[feature], texts: FEATURE_TEXTS[feature] })),
+];

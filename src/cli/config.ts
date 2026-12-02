@@ -3,8 +3,9 @@ import { Argument } from "commander";
 import type { Command } from "commander";
 import { projectPathSchema, providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
-import { setConsent, setInventoryConsent } from "../config/config.js";
 import type { DiscoveryConfig } from "../config/config.js";
+import { FEATURES, withCli, withFeature } from "../config/setup.js";
+import type { Feature } from "../config/setup.js";
 import { canonicalIfExists } from "../storage/paths.js";
 import { errorMessage } from "./context.js";
 import type { CliContext } from "./context.js";
@@ -31,19 +32,19 @@ async function setFilter(context: CliContext, command: Command, filter: Filter, 
   context.write(`${filter}: ${JSON.stringify(config.discovery[filter])}\n`);
 }
 
-/** Deletes the discovered entries of `providers`, after consent was revoked. If that fails, the error says what stayed as it was. */
+/** Deletes the discovered entries of `providers`, after the CLI was switched off. If that fails, the error says what stayed as it was. */
 async function purge(context: CliContext, command: Command, providers: readonly Provider[]): Promise<void> {
   let removed: number;
   try {
     removed = await context.catalog(command).removeDiscovered(providers);
   } catch (error) {
-    throw new Error(`Consent was revoked, but the purge failed and the catalog entries were kept: ${errorMessage(error)}`, { cause: error });
+    throw new Error(`The CLI was switched off, but the purge failed and the catalog entries were kept: ${errorMessage(error)}`, { cause: error });
   }
   context.write(`Purged ${removed} discovered catalog ${removed === 1 ? "entry" : "entries"}.\n`);
 }
 
 export function registerConfig(program: Command, context: CliContext): void {
-  const config = program.command("config").description("Show or change discovery settings in the config file.");
+  const config = program.command("config").description("Show or change the setup (which CLIs and features Mirante may use) and the discovery settings in the config file.");
 
   config.command("show").description("Print the effective config as JSON. Does not create the file.")
     .action(context.action(async (_opts: unknown, command: Command) => {
@@ -70,24 +71,30 @@ export function registerConfig(program: Command, context: CliContext): void {
       }));
   }
 
-  config.command("consent").description("Grant or revoke consent to read a provider's session metadata. Without a provider it applies to all. The MCP servers screen's config file reads have their own answer: see inventory-consent.")
-    .addArgument(new Argument("<action>").choices(["grant", "revoke"]))
-    .addArgument(new Argument("[provider]").choices(providerSchema.options))
-    .option("--purge", "with revoke: also delete the catalog entries that discovery added for the provider (for all providers when none is named); entries added with `mirante add` are kept")
-    .action(context.action(async (action: string, provider: Provider | undefined, opts: { purge?: boolean }, command: Command) => {
-      if (opts.purge && action !== "revoke") throw new Error("--purge only works with revoke");
-      const consent = action === "grant" ? "granted" : "declined";
-      const providers = provider !== undefined ? [provider] : providerSchema.options;
-      await context.config(command).update((discovery, now) => providers.map((item) => setConsent(discovery, item, consent, now)).includes(true));
-      for (const item of providers) context.write(`${item} consent: ${consent}\n`);
-      if (opts.purge) await purge(context, command, providers);
+  config.command("cli").description("Check (on) or uncheck (off) a CLI in the setup, the same choice as the Setup screen. The first such command saves the setup with only what it names. Nothing is started and nothing is written to the CLI's files.")
+    .addArgument(new Argument("<name>").choices(providerSchema.options))
+    .addArgument(new Argument("<state>").choices(["on", "off"]))
+    .option("--purge", "with off: also delete the catalog entries that discovery added for the CLI; entries added with `mirante add` are kept")
+    .action(context.action(async (name: Provider, state: "on" | "off", opts: { purge?: boolean }, command: Command) => {
+      if (opts.purge && state !== "off") throw new Error("--purge only works with off");
+      await context.config(command).updateConfig((current, now) => {
+        const next = withCli(current.setup, name, state === "on", now);
+        if (next) current.setup = next;
+        return next !== undefined;
+      });
+      context.write(`${name}: ${state}\n`);
+      if (opts.purge) await purge(context, command, [name]);
     }));
 
-  config.command("inventory-consent").description("Grant or revoke consent to read the MCP config files of Claude Code and Codex for the MCP servers screen. One answer for both. Nothing is written to those files.")
-    .addArgument(new Argument("<action>").choices(["grant", "revoke"]))
-    .action(context.action(async (action: string, _opts: unknown, command: Command) => {
-      const consent = action === "grant" ? "granted" : "declined";
-      await context.config(command).updateConfig((current, now) => setInventoryConsent(current, consent, now));
-      context.write(`inventory consent: ${consent}\n`);
+  config.command("feature").description("Check (on) or uncheck (off) a feature in the setup: sync (Sync sessions) or mcp (Read MCP servers). The first such command saves the setup with only what it names.")
+    .addArgument(new Argument("<name>").choices(FEATURES))
+    .addArgument(new Argument("<state>").choices(["on", "off"]))
+    .action(context.action(async (name: Feature, state: "on" | "off", _opts: unknown, command: Command) => {
+      await context.config(command).updateConfig((current, now) => {
+        const next = withFeature(current.setup, name, state === "on", now);
+        if (next) current.setup = next;
+        return next !== undefined;
+      });
+      context.write(`${name}: ${state}\n`);
     }));
 }

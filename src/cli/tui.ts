@@ -2,13 +2,14 @@ import { homedir } from "node:os";
 import type { Command } from "commander";
 import { canonicalProject } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
-import { consentOf, inventoryConsentOf } from "../config/config.js";
+import { allowedProviders, savedSetup } from "../config/setup.js";
+import type { SetupChoice } from "../config/setup.js";
 import { readConfigFile } from "../inventory/config-file.js";
 import { runVersionCheck } from "../inventory/check.js";
-import { readMcpServers } from "../inventory/mcp-read.js";
+import { MCP_PROVIDERS, readMcpServers } from "../inventory/mcp-read.js";
 import { INVENTORY_PROVIDERS, createMcpProbe, createVersionProbe } from "../inventory/probe.js";
 import type { InventoryProbe } from "../inventory/probe.js";
-import { DETECT_TIMEOUT_MS, createOpener, createPreparer, describeOutcome, exitCodeFor, runGuarded } from "../launch/open.js";
+import { DETECT_TIMEOUT_MS, createOpener, createPreparer, describeOutcome, exitCodeFor, findCli, runGuarded } from "../launch/open.js";
 import type { LauncherDeps } from "../launch/open.js";
 import { OSASCRIPT_PATH, createItermOpener, itermAvailability } from "../launch/iterm.js";
 import type { ItermAvailability } from "../launch/iterm.js";
@@ -27,8 +28,8 @@ import type { CliContext } from "./context.js";
 import { runSync } from "./sync.js";
 
 export const NOT_A_TERMINAL = "mirante tui needs an interactive terminal";
-/** The no-consent hint inside the TUI. `tui` has no --no-sync, so unlike the `list` hint it does not mention it. */
-export const TUI_HINT = "Discovery is off until you consent. Quit and run `mirante sync` to enable it.";
+/** The not-set-up hint inside the TUI (a sync that finds the setup unsaved). `tui` has no --no-sync, so unlike the `list` hint it does not mention it. */
+export const TUI_HINT = "Mirante is not set up. Open Settings on Home to choose what it may do.";
 
 /** Fixed texts for the scope options. They never carry the path the user typed. */
 export const SCOPE_CONFLICT = "--global and --path cannot be used together";
@@ -67,35 +68,52 @@ async function detectIterm(context: CliContext): Promise<{ iterm: ItermAvailabil
 }
 
 /**
- * The version checks, started when the screen starts (Home) and again on `r`. A provider's discovery consent, read from the config
- * every time they run, allows its `--version` check, so a grant or revoke made since the start is honoured. A config that cannot be
- * read means no consent: nothing is started. They read no MCP config file.
+ * The version checks, started when the setup is saved (at once when it was saved before) and again on `r`. The setup, read from the config
+ * every time they run, allows a program's `--version` check when its CLI is checked, so a change made since the start is honoured. A config
+ * that cannot be read allows nothing: no program is started. They read no MCP config file.
  */
 function createVersions(context: CliContext, command: Command): InventoryProbe {
   return createVersionProbe({
     listers: context.listers,
     detectTimeoutMs: context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS,
-    granted: async () => {
-      const { discovery } = await context.config(command).read();
-      return new Set<Provider>(INVENTORY_PROVIDERS.filter((provider) => consentOf(discovery, provider) === "granted"));
-    },
+    allowed: async () => new Set(allowedProviders((await context.config(command).read()).setup, "version", INVENTORY_PROVIDERS)),
     checkVersion: (program, signal) => runVersionCheck(program, { spawnProcess: context.deps.versionSpawn, signal }),
   });
 }
 
 /**
- * The MCP servers read, started every time the MCP servers area opens and never on Home. The one inventory consent, read from the config
- * every time, allows reading the two MCP config files. A config that cannot be read means no consent: no file is opened.
+ * The MCP servers read, started every time the MCP servers area opens and never on Home. The setup, read from the config every time, allows
+ * a CLI's file when the CLI and Read MCP servers are both checked. A config that cannot be read allows nothing: no file is opened.
  */
 function createMcp(context: CliContext, command: Command, home: string): InventoryProbe {
   return createMcpProbe({
-    mcpAllowed: async () => inventoryConsentOf(await context.config(command).read()) === "granted",
-    readMcp: () => readMcpServers({ home, env: context.env, read: context.deps.readConfigFile ?? readConfigFile }),
+    allowed: async () => new Set(allowedProviders((await context.config(command).read()).setup, "mcp", MCP_PROVIDERS)),
+    readMcp: (allowed) => readMcpServers({ home, env: context.env, read: context.deps.readConfigFile ?? readConfigFile, allowed }),
   });
 }
 
+/** The CLIs found on PATH, for the Setup screen's `(not found)` and its defaults. Nothing is started: this is the lister's `detect()`. */
+async function detectInstalled(context: CliContext): Promise<Set<Provider>> {
+  const timeoutMs = context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS;
+  const found = await Promise.all(context.listers.map(async (lister) => (await findCli(lister, timeoutMs)) !== undefined ? lister.provider : undefined));
+  return new Set(found.filter((provider): provider is Provider => provider !== undefined));
+}
+
+/** What the config says about the setup: a saved choice, none saved yet, or a config that cannot be read. */
+type SavedSetup = { state: "saved"; choice: SetupChoice } | { state: "none" } | { state: "unreadable" };
+
+async function readSavedSetup(context: CliContext, command: Command): Promise<SavedSetup> {
+  try {
+    const { setup } = await context.config(command).read();
+    return setup.saved ? { state: "saved", choice: { clis: setup.clis, features: setup.features } } : { state: "none" };
+  } catch {
+    return { state: "unreadable" };
+  }
+}
+
 /**
- * `mirante tui`, also what bare `mirante` runs on a terminal: syncs the same way `list` does, then
+ * `mirante tui`, also what bare `mirante` runs on a terminal: on the first start (no saved setup) it shows the Setup screen and runs nothing
+ * until the user saves; after that it syncs the same way `list` does and
  * shows Home (what is installed, the sync, and the areas) until the user quits. Its Sessions area shows the sessions of the folder it was started
  * in and everything below it, `--path` picks another folder, `--global` the whole machine. The sync is global either way. Sync notices go to the status line, never to stderr,
  * because the screen owns the terminal. When the user opens a session with "quit Mirante after", the
@@ -110,7 +128,7 @@ export function registerTui(program: Command, context: CliContext): void {
       if (opts.global && opts.path !== undefined) throw new Error(SCOPE_CONFLICT);
       if (!context.isTerminal()) throw new Error(NOT_A_TERMINAL);
       const scope = await resolveScope(context, opts);
-      // The start-up sync obeys the sync mode. `r` is an explicit request, so it syncs in manual mode too.
+      // The start-up sync and the one after a save obey the sync mode. `r` is an explicit request, so it syncs in manual mode too.
       const load = async (explicit: boolean): Promise<TuiData> => {
         const { notices, kind } = await runSync(context, command, TUI_HINT, { explicit, statusLine: true });
         const sync: SyncOutcome = kind === "ran" ? { kind: "finished", at: (context.deps.now?.() ?? new Date()).toISOString() } : { kind };
@@ -122,8 +140,17 @@ export function registerTui(program: Command, context: CliContext): void {
       const home = context.deps.home ?? homedir();
       const tmux = await detectTmux(context.env, () => detectCli(TMUX_PROGRAM, { env: context.env }), context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS);
       const { iterm, selfWords } = await detectIterm(context);
+      // Nothing runs before the first save: without a saved setup there is no sync, and the Setup screen is the first screen. A config that
+      // cannot be read goes through the sync, which reports it as its fixed status text, and starts on the Setup screen too.
+      const saved = await readSavedSetup(context, command);
+      const setup = saved.state === "saved" ? saved.choice : undefined;
+      const initial: TuiData = saved.state === "none" ? { notices: [], sync: { kind: "nothing" }, entries: await context.catalog(command).list({ includeArchived: true }) } : await load(false);
+      const installed = await detectInstalled(context);
+      const saveSetup = async (choice: SetupChoice): Promise<void> => {
+        await context.config(command).updateConfig((current, now) => { current.setup = savedSetup(choice, now); return true; });
+      };
       const result = await (context.deps.runTui ?? runTui)({
-        ...(await load(false)), reload: () => load(true), open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
+        ...initial, setup, installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
         versions: createVersions(context, command), mcp: createMcp(context, command, home),
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),

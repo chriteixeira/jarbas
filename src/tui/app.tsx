@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { useApp, useInput, useWindowSize } from "ink";
-import type { CatalogEntry } from "../catalog/catalog.js";
+import type { CatalogEntry, Provider } from "../catalog/catalog.js";
+import { defaultChoice } from "../config/setup.js";
+import type { SetupChoice } from "../config/setup.js";
 import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch/open.js";
 import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
 import type { OpenInTmux, TmuxAvailability } from "../launch/tmux.js";
@@ -17,6 +19,8 @@ import type { TuiResult } from "./result.js";
 import { startingView } from "./scope.js";
 import type { ScopeStart } from "./scope.js";
 import { SessionList } from "./session-list.js";
+import { SETUP_TEXTS } from "./setup-items.js";
+import { SetupScreen } from "./setup-screen.js";
 import { syncState } from "./sync-line.js";
 import type { SyncOutcome, SyncState } from "./sync-line.js";
 import { useInventoryProbe } from "./use-inventory-probe.js";
@@ -31,8 +35,20 @@ export interface TuiData {
 }
 
 export interface TuiProps extends TuiData {
-  /** Syncs again and reads the catalog. Never writes to the terminal: its notices come back as data. */
-  reload: () => Promise<TuiData>;
+  /**
+   * Syncs again and reads the catalog. Never writes to the terminal: its notices come back as data. `explicit` is a sync the user asked for (`r`): it
+   * runs in manual sync mode too. The refresh after a save of the setup is not explicit: it obeys the sync mode.
+   */
+  reload: (explicit: boolean) => Promise<TuiData>;
+  /**
+   * The saved setup (the checked CLIs and features), or undefined when none was saved: the app then starts on the Setup screen, and nothing runs
+   * (no version check, no sync, no config read) until the user saves it.
+   */
+  setup: SetupChoice | undefined;
+  /** The CLIs found on PATH when Mirante started (nothing was started to find out). The Setup screen shows `(not found)` for the others and pre-checks the found stable ones. */
+  installed: ReadonlySet<Provider>;
+  /** Saves the setup, which the user confirmed, to the config. Rejects when it cannot be written. */
+  saveSetup: (choice: SetupChoice) => Promise<void>;
   /** Opens one session in its native CLI and returns one status line. */
   open: OpenSession;
   /** Runs the checks of an open without starting anything: for "Here, quit Mirante after", which opens after the screen is gone. */
@@ -72,6 +88,7 @@ export const QUIT_WAIT_MS = 6000;
 export const STATUS = {
   syncing: "Syncing...",
   opening: "Opening...",
+  saving: "Saving...",
   synced: "Sync finished.",
   reloadFailed: "Sync again failed: the catalog could not be read.",
   noNewTab: "No new-tab target is available here.",
@@ -96,7 +113,7 @@ type Screen = "home" | AreaId;
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Mirante.
  */
-export function App({ entries: initialEntries, notices, sync, reload, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, sync, reload, setup, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
@@ -110,14 +127,19 @@ export function App({ entries: initialEntries, notices, sync, reload, open, prep
   const menuRef = useRef<MenuState | undefined>(undefined);
   // The screen shown. Mirante starts on Home. The list and Home stay mounted while another screen is shown (hidden), so the list's search,
   // selection, scope, and archived toggle, and Home's selection, are as they were when the user comes back.
-  const [screen, setScreen] = useState<Screen>("home");
+  // The first start, with no saved setup, is on the Setup screen: Home and the list are mounted and hidden, and nothing has run.
+  const [screen, setScreen] = useState<Screen>(setup === undefined ? "settings" : "home");
   // Set with the screen state, synchronously: a key that arrives in the same tick as the one that switched screens still reaches the
   // handler of the screen that is leaving, and this ref is what tells it to do nothing.
-  const screenRef = useRef<Screen>("home");
+  const screenRef = useRef<Screen>(setup === undefined ? "settings" : "home");
+  // The saved choice. Undefined until the first save: the Setup screen then says so, and starts from the defaults.
+  const [saved, setSaved] = useState(setup);
+  // The failure text of a save that did not work, shown on the Setup screen.
+  const [setupNotice, setSetupNotice] = useState<string | undefined>(undefined);
   // What the sync line on Home says.
   const [syncing, setSyncing] = useState<SyncState>(() => syncState(sync, notices));
   // The version checks (from the first paint, again on `r` at Home) and the MCP read (when its area opens). See `useInventoryProbe`.
-  const probe = useInventoryProbe(versions, mcp);
+  const probe = useInventoryProbe(versions, mcp, setup !== undefined);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
   // Set and checked synchronously by open and sync. `active` only changes after a render, so two
@@ -151,6 +173,7 @@ export function App({ entries: initialEntries, notices, sync, reload, open, prep
     if (from === next) return;
     screenRef.current = next;
     setScreen(next);
+    if (next === "settings") setSetupNotice(undefined);
     if (next === "mcp") probe.openMcp();
     else if (from === "mcp") probe.closeMcp();
   }
@@ -246,11 +269,12 @@ export function App({ entries: initialEntries, notices, sync, reload, open, prep
     else setStatus(STATUS.noNewTab);
   }
 
-  async function reloadAndShow(rerunVersions: boolean): Promise<void> {
+  async function reloadAndShow(rerunVersions: boolean, explicit: boolean): Promise<void> {
     try {
-      const data = await reload();
+      const data = await reload(explicit);
       setEntries(data.entries);
-      setStatus(data.notices.length > 0 ? joinNotices(data.notices) : STATUS.synced);
+      // A refresh that is not explicit (after a save) says so only when a sync ran.
+      setStatus(data.notices.length > 0 ? joinNotices(data.notices) : explicit || data.sync?.kind === "finished" ? STATUS.synced : "");
       setSyncing(syncState(data.sync, data.notices));
     } catch {
       setStatus(STATUS.reloadFailed);
@@ -275,7 +299,39 @@ export function App({ entries: initialEntries, notices, sync, reload, open, prep
     setBusy(STATUS.syncing);
     setSyncing({ kind: "running" });
     probe.abortVersions(rerunVersions ? "checking" : "unknown");
-    reloading.current = reloadAndShow(rerunVersions);
+    reloading.current = reloadAndShow(rerunVersions, true);
+  }
+
+  /**
+   * Enter on the Setup screen: saves, goes to Home, and refreshes it under the new choices (the version checks, and a sync that obeys the sync mode).
+   * Busy from the first moment (`working` is set in the same tick, so a second Enter does nothing, and Home takes no key until the refresh has
+   * ended). A save that fails leaves the screen as it is with a fixed failure text. Quit waits for it like it waits for a reload.
+   */
+  function save(choice: SetupChoice): void {
+    if (working.current) return;
+    working.current = true;
+    setBusy(STATUS.saving);
+    setSetupNotice(undefined);
+    reloading.current = saveAndShow(choice);
+  }
+
+  async function saveAndShow(choice: SetupChoice): Promise<void> {
+    try {
+      await saveSetup(choice);
+    } catch {
+      working.current = false;
+      reloading.current = undefined;
+      setBusy(undefined);
+      setSetupNotice(SETUP_TEXTS.saveFailed);
+      return;
+    }
+    if (quitting.current) return;
+    setSaved(choice);
+    setSyncing({ kind: "running" });
+    probe.abortVersions("checking");
+    goTo("home");
+    setBusy(STATUS.syncing);
+    await reloadAndShow(true, false);
   }
 
   return (
@@ -314,6 +370,14 @@ export function App({ entries: initialEntries, notices, sync, reload, open, prep
         onReload={() => { if (!blocked()) resync(false); }}
         onQuit={() => { if (!menuRef.current) quit(); }}
       />
+      {screen === "settings" && (
+        <SetupScreen
+          initial={saved ?? defaultChoice(installed)} installed={installed} first={saved === undefined}
+          height={height ?? rows} width={width ?? columns} active={busy === undefined} notice={setupNotice}
+          blocked={() => screenRef.current !== "settings" || working.current}
+          onSave={save} onLeave={() => { goTo("home"); }} onQuit={quit}
+        />
+      )}
       {screen === "mcp" && (
         <McpScreen view={mcpView(probe.state.mcp)} height={height ?? rows} width={width ?? columns} blocked={() => screenRef.current !== "mcp"} onClose={() => { goTo("home"); }} onQuit={quit} />
       )}

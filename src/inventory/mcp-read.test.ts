@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import type { Provider } from "../catalog/catalog.js";
 import type { FileRead, ReadConfigFile } from "./config-file.js";
 import { CLAUDE_MAX_BYTES, CODEX_MAX_BYTES, mcpLocations, readMcpServers } from "./mcp-read.js";
 
 const HOME = "/fake/home";
+const BOTH = new Set<Provider>(["claude-code", "codex"]);
 
 describe("mcpLocations", () => {
   it.each([
@@ -26,11 +28,23 @@ describe("readMcpServers", () => {
 
   it("opens only the two config files, each with its own size cap", async () => {
     const { read, opened } = fake({});
-    await readMcpServers({ home: HOME, env: { CLAUDE_CONFIG_DIR: "/c/claude" }, read });
+    await readMcpServers({ home: HOME, env: { CLAUDE_CONFIG_DIR: "/c/claude" }, read, allowed: BOTH });
     expect(opened()).toEqual(["/c/claude/.claude.json", "/fake/home/.codex/config.toml"]);
     expect(read).toHaveBeenCalledWith("/c/claude/.claude.json", CLAUDE_MAX_BYTES);
     expect(read).toHaveBeenCalledWith("/fake/home/.codex/config.toml", CODEX_MAX_BYTES);
     expect([CLAUDE_MAX_BYTES, CODEX_MAX_BYTES]).toEqual([32 * 1024 * 1024, 1024 * 1024]);
+  });
+
+  it("opens only the file of a provider that is allowed: the other is `off` and never touched, whichever it is", async () => {
+    for (const [allowed, off, opened] of [["claude-code", "codex", "/fake/home/.claude.json"], ["codex", "claude", "/fake/home/.codex/config.toml"]] as const) {
+      const { read, opened: files } = fake({});
+      const result = await readMcpServers({ home: HOME, env: {}, read, allowed: new Set([allowed]) });
+      expect(files(), allowed).toEqual([opened]);
+      expect(result[off], allowed).toEqual({ state: "off" });
+    }
+    const { read } = fake({});
+    expect(await readMcpServers({ home: HOME, env: {}, read, allowed: new Set<Provider>(["opencode"]) })).toEqual({ claude: { state: "off" }, codex: { state: "off" } });
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("returns the servers of each file, parsed by the file's own reader", async () => {
@@ -38,7 +52,7 @@ describe("readMcpServers", () => {
       "/fake/home/.claude.json": { state: "text", text: JSON.stringify({ mcpServers: { files: { command: "c" } } }) },
       "/fake/home/.codex/config.toml": { state: "text", text: '[mcp_servers.docs]\nurl = "u"\nenabled = false\n' },
     });
-    expect(await readMcpServers({ home: HOME, env: {}, read })).toEqual({
+    expect(await readMcpServers({ home: HOME, env: {}, read, allowed: BOTH })).toEqual({
       claude: { state: "servers", servers: [{ provider: "claude-code", name: "files", type: "stdio", disabled: false }] },
       codex: { state: "servers", servers: [{ provider: "codex", name: "docs", type: "http", disabled: true }] },
     });
@@ -46,7 +60,7 @@ describe("readMcpServers", () => {
 
   it("says `no-file` for a missing file and `unreadable` for everything else, one file at a time", async () => {
     const { read } = fake({ "/fake/home/.codex/config.toml": { state: "unreadable" } });
-    expect(await readMcpServers({ home: HOME, env: {}, read })).toEqual({ claude: { state: "no-file" }, codex: { state: "unreadable" } });
+    expect(await readMcpServers({ home: HOME, env: {}, read, allowed: BOTH })).toEqual({ claude: { state: "no-file" }, codex: { state: "unreadable" } });
   });
 
   it.each([["a file that does not parse", { state: "text", text: "{ not json" } as const], ["a read that throws, with the path in its message", undefined]])("says `unreadable`, with nothing of the failure, for %s", async (_name, outcome) => {
@@ -54,7 +68,7 @@ describe("readMcpServers", () => {
       if (outcome === undefined) throw new Error(`EACCES ${file}`);
       return outcome;
     });
-    const result = await readMcpServers({ home: HOME, env: {}, read });
+    const result = await readMcpServers({ home: HOME, env: {}, read, allowed: BOTH });
     expect(result).toEqual({ claude: { state: "unreadable" }, codex: { state: "unreadable" } });
     expect(JSON.stringify(result)).not.toContain("/fake/home");
   });
