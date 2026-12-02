@@ -4,7 +4,7 @@ import type { CatalogEntry } from "../catalog/catalog.js";
 import { runGuarded } from "../launch/open.js";
 import type { LauncherDeps, OpenSession, PrepareOpen } from "../launch/open.js";
 import type { ChildOutcome } from "../launch/spawn.js";
-import { CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, entry, press, pressUntil, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
+import { CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, enterArea, entry, press, pressUntil, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import { CLAUDE, OUTSIDE, NOT_ITERM, INSIDE, opener, draw } from "../../test/app-fixtures.js";
 import { App } from "./app.js";
 import type { TuiProps } from "./app.js";
@@ -23,7 +23,7 @@ function drawMenu(props: Partial<TuiProps> = {}) {
 
 describe("App Open in menu", () => {
   it("opens on o in place of the Details box, with the six targets, the first selected, and the menu's keys in the hints", async () => {
-    const view = drawMenu();
+    const view = await drawMenu();
     expect(view.frame()).toContain("╭─ Details");
     await press(view.stdin, "o");
     await vi.waitFor(() => {
@@ -43,7 +43,7 @@ describe("App Open in menu", () => {
   const menuLine = (selected: boolean, text: string, shortcut = ""): string => `│ ${selected ? ">" : " "} ${text}${" ".repeat(76 - 2 - text.length - shortcut.length)}${shortcut} │`;
 
   it("draws the menu at 80x24 outside tmux and iTerm2 as a titled rounded box, the tmux and iTerm2 targets with their reason, ctrl+enter on its row", async () => {
-    const view = drawMenu();
+    const view = await drawMenu();
     await press(view.stdin, "o");
     await vi.waitFor(() => {
       const lines = view.frame().split("\n");
@@ -64,7 +64,7 @@ describe("App Open in menu", () => {
   });
 
   it("draws the menu at 80x24 inside tmux with the tmux targets available and shift+enter on the tmux window", async () => {
-    const view = drawMenu({ tmux: INSIDE });
+    const view = await drawMenu({ tmux: INSIDE });
     await press(view.stdin, "o");
     await vi.waitFor(() => {
       const lines = view.frame().split("\n");
@@ -85,7 +85,7 @@ describe("App Open in menu", () => {
   });
 
   it("shows tmux not found as the reason when tmux is missing", async () => {
-    const view = drawMenu({ tmux: { available: false, reason: "tmux not found" } });
+    const view = await drawMenu({ tmux: { available: false, reason: "tmux not found" } });
     await press(view.stdin, "o");
     await vi.waitFor(() => {
       expect(view.frame()).toContain("3 New tmux window (tmux not found)");
@@ -94,14 +94,14 @@ describe("App Open in menu", () => {
   });
 
   it("does nothing on o when there is no session", async () => {
-    const view = draw({ entries: [], height: 24 });
+    const view = await draw({ entries: [], height: 24 });
     await press(view.stdin, "o", "j");
     await vi.waitFor(() => { expect(view.frame()).toContain("Details"); });
     expect(view.frame()).not.toContain("Open in");
   });
 
   it("turns the list's keys off while open: j, /, r, g, and a change nothing in the list", async () => {
-    const view = drawMenu();
+    const view = await drawMenu();
     await press(view.stdin, "o", "/", "r", "a", "G");
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
     expect(view.selected()).toContain("Alpha");
@@ -116,7 +116,7 @@ describe("App Open in menu", () => {
   ])("closes on %s without opening anything or quitting Mirante", async (_name, key) => {
     const real = opener();
     const open = vi.fn(real.open);
-    const view = drawMenu({ open, prepare: real.prepare });
+    const view = await drawMenu({ open, prepare: real.prepare });
     await press(view.stdin, "o");
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
     await press(view.stdin, key);
@@ -136,7 +136,7 @@ describe("App Open in menu", () => {
   });
 
   it("quits on Ctrl+C from the menu", async () => {
-    const view = drawMenu();
+    const view = await drawMenu();
     await press(view.stdin, "o");
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
     expect(view.stdin.listenerCount("readable")).toBeGreaterThan(0);
@@ -145,7 +145,7 @@ describe("App Open in menu", () => {
   });
 
   it("ignores o and q arriving in the same tick: the menu opens and Mirante is still running", async () => {
-    const view = drawMenu();
+    const view = await drawMenu();
     view.stdin.write("o");
     view.stdin.write("q");
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
@@ -155,7 +155,7 @@ describe("App Open in menu", () => {
   });
 
   it("does not let the list's own keys act when they arrive in the same tick as o", async () => {
-    const view = drawMenu();
+    const view = await drawMenu();
     // One ordered write: the list has not drawn the menu yet when `a`, `j`, `s`, and `/` come.
     for (const key of ["o", "a", "j", "s", "/"]) view.stdin.write(key);
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
@@ -170,7 +170,7 @@ describe("App Open in menu", () => {
   it("does not open the session when Enter arrives in the same tick as o", async () => {
     const real = opener();
     const open = vi.fn(real.open);
-    const view = drawMenu({ open, prepare: real.prepare });
+    const view = await drawMenu({ open, prepare: real.prepare });
     view.stdin.write("o");
     view.stdin.write(ENTER);
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
@@ -183,7 +183,7 @@ describe("App Open in menu", () => {
   it("confirms Here, return to Mirante after like Enter in the list: the same opener, the list back with its status", async () => {
     const real = opener();
     const open = vi.fn(real.open);
-    const view = drawMenu({ open, prepare: real.prepare });
+    const view = await drawMenu({ open, prepare: real.prepare });
     await press(view.stdin, "j", "o", ENTER);
     await vi.waitFor(() => {
       expect(real.spawn).toHaveBeenCalledExactlyOnceWith({ command: CLAUDE, args: ["--resume", expect.any(String)], cwd: "/work/app" });
@@ -198,7 +198,7 @@ describe("App Open in menu", () => {
   it("opens once when Enter arrives twice in the same tick in the menu", async () => {
     const real = opener();
     const open = vi.fn(real.open);
-    const view = drawMenu({ open, prepare: real.prepare });
+    const view = await drawMenu({ open, prepare: real.prepare });
     await press(view.stdin, "o");
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
     view.stdin.write(ENTER);
@@ -213,7 +213,7 @@ describe("App Open in menu", () => {
   ])("picks the item directly with the digit %s", async (digit, _label, expected) => {
     const open = vi.fn<OpenSession>(async () => "claude exited with code 0.");
     const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "no" }));
-    const view = drawMenu({ open, prepare });
+    const view = await drawMenu({ open, prepare });
     await press(view.stdin, "o", digit);
     await vi.waitFor(() => {
       if (expected === "open") expect(open).toHaveBeenCalledOnce();
@@ -225,7 +225,7 @@ describe("App Open in menu", () => {
   it("ignores a digit past the last item and a digit of 0", async () => {
     const open = vi.fn<OpenSession>(async () => "claude exited with code 0.");
     const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "no" }));
-    const view = drawMenu({ open, prepare });
+    const view = await drawMenu({ open, prepare });
     await press(view.stdin, "o", "7", "0", "9");
     await vi.waitFor(() => { expect(menuSelected(view.frame())).toBe("> 1 Here, return to Mirante after"); });
     expect(open).not.toHaveBeenCalled();
@@ -233,7 +233,7 @@ describe("App Open in menu", () => {
   });
 
   it("uses the layout's menu on a short terminal: the menu keeps its six lines and the Details box stays hidden", async () => {
-    const view = drawMenu({ height: 8 });
+    const view = await drawMenu({ height: 8 });
     await press(view.stdin, "o");
     await vi.waitFor(() => {
       const lines = view.frame().split("\n");
@@ -249,11 +249,13 @@ describe("App Open in menu", () => {
 });
 
 /** The app drawn with Ink's real render (no ink-testing-library), so that what it exits with can be read. */
-function drawExiting(props: Partial<TuiProps> = {}) {
+async function drawExiting(props: Partial<TuiProps> = {}) {
   const items = props.entries ?? [entry({ title: "Alpha", nativeSessionId: "alpha-id", projectPath: "/work/alpha" }), entry({ title: "Beta", nativeSessionId: "beta-id", projectPath: "/work/beta" })];
-  const view = renderUntilExit(
-    <App entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })} tmux={OUTSIDE} openTmux={async () => ""} iterm={NOT_ITERM} openIterm={async () => ""} inventory={async () => undefined} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />,
+  const tree = (
+    <App entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })} tmux={OUTSIDE} openTmux={async () => ""} iterm={NOT_ITERM} openIterm={async () => ""} versions={async () => undefined} mcp={async () => undefined} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />
   );
+  const view = renderUntilExit(tree);
+  await enterArea(view, tree);
   let exited: { value: unknown } | undefined;
   const done = view.waitUntilExit().then((value) => { exited = { value }; });
   return { ...view, done, exited: () => exited, running: () => view.stdin.listenerCount("readable") > 0 };
@@ -263,7 +265,7 @@ describe("App Here, quit Mirante after", () => {
   it("leaves Ink with the checked command, and starts nothing itself", async () => {
     const real = opener();
     const prepare = vi.fn(real.prepare);
-    const view = drawExiting({ prepare });
+    const view = await drawExiting({ prepare });
     await press(view.stdin, "j", "o", "j", ENTER);
     await view.done;
     const result = view.exited()?.value;
@@ -278,7 +280,7 @@ describe("App Here, quit Mirante after", () => {
     let readableAtSpawn = -1;
     const spawn = vi.fn((): ChildOutcome => { readableAtSpawn = view.stdin.listenerCount("readable"); return { status: 7, signal: null, failed: false }; });
     const real = opener({ spawn });
-    const view = drawExiting({ prepare: real.prepare });
+    const view = await drawExiting({ prepare: real.prepare });
     await press(view.stdin, "o", "2");
     await view.done;
     const result = view.exited()?.value;
@@ -291,7 +293,7 @@ describe("App Here, quit Mirante after", () => {
   });
 
   it("draws no list after it has left: nothing is written once the exit has settled", async () => {
-    const view = drawExiting({ prepare: opener().prepare });
+    const view = await drawExiting({ prepare: opener().prepare });
     await press(view.stdin, "o", "2");
     await view.done;
     const written = view.frames.length;
@@ -304,7 +306,7 @@ describe("App Here, quit Mirante after", () => {
     ["the session ID reads as an option", {}, { nativeSessionId: "-x" }, "Cannot open: the session ID is not valid."],
   ])("refuses on the status line when %s, and Mirante stays open", async (_label, deps, fields, text) => {
     const real = opener(deps);
-    const view = drawExiting({ prepare: real.prepare, entries: [entry({ title: "Alpha", ...fields })] });
+    const view = await drawExiting({ prepare: real.prepare, entries: [entry({ title: "Alpha", ...fields })] });
     await press(view.stdin, "o", "2");
     await vi.waitFor(() => { expect(view.lastFrame()).toContain(text); });
     expect(view.exited()).toBeUndefined();
@@ -322,7 +324,7 @@ describe("App Here, quit Mirante after", () => {
   it("checks and exits once when Enter arrives twice in the same tick", async () => {
     const real = opener();
     const prepare = vi.fn(real.prepare);
-    const view = drawExiting({ prepare });
+    const view = await drawExiting({ prepare });
     await press(view.stdin, "o", "j");
     await vi.waitFor(() => { expect(menuSelected(view.lastFrame())).toBe("> 2 Here, quit Mirante after"); });
     view.stdin.write(ENTER);
@@ -334,7 +336,7 @@ describe("App Here, quit Mirante after", () => {
 
   it("quits with no result on q, without opening anything", async () => {
     const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "no" }));
-    const view = drawExiting({ prepare });
+    const view = await drawExiting({ prepare });
     await press(view.stdin, "q");
     await view.done;
     expect(view.exited()?.value).toBeUndefined();

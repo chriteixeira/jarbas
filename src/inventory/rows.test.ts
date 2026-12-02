@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { entry } from "../../test/tui-fixtures.js";
 import { MCP_UNREADABLE } from "./mcp-read.js";
-import { NO_PROBE, applyUpdate, failUnsettled, inventoryRows } from "./rows.js";
+import { NO_PROBE, applyUpdate, failMcp, failVersions, inventoryRows, restartMcp, restartVersions } from "./rows.js";
 import type { ProbeState } from "./rows.js";
 
 describe("applyUpdate", () => {
@@ -21,12 +21,27 @@ describe("the MCP result in the probe state", () => {
     expect(state).toEqual({ codex: { installed: true }, mcp: { state: "not-checked" } });
   });
 
-  it("failUnsettled turns what is still checking into unknown versions and unreadable files, and keeps what was reported", () => {
-    const failed = failUnsettled({ codex: { installed: true, version: { state: "none" } } });
+  it("failVersions turns the versions that are still checking into unknown, keeps what was reported and the MCP result, and returns the same object when nothing is left", () => {
+    const failed = failVersions({ codex: { installed: true, version: { state: "none" } }, mcp: { state: "not-checked" } });
     expect(failed.codex).toEqual({ installed: true, version: { state: "none" } });
     expect(failed["claude-code"]).toEqual({ version: { state: "unknown" } });
-    expect(failed.mcp).toEqual(MCP_UNREADABLE);
-    expect(failUnsettled({ mcp: { state: "not-checked" } }).mcp).toEqual({ state: "not-checked" });
+    expect(failed.opencode).toEqual({ version: { state: "unknown" } });
+    expect(failed.mcp).toEqual({ state: "not-checked" });
+    const settled: ProbeState = { "claude-code": { version: { state: "none" } }, codex: { version: { state: "none" } }, opencode: { version: { state: "none" } } };
+    expect(failVersions(settled)).toBe(settled);
+  });
+
+  it("failMcp turns a block that is still checking into unreadable, and keeps a result and the providers", () => {
+    expect(failMcp({ codex: { installed: true } })).toEqual({ codex: { installed: true }, mcp: MCP_UNREADABLE });
+    const read: ProbeState = { mcp: { state: "not-checked" } };
+    expect(failMcp(read)).toBe(read);
+  });
+
+  it("restartVersions and restartMcp reset only their own part", () => {
+    const state: ProbeState = { codex: { installed: true, version: { state: "unknown" } }, mcp: { state: "not-checked" } };
+    expect(restartVersions(state)).toEqual({ mcp: { state: "not-checked" } });
+    expect(restartVersions({ codex: { installed: true } })).toEqual({});
+    expect(restartMcp(state)).toEqual({ codex: { installed: true, version: { state: "unknown" } } });
   });
 });
 

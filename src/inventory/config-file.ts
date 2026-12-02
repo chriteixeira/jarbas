@@ -5,7 +5,7 @@ import { isMissing } from "../storage/errors.js";
 /** What reading one config file came to. `missing` is a file that does not exist; every other failure is `unreadable`. */
 export type FileRead = { state: "text"; text: string } | { state: "missing" } | { state: "unreadable" };
 
-/** Reads one file for the Inventory: the path and the most bytes it may have. Never rejects, never carries an error. */
+/** Reads one file for the MCP servers screen: the path and the most bytes it may have. Never rejects, never carries an error. */
 export type ReadConfigFile = (file: string, maxBytes: number) => Promise<FileRead>;
 
 const UNREADABLE: FileRead = { state: "unreadable" };

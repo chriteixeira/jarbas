@@ -81,7 +81,7 @@ vi.mock("../src/launch/osascript-spawn.js", () => ({
   }),
 }));
 
-// And for the Inventory screen: the one module that starts `<program> --version` is replaced, so a test
+// And for the version checks on Home: the one module that starts `<program> --version` is replaced, so a test
 // that forgets to inject a fake version spawn fails before any `claude`, `codex`, or `opencode` can start.
 vi.mock("../src/inventory/spawn.js", () => ({
   spawnVersion: vi.fn(() => {
@@ -89,7 +89,7 @@ vi.mock("../src/inventory/spawn.js", () => ({
   }),
 }));
 
-// And for the Inventory's MCP block: the one module that opens the native CLIs' config files (`~/.claude.json`, `~/.codex/config.toml`,
+// And for the MCP servers screen: the one module that opens the native CLIs' config files (`~/.claude.json`, `~/.codex/config.toml`,
 // which hold secrets and account data) is replaced, so a test that forgets to inject a fake read fails before any real file is opened.
 vi.mock("../src/inventory/config-file.js", () => ({
   readConfigFile: vi.fn(() => {

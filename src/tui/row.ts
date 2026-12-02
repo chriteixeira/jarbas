@@ -112,7 +112,7 @@ const AGENT_COLORS: Record<Provider, string> = { "claude-code": CLAUDE_ORANGE, c
 
 /**
  * The one source of agent colours: the colour of an agent's label wherever the TUI draws it (the Agent cell of the list, the Agent
- * column of the Inventory screen, the Agent value of the Details box). Colour is never the only signal: the label text always stays.
+ * column of the CLI table on Home, the Agent value of the Details box). Colour is never the only signal: the label text always stays.
  * The selected list row is drawn without it (see `rowStyle`).
  */
 export function agentColor(provider: Provider): string {

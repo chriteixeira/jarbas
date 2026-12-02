@@ -11,7 +11,7 @@ import type { ItermAvailability, OsascriptSpawn } from "../launch/iterm.js";
 import { encodePayload } from "../launch/native-payload.js";
 import type { NativeRequest } from "../launch/native-payload.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { ENTER, GLOBAL_SCOPE, entry, press } from "../../test/tui-fixtures.js";
+import { ENTER, GLOBAL_SCOPE, enterArea, entry, press } from "../../test/tui-fixtures.js";
 import { App } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 
@@ -39,16 +39,18 @@ function setup(deps: Partial<LauncherDeps> = {}, osascript: OsascriptSpawn = asy
   return { nativeSpawn, osascriptCalls, prepare: vi.fn(createPreparer(launcher)), openIterm: createItermOpener(iterm, words === "unknown" ? undefined : words, osascriptCalls, undefined), iterm };
 }
 
-function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
+async function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
   const open = vi.fn(async () => "the native open ran");
   const openTmux = vi.fn(async () => "the test did not expect a tmux open");
   const props: TuiProps = {
     entries: items, notices: [], reload: async (): Promise<TuiData> => ({ entries: items, notices: [] }), open,
     prepare: env.prepare, tmux: { available: false, reason: "not inside tmux" }, openTmux,
-    iterm: env.iterm, openIterm: env.openIterm, inventory: async () => undefined, height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
+    iterm: env.iterm, openIterm: env.openIterm, versions: async () => undefined, mcp: async () => undefined, height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
   };
-  const view = render(<App {...props} />);
+  const tree = <App {...props} />;
+  const view = render(tree);
   const frame = (): string => view.lastFrame() ?? "";
+  await enterArea({ stdin: view.stdin, frame, rerender: view.rerender }, tree);
   const lines = (): string[] => frame().split("\n");
   const status = (): string => lines().at(-2) ?? "";
   const running = (): boolean => view.stdin.listenerCount("readable") > 0;
@@ -59,7 +61,7 @@ const alpha = (overrides: Partial<CatalogEntry> = {}): CatalogEntry => entry({ t
 const REQUEST: NativeRequest = { cwd: "/work/alpha", provider: "claude-code", id: "alpha-id", cliPath: CLAUDE };
 const textFor = (request: NativeRequest): string => `${WORDS.join(" ")} open-native ${encodePayload(request) ?? ""}`;
 
-function expectListBack(view: ReturnType<typeof draw>): void {
+function expectListBack(view: Awaited<ReturnType<typeof draw>>): void {
   expect(view.frame()).toContain("╭─ Details");
   expect(view.frame()).not.toContain("Open in");
   expect(view.running()).toBe(true);
@@ -67,7 +69,7 @@ function expectListBack(view: ReturnType<typeof draw>): void {
 
 describe("App iTerm2 targets", () => {
   it("lists New iTerm2 tab and window after the tmux targets, shift+enter on the tab when tmux is not there", async () => {
-    const view = draw([alpha()], setup());
+    const view = await draw([alpha()], setup());
     await press(view.stdin, "o");
     await vi.waitFor(() => {
       expect(view.frame()).toMatch(/│ {3}5 New iTerm2 tab +shift\+enter │/);
@@ -81,7 +83,7 @@ describe("App iTerm2 targets", () => {
     ["New iTerm2 window by digit", ["6"], "window"],
   ])("%s: gives osascript the exact array, closes the menu, keeps Mirante open on the list with a fixed status", async (_name, keys, mode) => {
     const env = setup();
-    const view = draw([alpha()], env);
+    const view = await draw([alpha()], env);
     await press(view.stdin, "o", ...keys);
     await vi.waitFor(() => { expect(view.frame()).toContain(`Opened in a new iTerm2 ${mode}.`); });
     expect(env.osascriptCalls).toHaveBeenCalledExactlyOnceWith(osascriptArgv(mode, textFor(REQUEST)));
@@ -96,7 +98,7 @@ describe("App iTerm2 targets", () => {
 
   it("shows both targets dim with the reason outside iTerm2 and never starts anything for them", async () => {
     const env = setup({}, async () => "ok", NO_ITERM);
-    const view = draw([alpha()], env);
+    const view = await draw([alpha()], env);
     await press(view.stdin, "o", "5", ENTER, "6", ENTER);
     await vi.waitFor(() => { expect(view.frame()).toContain("> 6 New iTerm2 window (not in iTerm2)"); });
     expect(view.frame()).toContain("5 New iTerm2 tab (not in iTerm2)");
@@ -110,7 +112,7 @@ describe("App iTerm2 targets", () => {
   ])("refuses on the status line when %s, sends nothing to iTerm2, and stays on the list", async (_label, deps, fields, text) => {
     for (const digit of ["5", "6"]) {
       const env = setup(deps);
-      const view = draw([alpha(fields)], env);
+      const view = await draw([alpha(fields)], env);
       await press(view.stdin, "o", digit);
       // The status line is cut at the width: compare the start.
       await vi.waitFor(() => { expect(view.frame()).toContain(text.slice(0, 70)); });
@@ -123,7 +125,7 @@ describe("App iTerm2 targets", () => {
 
   it("refuses with the install path text when Mirante cannot write a safe command text", async () => {
     const env = setup({}, async () => "ok", ITERM, "unknown");
-    const view = draw([alpha()], env);
+    const view = await draw([alpha()], env);
     await press(view.stdin, "o", "5");
     await vi.waitFor(() => { expect(view.status()).toContain("Cannot open in iTerm2: Mirante's install path is not supported."); });
     expect(env.osascriptCalls).not.toHaveBeenCalled();
@@ -136,7 +138,7 @@ describe("App iTerm2 targets", () => {
     ["tab", "5", async () => { throw new Error(`execution error ${CLAUDE} alpha-id /work/alpha (-1743)`); }, "Cannot open in iTerm2: the new tab could not be created."],
   ])("maps a %s open that ends badly to its fixed text, with nothing of the failure", async (_mode, digit, osascript, text) => {
     const env = setup({}, osascript);
-    const view = draw([alpha()], env);
+    const view = await draw([alpha()], env);
     await press(view.stdin, "o", digit);
     await vi.waitFor(() => { expect(view.frame()).toContain(text.slice(0, 60)); });
     expectListBack(view);
@@ -145,7 +147,7 @@ describe("App iTerm2 targets", () => {
 
   it.each([["tab", "5"]] as const)("opens the %s once when Enter arrives twice in the same tick, because the menu closes at the first one", async (mode, digit) => {
     const env = setup();
-    const view = draw([alpha()], env);
+    const view = await draw([alpha()], env);
     await press(view.stdin, "o", ...Array.from({ length: Number(digit) - 1 }, () => "j"));
     await vi.waitFor(() => { expect(view.frame()).toContain(`> ${digit} New iTerm2 ${mode}`); });
     view.stdin.write(ENTER);
@@ -158,7 +160,7 @@ describe("App iTerm2 targets", () => {
   it("ignores other keys while osascript runs, then takes keys again", async () => {
     let finish: (outcome: "ok") => void = () => undefined;
     const env = setup({}, () => new Promise((resolve) => { finish = resolve; }));
-    const view = draw([alpha()], env);
+    const view = await draw([alpha()], env);
     await press(view.stdin, "o", "5");
     await vi.waitFor(() => { expect(view.frame()).toContain("Opening..."); expect(env.osascriptCalls).toHaveBeenCalledOnce(); });
     await press(view.stdin, "o", "q", "r");
@@ -173,7 +175,7 @@ describe("App iTerm2 targets", () => {
     let found: (detection: CliDetection) => void = () => undefined;
     const slow: SessionLister = { ...lister("claude-code", { cli: "not-found" }), detect: () => new Promise<CliDetection>((resolve) => { found = resolve; }) };
     const env = setup({ listers: [slow] });
-    const view = draw([alpha()], env);
+    const view = await draw([alpha()], env);
     await press(view.stdin, "o", "5", "\u0003");
     await vi.waitFor(() => { expect(view.running()).toBe(false); });
     found({ cli: "found", path: CLAUDE });

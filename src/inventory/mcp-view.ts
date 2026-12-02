@@ -37,7 +37,7 @@ export interface McpView {
 
 const note = (text: string): McpView => ({ table: false, lines: [{ kind: "note", text }] });
 
-/** The order of the agents in a line: the provider order of the Inventory. */
+/** The order of the agents in a line: the provider order of the CLI table on Home. */
 const AGENT_ORDER: readonly Provider[] = ["claude-code", "codex", "opencode"];
 
 /**

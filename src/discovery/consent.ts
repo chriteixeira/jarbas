@@ -26,7 +26,7 @@ const CLAUDE_READ = [
   "generated from the conversation, so it can reflect what was discussed.",
   "A title that repeats the first prompt is dropped. Mirante does not copy transcripts or other conversation content.",
   "",
-  "The Inventory screen (key i in the list) also starts the local `claude` program once with --version each time it opens,",
+  "The Home screen also starts the local `claude` program once with --version each time Mirante starts and when you press r,",
   "to show its version. It does that only for a provider you gave consent to.",
 ];
 
@@ -40,7 +40,7 @@ const CODEX_READ = [
   "It never saves the preview. The title comes from Codex, and a title that repeats the first prompt is dropped.",
   "Archived Codex sessions are not imported.",
   "",
-  "The Inventory screen (key i in the list) also starts the local `codex` program once with --version each time it opens,",
+  "The Home screen also starts the local `codex` program once with --version each time Mirante starts and when you press r,",
   "to show its version. It does that only for a provider you gave consent to.",
 ];
 
@@ -51,6 +51,8 @@ const OPENCODE_READ = [
   "That server listens on a local port behind a password for the length of one command. Mirante itself opens no port.",
   "It asks OpenCode for its session list and does not read conversation files itself.",
   "The same two steps run before Mirante opens an OpenCode session, to check that OpenCode still has it.",
+  "The Home screen also starts the local `opencode` program once with --version each time Mirante starts and when you press r,",
+  "to show its version. It does that only for a provider you gave consent to.",
   "OpenCode may create or update its own database and log files when it starts.",
   "If you have only used OpenCode 1.x before, this can upgrade its database to the 2.x format.",
   "No prompt is sent and no model is called.",
@@ -80,13 +82,13 @@ export function consentText(provider: Provider, locations: ConsentLocations): st
 export const INVENTORY_QUESTION = "Allow? [y/N] ";
 
 /**
- * What the user is told before the Inventory screen may read the MCP config files, ahead of `INVENTORY_QUESTION`. It names the default
+ * What the user is told before the MCP servers screen may read the MCP config files, ahead of `INVENTORY_QUESTION`. It names the default
  * places; `CLAUDE_CONFIG_DIR` and `CODEX_HOME` move them (the README says so).
  */
 export function inventoryConsentText(): string {
   return [
-    "Show MCP servers on the Inventory screen?",
-    "Mirante will read ~/.claude.json and ~/.codex/config.toml each time the screen opens.",
+    "Show the MCP servers of Claude Code and Codex?",
+    "Mirante will read ~/.claude.json and ~/.codex/config.toml each time the MCP servers screen opens.",
     "It takes only server names and types. It never shows or stores commands, URLs, or secrets, and never changes those files.",
     "Change later with: mirante config inventory-consent grant | revoke",
     "",

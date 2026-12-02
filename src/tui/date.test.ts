@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DATE_WIDTH, formatDate } from "./date.js";
+import { DATE_WIDTH, formatDate, formatTime } from "./date.js";
 
 describe("formatDate", () => {
   it("shows dd/MM/yy and the 24 hour clock", () => {
@@ -45,5 +45,17 @@ describe("formatDate", () => {
     expect(formatDate("not a date", "UTC")).toBe(blank);
     expect(formatDate("", "UTC")).toBe(blank);
     expect(formatDate("2026-11-24T14:30:00.000Z", "Not/AZone")).toBe(blank);
+  });
+});
+
+describe("formatTime", () => {
+  it("is the time of day as HH:mm in the given zone, zero padded", () => {
+    expect(formatTime("2026-11-24T02:05:00.000Z", "UTC")).toBe("02:05");
+    expect(formatTime("2026-11-24T02:05:00.000Z", "America/Sao_Paulo")).toBe("23:05");
+  });
+
+  it("is empty, and never throws, for an unparseable moment or zone", () => {
+    expect(formatTime("not a date", "UTC")).toBe("");
+    expect(formatTime("2026-11-24T14:30:00.000Z", "Not/AZone")).toBe("");
   });
 });

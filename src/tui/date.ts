@@ -51,3 +51,9 @@ export function formatDate(iso: string, timeZone?: string): string {
     return BLANK;
   }
 }
+
+/** The time of day of a moment as `HH:mm` in `timeZone` (the system zone when it is undefined), or an empty string for one that cannot be read. */
+export function formatTime(iso: string, timeZone?: string): string {
+  const date = formatDate(iso, timeZone);
+  return date.trim() === "" ? "" : date.slice(DATE_WIDTH - "HH:mm".length);
+}

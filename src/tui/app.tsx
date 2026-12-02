@@ -8,13 +8,17 @@ import { within } from "../process/within.js";
 import { mcpView } from "../inventory/mcp-view.js";
 import { inventoryRows } from "../inventory/rows.js";
 import type { InventoryProbe } from "../inventory/probe.js";
-import { InventoryScreen } from "./inventory-screen.js";
+import type { AreaId } from "./areas.js";
+import { HomeScreen } from "./home-screen.js";
+import { McpScreen } from "./mcp-screen.js";
 import { newTabTarget, openTargets } from "./open-targets.js";
 import type { OpenTarget, OpenTargetId } from "./open-targets.js";
 import type { TuiResult } from "./result.js";
 import { startingView } from "./scope.js";
 import type { ScopeStart } from "./scope.js";
 import { SessionList } from "./session-list.js";
+import { syncState } from "./sync-line.js";
+import type { SyncOutcome, SyncState } from "./sync-line.js";
 import { useInventoryProbe } from "./use-inventory-probe.js";
 
 /** What the screen shows: the catalog entries and the notices from the sync that loaded them. */
@@ -22,6 +26,8 @@ export interface TuiData {
   entries: CatalogEntry[];
   /** Notices from the sync that loaded the entries, shown on the status line. A sync that could not run at all (the config or the catalog) is one of the fixed `SYNC_ERROR_TEXTS`, never the error's message, which can carry a file path. */
   notices: string[];
+  /** What that sync came to, for the sync line on Home. Absent reads as `nothing` ran. The CLI always sets it. */
+  sync?: SyncOutcome;
 }
 
 export interface TuiProps extends TuiData {
@@ -39,8 +45,10 @@ export interface TuiProps extends TuiData {
   iterm: ItermAvailability;
   /** Asks iTerm2 for a new tab or window that resumes a checked request, without handing over the terminal, and returns one status line. */
   openIterm: OpenInIterm;
-  /** Starts the inventory checks (program found, version, MCP servers) and reports each result as it arrives. Called every time the Inventory screen opens. Never rejects. */
-  inventory: InventoryProbe;
+  /** Starts the version checks (program found, version) and reports each result as it arrives. Called when the app starts and on `r` at Home. Never rejects. */
+  versions: InventoryProbe;
+  /** Reads the MCP servers and reports the result. Called every time the MCP servers area opens, never on Home. Never rejects. */
+  mcp: InventoryProbe;
   /** Rows to draw. Defaults to the terminal height; tests pass a small number. */
   height?: number;
   /** Columns to draw. Defaults to the terminal width; tests pass a number. */
@@ -78,14 +86,17 @@ interface MenuState {
   targets: OpenTarget[];
 }
 
+/** The screens: Home, where Mirante starts, and the areas it opens. */
+type Screen = "home" | AreaId;
+
 /**
- * The shell: it decides which screen is shown (the session list, or the Inventory on top of it) and whether the "Open
+ * The shell: it decides which screen is shown (Home, or an area: the session list, or the MCP servers) and whether the "Open
  * in" menu is open (the list's keys are then off and the menu's are on), owns the global keys
  * (Ctrl+C quits from anywhere), the status line text, and the slow work (sync, open) that the
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Mirante.
  */
-export function App({ entries: initialEntries, notices, reload, open, prepare, tmux, openTmux, iterm, openIterm, inventory, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, sync, reload, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
@@ -97,9 +108,16 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
   // Set and cleared with the menu state, synchronously. Keys that arrive in the same tick as `o` still
   // reach the list's handlers, which would act on a list that the menu has taken over.
   const menuRef = useRef<MenuState | undefined>(undefined);
-  // The Inventory screen and its checks. The list stays mounted under the screen (hidden), so its search, selection,
-  // scope, and archived toggle are as they were when it closes. See `useInventoryProbe` for the same-tick flag and the one-run rule.
-  const probe = useInventoryProbe(inventory);
+  // The screen shown. Mirante starts on Home. The list and Home stay mounted while another screen is shown (hidden), so the list's search,
+  // selection, scope, and archived toggle, and Home's selection, are as they were when the user comes back.
+  const [screen, setScreen] = useState<Screen>("home");
+  // Set with the screen state, synchronously: a key that arrives in the same tick as the one that switched screens still reaches the
+  // handler of the screen that is leaving, and this ref is what tells it to do nothing.
+  const screenRef = useRef<Screen>("home");
+  // What the sync line on Home says.
+  const [syncing, setSyncing] = useState<SyncState>(() => syncState(sync, notices));
+  // The version checks (from the first paint, again on `r` at Home) and the MCP read (when its area opens). See `useInventoryProbe`.
+  const probe = useInventoryProbe(versions, mcp);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
   // Set and checked synchronously by open and sync. `active` only changes after a render, so two
@@ -124,8 +142,23 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
     void within(() => pending, quitWaitMs ?? QUIT_WAIT_MS).then(() => { exit(); });
   }
 
-  /** True while the "Open in" menu or the Inventory has taken over the list, so the list's own callbacks do nothing. */
-  const blocked = (): boolean => menuRef.current !== undefined || probe.shownNow();
+  /** True while the "Open in" menu is open or another screen is shown, so the list's own callbacks do nothing. */
+  const blocked = (): boolean => menuRef.current !== undefined || screenRef.current !== "sessions";
+
+  /** Shows another screen. The MCP read starts when its area opens and stops when it closes. A switch to the screen already shown does nothing. */
+  function goTo(next: Screen): void {
+    const from = screenRef.current;
+    if (from === next) return;
+    screenRef.current = next;
+    setScreen(next);
+    if (next === "mcp") probe.openMcp();
+    else if (from === "mcp") probe.closeMcp();
+  }
+
+  /** Home's Enter or digit. Off while the shell is busy, and (through its `blocked`) once Home is no longer the screen. */
+  function openArea(id: AreaId): void {
+    if (!working.current) goTo(id);
+  }
 
   function showMenu(next: MenuState | undefined): void {
     menuRef.current = next;
@@ -138,7 +171,7 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
 
   const handoff: Handoff = async (run) => {
     if (quitting.current) throw new Error("Mirante is quitting");
-    await probe.stop(); // No inventory child may be alive when the terminal is handed over.
+    await probe.stop(); // No version check may be alive when the terminal is handed over.
     if (quitting.current) throw new Error("Mirante is quitting");
     await suspendTerminal(run);
   };
@@ -153,6 +186,8 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
     // Defence in depth, not reachable today: the list's `blocked`, the menu closing before `pick`, and `openNewTab` already cover it, and no test fails without it.
     if (working.current) return;
     working.current = true;
+    // `prepare` and `open` start the provider's own programs (OpenCode's listing and existence check among them): no version check may run next to them.
+    probe.abortVersions("unknown");
     setBusy(STATUS.opening);
     let leaving = false;
     try {
@@ -175,7 +210,7 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
   async function launch(id: Exclude<OpenTargetId, "here">, entry: CatalogEntry, prepared: LaunchRequest): Promise<boolean> {
     if (id === "here-quit") {
       // Leaves Ink with the command; the CLI starts it once the terminal is free.
-      await probe.stop(); // No inventory child may be alive when the terminal is handed over.
+      await probe.stop(); // No version check may be alive when the terminal is handed over.
       if (quitting.current) return false;
       // Nothing may draw after this: Ink unmounts at once and the CLI takes the terminal.
       quitting.current = true;
@@ -211,35 +246,54 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
     else setStatus(STATUS.noNewTab);
   }
 
-  /** `i`: opens the Inventory screen and starts its checks. Off while the menu is open or the shell is busy. */
-  function openInventory(): void {
-    if (menuRef.current || working.current) return;
-    probe.show();
-  }
-
-  async function reloadAndShow(): Promise<void> {
+  async function reloadAndShow(rerunVersions: boolean): Promise<void> {
     try {
       const data = await reload();
       setEntries(data.entries);
       setStatus(data.notices.length > 0 ? joinNotices(data.notices) : STATUS.synced);
+      setSyncing(syncState(data.sync, data.notices));
     } catch {
       setStatus(STATUS.reloadFailed);
+      setSyncing({ kind: "skipped", text: STATUS.reloadFailed });
     } finally {
       working.current = false;
       reloading.current = undefined;
       setBusy(undefined);
     }
+    // Only now, after the sync has ended (whatever it came to) and never when Mirante is quitting: no version check runs next to the sync.
+    if (rerunVersions && !quitting.current) probe.restartVersions();
   }
 
-  function resync(): void {
+  /**
+   * `r`: syncs again. The version checks are aborted first, so none runs next to the sync (it starts provider programs of its own). On Home
+   * they then start again from `checking` once the sync has ended, so what is installed is as fresh as the sessions. After a sync started in
+   * the list the cells that were still being checked stay `unknown` until Home's `r`: the list's `r` only syncs.
+   */
+  function resync(rerunVersions: boolean): void {
     if (working.current) return;
     working.current = true;
     setBusy(STATUS.syncing);
-    reloading.current = reloadAndShow();
+    setSyncing({ kind: "running" });
+    probe.abortVersions(rerunVersions ? "checking" : "unknown");
+    reloading.current = reloadAndShow(rerunVersions);
   }
 
   return (
     <>
+      <HomeScreen
+        rows={inventoryRows(entries, probe.state)}
+        sessionCount={entries.filter((entry) => !entry.missing).length}
+        sync={syncing}
+        height={height ?? rows}
+        width={width ?? columns}
+        timeZone={timeZone}
+        active={busy === undefined}
+        hidden={screen !== "home"}
+        blocked={() => screenRef.current !== "home" || working.current}
+        onOpenArea={openArea}
+        onReload={() => { resync(true); }}
+        onQuit={quit}
+      />
       <SessionList
         entries={entries}
         scope={{ folder: scope.folder, global: view.global }}
@@ -250,18 +304,18 @@ export function App({ entries: initialEntries, notices, reload, open, prepare, t
         status={busy ?? status}
         active={busy === undefined}
         menu={menu && { targets: menu.targets, onPick: pick, onClose: () => { showMenu(undefined); } }}
-        hidden={probe.visible}
+        hidden={screen !== "sessions"}
         blocked={() => blocked() || working.current}
         onOpen={(entry) => { if (!blocked()) void openTarget("here", entry); }}
         onOpenMenu={(entry) => { if (!blocked() && !working.current) showMenu({ entry, targets: openTargets(tmux, iterm) }); }}
         onOpenAndQuit={(entry) => { if (!blocked()) void openTarget("here-quit", entry); }}
         onOpenNewTab={openNewTab}
-        onInventory={openInventory}
-        onReload={() => { if (!blocked()) resync(); }}
+        onHome={() => { if (!blocked()) goTo("home"); }}
+        onReload={() => { if (!blocked()) resync(false); }}
         onQuit={() => { if (!menuRef.current) quit(); }}
       />
-      {probe.visible && (
-        <InventoryScreen rows={inventoryRows(entries, probe.state)} mcp={mcpView(probe.state.mcp)} height={height ?? rows} width={width ?? columns} timeZone={timeZone} onClose={probe.hide} onQuit={quit} />
+      {screen === "mcp" && (
+        <McpScreen view={mcpView(probe.state.mcp)} height={height ?? rows} width={width ?? columns} blocked={() => screenRef.current !== "mcp"} onClose={() => { goTo("home"); }} onQuit={quit} />
       )}
     </>
   );

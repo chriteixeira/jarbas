@@ -50,9 +50,9 @@ export interface CliDeps extends CatalogDeps {
   launchSpawn?: (command: ResumeCommand) => ChildOutcome;
   /** Starts tmux for the tmux open targets. Defaults to `spawnTmux`; tests inject a fake. */
   tmuxSpawn?: TmuxSpawn;
-  /** Starts `<program> --version` for the Inventory screen. Defaults to the inventory's spawn module; tests inject a fake. */
+  /** Starts `<program> --version` for the version checks on Home. Defaults to the inventory's spawn module; tests inject a fake. */
   versionSpawn?: VersionSpawn;
-  /** Reads one of the two config files for the Inventory's MCP block. Defaults to the real read-only file read; tests inject a fake or a temporary home. */
+  /** Reads one of the two config files for the MCP servers screen. Defaults to the real read-only file read; tests inject a fake or a temporary home. */
   readConfigFile?: ReadConfigFile;
   /** The environment: `PATH` for finding tmux, `TMUX` and `TMUX_PANE` for the tmux targets. Defaults to `process.env`; tests inject their own. */
   env?: NodeJS.ProcessEnv;

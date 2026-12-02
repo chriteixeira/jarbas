@@ -3,7 +3,7 @@ import path from "node:path";
 import { listSessions } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CliHarness, discovered, fakeCodexLister, fakeLister, fakeOpencodeLister, NOW, oldOpencodeLister } from "../../test/cli-harness.js";
-import { INVENTORY_QUESTION } from "../discovery/consent.js";
+import { INVENTORY_QUESTION, consentText } from "../discovery/consent.js";
 import { ProviderUnavailableError } from "../providers/types.js";
 import type { ListResult, SessionLister } from "../providers/types.js";
 
@@ -388,12 +388,19 @@ describe("mirante sync with several providers", () => {
       "starts the local `codex` program", "app-server mode", "plugins switched off", "does not read conversation files itself",
       "housekeeping files in ~/.codex", "No prompt is sent and no model is called", "never saves the preview", "The title comes from Codex",
       "a title that repeats the first prompt is dropped", "session ID, project path, title, times, and git branch", harness.catalogFile, harness.configFile,
-      // The Inventory screen starts each program once with --version, so each text names that run.
-      "starts the local `claude` program once with --version each time it opens", "starts the local `codex` program once with --version each time it opens",
     ]) expect(harness.stderr).toContain(phrase);
     expect(await providers()).toEqual({ "claude-code": { consent: "granted", consentAt: NOW }, codex: { consent: "declined", consentAt: NOW } });
     expect(output).toBe(`claude-code: CLI found, 1 session\ncodex: CLI found, consent declined, skipped (enable with: mirante config consent grant codex)\n${COUNTS}`);
     expect(codex.list).not.toHaveBeenCalled();
+  });
+
+  it("names the version check that Home runs in the consent text of every provider", () => {
+    for (const provider of ["claude-code", "codex", "opencode"] as const) {
+      const program = provider === "claude-code" ? "claude" : provider;
+      const text = consentText(provider, { catalogFile: "/c", configFile: "/f" });
+      expect(text, `${provider} consent text`).toContain(`starts the local \`${program}\` program once with --version each time Mirante starts and when you press r`);
+      expect(text, `${provider} consent text`).toContain("only for a provider you gave consent to");
+    }
   });
 
   it("does not ask again about a stored decline, and --yes grants only providers without an answer", async () => {
@@ -737,7 +744,7 @@ describe("mirante sync, the inventory consent", () => {
     await harness.run(["sync"], { listers: [lister()], isInteractive: () => true, prompt });
     expect(asked).toEqual(["Allow Mirante to read Claude Code session metadata? [y/N] ", INVENTORY_QUESTION]);
     for (const phrase of [
-      "Show MCP servers on the Inventory screen?", "~/.claude.json and ~/.codex/config.toml each time the screen opens",
+      "Show the MCP servers of Claude Code and Codex?", "~/.claude.json and ~/.codex/config.toml each time the MCP servers screen opens",
       "It takes only server names and types. It never shows or stores commands, URLs, or secrets, and never changes those files.",
       "Change later with: mirante config inventory-consent grant | revoke",
     ]) expect(harness.stderr, phrase).toContain(phrase);

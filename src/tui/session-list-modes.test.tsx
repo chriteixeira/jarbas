@@ -159,9 +159,9 @@ describe("SessionList scope", () => {
 
   it("hints s global while scoped and s scoped while global", async () => {
     const view = draw({ entries: scopeEntries(), scope: scoped, width: 100 });
-    expect(view.lines().at(-1)).toContain("a archived · s global · i inventory");
+    expect(view.lines().at(-1)).toContain("a archived · s global · r sync");
     await press(view.stdin, "s");
-    await vi.waitFor(() => { expect(view.lines().at(-1)).toContain("a archived · s scoped · i inventory"); });
+    await vi.waitFor(() => { expect(view.lines().at(-1)).toContain("a archived · s scoped · r sync"); });
   });
 
   it("switches between the scope folder and the whole machine with s", async () => {

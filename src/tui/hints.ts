@@ -10,7 +10,7 @@ export interface HintItem {
   label: string;
 }
 
-/** What decides the hints: whether the shell is busy, whether the "Open in" menu is open, the search mode, a kept search, the archived toggle, and whether the list shows a folder (`s` then goes to the whole machine) or the whole machine. */
+/** What decides the hints of the list: whether the shell is busy, whether the "Open in" menu is open, the search mode, a kept search (Escape then clears it, otherwise Escape goes back to Home), the archived toggle, and whether the list shows a folder (`s` then goes to the whole machine) or the whole machine. */
 export interface HintState {
   active: boolean;
   menu: boolean;
@@ -29,12 +29,12 @@ export const HINT_INDENT = " ";
 /**
  * The keys in the order they are dropped when the line is too narrow: the first is the first to go,
  * the last (`q`, and `ctrl+c` while busy) the last. The movement hint is shortened first, then `r`,
- * `i`, `s`, and `a` go, and only then the movement hint (so movement stays visible at 80 columns), then
- * `o`, `esc`, `/`, and `enter`. In the menu `1-9` goes before its movement hint. An item is ranked by
+ * `s`, and `a` go, and only then the movement hint (so movement stays visible at 80 columns), then
+ * `o`, `esc` (`esc home` or `esc clear`, so the way back to Home stays visible), `/`, and `enter`. In the menu `1-9` goes before its movement hint. An item is ranked by
  * its short keys when it has them, because it is dropped only after it has been shortened (`↑↓ jk` in
  * the list and the menu, `↑↓` while searching). A key that is not listed is never dropped before a listed one.
  */
-export const HINT_DROP_ORDER: readonly string[] = ["r", "i", "s", "a", "1-9", "↑↓ jk", "↑↓", "o", "esc", "/", "enter", "q", "ctrl+c"];
+export const HINT_DROP_ORDER: readonly string[] = ["r", "s", "a", "1-9", "↑↓ jk", "↑↓", "o", "esc", "/", "enter", "q", "ctrl+c"];
 
 const MOVE_LIST: HintItem = { keys: "↑↓ jk pgup pgdn g/G", shortKeys: "↑↓ jk", label: "move" };
 /** While searching letters are text, so only the arrows and the page keys move the selection. */
@@ -63,21 +63,30 @@ export function hintItems({ active, menu, searching, query, showArchived, scoped
     { keys: "enter", label: "open" },
     { keys: "o", label: "open in" },
     { keys: "/", label: "search" },
-    ...(query !== "" ? [{ keys: "esc", label: "clear" }] : []),
+    { keys: "esc", label: query !== "" ? "clear" : "home" },
     { keys: "a", label: showArchived ? "hide archived" : "archived" },
     { keys: "s", label: scoped ? "global" : "scoped" },
-    { keys: "i", label: "inventory" },
     { keys: "r", label: "sync" },
     MOVE_LIST,
     { keys: "q", label: "quit" },
   ];
 }
 
-/** The hints of the Inventory screen. Fixed texts, so the line is 27 cells and fits any width that matters. */
-export function inventoryHintItems(): HintItem[] {
+/** The hints of Home. While the shell is busy (a sync runs) only `ctrl+c quit` works, as in the list. The digits are not listed: the area lines show their numbers. */
+export function homeHintItems(active: boolean): HintItem[] {
+  if (!active) return [{ keys: "ctrl+c", label: "quit" }];
   return [
-    { keys: "i", label: "back" },
-    { keys: "esc", label: "back" },
+    { keys: "enter", label: "open" },
+    { keys: "r", label: "sync" },
+    { keys: "↑↓ jk", label: "move" },
+    { keys: "q", label: "quit" },
+  ];
+}
+
+/** The hints of the MCP servers area. Fixed texts, so the line is 18 cells and fits any width that matters. */
+export function mcpHintItems(): HintItem[] {
+  return [
+    { keys: "esc", label: "home" },
     { keys: "q", label: "quit" },
   ];
 }

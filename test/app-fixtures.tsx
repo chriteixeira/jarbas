@@ -11,7 +11,7 @@ import type { ItermAvailability, OpenInIterm } from "../src/launch/iterm.js";
 import type { CliDetection, SessionLister } from "../src/providers/types.js";
 import { App } from "../src/tui/app.js";
 import type { TuiData, TuiProps } from "../src/tui/app.js";
-import { GLOBAL_SCOPE } from "./tui-fixtures.js";
+import { GLOBAL_SCOPE, enterArea } from "./tui-fixtures.js";
 
 export const CLAUDE = "/opt/mirante-test/bin/claude";
 export const CODEX = "/opt/mirante-test/bin/codex";
@@ -35,15 +35,26 @@ export function opener(overrides: Partial<LauncherDeps> = {}) {
   return { spawn, deps, open: createOpener(deps), prepare: createPreparer(deps) };
 }
 
-/** The whole app over fakes: 8 rows, 80 columns, the whole machine, no tmux, no iTerm2. */
-export function draw(props: Partial<TuiProps> = {}) {
+/** Both probes of an app that never reports anything: the version checks and the MCP read end at once. */
+export const NO_PROBES = { versions: async (): Promise<void> => undefined, mcp: async (): Promise<void> => undefined };
+
+/** The whole app over fakes, on Home: 8 rows, 80 columns, the whole machine, no tmux, no iTerm2. */
+export function drawHome(props: Partial<TuiProps> = {}) {
   const reload = vi.fn(async (): Promise<TuiData> => ({ entries: props.entries ?? [], notices: [] }));
   const open = vi.fn<OpenSession>(async () => "claude exited with code 0.");
   const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "the test did not expect a check" }));
   const openTmux = vi.fn<OpenInTmux>(async () => "the test did not expect a tmux open");
   const openIterm = vi.fn<OpenInIterm>(async () => "the test did not expect an iTerm2 open");
-  const view = render(<App entries={[]} notices={[]} reload={reload} open={open} prepare={prepare} tmux={OUTSIDE} openTmux={openTmux} iterm={NOT_ITERM} openIterm={openIterm} inventory={async () => undefined} height={8} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />);
+  const tree = <App entries={[]} notices={[]} reload={reload} open={open} prepare={prepare} tmux={OUTSIDE} openTmux={openTmux} iterm={NOT_ITERM} openIterm={openIterm} {...NO_PROBES} height={8} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />;
+  const view = render(tree);
   const frame = (): string => view.lastFrame() ?? "";
   const selected = (): string => /^│ > .*$/m.exec(frame())?.[0] ?? "";
-  return { ...view, reload, open, prepare, openTmux, openIterm, frame, selected };
+  return { ...view, tree, reload, open, prepare, openTmux, openIterm, frame, selected };
+}
+
+/** `drawHome`, then the real `1` key into the Sessions area: the session list as most tests want it, ready for keys. */
+export async function draw(props: Partial<TuiProps> = {}) {
+  const view = drawHome(props);
+  await enterArea(view, view.tree);
+  return view;
 }

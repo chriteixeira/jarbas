@@ -9,7 +9,7 @@ import type { ChildOutcome } from "../launch/spawn.js";
 import { createTmuxOpener, tmuxAvailability } from "../launch/tmux.js";
 import type { TmuxAvailability, TmuxSpawn } from "../launch/tmux.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { ENTER, GLOBAL_SCOPE, cleanupUntilExit, entry, press } from "../../test/tui-fixtures.js";
+import { ENTER, GLOBAL_SCOPE, enterArea, cleanupUntilExit, entry, press } from "../../test/tui-fixtures.js";
 import { App } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 
@@ -37,14 +37,16 @@ function setup(deps: Partial<LauncherDeps> = {}, tmuxSpawn: TmuxSpawn = async ()
   return { nativeSpawn, tmuxCalls, prepare: vi.fn(createPreparer(launcher)), openTmux: createTmuxOpener(tmux, tmuxCalls), tmux };
 }
 
-function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
+async function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
   const open = vi.fn(async () => "the native open ran");
   const props: TuiProps = {
     entries: items, notices: [], reload: async (): Promise<TuiData> => ({ entries: items, notices: [] }), open,
-    prepare: env.prepare, tmux: env.tmux, openTmux: env.openTmux, iterm: { available: false, reason: "not in iTerm2" }, openIterm: async () => "the test did not expect an iTerm2 open", inventory: async () => undefined, height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
+    prepare: env.prepare, tmux: env.tmux, openTmux: env.openTmux, iterm: { available: false, reason: "not in iTerm2" }, openIterm: async () => "the test did not expect an iTerm2 open", versions: async () => undefined, mcp: async () => undefined, height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
   };
-  const view = render(<App {...props} />);
+  const tree = <App {...props} />;
+  const view = render(tree);
   const frame = (): string => view.lastFrame() ?? "";
+  await enterArea({ stdin: view.stdin, frame, rerender: view.rerender }, tree);
   const lines = (): string[] => frame().split("\n");
   /** The status line: the one above the key hints. */
   const status = (): string => lines().at(-2) ?? "";
@@ -57,7 +59,7 @@ const WINDOW = [TMUX, "new-window", "-n", "mirante", "-c", "/work/alpha", "--", 
 const SPLIT = [TMUX, "split-window", "-h", "-t", "%7", "-c", "/work/alpha", "--", CLAUDE, "--resume", "alpha-id"];
 
 /** The menu is closed, the list is back with its Details box, and Mirante still takes keys. */
-function expectListBack(view: ReturnType<typeof draw>): void {
+function expectListBack(view: Awaited<ReturnType<typeof draw>>): void {
   expect(view.frame()).toContain("╭─ Details");
   expect(view.frame()).not.toContain("Open in");
   expect(view.running()).toBe(true);
@@ -69,7 +71,7 @@ describe("App tmux targets", () => {
     ["New tmux split", ["j", "j", "j", ENTER], SPLIT, "Opened in a new tmux split."],
   ])("%s: gives tmux the exact array, closes the menu, keeps Mirante open on the list with a fixed status", async (_name, keys, argv, text) => {
     const env = setup();
-    const view = draw([alpha()], env);
+    const view = await draw([alpha()], env);
     await press(view.stdin, "o", ...keys);
     await vi.waitFor(() => { expect(view.frame()).toContain(text); });
     expect(env.tmuxCalls).toHaveBeenCalledExactlyOnceWith(argv);
@@ -86,7 +88,7 @@ describe("App tmux targets", () => {
 
   it("shows the target dim with its reason outside tmux and never starts anything for it", async () => {
     const env = setup({}, async () => true, OUTSIDE);
-    const view = draw([alpha()], env);
+    const view = await draw([alpha()], env);
     await press(view.stdin, "o", "3", ENTER, "4", ENTER);
     await vi.waitFor(() => { expect(view.frame()).toContain("> 4 New tmux split (not inside tmux)"); });
     expect(view.frame()).toContain("╭─ Open in");
@@ -100,7 +102,7 @@ describe("App tmux targets", () => {
   ])("refuses on the status line when %s, starts no tmux, and stays on the list", async (_label, deps, fields, text) => {
     for (const digit of ["3", "4"]) {
       const env = setup(deps);
-      const view = draw([alpha(fields)], env);
+      const view = await draw([alpha(fields)], env);
       await press(view.stdin, "o", digit);
       await vi.waitFor(() => { expect(view.frame()).toContain(text); });
       expect(env.tmuxCalls).not.toHaveBeenCalled();
@@ -113,7 +115,7 @@ describe("App tmux targets", () => {
 
   it.each([["window", "3"]] as const)("opens the %s once when Enter arrives twice in the same tick, because the menu closes at the first one", async (mode, digit) => {
     const env = setup();
-    const view = draw([alpha()], env);
+    const view = await draw([alpha()], env);
     await press(view.stdin, "o", ...Array.from({ length: Number(digit) - 1 }, () => "j"));
     await vi.waitFor(() => { expect(view.frame()).toContain(`> ${digit} New tmux ${mode}`); });
     view.stdin.write(ENTER);
@@ -126,7 +128,7 @@ describe("App tmux targets", () => {
   it("ignores another key in the same tick while the open is running, then takes keys again", async () => {
     let finish: (ok: boolean) => void = () => undefined;
     const env = setup({}, () => new Promise<boolean>((resolve) => { finish = resolve; }));
-    const view = draw([alpha()], env);
+    const view = await draw([alpha()], env);
     await press(view.stdin, "o", "3");
     await vi.waitFor(() => { expect(view.frame()).toContain("Opening..."); expect(env.tmuxCalls).toHaveBeenCalledOnce(); });
     expect(view.lines().at(-1)).toContain("ctrl+c quit");
@@ -141,7 +143,7 @@ describe("App tmux targets", () => {
   it.each([["window", "3"]] as const)("says the new %s could not be created when the tmux spawn fails, with nothing of the failure", async (mode, digit) => {
     for (const failure of [async () => false, async () => { throw new Error(`tmux ${CLAUDE} alpha-id /work/alpha failed`); }]) {
       const env = setup({}, failure);
-      const view = draw([alpha()], env);
+      const view = await draw([alpha()], env);
       await press(view.stdin, "o", digit);
       await vi.waitFor(() => { expect(view.frame()).toContain(`Cannot open in tmux: the new ${mode} could not be created.`); });
       expectListBack(view);
@@ -154,7 +156,7 @@ describe("App tmux targets", () => {
     let found: (detection: CliDetection) => void = () => undefined;
     const slow: SessionLister = { ...lister("claude-code", { cli: "not-found" }), detect: () => new Promise<CliDetection>((resolve) => { found = resolve; }) };
     const env = setup({ listers: [slow] });
-    const view = draw([alpha()], env);
+    const view = await draw([alpha()], env);
     await press(view.stdin, "o", "3", "\u0003");
     await vi.waitFor(() => { expect(view.running()).toBe(false); });
     found({ cli: "found", path: CLAUDE });

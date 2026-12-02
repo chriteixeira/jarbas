@@ -9,8 +9,10 @@ import type { McpView } from "../inventory/mcp-view.js";
 import type { InventoryRow } from "../inventory/rows.js";
 import { entry } from "../../test/tui-fixtures.js";
 import { DetailsContent } from "./details-box.js";
-import { InventoryScreen } from "./inventory-screen.js";
+import { HomeScreen } from "./home-screen.js";
+import { McpScreen } from "./mcp-screen.js";
 import { SessionList } from "./session-list.js";
+import { SLOPE_LEFT, SLOPE_RIGHT } from "./terminal-art.js";
 import type { SessionListProps } from "./session-list.js";
 import { cellWidth } from "./text.js";
 
@@ -43,7 +45,7 @@ describe("agent colours on screen", () => {
     const draw = (props: Partial<SessionListProps> = {}) => render(
       <SessionList
         entries={items} scope={{ folder: "/work", global: true }} height={12} width={80} home="/home/me" timeZone="UTC" status="" active
-        onOpen={vi.fn()} onOpenMenu={vi.fn()} onOpenAndQuit={vi.fn()} onOpenNewTab={vi.fn()} onInventory={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} {...props}
+        onOpen={vi.fn()} onOpenMenu={vi.fn()} onOpenAndQuit={vi.fn()} onOpenNewTab={vi.fn()} onHome={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} {...props}
       />,
     );
 
@@ -89,63 +91,77 @@ describe("agent colours on screen", () => {
     });
   });
 
-  describe("the Inventory screen", () => {
+  describe("the Home screen", () => {
     const rows: InventoryRow[] = [
       { provider: "claude-code", installed: "yes", version: "2.1.150", sessions: 12, lastUsed: "2026-11-20T08:30:00.000Z" },
       { provider: "codex", installed: "yes", version: "0.167.2", sessions: 3, lastUsed: "2026-11-18T10:00:00.000Z" },
       { provider: "opencode", installed: "not found", version: "", sessions: 0 },
     ];
-    const mcp: McpView = { table: true, lines: [
-      { kind: "server", name: "files", type: "mixed", agents: [{ provider: "claude-code", disabled: false }, { provider: "codex", disabled: true }] },
-      { kind: "state", provider: "codex", text: "no config file" },
-      { kind: "note", text: "+2 more" },
-    ] };
-    const draw = (width = 80, height = 9, view: McpView = { table: false, lines: [] }) => (render(<InventoryScreen rows={rows} mcp={view} height={height} width={width} timeZone="UTC" onClose={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "");
+    const draw = (width = 80, height = 24) => (render(<HomeScreen rows={rows} sessionCount={15} sync={{ kind: "running" }} height={height} width={width} timeZone="UTC" version="0.0.0" active onOpenArea={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "");
 
-    it("colours each label of the MCP block in its agent's colour, with the separator and the dim suffix uncoloured; a note has no agent colour", () => {
-      const frame = draw(80, 16, mcp);
-      const files = lineWith(frame, "files");
-      expect(coloured(files, START.claude)).toBe("Claude");
-      expect(coloured(files, START.codex)).toBe("Codex");
-      expect(files).not.toMatch(/\u001B\[38;2;(?!217;119;87|16;163;127)/); // Only the two agents' colours are on the line.
-      expect(files).toContain(`${ESC}[2m (disabled)${ESC}[22m`);
-      expect(coloured(lineWith(frame, "no config file"), START.codex)).toBe("Codex");
-      expect(lineWith(frame, "+2 more")).not.toMatch(COLOUR_START);
-      expect(lineWith(frame, "Server")).not.toMatch(COLOUR_START); // The header keeps its own style.
-    });
-
-    it("colours the Agent cell of each row in its agent's colour, with the label text kept", () => {
+    it("colours the Agent cell of each CLI row in its agent's colour, with the label text kept", () => {
       const frame = draw();
       expect(coloured(lineWith(frame, "12  20/11/26"), START.claude)?.trim()).toBe("Claude");
       expect(coloured(lineWith(frame, "0.167.2"), START.codex)?.trim()).toBe("Codex");
       expect(coloured(lineWith(frame, "not found"), START.opencode)?.trim()).toBe("OpenCode");
     });
 
-    it("colours nothing but the Agent cell: the other columns and the header have no agent colour", () => {
+    it("colours nothing else of the table: the header and the other columns have no agent colour", () => {
       const frame = draw();
-      const header = lineWith(frame, "Installed"); // The header keeps its own style.
-      for (const start of Object.values(START)) expect(header).not.toContain(start);
+      for (const start of Object.values(START)) expect(lineWith(frame, "Installed")).not.toContain(start);
       for (const line of frame.split("\n")) {
-        const stripped = strip(line);
-        if (!/^│ (Claude|Codex|OpenCode)/.test(stripped)) continue;
-        // After the Agent cell is closed, no further agent colour starts.
-        const afterFirst = line.slice(line.search(/\u001B\[39m/));
-        expect(afterFirst).not.toMatch(COLOUR_START);
+        if (!/^ (Claude|Codex|OpenCode)/.test(strip(line))) continue;
+        // After the Agent cell is closed, no further colour starts.
+        expect(line.slice(line.search(/\u001B\[39m/))).not.toMatch(COLOUR_START);
       }
+    });
+
+    it("draws the left slope of the art in the light green of the logo and the right slope in the dark green, and nothing else of the art in colour", () => {
+      const light = `${ESC}[38;2;111;168;106m`;
+      const dark = `${ESC}[38;2;60;122;76m`;
+      expect([SLOPE_LEFT, SLOPE_RIGHT]).toEqual(["#6FA86A", "#3C7A4C"]);
+      const frame = draw();
+      const peak = lineWith(frame, "\\   /\\");
+      expect(coloured(peak, light)).toBe("/  \\");
+      expect(coloured(peak, dark)).toBe("/\\");
+      const base = frame.split("\n")[4] ?? "";
+      expect(coloured(base, light)).toBe("/");
+      expect(coloured(base, dark)).toBe("/      \\");
+      expect(frame.split("\n").slice(0, 5).join("\n")).not.toMatch(/\u001B\[38;2;(?!111;168;106|60;122;76)/);
     });
 
     it("keeps the text, the line widths, and the cutting as without colour", () => {
       for (const width of [10, 30, 60, 80]) {
-        for (const line of draw(width, 8).split("\n")) expect(cellWidth(strip(line))).toBeLessThanOrEqual(width);
+        for (const line of draw(width, 12).split("\n")) expect(cellWidth(strip(line)), `width ${String(width)}`).toBeLessThanOrEqual(width);
       }
-      expect(strip(draw(80)).split("\n")[2]).toContain("Claude    yes        2.1.150");
+      expect(strip(draw(80)).split("\n")[7]).toBe(" Claude    yes        2.1.150                     12  20/11/26 08:30");
     });
 
     it("colours only the part of the Agent cell that was left after cutting", () => {
-      const frame = draw(10, 8);
-      const claudeLine = lineWith(frame, "Claude").length > 0 ? lineWith(frame, "Claude") : lineWith(frame, "Clau");
+      const claudeLine = lineWith(draw(10, 12), "Clau");
       expect(claudeLine).toContain(START.claude);
       expect(strip(claudeLine).length).toBeLessThanOrEqual(10);
+    });
+  });
+
+  describe("the MCP servers screen", () => {
+    const view: McpView = { table: true, lines: [
+      { kind: "server", name: "files", type: "mixed", agents: [{ provider: "claude-code", disabled: false }, { provider: "codex", disabled: true }] },
+      { kind: "state", provider: "codex", text: "no config file" },
+      { kind: "note", text: "+2 more" },
+    ] };
+    const frame = (): string => render(<McpScreen view={view} height={16} width={80} onClose={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "";
+
+    it("colours each label in its agent's colour, with the separator and the dim suffix uncoloured; a note has no agent colour", () => {
+      const out = frame();
+      const files = lineWith(out, "files");
+      expect(coloured(files, START.claude)).toBe("Claude");
+      expect(coloured(files, START.codex)).toBe("Codex");
+      expect(files).not.toMatch(/\u001B\[38;2;(?!217;119;87|16;163;127)/); // Only the two agents' colours are on the line.
+      expect(files).toContain(`${ESC}[2m (disabled)${ESC}[22m`);
+      expect(coloured(lineWith(out, "no config file"), START.codex)).toBe("Codex");
+      expect(lineWith(out, "+2 more")).not.toMatch(COLOUR_START);
+      expect(lineWith(out, "Server")).not.toMatch(COLOUR_START); // The header keeps its own style.
     });
   });
 

@@ -34,7 +34,8 @@ export type ProbeUpdate =
  */
 export type InventoryProbe = (onUpdate: (update: ProbeUpdate) => void, signal: AbortSignal) => Promise<void>;
 
-export interface InventoryDeps {
+/** What the version checks need. */
+export interface VersionDeps {
   /** The provider listers, for their `detect()`. A provider without one counts as not found. */
   listers: SessionLister[];
   /** The most one detection may take, in milliseconds. A timeout counts as not found. */
@@ -43,6 +44,12 @@ export interface InventoryDeps {
   granted: () => Promise<ReadonlySet<Provider>>;
   /** Runs `<absolute path> --version` and returns the parsed version, or undefined. Never rejects. `signal` stops it. */
   checkVersion: (command: string, signal: AbortSignal) => Promise<string | undefined>;
+  /** The most a config read may take, in milliseconds (default `MCP_READ_TIMEOUT_MS`; tests pass a small one). */
+  readTimeoutMs?: number;
+}
+
+/** What the MCP servers read needs. */
+export interface McpDeps {
   /** Whether the inventory consent (to read the MCP config files) is granted, read from the config at the start of every probe. A throw means no. */
   mcpAllowed: () => Promise<boolean>;
   /** Reads the two config files and returns their servers. Called only after `mcpAllowed` said yes. Never rejects. */
@@ -59,7 +66,7 @@ type Emit = (update: ProbeUpdate) => void;
  * never stays on `checking`, unless the run was aborted: it then ends without reporting more and starts nothing.
  * The signal is checked after detection and after the consent is read, the two places where time passes before a start.
  */
-async function probeProvider(deps: InventoryDeps, provider: Provider, granted: Promise<ReadonlySet<Provider>>, emit: Emit, signal: AbortSignal): Promise<void> {
+async function probeProvider(deps: VersionDeps, provider: Provider, granted: Promise<ReadonlySet<Provider>>, emit: Emit, signal: AbortSignal): Promise<void> {
   const lister = deps.listers.find((candidate) => candidate.provider === provider);
   const program = await findCli(lister, deps.detectTimeoutMs);
   if (signal.aborted) return; // The user left: nothing is reported and nothing is started.
@@ -90,7 +97,7 @@ function whenAborted(signal: AbortSignal): Promise<undefined> {
  * A step that reads the config or its files, bounded: its value, or undefined when it failed, took longer than the deadline, or the
  * run was aborted while it waited. Never rejects, so a stalled read cannot hold the run.
  */
-function bounded<T>(deps: InventoryDeps, signal: AbortSignal, task: () => Promise<T>): Promise<T | undefined> {
+function bounded<T>(deps: { readTimeoutMs?: number }, signal: AbortSignal, task: () => Promise<T>): Promise<T | undefined> {
   return within(() => Promise.race([task(), whenAborted(signal)]), deps.readTimeoutMs ?? MCP_READ_TIMEOUT_MS);
 }
 
@@ -100,7 +107,7 @@ function bounded<T>(deps: InventoryDeps, signal: AbortSignal, task: () => Promis
  * files that cannot be read in time are `unreadable`. Always ends with one `mcp` update, so the block never stays on `checking`,
  * unless the run was aborted: it then reports nothing and ends at once. The signal is checked after each step.
  */
-async function probeMcp(deps: InventoryDeps, emit: Emit, signal: AbortSignal): Promise<void> {
+async function probeMcp(deps: McpDeps, emit: Emit, signal: AbortSignal): Promise<void> {
   const allowed = await bounded(deps, signal, deps.mcpAllowed);
   if (signal.aborted) return;
   if (allowed !== true) { emit({ mcp: { state: "not-checked" } }); return; }
@@ -110,16 +117,21 @@ async function probeMcp(deps: InventoryDeps, emit: Emit, signal: AbortSignal): P
 }
 
 /**
- * The inventory's checks. The three providers and the MCP block run in parallel. Nothing is stored, logged, or written;
- * the results go only to `onUpdate`, and the program path never leaves this function.
+ * The version checks, run when Home is first shown and again on `r`: the three providers in parallel. Nothing is stored, logged, or written;
+ * the results go only to `onUpdate`, and the program path never leaves this function. It never reads a config file for the MCP servers.
  */
-export function createInventoryProbe(deps: InventoryDeps): InventoryProbe {
+export function createVersionProbe(deps: VersionDeps): InventoryProbe {
   return async (onUpdate, signal) => {
     if (signal.aborted) return;
     const granted = bounded(deps, signal, deps.granted).then((set): ReadonlySet<Provider> => set ?? new Set());
-    await Promise.all([
-      ...INVENTORY_PROVIDERS.map((provider) => probeProvider(deps, provider, granted, onUpdate, signal).catch(() => undefined)),
-      probeMcp(deps, onUpdate, signal).catch(() => undefined),
-    ]);
+    await Promise.all(INVENTORY_PROVIDERS.map((provider) => probeProvider(deps, provider, granted, onUpdate, signal).catch(() => undefined)));
+  };
+}
+
+/** The MCP servers read, run when the MCP servers area opens. It starts no program and never runs on Home. */
+export function createMcpProbe(deps: McpDeps): InventoryProbe {
+  return async (onUpdate, signal) => {
+    if (signal.aborted) return;
+    await probeMcp(deps, onUpdate, signal).catch(() => undefined);
   };
 }

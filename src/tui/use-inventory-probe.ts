@@ -1,40 +1,73 @@
-import { useEffect, useRef, useState } from "react";
-import { applyUpdate, failUnsettled, NO_PROBE } from "../inventory/rows.js";
+import { useEffect, useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
+import { applyUpdate, failMcp, failVersions, NO_PROBE, restartMcp, restartVersions } from "../inventory/rows.js";
 import type { ProbeState } from "../inventory/rows.js";
 import type { InventoryProbe } from "../inventory/probe.js";
 import { createProbeRunner } from "../inventory/probe-runner.js";
+import type { ProbeRunner } from "../inventory/probe-runner.js";
+
+/** Starts a run whose updates go into the state, and whose failure (it should not) settles what is still checking. */
+function begin(runner: ProbeRunner, probe: InventoryProbe, setState: Dispatch<SetStateAction<ProbeState>>, fail: (state: ProbeState) => ProbeState): void {
+  runner.start(probe, (update) => { setState((current) => applyUpdate(current, update)); }, () => { setState(fail); });
+}
 
 /**
- * The Inventory screen's open state and its checks. The list stays mounted under the screen, so the shell keeps
- * everything else as it was. `shownNow` reads a ref that is set in the same tick as `show` and `hide`, because `visible`
- * changes only after a render: a key that arrives right after `i` must not reach a list the Inventory has taken over.
- * The checks are `createProbeRunner`'s: `hide` and the unmount abort them, `stop` aborts and waits (bounded) for them.
+ * The checks behind Home and the MCP servers area, and what they have reported. Two runners, because the two live differently:
+ *
+ * - the version checks start when the app mounts (Home is the first screen), once per Mirante start, and again on `restartVersions`
+ *   (`r` on Home, after its sync has ended). Their results are kept in memory for the run. Leaving Home does not stop them: only unmounting, `stop` (before a
+ *   handoff), and a restart do;
+ * - the MCP read starts when the MCP servers area opens (`openMcp`) and is aborted when it closes (`closeMcp`). Nothing reads a config file
+ *   on Home.
+ *
+ * A sync and every open abort the version checks first (`abortVersions`, no wait), so no version check runs next to the programs they start. `stop` aborts both and waits, bounded, for them to end: no `--version` child started by Mirante may be alive when the terminal is handed
+ * over. A version that was still being checked then shows `unknown` (see `failVersions`), so no cell stays on `checking` for good.
  */
-export function useInventoryProbe(inventory: InventoryProbe) {
-  const [runner] = useState(() => createProbeRunner());
-  const [visible, setVisible] = useState(false);
-  // What the probe has reported since the screen opened. It is replaced on every open.
+export function useInventoryProbe(versionProbe: InventoryProbe, mcpProbe: InventoryProbe) {
+  // Taken once: the app's probes are built once at start, and a changed prop must not start another run.
+  const [probes] = useState(() => ({ versions: versionProbe, mcp: mcpProbe }));
+  const [versionRunner] = useState(() => createProbeRunner());
+  const [mcpRunner] = useState(() => createProbeRunner());
   const [state, setState] = useState<ProbeState>(NO_PROBE);
-  const shown = useRef(false);
 
-  // Unmounting (quit) aborts what is still running, so no check outlives the screen.
-  useEffect(() => () => { runner.abort(); }, [runner]);
+  // The first run starts with the first paint. Unmounting (quit) aborts what is still running, so no check outlives the screen.
+  useEffect(() => {
+    begin(versionRunner, probes.versions, setState, failVersions);
+    return () => { versionRunner.abort(); mcpRunner.abort(); };
+  }, [probes, versionRunner, mcpRunner]);
 
-  /** Opens the screen and starts its checks from `checking`. Does nothing when it is already open. */
-  function show(): void {
-    if (shown.current) return;
-    shown.current = true;
-    setState(NO_PROBE);
-    setVisible(true);
-    runner.start(inventory, (update) => { setState((current) => applyUpdate(current, update)); }, () => { setState(failUnsettled); });
+  /** Runs the version checks again from `checking`: the run in flight is aborted first. */
+  function restartVersionsNow(): void {
+    setState(restartVersions);
+    begin(versionRunner, probes.versions, setState, failVersions);
   }
 
-  /** Closes the screen. The checks that are still running are stopped, and the results still on their way are dropped. */
-  function hide(): void {
-    shown.current = false;
-    runner.abort();
-    setVisible(false);
+  /**
+   * Aborts the version checks without waiting: a program of a provider (OpenCode especially) must never be started by a version check
+   * next to a sync or an open, which run those programs themselves. Cells that were still being checked show `unknown` (`settle`) or
+   * go back to `checking` (a restart follows). Nothing starts again until `restartVersions`.
+   */
+  function abortVersions(show: "unknown" | "checking"): void {
+    versionRunner.abort();
+    setState(show === "unknown" ? failVersions : restartVersions);
   }
 
-  return { visible, state, shownNow: (): boolean => shown.current, show, hide, stop: runner.stop };
+  /** Opens the MCP servers area's read from `checking`. */
+  function openMcp(): void {
+    setState(restartMcp);
+    begin(mcpRunner, probes.mcp, setState, failMcp);
+  }
+
+  /** The area closed: a read that is still running is stopped, and the result still on its way is dropped. */
+  function closeMcp(): void {
+    mcpRunner.abort();
+  }
+
+  /** Aborts both runs and waits, for at most the stop wait, until they have ended. Never rejects. */
+  async function stop(): Promise<void> {
+    await Promise.all([versionRunner.stop(), mcpRunner.stop()]);
+    setState(failVersions);
+  }
+
+  return { state, restartVersions: restartVersionsNow, abortVersions, openMcp, closeMcp, stop };
 }

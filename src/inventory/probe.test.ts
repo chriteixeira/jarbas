@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Provider } from "../catalog/catalog.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { INVENTORY_PROVIDERS, MCP_READ_TIMEOUT_MS, createInventoryProbe } from "./probe.js";
-import type { InventoryDeps, ProbeUpdate } from "./probe.js";
+import { INVENTORY_PROVIDERS, MCP_READ_TIMEOUT_MS, createMcpProbe, createVersionProbe } from "./probe.js";
+import type { McpDeps, ProbeUpdate, VersionDeps } from "./probe.js";
 import type { McpRead } from "./mcp-read.js";
 
 const PATHS: Record<Provider, string> = {
@@ -27,30 +27,35 @@ interface Setup {
   readTimeoutMs?: number;
 }
 
+/** A read that never answers. */
+const NEVER = <T,>(): Promise<T> => new Promise<T>(() => undefined);
+
 const READ: McpRead = { claude: { state: "servers", servers: [{ provider: "claude-code", name: "docs", type: "http", disabled: false }] }, codex: { state: "no-file" } };
 
 function setup({ detections = {}, granted = async () => new Set(INVENTORY_PROVIDERS), versions = {}, detectTimeoutMs = 50, mcpAllowed = async () => true, readMcp = async () => READ, readTimeoutMs }: Setup = {}) {
-  const checkVersion = vi.fn<InventoryDeps["checkVersion"]>(async (program) => {
+  const checkVersion = vi.fn<VersionDeps["checkVersion"]>(async (program) => {
     const provider = INVENTORY_PROVIDERS.find((candidate) => PATHS[candidate] === program);
     return provider ? (versions[provider]?.() ?? "1.2.3") : undefined;
   });
   const grantedSpy = vi.fn(granted);
   const mcpAllowedSpy = vi.fn(mcpAllowed);
   const readMcpSpy = vi.fn(readMcp);
-  const deps: InventoryDeps = {
+  const deps: VersionDeps = {
     listers: INVENTORY_PROVIDERS.map((provider) => lister(provider, detections[provider] ?? (async () => FOUND(provider)))),
-    detectTimeoutMs, granted: grantedSpy, checkVersion, mcpAllowed: mcpAllowedSpy, readMcp: readMcpSpy, readTimeoutMs,
+    detectTimeoutMs, granted: grantedSpy, checkVersion, readTimeoutMs,
   };
+  const mcpDeps: McpDeps = { mcpAllowed: mcpAllowedSpy, readMcp: readMcpSpy, readTimeoutMs };
   // The provider updates and the MCP updates are kept apart, so the provider tests do not depend on the MCP block.
   const updates: ProbeUpdate[] = [];
   const mcp: ProbeUpdate[] = [];
   const collect = (update: ProbeUpdate): void => { ("mcp" in update ? mcp : updates).push(update); };
-  const run = (signal: AbortSignal = new AbortController().signal): Promise<void> => createInventoryProbe(deps)(collect, signal);
+  const run = (signal: AbortSignal = new AbortController().signal): Promise<void> => createVersionProbe(deps)(collect, signal);
+  const runMcp = (signal: AbortSignal = new AbortController().signal): Promise<void> => createMcpProbe(mcpDeps)(collect, signal);
   const of = (provider: Provider): ProbeUpdate[] => updates.filter((update) => "provider" in update && update.provider === provider);
-  return { checkVersion, grantedSpy, mcpAllowedSpy, readMcpSpy, deps, updates, mcp, run, of, collect };
+  return { checkVersion, grantedSpy, mcpAllowedSpy, readMcpSpy, deps, updates, mcp, run, runMcp, of, collect };
 }
 
-describe("createInventoryProbe", () => {
+describe("createVersionProbe", () => {
   it("reports installed, then the parsed version, for every found provider with consent", async () => {
     const { run, of, checkVersion } = setup({ versions: { "claude-code": async () => "2.1.150", codex: async () => "0.167.2", opencode: async () => "2.4.2" } });
     await run();
@@ -95,7 +100,7 @@ describe("createInventoryProbe", () => {
 
   it("counts a provider without a lister as not found", async () => {
     const { deps, collect, updates } = setup();
-    await createInventoryProbe({ ...deps, listers: deps.listers.filter((candidate) => candidate.provider !== "opencode") })(collect, new AbortController().signal);
+    await createVersionProbe({ ...deps, listers: deps.listers.filter((candidate) => candidate.provider !== "opencode") })(collect, new AbortController().signal);
     expect(updates.filter((update) => "provider" in update && update.provider === "opencode")[0]).toEqual({ provider: "opencode", installed: false });
   });
 
@@ -190,126 +195,128 @@ describe("createInventoryProbe", () => {
     });
   });
 
-  describe("the MCP block", () => {
-    it("reads the files once the inventory consent is granted, and reports what they held in one update", async () => {
-      const { run, mcp, readMcpSpy } = setup();
-      await run();
-      expect(readMcpSpy).toHaveBeenCalledOnce();
-      expect(mcp).toEqual([{ mcp: { state: "read", ...READ } }]);
-    });
-
-    it.each([
-      ["no answer or a decline", async () => false],
-      ["a config that cannot be read", async (): Promise<boolean> => { throw new Error("Cannot read config /Users/someone/.mirante/config.json"); }],
-    ])("opens no file, and says `not-checked`, for %s", async (_name, mcpAllowed) => {
-      const { run, mcp, readMcpSpy } = setup({ mcpAllowed });
-      await run();
-      expect(readMcpSpy).not.toHaveBeenCalled();
-      expect(mcp).toEqual([{ mcp: { state: "not-checked" } }]);
-    });
-
-    it("is independent of the providers' discovery consent and of what is installed", async () => {
-      const { run, mcp, checkVersion, readMcpSpy } = setup({ granted: async () => new Set<Provider>(), detections: { "claude-code": async () => NOT_FOUND, codex: async () => NOT_FOUND, opencode: async () => NOT_FOUND } });
-      await run();
-      expect(checkVersion).not.toHaveBeenCalled();
-      expect(readMcpSpy).toHaveBeenCalledOnce();
-      expect(mcp).toEqual([{ mcp: { state: "read", ...READ } }]);
-    });
-
-    it("leaves the versions alone when the inventory consent is not granted", async () => {
-      const { run, checkVersion } = setup({ mcpAllowed: async () => false });
-      await run();
-      expect(checkVersion).toHaveBeenCalledTimes(3);
-    });
-
-    it("reports both files as unreadable when the read rejects, with nothing of the failure", async () => {
-      const { run, mcp } = setup({ readMcp: async () => { throw new Error("SECRET /Users/someone/.claude.json"); } });
-      await run();
-      expect(mcp).toEqual([{ mcp: { state: "read", claude: { state: "unreadable" }, codex: { state: "unreadable" } } }]);
-    });
-
-    it("reads the consent again on every run", async () => {
-      const { run, mcpAllowedSpy } = setup();
-      await run();
-      await run();
-      expect(mcpAllowedSpy).toHaveBeenCalledTimes(2);
-    });
-
-    it("runs next to the version checks: a slow read does not hold them back", async () => {
-      let release: (read: McpRead) => void = () => undefined;
-      const { run, updates, mcp } = setup({ readMcp: () => new Promise<McpRead>((resolve) => { release = resolve; }) });
-      const done = run();
-      await vi.waitFor(() => { expect(updates).toHaveLength(6); });
-      expect(mcp).toEqual([]);
-      release(READ);
-      await done;
-      expect(mcp).toHaveLength(1);
-    });
-
-    const NEVER = <T,>(): Promise<T> => new Promise<T>(() => undefined);
-
-    it("bounds every config read at 2 seconds", () => {
-      expect(MCP_READ_TIMEOUT_MS).toBe(2000);
-    });
-
-    it("turns a read of the files that never answers into `unreadable` after the deadline, and the next run starts and reports", async () => {
-      let stalled = true;
-      const { run, mcp, readMcpSpy } = setup({ readMcp: () => (stalled ? NEVER<McpRead>() : Promise.resolve(READ)), readTimeoutMs: 20 });
-      await run(); // Resolves: it is not held by the read.
-      expect(mcp).toEqual([{ mcp: { state: "read", claude: { state: "unreadable" }, codex: { state: "unreadable" } } }]);
-      stalled = false;
-      await run();
-      expect(readMcpSpy).toHaveBeenCalledTimes(2);
-      expect(mcp.at(-1)).toEqual({ mcp: { state: "read", ...READ } });
-    });
-
-    it("counts a consent read that never answers as no consent, and opens no file", async () => {
-      const { run, mcp, readMcpSpy } = setup({ mcpAllowed: () => NEVER<boolean>(), readTimeoutMs: 20 });
-      await run();
-      expect(mcp).toEqual([{ mcp: { state: "not-checked" } }]);
-      expect(readMcpSpy).not.toHaveBeenCalled();
-    });
-
-    it("counts the providers' consent read that never answers as no consent, so no version check holds the run", async () => {
-      const { run, of, checkVersion } = setup({ granted: () => NEVER<ReadonlySet<Provider>>(), readTimeoutMs: 20 });
-      await run();
-      expect(checkVersion).not.toHaveBeenCalled();
-      expect(of("codex").at(-1)).toEqual({ provider: "codex", version: { state: "not-checked" } });
-    });
-
-    it("ends at once when it is aborted while a read is stuck, without waiting for the deadline", async () => {
-      const { run, mcp, readMcpSpy } = setup({ readMcp: () => NEVER<McpRead>(), readTimeoutMs: 60_000 });
-      const controller = new AbortController();
-      const done = run(controller.signal);
-      await vi.waitFor(() => { expect(readMcpSpy).toHaveBeenCalledOnce(); });
-      controller.abort();
-      await done; // A step that waited for the 60 second deadline would fail the test by its own time limit.
-      expect(mcp).toEqual([]);
-    });
-
-    it.each(["while the consent is being read", "while the files are being read"])("reports nothing, and opens nothing more, when it is aborted %s", async (when) => {
-      let answer: (allowed: boolean) => void = () => undefined;
-      let finish: (read: McpRead) => void = () => undefined;
-      const reading = when === "while the files are being read";
-      const { run, mcp, readMcpSpy, mcpAllowedSpy } = setup({
-        mcpAllowed: reading ? async () => true : () => new Promise<boolean>((resolve) => { answer = resolve; }),
-        readMcp: () => new Promise<McpRead>((resolve) => { finish = resolve; }),
-      });
-      const controller = new AbortController();
-      const done = run(controller.signal);
-      await vi.waitFor(() => { expect(reading ? readMcpSpy : mcpAllowedSpy).toHaveBeenCalledOnce(); }); // The step the abort has to catch is running.
-      controller.abort();
-      answer(true);
-      finish(READ);
-      await done;
-      expect(mcp).toEqual([]);
-      expect(readMcpSpy).toHaveBeenCalledTimes(reading ? 1 : 0);
-    });
+  it("counts the providers' consent read that never answers as no consent, so no version check holds the run", async () => {
+    const { run, of, checkVersion } = setup({ granted: () => NEVER<ReadonlySet<Provider>>(), readTimeoutMs: 20 });
+    await run();
+    expect(checkVersion).not.toHaveBeenCalled();
+    expect(of("codex").at(-1)).toEqual({ provider: "codex", version: { state: "not-checked" } });
   });
+
 
   it("puts the program path into no update", async () => {
     const { run, updates } = setup();
     await run();
     expect(JSON.stringify(updates)).not.toContain("/opt/mirante-test");
   });
+
+  it("reads no MCP config file and asks no inventory consent: the MCP servers are read only when their area opens", async () => {
+    const { run, mcp, mcpAllowedSpy, readMcpSpy } = setup();
+    await run();
+    expect(mcpAllowedSpy).not.toHaveBeenCalled();
+    expect(readMcpSpy).not.toHaveBeenCalled();
+    expect(mcp).toEqual([]);
+  });
 });
+
+describe("createMcpProbe", () => {
+  it("reads the files once the inventory consent is granted, and reports what they held in one update", async () => {
+    const { runMcp, mcp, readMcpSpy } = setup();
+    await runMcp();
+    expect(readMcpSpy).toHaveBeenCalledOnce();
+    expect(mcp).toEqual([{ mcp: { state: "read", ...READ } }]);
+  });
+
+  it.each([
+    ["no answer or a decline", async () => false],
+    ["a config that cannot be read", async (): Promise<boolean> => { throw new Error("Cannot read config /Users/someone/.mirante/config.json"); }],
+  ])("opens no file, and says `not-checked`, for %s", async (_name, mcpAllowed) => {
+    const { runMcp, mcp, readMcpSpy } = setup({ mcpAllowed });
+    await runMcp();
+    expect(readMcpSpy).not.toHaveBeenCalled();
+    expect(mcp).toEqual([{ mcp: { state: "not-checked" } }]);
+  });
+
+  it("is independent of the providers' discovery consent and of what is installed: it starts no program and reads no provider consent", async () => {
+    const { runMcp, mcp, checkVersion, grantedSpy, readMcpSpy } = setup({ granted: async () => new Set<Provider>(), detections: { "claude-code": async () => NOT_FOUND, codex: async () => NOT_FOUND, opencode: async () => NOT_FOUND } });
+    await runMcp();
+    expect(checkVersion).not.toHaveBeenCalled();
+    expect(grantedSpy).not.toHaveBeenCalled();
+    expect(readMcpSpy).toHaveBeenCalledOnce();
+    expect(mcp).toEqual([{ mcp: { state: "read", ...READ } }]);
+  });
+
+  it("opens no file and asks no consent when it was aborted before it began", async () => {
+    const { runMcp, mcp, mcpAllowedSpy, readMcpSpy } = setup();
+    const controller = new AbortController();
+    controller.abort();
+    await runMcp(controller.signal);
+    expect(mcpAllowedSpy).not.toHaveBeenCalled();
+    expect(readMcpSpy).not.toHaveBeenCalled();
+    expect(mcp).toEqual([]);
+  });
+
+  it("reports both files as unreadable when the read rejects, with nothing of the failure", async () => {
+    const { runMcp, mcp } = setup({ readMcp: async () => { throw new Error("SECRET /Users/someone/.claude.json"); } });
+    await runMcp();
+    expect(mcp).toEqual([{ mcp: { state: "read", claude: { state: "unreadable" }, codex: { state: "unreadable" } } }]);
+  });
+
+  it("reads the consent again on every run", async () => {
+    const { runMcp, mcpAllowedSpy } = setup();
+    await runMcp();
+    await runMcp();
+    expect(mcpAllowedSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("bounds every config read at 2 seconds", () => {
+    expect(MCP_READ_TIMEOUT_MS).toBe(2000);
+  });
+
+  it("turns a read of the files that never answers into `unreadable` after the deadline, and the next run starts and reports", async () => {
+    let stalled = true;
+    const { runMcp, mcp, readMcpSpy } = setup({ readMcp: () => (stalled ? NEVER<McpRead>() : Promise.resolve(READ)), readTimeoutMs: 20 });
+    await runMcp(); // Resolves: it is not held by the read.
+    expect(mcp).toEqual([{ mcp: { state: "read", claude: { state: "unreadable" }, codex: { state: "unreadable" } } }]);
+    stalled = false;
+    await runMcp();
+    expect(readMcpSpy).toHaveBeenCalledTimes(2);
+    expect(mcp.at(-1)).toEqual({ mcp: { state: "read", ...READ } });
+  });
+
+  it("counts a consent read that never answers as no consent, and opens no file", async () => {
+    const { runMcp, mcp, readMcpSpy } = setup({ mcpAllowed: () => NEVER<boolean>(), readTimeoutMs: 20 });
+    await runMcp();
+    expect(mcp).toEqual([{ mcp: { state: "not-checked" } }]);
+    expect(readMcpSpy).not.toHaveBeenCalled();
+  });
+
+  it("ends at once when it is aborted while a read is stuck, without waiting for the deadline", async () => {
+    const { runMcp, mcp, readMcpSpy } = setup({ readMcp: () => NEVER<McpRead>(), readTimeoutMs: 60_000 });
+    const controller = new AbortController();
+    const done = runMcp(controller.signal);
+    await vi.waitFor(() => { expect(readMcpSpy).toHaveBeenCalledOnce(); });
+    controller.abort();
+    await done; // A step that waited for the 60 second deadline would fail the test by its own time limit.
+    expect(mcp).toEqual([]);
+  });
+
+  it.each(["while the consent is being read", "while the files are being read"])("reports nothing, and opens nothing more, when it is aborted %s", async (when) => {
+    let answer: (allowed: boolean) => void = () => undefined;
+    let finish: (read: McpRead) => void = () => undefined;
+    const reading = when === "while the files are being read";
+    const { runMcp, mcp, readMcpSpy, mcpAllowedSpy } = setup({
+      mcpAllowed: reading ? async () => true : () => new Promise<boolean>((resolve) => { answer = resolve; }),
+      readMcp: () => new Promise<McpRead>((resolve) => { finish = resolve; }),
+    });
+    const controller = new AbortController();
+    const done = runMcp(controller.signal);
+    await vi.waitFor(() => { expect(reading ? readMcpSpy : mcpAllowedSpy).toHaveBeenCalledOnce(); }); // The step the abort has to catch is running.
+    controller.abort();
+    answer(true);
+    finish(READ);
+    await done;
+    expect(mcp).toEqual([]);
+    expect(readMcpSpy).toHaveBeenCalledTimes(reading ? 1 : 0);
+  });
+});
+

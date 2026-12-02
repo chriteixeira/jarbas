@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import { render as inkRender } from "ink";
 import type { ReactElement } from "react";
 import type { CatalogEntry } from "../src/catalog/catalog.js";
@@ -95,6 +95,28 @@ export async function pressUntil(stdin: { write: (data: string) => void }, key: 
   }, { timeout: 3000, interval: 50 });
 }
 
+/**
+ * Moves an app that starts on Home into an area with the real key (`1`, the Sessions area, by default) and leaves it ready for the next key:
+ * the key is written until the frame is no longer Home's (it is harmless to repeat: Home ignores a key once it is not the screen), and
+ * then the tree is rendered again, which makes React run the new screen's pending effects first, so its key subscription is in place. The
+ * area's own keys are therefore never lost to a render that has not happened yet. `tree` is the element the view was rendered with.
+ */
+export async function enterArea(
+  view: { stdin: { write: (data: string) => void }; frame: () => string; rerender: (tree: ReactElement) => void }, tree: ReactElement, key = "1",
+): Promise<void> {
+  const home = view.frame();
+  // `pressUntil` with a short poll: every App test pays for this once.
+  await vi.waitFor(() => {
+    try {
+      expect(view.frame()).not.toBe(home);
+    } catch (error) {
+      view.stdin.write(key);
+      throw error;
+    }
+  }, { timeout: 3000, interval: 10 });
+  view.rerender(tree);
+}
+
 /** Writes each key and waits after it, longer after a lone Escape. */
 export async function press(stdin: { write: (data: string) => void }, ...keys: string[]): Promise<void> {
   for (const key of keys) {
@@ -155,6 +177,8 @@ export function renderUntilExit(tree: ReactElement) {
   return {
     stdin,
     frames: stdout.frames,
+    frame: (): string => stdout.frames.at(-1) ?? "",
+    rerender: (next: ReactElement): void => { instance.rerender(next); },
     lastFrame: (): string => stdout.frames.at(-1) ?? "",
     waitUntilExit: (): Promise<unknown> => instance.waitUntilExit(),
   };

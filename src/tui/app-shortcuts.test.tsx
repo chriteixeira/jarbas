@@ -12,7 +12,7 @@ import { encodePayload } from "../launch/native-payload.js";
 import { createTmuxOpener, tmuxAvailability } from "../launch/tmux.js";
 import type { TmuxAvailability, TmuxSpawn } from "../launch/tmux.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { ALT_Q, ARROW_DOWN, BACKSPACE, CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, KITTY, PAGE_DOWN, PAGE_UP, cleanupUntilExit, entry, press, renderUntilExit } from "../../test/tui-fixtures.js";
+import { ALT_Q, ARROW_DOWN, BACKSPACE, CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, enterArea, KITTY, PAGE_DOWN, PAGE_UP, cleanupUntilExit, entry, press, renderUntilExit } from "../../test/tui-fixtures.js";
 import { App, STATUS } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 import { isTuiResult } from "./result.js";
@@ -42,7 +42,7 @@ function setup(tmux: TmuxAvailability, iterm: ItermAvailability, deps: Partial<L
   const open = vi.fn<OpenSession>(async () => "claude exited with code 0.");
   const props: Omit<TuiProps, "entries"> = {
     notices: [], reload: async (): Promise<TuiData> => ({ entries: [], notices: [] }), open, prepare: vi.fn(createPreparer(launcher)),
-    tmux, openTmux: createTmuxOpener(tmux, tmuxSpawn), iterm, openIterm: createItermOpener(iterm, WORDS, osascriptSpawn, undefined), inventory: async () => undefined,
+    tmux, openTmux: createTmuxOpener(tmux, tmuxSpawn), iterm, openIterm: createItermOpener(iterm, WORDS, osascriptSpawn, undefined), versions: async () => undefined, mcp: async () => undefined,
     height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
   };
   return { props, open, nativeSpawn, tmuxSpawn, osascriptSpawn };
@@ -53,9 +53,11 @@ const items = (): CatalogEntry[] => [
   entry({ title: "Beta", nativeSessionId: "beta-id", projectPath: "/work/beta" }),
 ];
 
-function draw(env: ReturnType<typeof setup>) {
-  const view = render(<App entries={items()} {...env.props} />);
+async function draw(env: ReturnType<typeof setup>) {
+  const tree = <App entries={items()} {...env.props} />;
+  const view = render(tree);
   const frame = (): string => view.lastFrame() ?? "";
+  await enterArea({ stdin: view.stdin, frame, rerender: view.rerender }, tree);
   const lines = (): string[] => frame().split("\n");
   const selected = (): string => /^│ > .*$/m.exec(frame())?.[0] ?? "";
   return { ...view, frame, lines, selected, status: (): string => lines().at(-2) ?? "", running: (): boolean => view.stdin.listenerCount("readable") > 0 };
@@ -73,7 +75,9 @@ function expectNothingOpened(env: ReturnType<typeof setup>): void {
 describe("Ctrl+Enter in the list", () => {
   it("does what Here, quit Mirante after does: leaves Ink with the checked command of the selected session", async () => {
     const env = setup(NO_TMUX, NO_ITERM);
-    const view = renderUntilExit(<App entries={items()} {...env.props} />);
+    const tree = <App entries={items()} {...env.props} />;
+    const view = renderUntilExit(tree);
+    await enterArea(view, tree);
     const done = view.waitUntilExit();
     await press(view.stdin, "j", KITTY.ctrlEnter);
     const result = await done;
@@ -87,7 +91,7 @@ describe("Ctrl+Enter in the list", () => {
 describe("Shift+Enter in the list", () => {
   it("opens a tmux window inside tmux, even in iTerm2", async () => {
     const env = setup(IN_TMUX, ITERM);
-    const view = draw(env);
+    const view = await draw(env);
     await press(view.stdin, "j", KITTY.shiftEnter);
     await vi.waitFor(() => { expect(view.status()).toContain("Opened in a new tmux window."); });
     expect(env.tmuxSpawn).toHaveBeenCalledExactlyOnceWith([TMUX, "new-window", "-n", "mirante", "-c", "/work/beta", "--", CLAUDE, "--resume", "beta-id"]);
@@ -98,7 +102,7 @@ describe("Shift+Enter in the list", () => {
 
   it("opens an iTerm2 tab outside tmux in iTerm2", async () => {
     const env = setup(NO_TMUX, ITERM);
-    const view = draw(env);
+    const view = await draw(env);
     await press(view.stdin, KITTY.shiftEnter);
     await vi.waitFor(() => { expect(view.status()).toContain("Opened in a new iTerm2 tab."); });
     const payload = encodePayload({ cwd: "/work/alpha", provider: "claude-code", id: "alpha-id", cliPath: CLAUDE }) ?? "";
@@ -109,7 +113,7 @@ describe("Shift+Enter in the list", () => {
 
   it("says no new-tab target is available, and opens nothing, outside tmux and iTerm2", async () => {
     const env = setup(NO_TMUX, NO_ITERM);
-    const view = draw(env);
+    const view = await draw(env);
     await press(view.stdin, KITTY.shiftEnter);
     await vi.waitFor(() => { expect(view.status()).toBe(STATUS.noNewTab); });
     expect(STATUS.noNewTab).toBe("No new-tab target is available here.");
@@ -119,7 +123,7 @@ describe("Shift+Enter in the list", () => {
 
   it("opens once when it arrives twice in the same tick", async () => {
     const env = setup(IN_TMUX, NO_ITERM);
-    const view = draw(env);
+    const view = await draw(env);
     view.stdin.write(KITTY.shiftEnter);
     view.stdin.write(KITTY.shiftEnter);
     await vi.waitFor(() => { expect(view.status()).toContain("Opened in a new tmux window."); });
@@ -130,7 +134,7 @@ describe("Shift+Enter in the list", () => {
 describe("Enter keeps opening in place", () => {
   it.each([["a plain carriage return", ENTER], ["the kitty form of Enter", KITTY.enter]])("opens in place on %s, never through a shortcut", async (_name, key) => {
     const env = setup(IN_TMUX, ITERM);
-    const view = draw(env);
+    const view = await draw(env);
     await press(view.stdin, key);
     await vi.waitFor(() => { expect(env.open).toHaveBeenCalledOnce(); });
     expect(env.props.prepare).not.toHaveBeenCalled();
@@ -140,7 +144,7 @@ describe("Enter keeps opening in place", () => {
 
   it.each([["Ctrl+Shift+Enter", KITTY.ctrlShiftEnter], ["Alt+Enter (kitty)", KITTY.altEnter], ["Alt+Enter (legacy)", "\u001B\r"]])("does nothing on %s", async (_name, key) => {
     const env = setup(IN_TMUX, ITERM);
-    const view = draw(env);
+    const view = await draw(env);
     await press(view.stdin, key, "j");
     await vi.waitFor(() => { expect(view.selected()).toContain("Beta"); });
     expectNothingOpened(env);
@@ -150,7 +154,7 @@ describe("Enter keeps opening in place", () => {
 describe("the shortcuts outside the list", () => {
   it("are ignored while searching: nothing opens and the search stays open", async () => {
     const env = setup(IN_TMUX, ITERM);
-    const view = draw(env);
+    const view = await draw(env);
     await press(view.stdin, "/", "B", KITTY.ctrlEnter, KITTY.shiftEnter, "e");
     await vi.waitFor(() => { expect(view.status()).toBe("/Be_"); });
     expectNothingOpened(env);
@@ -158,7 +162,7 @@ describe("the shortcuts outside the list", () => {
 
   it("are ignored in the menu: it stays open and nothing is confirmed", async () => {
     const env = setup(IN_TMUX, ITERM);
-    const view = draw(env);
+    const view = await draw(env);
     await press(view.stdin, "o", KITTY.ctrlEnter, KITTY.shiftEnter, "j");
     await vi.waitFor(() => { expect(view.frame()).toMatch(/│ > 2 Here, quit Mirante after +ctrl\+enter │/); });
     expect(view.frame()).toContain("╭─ Open in");
@@ -169,7 +173,7 @@ describe("the shortcuts outside the list", () => {
     let finish: (ok: boolean) => void = () => undefined;
     const env = setup(IN_TMUX, ITERM);
     env.tmuxSpawn.mockImplementation(() => new Promise<boolean>((resolve) => { finish = resolve; }));
-    const view = draw(env);
+    const view = await draw(env);
     await press(view.stdin, KITTY.shiftEnter);
     await vi.waitFor(() => { expect(view.status()).toBe(STATUS.opening); });
     await press(view.stdin, KITTY.shiftEnter, KITTY.ctrlEnter);
@@ -184,7 +188,7 @@ describe("the shortcuts outside the list", () => {
 describe("today's keys with the kitty keyboard protocol on", () => {
   it("still moves with letters, arrows, and page keys, and quits on q", async () => {
     const env = setup(NO_TMUX, NO_ITERM);
-    const view = draw(env);
+    const view = await draw(env);
     await press(view.stdin, "j");
     await vi.waitFor(() => { expect(view.selected()).toContain("Beta"); });
     await press(view.stdin, PAGE_UP);
@@ -197,7 +201,7 @@ describe("today's keys with the kitty keyboard protocol on", () => {
 
   it("clears a kept search with the kitty Escape, and edits a search with Backspace", async () => {
     const env = setup(NO_TMUX, NO_ITERM);
-    const view = draw(env);
+    const view = await draw(env);
     await press(view.stdin, "/", "B", "x", BACKSPACE);
     await vi.waitFor(() => { expect(view.status()).toBe("/B_"); });
     await press(view.stdin, ENTER);
@@ -208,14 +212,14 @@ describe("today's keys with the kitty keyboard protocol on", () => {
 
   it("clears the search being typed with the kitty Escape", async () => {
     const env = setup(NO_TMUX, NO_ITERM);
-    const view = draw(env);
+    const view = await draw(env);
     await press(view.stdin, "/", "B", KITTY.escape);
     await vi.waitFor(() => { expect(view.frame()).toContain("Alpha"); expect(view.status()).not.toContain("/"); });
   });
 
   it("closes the menu with the kitty Escape and the legacy one alike", async () => {
     const env = setup(NO_TMUX, NO_ITERM);
-    const view = draw(env);
+    const view = await draw(env);
     for (const escape of [KITTY.escape, ESCAPE]) {
       await press(view.stdin, "o");
       await vi.waitFor(() => { expect(view.frame()).toContain("╭─ Open in"); });
@@ -228,7 +232,9 @@ describe("today's keys with the kitty keyboard protocol on", () => {
   it("ignores the kitty forms of Ctrl+R and Alt+q, like their legacy forms", async () => {
     const env = setup(NO_TMUX, NO_ITERM);
     const reload = vi.fn(env.props.reload);
-    const view = render(<App entries={items()} {...env.props} reload={reload} />);
+    const tree = <App entries={items()} {...env.props} reload={reload} />;
+    const view = render(tree);
+    await enterArea({ stdin: view.stdin, frame: () => view.lastFrame() ?? "", rerender: view.rerender }, tree);
     await press(view.stdin, KITTY.ctrlR, KITTY.altQ, ALT_Q, "j");
     await vi.waitFor(() => { expect(/^│ > .*$/m.exec(view.lastFrame() ?? "")?.[0]).toContain("Beta"); });
     expect(reload).not.toHaveBeenCalled();
@@ -238,7 +244,7 @@ describe("today's keys with the kitty keyboard protocol on", () => {
   it.each([["the kitty form", KITTY.ctrlC], ["the legacy form", CTRL_C]])("quits on Ctrl+C in %s, from the list and from the menu", async (_name, ctrlC) => {
     for (const keys of [[ctrlC], ["o", ctrlC]]) {
       const env = setup(NO_TMUX, NO_ITERM);
-      const view = draw(env);
+      const view = await draw(env);
       await press(view.stdin, ...keys);
       await vi.waitFor(() => { expect(view.running()).toBe(false); });
       view.unmount();

@@ -6,7 +6,7 @@ import { consentOf, inventoryConsentOf } from "../config/config.js";
 import { readConfigFile } from "../inventory/config-file.js";
 import { runVersionCheck } from "../inventory/check.js";
 import { readMcpServers } from "../inventory/mcp-read.js";
-import { INVENTORY_PROVIDERS, createInventoryProbe } from "../inventory/probe.js";
+import { INVENTORY_PROVIDERS, createMcpProbe, createVersionProbe } from "../inventory/probe.js";
 import type { InventoryProbe } from "../inventory/probe.js";
 import { DETECT_TIMEOUT_MS, createOpener, createPreparer, describeOutcome, exitCodeFor, runGuarded } from "../launch/open.js";
 import type { LauncherDeps } from "../launch/open.js";
@@ -20,10 +20,11 @@ import { spawnTmux } from "../launch/tmux-spawn.js";
 import { detectCli } from "../providers/cli-detect.js";
 import { canonicalIfExists } from "../storage/paths.js";
 import type { TuiData } from "../tui/app.js";
+import type { SyncOutcome } from "../tui/sync-line.js";
 import type { ScopeStart } from "../tui/scope.js";
 import { runTui } from "../tui/run.js";
 import type { CliContext } from "./context.js";
-import { syncNotices } from "./sync.js";
+import { runSync } from "./sync.js";
 
 export const NOT_A_TERMINAL = "mirante tui needs an interactive terminal";
 /** The no-consent hint inside the TUI. `tui` has no --no-sync, so unlike the `list` hint it does not mention it. */
@@ -66,12 +67,12 @@ async function detectIterm(context: CliContext): Promise<{ iterm: ItermAvailabil
 }
 
 /**
- * The Inventory screen's checks. Both consents are read from the config every time the screen opens, so a grant or
- * revoke made since the start is honoured: a provider's discovery consent allows its `--version` check, and the one
- * inventory consent allows reading the two MCP config files. A config that cannot be read means no consent: nothing is started and no file is opened.
+ * The version checks, started when the screen starts (Home) and again on `r`. A provider's discovery consent, read from the config
+ * every time they run, allows its `--version` check, so a grant or revoke made since the start is honoured. A config that cannot be
+ * read means no consent: nothing is started. They read no MCP config file.
  */
-function createInventory(context: CliContext, command: Command, home: string): InventoryProbe {
-  return createInventoryProbe({
+function createVersions(context: CliContext, command: Command): InventoryProbe {
+  return createVersionProbe({
     listers: context.listers,
     detectTimeoutMs: context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS,
     granted: async () => {
@@ -79,6 +80,15 @@ function createInventory(context: CliContext, command: Command, home: string): I
       return new Set<Provider>(INVENTORY_PROVIDERS.filter((provider) => consentOf(discovery, provider) === "granted"));
     },
     checkVersion: (program, signal) => runVersionCheck(program, { spawnProcess: context.deps.versionSpawn, signal }),
+  });
+}
+
+/**
+ * The MCP servers read, started every time the MCP servers area opens and never on Home. The one inventory consent, read from the config
+ * every time, allows reading the two MCP config files. A config that cannot be read means no consent: no file is opened.
+ */
+function createMcp(context: CliContext, command: Command, home: string): InventoryProbe {
+  return createMcpProbe({
     mcpAllowed: async () => inventoryConsentOf(await context.config(command).read()) === "granted",
     readMcp: () => readMcpServers({ home, env: context.env, read: context.deps.readConfigFile ?? readConfigFile }),
   });
@@ -86,7 +96,7 @@ function createInventory(context: CliContext, command: Command, home: string): I
 
 /**
  * `mirante tui`, also what bare `mirante` runs on a terminal: syncs the same way `list` does, then
- * shows the session list until the user quits. The list shows the sessions of the folder it was started
+ * shows Home (what is installed, the sync, and the areas) until the user quits. Its Sessions area shows the sessions of the folder it was started
  * in and everything below it, `--path` picks another folder, `--global` the whole machine. The sync is global either way. Sync notices go to the status line, never to stderr,
  * because the screen owns the terminal. When the user opens a session with "quit Mirante after", the
  * native CLI runs here, after the screen has gone, and its exit code becomes Mirante's.
@@ -102,8 +112,9 @@ export function registerTui(program: Command, context: CliContext): void {
       const scope = await resolveScope(context, opts);
       // The start-up sync obeys the sync mode. `r` is an explicit request, so it syncs in manual mode too.
       const load = async (explicit: boolean): Promise<TuiData> => {
-        const notices = await syncNotices(context, command, TUI_HINT, { explicit, statusLine: true });
-        return { notices, entries: await context.catalog(command).list({ includeArchived: true }) };
+        const { notices, kind } = await runSync(context, command, TUI_HINT, { explicit, statusLine: true });
+        const sync: SyncOutcome = kind === "ran" ? { kind: "finished", at: (context.deps.now?.() ?? new Date()).toISOString() } : { kind };
+        return { notices, sync, entries: await context.catalog(command).list({ includeArchived: true }) };
       };
       const launcher: LauncherDeps = {
         listers: context.listers, spawn: context.deps.launchSpawn ?? spawnNative, detectTimeoutMs: context.deps.detectTimeoutMs,
@@ -113,7 +124,7 @@ export function registerTui(program: Command, context: CliContext): void {
       const { iterm, selfWords } = await detectIterm(context);
       const result = await (context.deps.runTui ?? runTui)({
         ...(await load(false)), reload: () => load(true), open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
-        inventory: createInventory(context, command, home),
+        versions: createVersions(context, command), mcp: createMcp(context, command, home),
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),
       });

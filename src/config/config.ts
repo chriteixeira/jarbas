@@ -25,7 +25,7 @@ const filters = { syncMode: z.enum(["auto", "manual"]), include: z.array(absolut
 export const discoveryConfigSchema = z.object({ ...filters, providers: providersSchema }).strict();
 
 /**
- * The one overall answer for reading the MCP config files of the native CLIs (the Inventory screen). Stored next to `discovery`, not in it:
+ * The one overall answer for reading the MCP config files of the native CLIs (the MCP servers screen). Stored next to `discovery`, not in it:
  * it is not a provider's answer. Optional, so every older version 2 file is still valid and no version bump is needed.
  */
 const inventoryConsentSchema = z.object({

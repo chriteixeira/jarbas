@@ -12,7 +12,7 @@ export const MCP_NAME_MAX = 40;
 export type McpProvider = Extract<Provider, "claude-code" | "codex">;
 
 /**
- * One MCP server as the Inventory screen shows it: the three things the privacy rule allows to leave the parsers.
+ * One MCP server as the MCP servers screen shows it: the three things the privacy rule allows to leave the parsers.
  * Nothing else of an entry is read into it, so no field can carry a command, an argument, a URL, or a value.
  */
 export interface McpServer {

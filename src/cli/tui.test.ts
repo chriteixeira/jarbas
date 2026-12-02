@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CliHarness, discovered, fakeLister, oldOpencodeLister } from "../../test/cli-harness.js";
+import { CliHarness, NOW, discovered, fakeLister, oldOpencodeLister } from "../../test/cli-harness.js";
 import type { ResumeCommand } from "../launch/command.js";
 import { osascriptArgv } from "../launch/iterm.js";
 import type { OsascriptSpawn } from "../launch/iterm.js";
@@ -122,6 +122,23 @@ describe("mirante tui", () => {
     expect(props.notices).toEqual(["OpenCode 2.0 or newer is needed"]);
     expect(props.notices[0]?.length).toBeLessThanOrEqual(78);
     expect(harness.stderr).toBe("");
+  });
+
+  it("tells the screen what the sync came to, for the sync line on Home", async () => {
+    // No answer yet: the hint is the one notice and nothing ran.
+    expect((await openTui()).sync).toEqual({ kind: "skipped" });
+    await grant();
+    const ran = await openTui({ listers: [fakeLister([discovered("s1", { projectPath: harness.project })]).lister] });
+    expect(ran.sync).toEqual({ kind: "finished", at: NOW });
+    // A reload reports the same way, with the time of its own run.
+    expect((await ran.reload()).sync).toEqual({ kind: "finished", at: NOW });
+    // Granted, but the provider's program is not on PATH: no provider could be listed.
+    await run({}, "config", "consent", "revoke", "claude-code");
+    await run({}, "config", "consent", "grant", "codex");
+    const codexMissing: SessionLister = { provider: "codex", needsCli: true, detect: async () => ({ cli: "not-found" }), list: async () => ({ sessions: [], skipped: 0 }) };
+    expect((await openTui({ listers: [codexMissing] })).sync).toEqual({ kind: "nothing" });
+    await run({}, "config", "sync-mode", "manual");
+    expect((await openTui({ listers: [codexMissing] })).sync).toEqual({ kind: "manual" });
   });
 
   it("syncs again and reads the catalog again on reload", async () => {
@@ -536,7 +553,7 @@ describe("mirante tui, scope", () => {
   });
 });
 
-describe("mirante tui, inventory", () => {
+describe("mirante tui, version checks", () => {
   const PATHS = { "claude-code": CLAUDE, codex: "/opt/mirante-test/bin/codex", opencode: "/opt/mirante-test/bin/opencode" } as const;
   const listers = (found: readonly (keyof typeof PATHS)[] = ["claude-code", "codex", "opencode"]): SessionLister[] =>
     (Object.keys(PATHS) as (keyof typeof PATHS)[]).map((provider) => ({
@@ -555,10 +572,10 @@ describe("mirante tui, inventory", () => {
     return { calls, versionSpawn };
   }
 
-  /** Runs the screen's inventory once and returns what it reported. */
+  /** Runs the screen's version checks once and returns what they reported. */
   async function runInventory(screen: TuiProps) {
     const updates: ProbeUpdate[] = [];
-    await screen.inventory((update) => { updates.push(update); }, new AbortController().signal);
+    await screen.versions((update) => { updates.push(update); }, new AbortController().signal);
     const version = (provider: string): ProbeUpdate | undefined => updates.find((update) => "provider" in update && update.provider === provider && "version" in update);
     return { updates, version };
   }
@@ -569,7 +586,7 @@ describe("mirante tui, inventory", () => {
     return { ...fake, screen, ...(await runInventory(screen)) };
   }
 
-  it("passes the screen an inventory that checks the version of every found provider with consent, through the injected spawn", async () => {
+  it("passes the screen version checks that check the version of every found provider with consent, through the injected spawn", async () => {
     await grant();
     const { calls, version, updates } = await probe();
     expect(calls.map((call) => call.command).sort()).toEqual(Object.values(PATHS).sort());
@@ -600,7 +617,7 @@ describe("mirante tui, inventory", () => {
     expect(partial.version("opencode")).toEqual({ provider: "opencode", version: { state: "not-checked" } });
   });
 
-  it("reads the consent again every time the screen opens, so a revoke made since the start is honoured", async () => {
+  it("reads the consent again every time the checks run, so a revoke made since the start is honoured", async () => {
     await grant();
     const first = await probe(["codex"]);
     expect(first.calls).toHaveLength(1);
@@ -611,7 +628,7 @@ describe("mirante tui, inventory", () => {
   });
 });
 
-describe("mirante tui, inventory MCP block", () => {
+describe("mirante tui, MCP servers read", () => {
   const CLAUDE_FILE = path.join("/", "fake", "claude-dir", ".claude.json");
   const CODEX_FILE = path.join("/", "fake", "codex-dir", "config.toml");
   const FILES: Record<string, FileRead> = {
@@ -619,13 +636,13 @@ describe("mirante tui, inventory MCP block", () => {
     [CODEX_FILE]: { state: "text", text: '[mcp_servers.docs]\nurl = "MARKER-URL"\n' },
   };
 
-  /** Opens the screen with a fake file read over `FILES` and runs its inventory once: what it asked to open, and the MCP update it reported. */
+  /** Opens the screen with a fake file read over `FILES` and runs its MCP read once: what it asked to open, and the MCP update it reported. */
   async function inventory() {
     const read = vi.fn<ReadConfigFile>(async (file) => FILES[file] ?? { state: "missing" });
     const screen = await openTui({ readConfigFile: read, env: { CLAUDE_CONFIG_DIR: "/fake/claude-dir", CODEX_HOME: "/fake/codex-dir" }, listers: [] });
     const run = async (): Promise<ProbeUpdate | undefined> => {
       const updates: ProbeUpdate[] = [];
-      await screen.inventory((update) => { updates.push(update); }, new AbortController().signal);
+      await screen.mcp((update) => { updates.push(update); }, new AbortController().signal);
       return updates.find((update) => "mcp" in update);
     };
     return { read, run, opened: (): string[] => read.mock.calls.map(([file]) => file).sort() };
@@ -643,6 +660,15 @@ describe("mirante tui, inventory MCP block", () => {
     await grant();
     const { read, run } = await inventory();
     await run();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("keeps the version checks away from the files: they open none, even with both consents granted", async () => {
+    await grant();
+    await harness.run(["config", "inventory-consent", "grant"]);
+    const read = vi.fn<ReadConfigFile>(async () => ({ state: "missing" }));
+    const screen = await openTui({ readConfigFile: read, listers: [], env: { CLAUDE_CONFIG_DIR: "/fake/claude-dir", CODEX_HOME: "/fake/codex-dir" } });
+    await screen.versions(() => undefined, new AbortController().signal);
     expect(read).not.toHaveBeenCalled();
   });
 

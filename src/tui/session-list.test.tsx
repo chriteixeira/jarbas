@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import type { CatalogEntry } from "../catalog/catalog.js";
 import { BOUNDARY_HEIGHTS, ENTER, entry, press } from "../../test/tui-fixtures.js";
-import { LIST_KEYS, LIST_100, LIST_103, LIST_LONG, FILTER_KEYS, SEARCH_KEYS, BUSY_KEYS, inside, sessions, draw } from "../../test/session-list-fixtures.js";
+import { LIST_KEYS, LIST_NO_R, LIST_WITH_R, LIST_LONG, FILTER_KEYS, SEARCH_KEYS, BUSY_KEYS, inside, sessions, draw } from "../../test/session-list-fixtures.js";
 import { NO_SELECTION } from "./details-box.js";
 import { cellWidth } from "./text.js";
 
@@ -302,10 +302,10 @@ describe("key hints", () => {
   });
 
   it("say hide archived once archived sessions are shown", async () => {
-    const view = draw();
+    const view = draw({ width: 100 });
     await press(view.stdin, "a");
     await vi.waitFor(() => {
-      expect(view.lines().at(-1)).toBe(ARCHIVED_SHORT);
+      expect(view.lines().at(-1)).toContain("a hide archived");
     });
   });
 
@@ -321,7 +321,7 @@ describe("key hints", () => {
     expect(draw({ active: false }).lines().at(-1)).toBe(BUSY_KEYS);
   });
 
-  const ARCHIVED_SHORT = " enter open · o open in · / search · a hide archived · ↑↓ jk move · q quit";
+  const ARCHIVED_SHORT = " enter open · o open in · / search · esc home · ↑↓ jk move · q quit";
 
   it.each([
     ["list with archived shown", 80, ["a"], ARCHIVED_SHORT],
@@ -336,11 +336,11 @@ describe("key hints", () => {
     expect(cellWidth(expected)).toBeLessThanOrEqual(width);
   });
 
-  it("drop r before i, fall back to the short movement form below 117 columns, and keep the long one from 117", () => {
-    expect(draw({ width: 102 }).lines().at(-1)).toBe(LIST_100);
-    expect(draw({ width: 103 }).lines().at(-1)).toBe(LIST_103);
-    expect(draw({ width: 116 }).lines().at(-1)).toBe(LIST_103);
-    expect(draw({ width: 117 }).lines().at(-1)).toBe(LIST_LONG);
+  it("drop r before s and s before the rest, fall back to the short movement form below 114 columns, and keep the long one from 114", () => {
+    expect(draw({ width: 99 }).lines().at(-1)).toBe(LIST_NO_R);
+    expect(draw({ width: 100 }).lines().at(-1)).toBe(LIST_WITH_R);
+    expect(draw({ width: 113 }).lines().at(-1)).toBe(LIST_WITH_R);
+    expect(draw({ width: 114 }).lines().at(-1)).toBe(LIST_LONG);
   });
 
   it("drop the least useful hints on a narrow terminal and never wrap", () => {

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { SYNC_ERROR_TEXTS, statusWarningText } from "../cli/sync.js";
 import { providerSchema } from "../catalog/catalog.js";
 import { MCP_TEXTS } from "../inventory/mcp-view.js";
+import { TUI_HINT } from "../cli/tui.js";
 import { STATUS } from "../tui/app.js";
+import { SYNC_TEXTS } from "../tui/sync-line.js";
 import { agentLabel } from "../tui/row.js";
 import { CLI_NAMES, REFUSALS } from "./command.js";
 import { ITERM_TEXTS } from "./iterm.js";
@@ -48,6 +50,11 @@ const texts: [string, string][] = [
   ]),
   ...Object.entries(SYNC_ERROR_TEXTS).map(([name, text]): [string, string] => [`SYNC_ERROR_TEXTS.${name}`, text]),
   ...providerSchema.options.flatMap((provider): [string, string][] => (["empty", "incomplete"] as const).map((kind): [string, string] => [`statusWarningText(${provider}, ${kind})`, statusWarningText({ provider, kind, message: "" })])),
+  ["TUI_HINT", TUI_HINT],
+  // The sync line on Home: the fixed texts, and the finished one with the longest time and a count no catalog reaches.
+  ...Object.entries(SYNC_TEXTS).filter(([, text]) => typeof text === "string").map(([name, text]): [string, string] => [`SYNC_TEXTS.${name}`, String(text)]),
+  ["SYNC_TEXTS.finished(23:59, 1 notice)", SYNC_TEXTS.finished("23:59", 1)],
+  ["SYNC_TEXTS.finished(23:59, 999999 notices)", SYNC_TEXTS.finished("23:59", 999_999)],
   ...Object.entries(STATUS).map(([name, text]): [string, string] => [`STATUS.${name}`, text]),
   ...Object.entries(MCP_TEXTS).map(([name, text]): [string, string] => [`MCP_TEXTS.${name}`, text]),
   // The per-CLI lines of the MCP block: the agent label, a colon, and the fixed state.
@@ -55,7 +62,7 @@ const texts: [string, string][] = [
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */
-const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS };
+const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SYNC_TEXTS };
 
 /** The path of every string and function in a table, such as `OPEN_TEXTS.sessionGone.codex` or `TMUX_TEXTS.opened`. */
 function textPaths(prefix: string, value: unknown): string[] {

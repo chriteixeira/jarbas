@@ -98,7 +98,7 @@ function start() {
 const props: TuiProps = {
   entries: [], notices: [], reload: async () => ({ entries: [], notices: [] }), open: async () => "", prepare: async () => ({ refusal: "x" }),
   home: "/home/me", scope: GLOBAL_SCOPE, height: 24, width: 80, tmux: { available: false, reason: "not inside tmux" }, openTmux: async () => "",
-  iterm: { available: false, reason: "not in iTerm2" }, openIterm: async () => "", inventory: async () => undefined,
+  iterm: { available: false, reason: "not in iTerm2" }, openIterm: async () => "", versions: async () => undefined, mcp: async () => undefined,
 };
 
 const PROTOCOL = [QUERY, PUSH, POP, CHILD];

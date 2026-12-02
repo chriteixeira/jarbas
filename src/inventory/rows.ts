@@ -12,7 +12,7 @@ export interface ProviderProbe {
 /** The providers' results, and `mcp`: what the MCP config files came to (not set yet means the block is still being checked). */
 export type ProbeState = Readonly<Partial<Record<Provider, ProviderProbe>> & { mcp?: McpResult }>;
 
-/** One row of the Inventory screen, as plain text and numbers. */
+/** One row of the CLI table on Home, as plain text and numbers. */
 export interface InventoryRow {
   provider: Provider;
   /** `yes`, `not found`, or empty while detection has not answered. */
@@ -35,12 +35,37 @@ export function applyUpdate(state: ProbeState, update: ProbeUpdate): ProbeState 
   return { ...state, [update.provider]: after };
 }
 
-/** The state when the probe itself failed: every version that is still being checked becomes `unknown` and the MCP block `unreadable`, so nothing stays on `checking`. */
-export function failUnsettled(state: ProbeState): ProbeState {
-  const next: Partial<Record<Provider, ProviderProbe>> & { mcp?: McpResult } = { ...state, mcp: state.mcp ?? MCP_UNREADABLE };
+/**
+ * The state when the version checks ended without answering (the probe itself failed, or the run was stopped before a handoff):
+ * every version that is still being checked becomes `unknown`, so nothing stays on `checking`. What was reported is kept, and the
+ * same object comes back when there is nothing to settle.
+ */
+export function failVersions(state: ProbeState): ProbeState {
+  if (INVENTORY_PROVIDERS.every((provider) => state[provider]?.version !== undefined)) return state;
+  const next: Partial<Record<Provider, ProviderProbe>> & { mcp?: McpResult } = { ...state };
   for (const provider of INVENTORY_PROVIDERS) {
     const probe = state[provider] ?? {};
     if (probe.version === undefined) next[provider] = { ...probe, version: { state: "unknown" } };
+  }
+  return next;
+}
+
+/** The state when the MCP read itself failed: a block that is still being checked becomes `unreadable`. */
+export function failMcp(state: ProbeState): ProbeState {
+  return state.mcp === undefined ? { ...state, mcp: MCP_UNREADABLE } : state;
+}
+
+/** The state when the version checks start again: every provider is `checking`, and the MCP result is left alone. */
+export function restartVersions(state: ProbeState): ProbeState {
+  return state.mcp === undefined ? NO_PROBE : { mcp: state.mcp };
+}
+
+/** The state when the MCP read starts again: the block is `checking`, and the providers are left alone. */
+export function restartMcp(state: ProbeState): ProbeState {
+  const next: Partial<Record<Provider, ProviderProbe>> = {};
+  for (const provider of INVENTORY_PROVIDERS) {
+    const probe = state[provider];
+    if (probe !== undefined) next[provider] = probe;
   }
   return next;
 }

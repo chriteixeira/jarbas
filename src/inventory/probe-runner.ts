@@ -2,7 +2,7 @@ import { within } from "../process/within.js";
 import { VERSION_STOP_WAIT_MS } from "./check.js";
 import type { InventoryProbe, ProbeUpdate } from "./probe.js";
 
-/** The lifecycle of the Inventory screen's checks: one run alive at a time, cancelled by an abort signal, stopped within a bounded wait. */
+/** The lifecycle of the checks behind Home and the MCP servers screen: one run alive at a time, cancelled by an abort signal, stopped within a bounded wait. */
 export interface ProbeRunner {
   /**
    * Starts a run behind the one in flight, which is aborted first: at most one run is ever alive (three live children, a

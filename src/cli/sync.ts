@@ -219,31 +219,47 @@ function errorNotice(error: unknown, statusLine: boolean): string {
   return error instanceof LockedError ? SYNC_ERROR_TEXTS.locked : SYNC_ERROR_TEXTS.failed;
 }
 
+/** What `runSync` did: it `ran`, it did nothing in manual mode (`manual`), no provider could be listed (`nothing`), or it could not run (`skipped`: no consent answer yet, or an error; the one notice is the fixed text). */
+export type SyncKind = "ran" | "manual" | "nothing" | "skipped";
+
+export interface SyncRun {
+  notices: string[];
+  kind: SyncKind;
+}
+
 /**
- * Syncs the way `list` does and returns its notices instead of writing them: `hint` when no provider
+ * Syncs the way `list` does and returns its notices instead of writing them, and what happened (`SyncKind`): `hint` when no provider
  * has an answer yet, one line per failure and warning otherwise. Never prompts and never throws, so
  * the cached catalog can still be shown. It says nothing about detection, and detection runs only for
  * providers that need their CLI. The TUI shows these lines on its status line (`statusLine`). Sync mode `manual` makes
  * it do nothing, unless `explicit` is set: the user asked for this sync (`r` in the TUI). An explicit
  * sync still lists only providers with granted consent and never asks the consent question.
  */
-export async function syncNotices(context: CliContext, command: Command, hint: string, options: SyncNoticeOptions = {}): Promise<string[]> {
+export async function runSync(context: CliContext, command: Command, hint: string, options: SyncNoticeOptions = {}): Promise<SyncRun> {
   const store = context.config(command); // A bad --config is a usage error, not a sync problem.
   try {
     const { discovery } = await store.read();
-    if (!hasAnyAnswer(discovery)) return [hint];
-    if (discovery.syncMode !== "auto" && !options.explicit) return [];
+    if (!hasAnyAnswer(discovery)) return { notices: [hint], kind: "skipped" };
+    if (discovery.syncMode !== "auto" && !options.explicit) return { notices: [], kind: "manual" };
     const listers = await listable(context, discovery);
-    if (listers.length === 0) return [];
+    if (listers.length === 0) return { notices: [], kind: "nothing" };
     const { failures, warnings, unsupported } = await runDiscovery(context, command, discovery, listers);
-    return [
-      ...unsupported.map((item) => terminalSafe(item.message)),
-      ...failures.map((failure) => `sync skipped, ${formatFailure(failure)}`),
-      ...warnings.map((warning) => (options.statusLine ? statusWarningText(warning) : `sync warning, ${formatWarning(warning)}`)),
-    ];
+    return {
+      kind: "ran",
+      notices: [
+        ...unsupported.map((item) => terminalSafe(item.message)),
+        ...failures.map((failure) => `sync skipped, ${formatFailure(failure)}`),
+        ...warnings.map((warning) => (options.statusLine ? statusWarningText(warning) : `sync warning, ${formatWarning(warning)}`)),
+      ],
+    };
   } catch (error) {
-    return [errorNotice(error, options.statusLine === true)];
+    return { notices: [errorNotice(error, options.statusLine === true)], kind: "skipped" };
   }
+}
+
+/** `runSync`, keeping only the notices: what `list` prints. */
+export async function syncNotices(context: CliContext, command: Command, hint: string, options: SyncNoticeOptions = {}): Promise<string[]> {
+  return (await runSync(context, command, hint, options)).notices;
 }
 
 /** Runs before `list`: `syncNotices` with the `list` hint, each notice as one `mirante:` line on stderr. */
@@ -253,8 +269,8 @@ export async function syncBeforeList(context: CliContext, command: Command): Pro
 
 export function registerSync(program: Command, context: CliContext): void {
   program.command("sync")
-    .description("Find native Claude Code, Codex, and OpenCode sessions and add them to the catalog. Reports each provider. Asks for consent per provider the first time, and on a terminal once more for the Inventory's MCP config file reads.")
-    .option("--yes", "grant consent to every provider that has no stored answer, without asking (the Inventory question is separate: on a terminal it is still asked, and --yes never answers it)")
+    .description("Find native Claude Code, Codex, and OpenCode sessions and add them to the catalog. Reports each provider. Asks for consent per provider the first time, and on a terminal once more for the MCP servers screen's config file reads.")
+    .option("--yes", "grant consent to every provider that has no stored answer, without asking (the MCP servers question is separate: on a terminal it is still asked, and --yes never answers it)")
     .option("--json", "print the provider report, counts, and warnings as one JSON object")
     .action(context.action(async (opts: { yes?: boolean; json?: boolean }, command: Command) => {
       await syncCommand(context, command, opts);

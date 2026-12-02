@@ -1,0 +1,196 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup } from "ink-testing-library";
+import { CTRL_C, ENTER, ESCAPE, enterArea, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
+import { drawHome, here, onHome, onMcp, selectedRow, listLive } from "../../test/home-app-fixtures.js";
+import { readMcpServers } from "../inventory/mcp-read.js";
+import type { McpRead } from "../inventory/mcp-read.js";
+import { createMcpProbe, createVersionProbe } from "../inventory/probe.js";
+import type { InventoryProbe } from "../inventory/probe.js";
+
+afterEach(() => { cleanup(); cleanupUntilExit(); });
+
+/** The app on Home, then the real `2` key into the MCP servers area, ready for keys. */
+async function drawMcp(props: Parameters<typeof drawHome>[0] = {}) {
+  const view = drawHome(props);
+  await view.homeLive();
+  await press(view.stdin, "2");
+  await vi.waitFor(() => { expect(onMcp(view)).toBe(true); });
+  await vi.waitFor(() => { expect(view.mcp.runs).toHaveLength(1); });
+  await view.mcpLive();
+  return view;
+}
+
+describe("App MCP servers area", () => {
+  it("shows the block as `checking` until its result arrives, then the servers, each with the agents that have it", async () => {
+    const view = drawHome();
+    await press(view.stdin, "2");
+    await vi.waitFor(() => { expect(view.mcp.runs).toHaveLength(1); });
+    await vi.waitFor(() => { expect(view.frame()).toMatch(/MCP servers[\s\S]*checking/); });
+    view.mcp.emit(0, { mcp: { state: "read", claude: { state: "servers", servers: [{ provider: "claude-code", name: "files", type: "stdio", disabled: false }] }, codex: { state: "no-file" } } });
+    await vi.waitFor(() => { expect(view.frame()).toMatch(/files\s+stdio\s+Claude\s/); });
+    expect(view.frame()).toContain("Codex: no config file");
+    expect(view.frame()).not.toContain("checking");
+    expect(view.lines().at(-1)).toBe(" esc home · q quit");
+  });
+
+  it("shows the fixed not-checked line when the probe reports no inventory consent", async () => {
+    const view = await drawMcp();
+    expect(view.frame()).toContain("MCP servers: not checked. Allow with: mirante config inventory-consent grant");
+  });
+
+  it("puts nothing but the name, the type, and the disabled flag on screen, whatever the config files hold: no frame ever carries a marker", async () => {
+    const MARKER = "MARKER-ON-SCREEN-SECRET";
+    const files: Record<string, string> = {
+      "/fake/home/.claude.json": JSON.stringify({
+        oauthAccount: { emailAddress: MARKER }, projects: { "/work": { lastSessionFirstPrompt: MARKER, mcpServers: { [`local-${MARKER}`]: { url: MARKER } } } },
+        mcpServers: { files: { command: MARKER, args: [MARKER], env: { K: MARKER } }, docs: { type: "http", url: MARKER, headers: { Authorization: MARKER }, oauth: { clientSecret: MARKER } } },
+      }),
+      "/fake/home/.codex/config.toml": `model = "${MARKER}"\n[mcp_servers.search]\ncommand = "${MARKER}"\nenabled = false\nenv = { K = "${MARKER}" }\n`,
+    };
+    const mcp = createMcpProbe({
+      mcpAllowed: async () => true,
+      readMcp: () => readMcpServers({ home: "/fake/home", env: {}, read: async (file) => (files[file] === undefined ? { state: "missing" } : { state: "text", text: files[file] }) }),
+    });
+    const view = drawHome({ mcp, height: 16 });
+    await press(view.stdin, "2");
+    await vi.waitFor(() => { expect(view.frame()).toMatch(/search\s+stdio\s+Codex \(disabled\)/); });
+    expect(view.frame()).toMatch(/docs\s+http\s+Claude\s/);
+    expect(view.frame()).toMatch(/files\s+stdio\s+Claude\s/);
+    expect(view.frames.filter((frame) => frame.includes(MARKER))).toEqual([]);
+  });
+
+  describe("when the config files are read", () => {
+    /** The real probes (both) over a fake read: what was asked, and the consent. */
+    function realProbes(allowed: () => Promise<boolean>) {
+      const readMcp = vi.fn(async (): Promise<McpRead> => ({ claude: { state: "no-file" }, codex: { state: "no-file" } }));
+      const mcpAllowed = vi.fn(allowed);
+      const mcp = createMcpProbe({ mcpAllowed, readMcp });
+      const versions = createVersionProbe({
+        listers: [], detectTimeoutMs: 50, granted: async () => new Set(), checkVersion: async () => undefined,
+      });
+      return { readMcp, mcpAllowed, mcp, versions };
+    }
+
+    it("never on Home, even with the inventory consent granted: the version checks run, no consent is read and no file is opened", async () => {
+      const real = realProbes(async () => true);
+      const reload = vi.fn(async () => ({ entries: [], notices: [], sync: { kind: "finished", at: "2026-12-01T10:05:00.000Z" } as const }));
+      const view = drawHome({ versions: real.versions, mcp: real.mcp, reload });
+      // The version checks have finished: with no lister every provider is `not found`, and the whole table says so.
+      await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+not found/); });
+      await press(view.stdin, "r"); // And again on `r`: still no file.
+      await vi.waitFor(() => { expect(view.frame()).toContain("Sync: finished"); });
+      expect(real.mcpAllowed).not.toHaveBeenCalled();
+      expect(real.readMcp).not.toHaveBeenCalled();
+    });
+
+    it("only when the area opens, once per opening, and only with the consent: the consent is asked first, then the files are read", async () => {
+      const real = realProbes(async () => true);
+      const view = drawHome({ versions: real.versions, mcp: real.mcp });
+      await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+not found/); });
+      await press(view.stdin, "2");
+      await vi.waitFor(() => { expect(real.readMcp).toHaveBeenCalledOnce(); });
+      expect(real.mcpAllowed).toHaveBeenCalledOnce();
+      await vi.waitFor(() => { expect(view.frame()).toContain("Codex: no config file"); }); // Both files said `no config file`: the block says so for each.
+    });
+
+    it("never without the consent: nothing is read, and the block says how to allow it", async () => {
+      const real = realProbes(async () => false);
+      const view = drawHome({ versions: real.versions, mcp: real.mcp });
+      await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+not found/); });
+      await press(view.stdin, "2");
+      await vi.waitFor(() => { expect(view.frame()).toContain("MCP servers: not checked. Allow with: mirante config inventory-consent grant"); });
+      expect(real.mcpAllowed).toHaveBeenCalledOnce();
+      expect(real.readMcp).not.toHaveBeenCalled();
+    });
+
+    it("asks the consent again every time the area opens", async () => {
+      const real = realProbes(async () => true);
+      const view = drawHome({ versions: real.versions, mcp: real.mcp });
+      await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+not found/); });
+      await press(view.stdin, "2");
+      await vi.waitFor(() => { expect(real.mcpAllowed).toHaveBeenCalledOnce(); });
+      await vi.waitFor(() => { expect(view.frame()).toContain("Codex: no config file"); });
+      await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
+      await press(view.stdin, "2");
+      await vi.waitFor(() => { expect(real.mcpAllowed).toHaveBeenCalledTimes(2); });
+      expect(real.readMcp).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("closing it", () => {
+    it("goes back to Home on Escape, aborts the read that is still running, and drops a result that arrives after", async () => {
+      const signals: AbortSignal[] = [];
+      const runs: Parameters<InventoryProbe>[0][] = [];
+      const mcp: InventoryProbe = vi.fn(async (onUpdate, signal) => { runs.push(onUpdate); signals.push(signal); return new Promise<void>(() => undefined); });
+      const view = drawHome({ mcp });
+      await view.homeLive();
+      await press(view.stdin, "2");
+      await vi.waitFor(() => { expect(runs).toHaveLength(1); });
+      await vi.waitFor(() => { expect(view.frame()).toContain("checking"); });
+      await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
+      expect(signals[0]?.aborted).toBe(true);
+      runs[0]?.({ mcp: { state: "read", claude: { state: "servers", servers: [{ provider: "claude-code", name: "late-server", type: "stdio", disabled: false }] }, codex: { state: "no-file" } } });
+      // Home taking keys again is the marker that the app handled what came after the late result.
+      await view.homeLive();
+      expect(view.frame()).not.toContain("late-server");
+    });
+
+    it("starts from `checking` every time it opens, and never shows the result of an earlier opening", async () => {
+      const view = await drawMcp();
+      view.mcp.emit(0, { mcp: { state: "read", claude: { state: "servers", servers: [{ provider: "claude-code", name: "first-open", type: "stdio", disabled: false }] }, codex: { state: "no-file" } } });
+      await vi.waitFor(() => { expect(view.frame()).toContain("first-open"); });
+      await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
+      await view.homeLive();
+      await press(view.stdin, "2");
+      await vi.waitFor(() => { expect(view.mcp.runs).toHaveLength(2); });
+      expect(view.frame()).not.toContain("first-open");
+      expect(view.frame()).toContain("checking");
+    });
+
+    it("quits on q and on Ctrl+C", async () => {
+      for (const quit of ["q", CTRL_C]) {
+        const view = await drawMcp();
+        await press(view.stdin, quit);
+        await vi.waitFor(() => { expect(view.running()).toBe(false); });
+        cleanup();
+      }
+    });
+  });
+
+  it("does not let the list's keys reach the list while the area is open: Enter, r, o, s, a, /, and j do nothing", async () => {
+    const view = drawHome({}, [here("Alpha"), here("Beta")]);
+    await view.homeLive();
+    await press(view.stdin, "1");
+    await vi.waitFor(() => { expect(onHome(view)).toBe(false); });
+    await listLive(view); // The list is on Beta.
+    await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
+    await press(view.stdin, "2");
+    await vi.waitFor(() => { expect(onMcp(view)).toBe(true); });
+    await view.mcpLive();
+    await press(view.stdin, ENTER, "r", "o", "s", "a", "/", "j");
+    expect(onMcp(view)).toBe(true);
+    // Escape and `1` are the marker that every key before them was handled, and the list is as it was: Beta selected, no search, nothing busy.
+    await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
+    await pressUntil(view.stdin, "1", () => { expect(onHome(view)).toBe(false); });
+    expect(selectedRow(view)).toContain("Beta");
+    expect(view.lines()[0]).not.toContain("search");
+    expect(view.lines()[0]).not.toContain("archived shown");
+    expect(view.open).not.toHaveBeenCalled();
+    expect(view.prepare).not.toHaveBeenCalled();
+    expect(view.reload).not.toHaveBeenCalled();
+    expect(view.frame()).not.toContain("Open in");
+  });
+
+  it("holds at 80 columns and at small heights: every line fits and the height is used exactly", async () => {
+    for (const height of [1, 2, 4, 6, 7, 12]) { // The boundaries; `mcp-layout.test.ts` covers the rest.
+      const view = drawHome({ height });
+      await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledOnce(); });
+      await enterArea(view, view.tree, "2");
+      await vi.waitFor(() => { expect(view.mcp.probe).toHaveBeenCalledOnce(); });
+      await vi.waitFor(() => { expect(view.lines().at(-1)).toContain("esc home"); });
+      expect(view.lines()).toHaveLength(height);
+      for (const line of view.lines()) expect([...line].length).toBeLessThanOrEqual(80);
+      cleanup();
+    }
+  });
+});

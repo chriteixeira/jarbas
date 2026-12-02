@@ -70,7 +70,7 @@ export function registerConfig(program: Command, context: CliContext): void {
       }));
   }
 
-  config.command("consent").description("Grant or revoke consent to read a provider's session metadata. Without a provider it applies to all. The Inventory's config file reads have their own answer: see inventory-consent.")
+  config.command("consent").description("Grant or revoke consent to read a provider's session metadata. Without a provider it applies to all. The MCP servers screen's config file reads have their own answer: see inventory-consent.")
     .addArgument(new Argument("<action>").choices(["grant", "revoke"]))
     .addArgument(new Argument("[provider]").choices(providerSchema.options))
     .option("--purge", "with revoke: also delete the catalog entries that discovery added for the provider (for all providers when none is named); entries added with `mirante add` are kept")
@@ -83,7 +83,7 @@ export function registerConfig(program: Command, context: CliContext): void {
       if (opts.purge) await purge(context, command, providers);
     }));
 
-  config.command("inventory-consent").description("Grant or revoke consent to read the MCP config files of Claude Code and Codex for the Inventory screen. One answer for both. Nothing is written to those files.")
+  config.command("inventory-consent").description("Grant or revoke consent to read the MCP config files of Claude Code and Codex for the MCP servers screen. One answer for both. Nothing is written to those files.")
     .addArgument(new Argument("<action>").choices(["grant", "revoke"]))
     .action(context.action(async (action: string, _opts: unknown, command: Command) => {
       const consent = action === "grant" ? "granted" : "declined";

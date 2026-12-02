@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup } from "ink-testing-library";
+import { ENTER, ESCAPE, KITTY, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
+import { areaLine, drawHome, drawSessions, here, listLive, onHome, onMcp, selectedRow } from "../../test/home-app-fixtures.js";
+const TWO = (): ReturnType<typeof here>[] => [here("Alpha"), here("Beta")];
+
+afterEach(() => { cleanup(); cleanupUntilExit(); });
+
+describe("App Home, a key in the same tick as a screen switch", () => {
+  it("does not reach the list, nor Home, after Enter on Home: the selection of both is as it was", async () => {
+    const view = drawHome({}, TWO());
+    await view.homeLive();
+    // One ordered write: Home has not drawn the list yet when the `j` comes. If it reached Home it would select MCP servers there; if it reached the list it would select Beta.
+    view.stdin.write(ENTER);
+    view.stdin.write("j");
+    await vi.waitFor(() => { expect(onHome(view)).toBe(false); });
+    expect(selectedRow(view)).toContain("Alpha");
+    await listLive(view); // The list takes keys: Beta.
+    await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
+    expect(areaLine(view, "Sessions")).toMatch(/^ > 1 Sessions/);
+  });
+
+  it("does not reach the list after a digit on Home: an Enter right behind it opens no session", async () => {
+    const view = drawHome({}, TWO());
+    await view.homeLive();
+    view.stdin.write("1");
+    view.stdin.write(ENTER);
+    await vi.waitFor(() => { expect(onHome(view)).toBe(false); });
+    await listLive(view); // The list takes keys: the Enter before it was handled, and did nothing.
+    expect(view.open).not.toHaveBeenCalled();
+    expect(view.prepare).not.toHaveBeenCalled();
+    expect(view.frame()).not.toContain("Opening...");
+  });
+
+  it("does not reach the MCP servers area after a digit on Home: nothing quits, and nothing goes back", async () => {
+    const view = drawHome();
+    await view.homeLive();
+    view.stdin.write("2");
+    view.stdin.write("q");
+    await vi.waitFor(() => { expect(onMcp(view)).toBe(true); });
+    await view.mcpLive(); // The area takes keys.
+    expect(view.running()).toBe(true);
+    expect(view.mcp.probe).toHaveBeenCalledOnce();
+  });
+
+  it("does not reach the list, nor Home, after Escape on the list: an Enter and a digit right behind it open no session and no area", async () => {
+    const view = await drawSessions({}, TWO());
+    await listLive(view);
+    // One ordered write (Escape in the kitty form: a lone legacy Escape is held back by Ink for 20 ms, so it would not be a same-tick key). The list has
+    // not drawn Home yet when the keys after it come. Enter would open the selected session; `1` would open Sessions again.
+    for (const key of [KITTY.escape, ENTER, "1"]) view.stdin.write(key);
+    await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
+    await view.homeLive(); // Home takes keys.
+    expect(onHome(view)).toBe(true);
+    expect(view.open).not.toHaveBeenCalled();
+    expect(view.prepare).not.toHaveBeenCalled();
+  });
+
+  it("does not reach the MCP servers area, nor Home, after Escape in the area: a `q` right behind it does not quit", async () => {
+    const view = drawHome();
+    await view.homeLive();
+    await press(view.stdin, "2");
+    await vi.waitFor(() => { expect(onMcp(view)).toBe(true); });
+    await view.mcpLive();
+    view.stdin.write(KITTY.escape); // The kitty form: a lone legacy Escape is held back by Ink for 20 ms.
+    view.stdin.write("q");
+    await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
+    await view.homeLive();
+    expect(view.running()).toBe(true);
+  });
+});
