@@ -1,10 +1,10 @@
 # Privacy and safety
 
-This page says exactly what Mirante reads, where it reads it, what it keeps, and what it never does. The short version is in the [README](../README.md#privacy-and-safety).
+This page says exactly what Jarbas reads, where it reads it, what it keeps, and what it never does. The short version is in the [README](../README.md#privacy-and-safety).
 
 ## Your choice comes first
 
-- Mirante starts or reads nothing for a CLI until you save the Setup screen.
+- Jarbas starts or reads nothing for a CLI until you save the Setup screen.
 - After that, an action runs only when its CLI and its feature are both checked.
   - Sync needs the CLI and Sync sessions.
   - The MCP servers screen needs the CLI and Read MCP servers.
@@ -12,24 +12,24 @@ This page says exactly what Mirante reads, where it reads it, what it keeps, and
   - The version check on Home needs only the CLI.
 - Opening a session is never gated by the setup. It always starts that session's CLI, because you asked for it.
 - Unchecking something stops future runs. It deletes nothing from the catalog.
-- `mirante config cli <name> off` does the same from the command line. Add `--purge` to also delete the entries that discovery added for that CLI. Entries you added with `mirante add` are kept. Native sessions are never touched.
-- Before you save, the only thing Mirante does is look for the CLIs on your `PATH`. It starts nothing to do that.
+- `jarbas config cli <name> off` does the same from the command line. Add `--purge` to also delete the entries that discovery added for that CLI. Entries you added with `jarbas add` are kept. Native sessions are never touched.
+- Before you save, the only thing Jarbas does is look for the CLIs on your `PATH`. It starts nothing to do that.
 
 ## Session listing
 
-Sync runs for each CLI that is checked together with Sync sessions. It runs at start-up in `auto` sync mode, on `r`, and with `mirante sync`. Sync always covers the whole machine. The folder you start in only filters what the screen shows.
+Sync runs for each CLI that is checked together with Sync sessions. It runs at start-up in `auto` sync mode, on `r`, and with `jarbas sync`. Sync always covers the whole machine. The folder you start in only filters what the screen shows.
 
-Mirante skips sessions in projects inside temporary folders.
+Jarbas skips sessions in projects inside temporary folders.
 
-- **Claude Code.** Mirante asks the official Claude Agent SDK for the session list. To build it, the SDK may read the beginning and end of your Claude Code conversation files. Mirante keeps only the metadata it gets back. Sessions that Claude Code marks as archived are not imported.
-- **Codex.** Mirante starts `codex app-server` with plugins switched off and asks it for its session index. It does not read conversation files. No prompt is sent and no model is called. Archived Codex sessions are not imported. Starting Codex may update its own housekeeping files in `~/.codex`. The preview text of a session is never kept.
-- **OpenCode (experimental).** Mirante first runs `opencode --version`. Only version 2.0 or newer is used. Then it runs `opencode api session.list` with `--standalone`. OpenCode then uses a private, password-protected server on a local port that lives only for that one command. Mirante itself opens no port. It does not read conversation files. Child (subagent) sessions and archived sessions are not imported. Starting OpenCode may create or upgrade its own database. If you only used OpenCode 1.x before, this can upgrade the database to the 2.x format.
+- **Claude Code.** Jarbas asks the official Claude Agent SDK for the session list. To build it, the SDK may read the beginning and end of your Claude Code conversation files. Jarbas keeps only the metadata it gets back. Sessions that Claude Code marks as archived are not imported.
+- **Codex.** Jarbas starts `codex app-server` with plugins switched off and asks it for its session index. It does not read conversation files. No prompt is sent and no model is called. Archived Codex sessions are not imported. Starting Codex may update its own housekeeping files in `~/.codex`. The preview text of a session is never kept.
+- **OpenCode (experimental).** Jarbas first runs `opencode --version`. Only version 2.0 or newer is used. Then it runs `opencode api session.list` with `--standalone`. OpenCode then uses a private, password-protected server on a local port that lives only for that one command. Jarbas itself opens no port. It does not read conversation files. Child (subagent) sessions and archived sessions are not imported. Starting OpenCode may create or upgrade its own database. If you only used OpenCode 1.x before, this can upgrade the database to the 2.x format.
 
 Every program is started by its absolute path, with an argument list, without a shell, and with your environment unchanged. The `codex` and `opencode` programs start with your home folder as the working directory, so no project file can change how they behave.
 
 ## Version checks
 
-On Home, Mirante runs `<program> --version` once for each CLI you checked and that it found. It does this when it starts (once the setup is saved) and again on `r`. The result is shown on Home and kept in memory only. Only the version number is used. Other output is dropped.
+On Home, Jarbas runs `<program> --version` once for each CLI you checked and that it found. It does this when it starts (once the setup is saved) and again on `r`. The result is shown on Home and kept in memory only. Only the version number is used. Other output is dropped.
 
 A check that fails or runs past 2 seconds shows `unknown`. A CLI you did not check shows `not checked`, and nothing is started for it.
 
@@ -46,26 +46,26 @@ The catalog keeps session metadata only:
 
 It never keeps the first or last prompt, the preview, or any conversation content.
 
-Titles come from the CLI. A title can be generated from the conversation, so it can reflect what was discussed. Mirante drops a title that repeats your first prompt. This check is a best effort, not a proof. Mirante cannot make it for OpenCode, so OpenCode titles are kept as OpenCode reports them. For Claude Code, Mirante keeps only the title you set with `/rename` or the one Claude generated, and ignores the summary, which can fall back to prompt text.
+Titles come from the CLI. A title can be generated from the conversation, so it can reflect what was discussed. Jarbas drops a title that repeats your first prompt. This check is a best effort, not a proof. Jarbas cannot make it for OpenCode, so OpenCode titles are kept as OpenCode reports them. For Claude Code, Jarbas keeps only the title you set with `/rename` or the one Claude generated, and ignores the summary, which can fall back to prompt text.
 
 ## MCP servers
 
-Mirante opens these files only when the MCP servers screen opens, never on Home, and only for a CLI that is checked, with Read MCP servers checked:
+Jarbas opens these files only when the MCP servers screen opens, never on Home, and only for a CLI that is checked, with Read MCP servers checked:
 
 - `~/.claude.json`, or `.claude.json` inside the folder `CLAUDE_CONFIG_DIR` names
 - `~/.codex/config.toml`, or `config.toml` inside the folder `CODEX_HOME` names
 
 An environment variable moves a file only when its value is an absolute path. Otherwise it is ignored. No other file and no other variable is used.
 
-These files can hold secrets and account data. Mirante takes only these things from them:
+These files can hold secrets and account data. Jarbas takes only these things from them:
 
 - the server name, from the user-level `mcpServers` in Claude Code, and from the `mcp_servers` table in Codex
 - the server type: `stdio`, `http`, `sse`, `ws`, `sdk`, or `unknown`
 - for Codex, whether the server has `enabled = false`
 
-The type is the entry's own `type` when it is one of the known ones, and `unknown` for any other value. An entry with no `type` is `stdio` if it has a `command` and `http` if it has a `url`. Mirante checks only that those keys exist, never their values.
+The type is the entry's own `type` when it is one of the known ones, and `unknown` for any other value. An entry with no `type` is `stdio` if it has a `command` and `http` if it has a `url`. Jarbas checks only that those keys exist, never their values.
 
-Mirante never shows, stores, or logs commands, arguments, URLs, environment values, headers, tokens, project entries, or anything else in these files. It never writes to them. Server names are shown as written, with terminal control characters replaced and cut to 40 cells.
+Jarbas never shows, stores, or logs commands, arguments, URLs, environment values, headers, tokens, project entries, or anything else in these files. It never writes to them. Server names are shown as written, with terminal control characters replaced and cut to 40 cells.
 
 Limits:
 
@@ -75,12 +75,12 @@ Limits:
 
 ## Skills
 
-Mirante lists these folders only when the Skills screen opens, never on Home, and only for a CLI that is checked, with Read skills checked:
+Jarbas lists these folders only when the Skills screen opens, never on Home, and only for a CLI that is checked, with Read skills checked:
 
 - Claude Code: `~/.claude/skills`, and `~/.claude/skills/synced` for skills that claude.ai syncs. `CLAUDE_CONFIG_DIR` moves them when it is an absolute path.
 - Codex: `~/.agents/skills`, `~/.codex/skills`, and `~/.codex/skills/.system` for the skills Codex bundles. `CODEX_HOME` moves the last two when it is an absolute path.
 
-Mirante uses only folder listings and file-type checks. It checks that a `SKILL.md` is there and never opens it. So it shows no description. It keeps and shows only the folder name (terminal control characters replaced, cut to 40 cells), the CLI, and where the skill comes from. No path, link target, or other name is shown.
+Jarbas uses only folder listings and file-type checks. It checks that a `SKILL.md` is there and never opens it. So it shows no description. It keeps and shows only the folder name (terminal control characters replaced, cut to 40 cells), the CLI, and where the skill comes from. No path, link target, or other name is shown.
 
 How skills are found:
 
@@ -94,28 +94,28 @@ Limits:
 - The listing stops after 2 seconds, and when you leave the screen.
 - Not covered: plugin skills, project skills, admin skills, Claude Code's bundled skills (they are not on disk), and OpenCode.
 
-## Programs Mirante starts
+## Programs Jarbas starts
 
 - The native CLI: to open a session, to list sessions (`codex app-server`, `opencode api`), or to read its version (`--version`).
 - `tmux`, for the tmux targets.
 - `/usr/bin/osascript`, for the iTerm2 targets.
 
-Each one is started by its absolute path, with an argument list, without a shell, and without added permission flags. Mirante never starts a native CLI with a permission bypass.
+Each one is started by its absolute path, with an argument list, without a shell, and without added permission flags. Jarbas never starts a native CLI with a permission bypass.
 
 ## Before a session opens
 
-Mirante checks that the entry is not marked missing, that the CLI is found, that the project folder exists, and that the session ID is valid. For Claude Code and OpenCode, it also asks the provider whether the session still exists. If the provider says it does not, the session is not opened. If the check fails or times out, Mirante opens it anyway.
+Jarbas checks that the entry is not marked missing, that the CLI is found, that the project folder exists, and that the session ID is valid. For Claude Code and OpenCode, it also asks the provider whether the session still exists. If the provider says it does not, the session is not opened. If the check fails or times out, Jarbas opens it anyway.
 
 The OpenCode check runs the same version check first. If OpenCode is older than 2.0, the session is not opened.
 
 ## Stored files
 
-- `~/.mirante/catalog.json` and `~/.mirante/config.json`, or the paths you give with `--catalog` and `--config`.
-- The default folder `~/.mirante` is created with mode 0700, and its files with mode 0600. A custom path is never changed.
+- `~/.jarbas/catalog.json` and `~/.jarbas/config.json`, or the paths you give with `--catalog` and `--config`.
+- The default folder `~/.jarbas` is created with mode 0700, and its files with mode 0600. A custom path is never changed.
 - A write is atomic and uses a lock file next to the target. Leftover temporary files older than 60 seconds are removed on the next write.
 - Version results, MCP servers, and skills are never stored.
 
-## What Mirante never does
+## What Jarbas never does
 
 - It never copies conversations, prompts, previews, secrets, or tokens.
 - It never edits a native CLI's config or skills.
@@ -130,4 +130,4 @@ The OpenCode check runs the same version check first. If OpenCode is older than 
 - OpenCode support has not been run against a real OpenCode yet.
 - A new iTerm2 tab or window gets only your `PATH`, not the rest of your shell environment.
 - The request for a new iTerm2 tab (folder, session ID, and `PATH`) is visible in the process list to other users of the same machine.
-- Mirante cannot stop a child program that ignores both its stop signals, or a program that a wrapper script started.
+- Jarbas cannot stop a child program that ignores both its stop signals, or a program that a wrapper script started.
