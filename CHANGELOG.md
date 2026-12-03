@@ -1,0 +1,16 @@
+# Changelog
+
+All notable changes to Jarbas are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- First version of Jarbas, a terminal workspace for coding-agent sessions.
+- Finds Claude Code and Codex sessions across projects. OpenCode support is experimental.
+- Terminal UI with Home, Sessions, MCP servers, Skills, and Settings.
+- Setup screen on the first start: choose which CLIs and features Jarbas may use. Nothing runs before you save.
+- Open a session in the same terminal, in a new tmux window or split, or in a new iTerm2 tab or window.
+- Local titles and notes for sessions, plus archive and remove.
+- MCP servers and Skills areas: read-only lists of names and types.
+- Commands for scripts: `sync`, `list`, `show`, `add`, `rename`, `archive`, `unarchive`, `remove`, and `config`.

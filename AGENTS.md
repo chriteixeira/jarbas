@@ -261,6 +261,15 @@ Skills:
 - `test/` - `setup.ts` (global fakes), harnesses, fake children, TUI fixtures.
 - Tests live next to their source (`foo.ts`, `foo.test.ts`).
 
+## Changelog
+
+- `CHANGELOG.md` follows "Keep a Changelog". New entries go under `## [Unreleased]`.
+- Before every commit that changes what a user sees or does (a feature, a fix, a changed key, command, text, or file location), update `[Unreleased]`.
+- Read the section first. Change or merge an existing line when the commit touches the same thing. Add a new line only when nothing covers it.
+- One short line per change, written for a user, not for a developer.
+- No entry for refactors, tests, docs, or CI.
+- A release renames `[Unreleased]` to the version and date, and adds a new empty `[Unreleased]`.
+
 ## Working rules and documentation
 
 - Explain proposed changes first. Work on one approved slice at a time.
@@ -270,5 +279,5 @@ Skills:
 - Never `git add .`. Stage files by name.
 - No stub or placeholder code, no dynamic imports, avoid `any`.
 - Keep plans, designs, reviews, and progress notes in the maintainer's private notes, not in this repository.
-- `README.md` holds usage and setup; `docs/privacy.md` holds the user-facing privacy page; `AGENTS.md` holds agent instructions. Keep them true to the code when behaviour changes.
+- `README.md` holds usage and setup; `docs/privacy.md` holds the user-facing privacy page; `CHANGELOG.md` holds what changed for users; `AGENTS.md` holds agent instructions. Keep them true to the code when behaviour changes.
 - Do not add planning or review artifacts to the repository unless the user asks for an exception.
