@@ -32,12 +32,14 @@ describe("App MCP servers area", () => {
     const view = drawApp();
     await press(view.stdin, "2");
     await vi.waitFor(() => { expect(view.mcp.runs).toHaveLength(1); });
-    await vi.waitFor(() => { expect(view.frame()).toMatch(/MCP servers[\s\S]*checking/); });
+    await vi.waitFor(() => { expect(view.frame()).toMatch(/MCP servers\n\n checking/); });
     view.mcp.emit(0, { state: "read", "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "files", type: "stdio", disabled: false }] }, codex: { state: "no-file" } });
     await vi.waitFor(() => { expect(view.frame()).toMatch(/files\s+stdio\s+Claude\s/); });
     expect(view.frame()).toContain("Codex: no config file");
     expect(view.frame()).not.toContain("checking");
-    expect(view.lines().at(-1)).toBe(" esc home · q quit");
+    expect(view.frame()).toMatch(/> files\s+stdio\s+Claude\s/); // The first server is selected.
+    expect(view.lines().at(-3)).toBe(" A local program the CLI starts (stdio).");
+    expect(view.lines().at(-1)).toBe(" ↑↓ jk move · ? details · esc home · q quit");
   });
 
   it("shows the fixed not-checked line when the probe reports that no CLI is allowed", async () => {
@@ -200,7 +202,7 @@ describe("App MCP servers area", () => {
   });
 
   it("holds at 80 columns and at small heights: every line fits and the height is used exactly", async () => {
-    for (const height of [1, 2, 4, 6, 7, 12]) { // The boundaries; `mcp-layout.test.ts` covers the rest.
+    for (const height of [1, 2, 4, 6, 7, 12]) { // The boundaries; `area-layout.test.ts` covers the rest.
       const view = drawApp({ height });
       await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledOnce(); });
       await enterArea(view, view.tree, "2");

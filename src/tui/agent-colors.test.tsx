@@ -153,23 +153,28 @@ describe("agent colours on screen", () => {
   });
 
   describe("the MCP servers screen", () => {
-    const view: McpView = { table: true, lines: [
-      { kind: "server", name: "files", type: "mixed", agents: [{ provider: "claude-code", disabled: false }, { provider: "codex", disabled: true }] },
-      { kind: "state", provider: "codex", text: "no config file" },
-      { kind: "note", text: "+2 more" },
-    ] };
+    const view: McpView = {
+      rows: [
+        { name: "first", type: "stdio", agents: [{ provider: "claude-code", disabled: false }] },
+        { name: "files", type: "mixed", agents: [{ provider: "claude-code", disabled: false }, { provider: "codex", disabled: true }] },
+      ],
+      states: [{ kind: "state", provider: "codex", text: "no config file" }, { kind: "note", text: "a note" }],
+    };
     const frame = (): string => render(<McpScreen view={view} height={16} width={80} onClose={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "";
 
-    it("colours each label in its agent's colour, with the separator and the dim suffix uncoloured; a note has no agent colour", () => {
+    it("colours each label of an unselected row in its agent's colour, with the separator plain and the suffix dim; draws the selected row inverted with no agent colour; a note has no agent colour", () => {
       const out = frame();
       const files = lineWith(out, "files");
       expect(coloured(files, START.claude)).toBe("Claude");
       expect(coloured(files, START.codex)).toBe("Codex");
       expect(files).not.toMatch(/\u001B\[38;2;(?!217;119;87|16;163;127)/); // Only the two agents' colours are on the line.
       expect(files).toContain(`${ESC}[2m (disabled)${ESC}[22m`);
+      const selected = lineWith(out, "first");
+      expect(selected).toContain(INVERSE);
+      expect(selected).not.toMatch(COLOUR_START);
       expect(coloured(lineWith(out, "no config file"), START.codex)).toBe("Codex");
-      expect(lineWith(out, "+2 more")).not.toMatch(COLOUR_START);
-      expect(lineWith(out, "Server")).not.toMatch(COLOUR_START); // The header keeps its own style.
+      expect(lineWith(out, "a note")).not.toMatch(COLOUR_START);
+      expect(lineWith(out, "Server ")).not.toMatch(COLOUR_START); // The header keeps its own style.
     });
   });
 

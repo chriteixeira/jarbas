@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { NOTHING_TO_SYNC, NOT_SET_UP, SYNC_ERROR_TEXTS, statusWarningText } from "./cli/sync.js";
 import { providerSchema } from "./catalog/catalog.js";
 import { MCP_TEXTS } from "./inventory/mcp-view.js";
+import type { McpRowType } from "./inventory/mcp-view.js";
 import { SKILLS_PROVIDERS } from "./inventory/skills-read.js";
 import type { Skill, SkillSource } from "./inventory/skills-read.js";
 import type { SkillRow } from "./inventory/skills-view.js";
@@ -12,6 +13,7 @@ import { AREAS } from "./tui/areas.js";
 import { visibleText } from "./tui/code-spans.js";
 import { DETAILS_MAX_WIDTH, TEXT_MAX_WIDTH } from "./tui/description.js";
 import { SETUP_ITEMS, SETUP_TEXTS } from "./tui/setup-items.js";
+import { TYPE_TEXTS, mcpTexts } from "./tui/mcp-texts.js";
 import { skillTexts } from "./tui/skills-texts.js";
 import { SYNC_TEXTS } from "./tui/sync-line.js";
 import { agentLabel } from "./tui/row.js";
@@ -135,19 +137,28 @@ describe("fixed status texts", () => {
       row: rowOf([...own.map((source): Skill => ({ provider: "claude-code", name: "x", source })), ...bundled.map((source): Skill => ({ provider: "codex", name: "x", source }))]),
     }));
 
+    /** Every row an MCP servers area can have: each type, with Codex's switch off and not. */
+    const mcpRows = (Object.keys(TYPE_TEXTS) as McpRowType[]).flatMap((type) => [false, true].map((off) => ({
+      name: `mcp row ${type}${off ? " switched off in codex" : ""}`,
+      texts: mcpTexts({ name: "x", type, agents: [{ provider: "claude-code", disabled: false }, { provider: "codex", disabled: off }] }),
+    })));
+
     /** Every item with a text: its name, and its short and details lines. */
     const items = [
       ...SETUP_ITEMS.map((item) => ({ name: `${item.kind} ${item.kind === "cli" ? item.provider : item.feature}`, texts: item.texts })),
       ...AREAS.map((area) => ({ name: `area ${area.id}`, texts: area.texts })),
       ...rows.map(({ name, row }) => ({ name, texts: skillTexts(row) })),
+      ...mcpRows,
     ];
 
-    it("has a text for every CLI of the catalog, the three features, every area, and every set of skill sources, in the order the screens draw them", () => {
+    it("has a text for every CLI of the catalog, the three features, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
       expect(items.map((item) => item.name)).toEqual([
         "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "area sessions", "area mcp", "area skills", "area settings",
         ...rows.map(({ name }) => name),
+        ...mcpRows.map(({ name }) => name),
       ]);
       expect(rows).toHaveLength(15); // Four sets for Claude Code and four for Codex, less the one with neither.
+      expect(mcpRows).toHaveLength(14); // Seven types, with the switch off and not.
     });
 
     it("gives every item exactly one short line, which is not empty, and a details text that is not empty", () => {

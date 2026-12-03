@@ -8,14 +8,14 @@ const servers = (list: McpServer[]): McpFileResult => ({ state: "servers", serve
 const read = (claude: McpFileResult, codex: McpFileResult) => mcpView({ state: "read", "claude-code": claude, codex });
 
 describe("mergeServers", () => {
-  it("makes one line of a server with the same name in both CLIs, agents in provider order whatever the input order", () => {
-    const lines = mergeServers([server("codex", "docs", { type: "http" }), server("claude-code", "docs", { type: "http" })]);
-    expect(lines).toEqual([{ kind: "server", name: "docs", type: "http", agents: [{ provider: "claude-code", disabled: false }, { provider: "codex", disabled: false }] }]);
+  it("makes one row of a server with the same name in both CLIs, agents in provider order whatever the input order", () => {
+    const rows = mergeServers([server("codex", "docs", { type: "http" }), server("claude-code", "docs", { type: "http" })]);
+    expect(rows).toEqual([{ name: "docs", type: "http", agents: [{ provider: "claude-code", disabled: false }, { provider: "codex", disabled: false }] }]);
   });
 
-  it("keeps a server that only one CLI has as its own line with that one agent", () => {
-    const lines = mergeServers([server("codex", "b"), server("claude-code", "a")]);
-    expect(lines.map((line) => [line.name, line.agents.map((agent) => agent.provider)])).toEqual([["a", ["claude-code"]], ["b", ["codex"]]]);
+  it("keeps a server that only one CLI has as its own row with that one agent", () => {
+    const rows = mergeServers([server("codex", "b"), server("claude-code", "a")]);
+    expect(rows.map((row) => [row.name, row.agents.map((agent) => agent.provider)])).toEqual([["a", ["claude-code"]], ["b", ["codex"]]]);
   });
 
   it("shows the type the CLIs agree on, and `mixed` when they differ (also with `unknown`)", () => {
@@ -25,16 +25,16 @@ describe("mergeServers", () => {
   });
 
   it("carries the disabled flag of each agent: a Codex server switched off stays enabled for Claude Code", () => {
-    const [line] = mergeServers([server("claude-code", "x"), server("codex", "x", { disabled: true })]);
-    expect(line?.agents).toEqual([{ provider: "claude-code", disabled: false }, { provider: "codex", disabled: true }]);
+    const [row] = mergeServers([server("claude-code", "x"), server("codex", "x", { disabled: true })]);
+    expect(row?.agents).toEqual([{ provider: "claude-code", disabled: false }, { provider: "codex", disabled: true }]);
   });
 
   it("matches by the exact name only: a different spelling is another server", () => {
-    expect(mergeServers([server("claude-code", "Docs"), server("codex", "docs"), server("codex", "docs ")]).map((line) => line.name)).toEqual(["Docs", "docs", "docs "]);
+    expect(mergeServers([server("claude-code", "Docs"), server("codex", "docs"), server("codex", "docs ")]).map((row) => row.name)).toEqual(["Docs", "docs", "docs "]);
   });
 
   it("sorts by name in code unit order, not by locale", () => {
-    expect(mergeServers([server("codex", "b"), server("codex", "a"), server("codex", "B"), server("codex", "é")]).map((line) => line.name)).toEqual(["B", "a", "b", "é"]);
+    expect(mergeServers([server("codex", "b"), server("codex", "a"), server("codex", "B"), server("codex", "é")]).map((row) => row.name)).toEqual(["B", "a", "b", "é"]);
   });
 
   it("is built from the allowed facts only: a field that does not belong never reaches a line", () => {
@@ -45,33 +45,30 @@ describe("mergeServers", () => {
 
 describe("mcpView", () => {
   it("is `checking` until the probe has answered, and the fixed not-checked line when no CLI is allowed", () => {
-    expect(mcpView(undefined)).toEqual({ table: false, lines: [{ kind: "note", text: "checking" }] });
-    expect(mcpView({ state: "not-checked" })).toEqual({ table: false, lines: [{ kind: "note", text: "MCP servers: not checked. Check a CLI and Read MCP servers in Settings." }] });
+    expect(mcpView(undefined)).toEqual({ rows: [], states: [{ kind: "note", text: "checking" }] });
+    expect(mcpView({ state: "not-checked" })).toEqual({ rows: [], states: [{ kind: "note", text: "MCP servers: not checked. Check a CLI and Read MCP servers in Settings." }] });
   });
 
-  it("is a table of the merged servers when there are servers", () => {
+  it("has one row per merged server when there are servers", () => {
     const view = read(servers([server("claude-code", "a")]), servers([server("codex", "a"), server("codex", "b")]));
-    expect(view.table).toBe(true);
-    expect(view.lines.map((line) => line.kind === "server" && [line.name, line.agents.length])).toEqual([["a", 2], ["b", 1]]);
+    expect(view.rows.map((row) => [row.name, row.agents.length])).toEqual([["a", 2], ["b", 1]]);
+    expect(view.states).toEqual([]);
   });
 
   it("puts one fixed line per missing or unusable file below the servers, Claude Code first", () => {
-    expect(read({ state: "no-file" }, servers([server("codex", "a")])).lines).toEqual([
-      expect.objectContaining({ kind: "server", name: "a" }),
-      { kind: "state", provider: "claude-code", text: "no config file" },
-    ]);
-    expect(read({ state: "off" }, servers([server("codex", "a")])).lines).toEqual([
-      expect.objectContaining({ kind: "server", name: "a" }),
-      { kind: "state", provider: "claude-code", text: "CLI not checked in Settings" },
-    ]);
-    expect(read({ state: "unreadable" }, { state: "no-file" }).lines).toEqual([
-      { kind: "state", provider: "claude-code", text: "unreadable" },
-      { kind: "state", provider: "codex", text: "no config file" },
-    ]);
+    expect(read({ state: "no-file" }, servers([server("codex", "a")]))).toEqual({
+      rows: [expect.objectContaining({ name: "a" })],
+      states: [{ kind: "state", provider: "claude-code", text: "no config file" }],
+    });
+    expect(read({ state: "off" }, servers([server("codex", "a")])).states).toEqual([{ kind: "state", provider: "claude-code", text: "CLI not checked in Settings" }]);
+    expect(read({ state: "unreadable" }, { state: "no-file" })).toEqual({
+      rows: [],
+      states: [{ kind: "state", provider: "claude-code", text: "unreadable" }, { kind: "state", provider: "codex", text: "no config file" }],
+    });
   });
 
   it("says `No MCP servers found.` only when both files were read and have none; one unusable file shows just its own line", () => {
-    expect(read(servers([]), servers([]))).toEqual({ table: false, lines: [{ kind: "note", text: MCP_TEXTS.none }] });
-    expect(read(servers([]), { state: "unreadable" })).toEqual({ table: false, lines: [{ kind: "state", provider: "codex", text: "unreadable" }] });
+    expect(read(servers([]), servers([]))).toEqual({ rows: [], states: [{ kind: "note", text: MCP_TEXTS.none }] });
+    expect(read(servers([]), { state: "unreadable" })).toEqual({ rows: [], states: [{ kind: "state", provider: "codex", text: "unreadable" }] });
   });
 });

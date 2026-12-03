@@ -56,17 +56,17 @@ describe("App Home, a key in the same tick as a screen switch", () => {
     expect(view.prepare).not.toHaveBeenCalled();
   });
 
-  it("does not reach the MCP servers area, nor Home, after Escape in the area: a `q` right behind it does not quit", async () => {
+  it("does not reach the MCP servers area, nor Home, after Escape in the area: a `q` right behind it does not quit, and a digit does not open another area", async () => {
     const view = drawApp();
     await view.homeLive();
     await press(view.stdin, "2");
     await vi.waitFor(() => { expect(onMcp(view)).toBe(true); });
     await view.mcpLive();
-    view.stdin.write(KITTY.escape); // The kitty form: a lone legacy Escape is held back by Ink for 20 ms.
-    view.stdin.write("q");
+    for (const key of [KITTY.escape, "q", "3"]) view.stdin.write(key); // The kitty form: a lone legacy Escape is held back by Ink for 20 ms.
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
     await view.homeLive();
     expect(view.running()).toBe(true);
+    expect(view.skills.probe).not.toHaveBeenCalled();
   });
 
   it("does not reach the Skills area after a digit on Home: a `q` right behind it does not quit", async () => {

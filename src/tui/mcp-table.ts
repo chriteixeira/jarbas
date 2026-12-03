@@ -1,6 +1,6 @@
 import { MCP_NAME_MAX } from "../inventory/mcp-entries.js";
-import type { McpLine } from "../inventory/mcp-view.js";
-import { agentPiece, nameColumnWidth, piecesText, plain, statePieces, tableLine } from "./pieces.js";
+import type { McpRow } from "../inventory/mcp-view.js";
+import { agentPiece, nameColumnWidth, piecesText, plain, tableLine } from "./pieces.js";
 import type { Piece } from "./pieces.js";
 import { cellWidth, fit, printable } from "../text.js";
 
@@ -15,13 +15,13 @@ const AGENTS_WIDTH = cellWidth("Claude, Codex") + cellWidth(DISABLED_SUFFIX);
 
 /**
  * Cells of the Server column for a line `width` cells wide (`nameColumnWidth`: the Type column is fixed, the full Agents column is kept
- * if it can be). So at 80 columns (76 inside the frame) the name has its 40 cells and the Agents cell is whole; on a narrower line the
+ * if it can be). So at 80 columns (76 after the indent and the selection mark) the name has its 40 cells and the Agents cell is whole; on a narrower line the
  * Agents cell, the last column, is the one that is cut.
  */
 export const serverWidth = (width: number): number => nameColumnWidth(width, TYPE_WIDTH, AGENTS_WIDTH, MCP_NAME_MAX);
 
 /** The Agents cell of a server: the labels in provider order, each coloured, separated by `, `, a switched-off one followed by the dim suffix. */
-function agentPieces(agents: Extract<McpLine, { kind: "server" }>["agents"]): Piece[] {
+function agentPieces(agents: McpRow["agents"]): Piece[] {
   return agents.flatMap((agent, index): Piece[] => [
     ...(index > 0 ? [plain(", ")] : []),
     agentPiece(agent.provider),
@@ -37,10 +37,7 @@ export function mcpHeaderLine(width: number): string {
   return piecesText(serverLine(MCP_HEADER.server, MCP_HEADER.type, [plain(MCP_HEADER.agents)], width));
 }
 
-/**
- * One line as pieces of text, never wider than `width`, so it never wraps. A server line is the name (cut to its column), the type, and the
- * Agents cell (cut last, with its colours kept); a state line and a note are `statePieces`. Every text is made printable.
- */
-export function mcpPieces(item: McpLine, width: number): Piece[] {
-  return item.kind === "server" ? serverLine(printable(item.name), item.type, agentPieces(item.agents), width) : statePieces(item, width);
+/** The pieces of a server row, never wider than `width`, so it never wraps: the name (cut to its column), the type, and the Agents cell (cut last, with its colours kept). The name is made printable. */
+export function mcpPieces(row: McpRow, width: number): Piece[] {
+  return serverLine(printable(row.name), row.type, agentPieces(row.agents), width);
 }

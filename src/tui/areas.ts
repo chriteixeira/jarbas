@@ -49,6 +49,8 @@ export const AREAS: readonly Area[] = [
         "opens, only for a CLI that is checked in Settings, and only when Read MCP",
         "servers is checked. It never shows or stores commands, URLs, or secrets, and",
         "never changes those files.",
+        "",
+        "Up, Down, j, and k move. ? explains the type of the selected server.",
       ],
     },
   },

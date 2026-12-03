@@ -1,19 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type { McpLine } from "../inventory/mcp-view.js";
+import type { McpRow } from "../inventory/mcp-view.js";
 import { mcpHeaderLine, mcpPieces, serverWidth } from "./mcp-table.js";
 import { piecesText } from "./pieces.js";
 import type { Piece } from "./pieces.js";
 import { cellWidth } from "../text.js";
 
-type ServerLine = Extract<McpLine, { kind: "server" }>;
-const server = (overrides: Partial<ServerLine> = {}): ServerLine => ({
-  kind: "server", name: "files", type: "stdio", agents: [{ provider: "claude-code", disabled: false }], ...overrides,
+const server = (overrides: Partial<McpRow> = {}): McpRow => ({
+  name: "files", type: "stdio", agents: [{ provider: "claude-code", disabled: false }], ...overrides,
 });
-const both = (disabled = false): ServerLine["agents"] => [{ provider: "claude-code", disabled: false }, { provider: "codex", disabled }];
-const text = (item: McpLine, width: number): string => piecesText(mcpPieces(item, width));
+const both = (disabled = false): McpRow["agents"] => [{ provider: "claude-code", disabled: false }, { provider: "codex", disabled }];
+const text = (row: McpRow, width: number): string => piecesText(mcpPieces(row, width));
 
 describe("MCP table", () => {
-  it("draws the header and a server line in aligned columns at 76 cells: Server, Type, Agents", () => {
+  it("draws the header and a server row in aligned columns at 76 cells: Server, Type, Agents", () => {
     expect(mcpHeaderLine(76)).toBe(`${"Server".padEnd(42)}${"Type".padEnd(9)}Agents`);
     expect(text(server({ agents: both() }), 76)).toBe(`${"files".padEnd(42)}${"stdio".padEnd(9)}Claude, Codex`);
     expect(text(server({ name: "docs", type: "mixed", agents: [{ provider: "codex", disabled: true }] }), 76)).toBe(`${"docs".padEnd(42)}${"mixed".padEnd(9)}Codex (disabled)`);
@@ -43,17 +42,14 @@ describe("MCP table", () => {
 
   it("makes every text printable", () => {
     expect(text(server({ name: "a\u001B[31mb" }), 76)).not.toContain("\u001B");
-    expect(text({ kind: "note", text: "a\u001B[31mb" }, 76)).not.toContain("\u001B");
-    expect(text({ kind: "state", provider: "codex", text: "a\u001B[31mb" }, 76)).not.toContain("\u001B");
   });
 
-  it.each([0, 1, 5, 11, 20, 29, 40, 50, 60, 76, 100])("never takes more than %i cells, so a line never wraps", (width) => {
-    const items: McpLine[] = [server({ name: "n".repeat(80), type: "unknown", agents: both(true) }), { kind: "state", provider: "opencode", text: "no config file" }, { kind: "note", text: "x".repeat(120) }];
+  it.each([0, 1, 5, 11, 20, 29, 40, 50, 60, 76, 100])("never takes more than %i cells, so a row never wraps", (width) => {
     expect(cellWidth(mcpHeaderLine(width))).toBeLessThanOrEqual(width);
-    for (const item of items) expect(cellWidth(text(item, width)), item.kind).toBeLessThanOrEqual(width);
+    expect(cellWidth(text(server({ name: "n".repeat(80), type: "unknown", agents: both(true) }), width))).toBeLessThanOrEqual(width);
   });
 
-  it("has no piece with empty text and no trailing space on a line", () => {
+  it("has no piece with empty text and no trailing space on a row", () => {
     const pieces: Piece[] = [...mcpPieces(server({ agents: both() }), 40), ...mcpPieces(server(), 12)];
     expect(pieces.every((piece) => piece.text !== "")).toBe(true);
     expect(text(server(), 76)).toBe(text(server(), 76).trimEnd());

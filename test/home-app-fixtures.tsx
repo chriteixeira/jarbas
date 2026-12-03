@@ -112,8 +112,8 @@ async function liveBy(view: { frame: () => string }, update: () => void, shows: 
 export const here = (title: string, overrides: Partial<CatalogEntry> = {}): CatalogEntry => entry({ title, projectPath: FOLDER, ...overrides });
 /** Home is the screen: its first area line is drawn. */
 export const onHome = (view: { frame: () => string }): boolean => /1 Sessions/.test(view.frame());
-/** The MCP servers area is the screen: its framed block is drawn. */
-export const onMcp = (view: { frame: () => string }): boolean => /^╭─ MCP servers/m.test(view.frame());
+/** The MCP servers area is the screen: its title line is drawn. */
+export const onMcp = (view: { lines: () => string[] }): boolean => view.lines().some((line) => line.trimEnd() === " MCP servers");
 /** The Skills area is the screen: its title line is drawn. */
 export const onSkills = (view: { lines: () => string[] }): boolean => view.lines().some((line) => line.trimEnd() === " Skills");
 /** The Home line of an area (`> 1 Sessions`, `  2 MCP servers`), selected or not, or "". */

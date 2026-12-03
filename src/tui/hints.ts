@@ -99,14 +99,6 @@ export function setupHintItems(active: boolean, first: boolean): HintItem[] {
   ];
 }
 
-/** The hints of the MCP servers area. Fixed texts, so the line is 18 cells and fits any width that matters. */
-export function mcpHintItems(): HintItem[] {
-  return [
-    { keys: "esc", label: "home" },
-    { keys: "q", label: "quit" },
-  ];
-}
-
 function dropRank(item: HintItem): number {
   const index = HINT_DROP_ORDER.indexOf(item.shortKeys ?? item.keys);
   return index === -1 ? HINT_DROP_ORDER.length : index;
@@ -137,8 +129,8 @@ export function fitHints(items: readonly HintItem[], width: number): HintItem[] 
   return kept;
 }
 
-/** The hints of the Skills area: movement and details while there is a skill to select, the way home and quit always. */
-export function skillsHintItems(selectable: boolean): HintItem[] {
+/** The hints of an inventory area (MCP servers, Skills): movement and details while there is a row to select, the way home and quit always. */
+export function areaHintItems(selectable: boolean): HintItem[] {
   return [
     ...(selectable ? [{ keys: "↑↓ jk", label: "move" }, { keys: "?", label: "details" }] : []),
     { keys: "esc", label: "home" },
