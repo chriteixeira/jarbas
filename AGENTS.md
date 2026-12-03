@@ -15,6 +15,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 - Do not add `auditConfig` ignores, `overrides`, or `--audit-level` thresholds without the user's approval and a written reason.
 - An audit that cannot reach the registry is a failure, not a pass.
 - CI (`.github/workflows/ci.yml`) runs the gate on Ubuntu for pushes to `main` and for PRs.
+- A second workflow (`.github/workflows/audit.yml`) runs `pnpm audit` once a day, so an advisory published on a day with no push is still caught.
   - Pin actions by full commit SHA with a version comment; update both together.
   - Keep the token read-only (`contents: read`) and the job free of secrets.
 
@@ -255,7 +256,7 @@ Skills:
 - `src/storage/` - private files, atomic writes, lock, path helpers.
 - `src/tui/` - Ink screens. `app.tsx` is the shell and holds `openTarget`; `hooks/use-inventory-probe.ts` holds the runners.
   - Folders: `screens/` (`home`, `setup`, `sessions`, `areas` with `mcp` and `skills`), `components/` (shared drawing), `hooks/` (React hooks), `lib/` (shared pure helpers).
-  - Import rule: a screen never imports another screen's folder (`areas/mcp` and `areas/skills` may import `areas/`); `components/`, `hooks/`, and `lib/` never import from `screens/`.
+  - Import rule: a screen never imports another screen's folder (`areas/mcp` and `areas/skills` may import `areas/`); `components/`, `hooks/`, and `lib/` never import from `screens/`. Lint enforces it (`no-restricted-imports` in `eslint.config.js`).
 - `src/text.ts`, `src/version.ts` - shared text helpers; `JARBAS_VERSION`.
 - `test/` - `setup.ts` (global fakes), harnesses, fake children, TUI fixtures.
 - Tests live next to their source (`foo.ts`, `foo.test.ts`).
