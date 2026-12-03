@@ -1,13 +1,5 @@
 # Jarbas
 
-```
-     ██   ████   █████   █████    ████    █████
-     ██  ██  ██  ██  ██  ██  ██  ██  ██  ██
-     ██  ██████  █████   █████   ██████   ████
- ██  ██  ██  ██  ██ ██   ██  ██  ██  ██      ██
-  ████   ██  ██  ██  ██  █████   ██  ██  █████
-```
-
 <p align="center">
   <a href="https://github.com/chriteixeira/jarbas/actions/workflows/ci.yml"><img src="https://github.com/chriteixeira/jarbas/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
@@ -17,7 +9,7 @@
 
 Find your sessions and keep an eye on your coding agents.
 
-Jarbas is a terminal workspace for your coding-agent sessions. It finds your Claude Code, Codex, and OpenCode sessions across projects, lets you label them, and opens them in the real native CLI. Jarbas is the classic butler's name in Brazil.
+Jarbas is a terminal workspace for your coding-agent sessions. It finds your Claude Code, Codex, and OpenCode sessions across projects, lets you label them, and opens them in the real native CLI.
 
 Status: alpha. The package is private and is not published to npm. OpenCode support is experimental: it is tested only against a fake OpenCode.
 
