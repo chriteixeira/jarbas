@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { Key } from "ink";
 import type { CatalogEntry } from "../catalog/catalog.js";
@@ -17,6 +17,7 @@ import { OpenMenu } from "./open-menu.js";
 import type { OpenTarget } from "./open-targets.js";
 import { PANEL_FRAME_WIDTH, Panel } from "./panel.js";
 import { hasSessionsIn, scopeLabel } from "./scope.js";
+import { useLatest } from "./use-latest.js";
 import { scrollTop } from "./window.js";
 
 /** The "Open in" menu while it is open. Its presence turns the list's keys off and shows the menu where the Details box would be. */
@@ -103,18 +104,10 @@ function Cells({ cells, agentTint, projectDim }: { cells: RowCells; agentTint?: 
  * Only the rows that fit are drawn, and every row is exactly one line.
  */
 export function SessionList({ entries, scope, height, width, home, timeZone, status, active, menu, hidden = false, blocked, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onHome, onReload, onQuit }: SessionListProps) {
-  const [query, setQuery] = useState("");
-  const [searching, setSearching] = useState(false);
-  // The mode as the last `/`, Enter, or Escape left it. State changes only after a render, so a key that
-  // arrives in the same tick as `/` would still be read as a list command (`a` toggling the archived sessions).
-  const searchingNow = useRef(false);
-  // The search text as the last typed key left it, for the same reason: two typed keys before a render must not both start from the old text.
-  const queryNow = useRef("");
+  const [searching, getSearching, setSearching] = useLatest(false);
+  const [query, getQuery, setQuery] = useLatest("");
   const [showArchived, setShowArchived] = useState(false);
-  const [global, setGlobal] = useState(scope.global);
-  // The view as the last `s` left it. State only changes after a render, so two presses that arrive
-  // before it would both read the same value and cancel into one switch.
-  const globalNow = useRef(scope.global);
+  const [global, getGlobal, setGlobal] = useLatest(scope.global);
   const [selection, setSelection] = useState<Selection>({ index: 0 });
   const [storedTop, setStoredTop] = useState(0);
 
@@ -136,8 +129,7 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
 
   /** A new search text puts the selection back on the first row. */
   function changeQuery(next: string): void {
-    if (next === queryNow.current) return;
-    queryNow.current = next;
+    if (next === getQuery()) return;
     setQuery(next);
     setSelection({ index: 0 });
     setStoredTop(0);
@@ -148,7 +140,7 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
    * stay. The selection stays on the same session when it is still shown, otherwise it goes to the first row.
    */
   function toggleScope(current: CatalogEntry | undefined): void {
-    const wasGlobal = globalNow.current;
+    const wasGlobal = getGlobal();
     const nextFolder = wasGlobal ? scope.folder : undefined;
     const stays = current !== undefined && visibleEntries(entries, { query, showArchived, folder: nextFolder }).some((item) => item.id === current.id);
     if (stays) {
@@ -157,22 +149,16 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
       setSelection({ index: 0 });
       setStoredTop(0);
     }
-    globalNow.current = !wasGlobal;
     setGlobal(!wasGlobal);
-  }
-
-  function searchMode(on: boolean): void {
-    searchingNow.current = on;
-    setSearching(on);
   }
 
   function searchKey(input: string, key: Key): void {
     // The direct keys Ctrl+Enter and Shift+Enter belong to the list, not to the search: ignored here.
     if (key.return && (key.ctrl || key.shift)) return;
-    if (key.return) searchMode(false);
-    else if (key.escape) { searchMode(false); changeQuery(""); }
-    else if (key.backspace || key.delete) changeQuery(deleteLast(queryNow.current));
-    else if (!key.ctrl && !key.meta) changeQuery(appendTyped(queryNow.current, input));
+    if (key.return) setSearching(false);
+    else if (key.escape) { setSearching(false); changeQuery(""); }
+    else if (key.backspace || key.delete) changeQuery(deleteLast(getQuery()));
+    else if (!key.ctrl && !key.meta) changeQuery(appendTyped(getQuery(), input));
   }
 
   /**
@@ -192,7 +178,7 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
     // Other Ctrl and Alt combinations are not list keys (Ctrl+C is the shell's, in App).
     if (key.ctrl || key.meta) return;
     if (key.return) { if (current) onOpen(current); }
-    else if (key.escape) { if (queryNow.current !== "") changeQuery(""); else onHome(); }
+    else if (key.escape) { if (getQuery() !== "") changeQuery(""); else onHome(); }
     // Ink delivers keys that arrive in one read (a paste, or typing faster than it reads) as one
     // string such as "jj". It equals none of the single-key commands below and is ignored on
     // purpose: pasted text must never trigger a command.
@@ -201,7 +187,7 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
     else if (input === "g") select(0);
     else if (input === "G") select(items.length - 1);
     else if (input === "o") { if (current) onOpenMenu(current); }
-    else if (input === "/") searchMode(true);
+    else if (input === "/") setSearching(true);
     else if (input === "a") setShowArchived((shown) => !shown);
     else if (input === "s") toggleScope(current);
     else if (input === "r") onReload();
@@ -216,7 +202,7 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
     else if (key.downArrow) select(selected + 1);
     else if (key.pageUp) select(selected - page);
     else if (key.pageDown) select(selected + page);
-    else if (searchingNow.current) searchKey(input, key);
+    else if (getSearching()) searchKey(input, key);
     else listKey(input, key);
   }, { isActive: active && !menu && !hidden });
 

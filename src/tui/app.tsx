@@ -28,6 +28,7 @@ import { SetupScreen } from "./setup-screen.js";
 import { syncState } from "./sync-line.js";
 import type { SyncOutcome, SyncState } from "./sync-line.js";
 import { useInventoryProbe } from "./use-inventory-probe.js";
+import { useLatest } from "./use-latest.js";
 
 /** What the screen shows: the catalog entries and the notices from the sync that loaded them. */
 export interface TuiData {
@@ -124,17 +125,13 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
   const [view] = useState(() => startingView(initialEntries, scope));
   const [status, setStatus] = useState(() => joinNotices(view.fellBack ? [STATUS.noneHere, ...notices] : notices));
   const [busy, setBusy] = useState<string | undefined>(undefined);
-  const [menu, setMenu] = useState<MenuState | undefined>(undefined);
-  // Set and cleared with the menu state, synchronously. Keys that arrive in the same tick as `o` still
-  // reach the list's handlers, which would act on a list that the menu has taken over.
-  const menuRef = useRef<MenuState | undefined>(undefined);
+  // Keys that arrive in the same tick as `o` still reach the list's handlers, which would act on a list that the menu has taken over: they read `getMenu`.
+  const [menu, getMenu, showMenu] = useLatest<MenuState | undefined>(undefined);
   // The screen shown. Mirante starts on Home. The list and Home stay mounted while another screen is shown (hidden), so the list's search,
   // selection, scope, and archived toggle, and Home's selection, are as they were when the user comes back.
   // The first start, with no saved setup, is on the Setup screen: Home and the list are mounted and hidden, and nothing has run.
-  const [screen, setScreen] = useState<Screen>(setup === undefined ? "settings" : "home");
-  // Set with the screen state, synchronously: a key that arrives in the same tick as the one that switched screens still reaches the
-  // handler of the screen that is leaving, and this ref is what tells it to do nothing.
-  const screenRef = useRef<Screen>(setup === undefined ? "settings" : "home");
+  // A key that arrives in the same tick as the one that switched screens still reaches the handler of the screen that is leaving, and `getScreen` is what tells it to do nothing.
+  const [screen, getScreen, setScreen] = useLatest<Screen>(setup === undefined ? "settings" : "home");
   // The saved choice. Undefined until the first save: the Setup screen then says so, and starts from the defaults.
   const [saved, setSaved] = useState(setup);
   // The failure text of a save that did not work, shown on the Setup screen.
@@ -168,13 +165,12 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
   }
 
   /** True while the "Open in" menu is open or another screen is shown, so the list's own callbacks do nothing. */
-  const blocked = (): boolean => menuRef.current !== undefined || screenRef.current !== "sessions";
+  const blocked = (): boolean => getMenu() !== undefined || getScreen() !== "sessions";
 
   /** Shows another screen. An area that reads starts its read when it opens and stops it when it closes (`useInventoryProbe`). A switch to the screen already shown does nothing. */
   function goTo(next: Screen): void {
-    const from = screenRef.current;
+    const from = getScreen();
     if (from === next) return;
-    screenRef.current = next;
     setScreen(next);
     if (next === "settings") setSetupNotice(undefined);
     probe.leave(from);
@@ -184,11 +180,6 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
   /** Home's Enter or digit. Off while the shell is busy, and (through its `blocked`) once Home is no longer the screen. */
   function openArea(id: AreaId): void {
     if (!working.current) goTo(id);
-  }
-
-  function showMenu(next: MenuState | undefined): void {
-    menuRef.current = next;
-    setMenu(next);
   }
 
   useInput((input, key) => {
@@ -258,7 +249,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
   }
 
   function pick(target: OpenTarget): void {
-    const open = menuRef.current;
+    const open = getMenu();
     if (!open) return;
     showMenu(undefined);
     void openTarget(target.id, open.entry);
@@ -348,7 +339,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
         timeZone={timeZone}
         active={busy === undefined}
         hidden={screen !== "home"}
-        blocked={() => screenRef.current !== "home" || working.current}
+        blocked={() => getScreen() !== "home" || working.current}
         onOpenArea={openArea}
         onReload={() => { resync(true); }}
         onQuit={quit}
@@ -371,21 +362,21 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
         onOpenNewTab={openNewTab}
         onHome={() => { if (!blocked()) goTo("home"); }}
         onReload={() => { if (!blocked()) resync(false); }}
-        onQuit={() => { if (!menuRef.current) quit(); }}
+        onQuit={() => { if (!getMenu()) quit(); }}
       />
       {screen === "settings" && (
         <SetupScreen
           initial={saved ?? defaultChoice(installed)} installed={installed} first={saved === undefined}
           height={height ?? rows} width={width ?? columns} active={busy === undefined} notice={setupNotice}
-          blocked={() => screenRef.current !== "settings" || working.current}
+          blocked={() => getScreen() !== "settings" || working.current}
           onSave={save} onLeave={() => { goTo("home"); }} onQuit={quit}
         />
       )}
       {screen === "mcp" && (
-        <McpScreen view={mcpView(probe.state.mcp)} height={height ?? rows} width={width ?? columns} blocked={() => screenRef.current !== "mcp"} onClose={() => { goTo("home"); }} onQuit={quit} />
+        <McpScreen view={mcpView(probe.state.mcp)} height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "mcp"} onClose={() => { goTo("home"); }} onQuit={quit} />
       )}
       {screen === "skills" && (
-        <SkillsScreen view={skillsView(probe.state.skills)} height={height ?? rows} width={width ?? columns} blocked={() => screenRef.current !== "skills"} onClose={() => { goTo("home"); }} onQuit={quit} />
+        <SkillsScreen view={skillsView(probe.state.skills)} height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "skills"} onClose={() => { goTo("home"); }} onQuit={quit} />
       )}
     </>
   );

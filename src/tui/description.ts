@@ -13,6 +13,12 @@ export interface ItemTexts {
   details: readonly string[];
 }
 
+/** What a details popup needs of the focused item of a screen: its label (the popup's title) and its fixed texts. An area and a setup item already are one. */
+export interface DetailsItem {
+  label: string;
+  texts: ItemTexts;
+}
+
 /** The longest short line, so it is whole at 80 columns with the one-column indent. */
 export const TEXT_MAX_WIDTH = 78;
 /** The longest details line: the popup's frame takes four columns of an 80 column terminal. */
@@ -33,7 +39,7 @@ export const MIN_POPUP_TEXT_ROWS = 3;
 export const FULL_CHROME_ROWS = 3;
 
 /** How the details are shown: as a popup of `rows` rows (borders included) above the hint line, or over the whole screen. `textRows` is how many text lines show. */
-interface DetailsGeometry {
+export interface DetailsGeometry {
   mode: "popup" | "full";
   rows: number;
   textRows: number;

@@ -1,4 +1,3 @@
-import { useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { Provider } from "../catalog/catalog.js";
 import { FEATURES } from "../config/setup.js";
@@ -6,18 +5,17 @@ import type { Feature, SetupChoice } from "../config/setup.js";
 import { statusLabel } from "../providers/status.js";
 import { MIRANTE_VERSION } from "../version.js";
 import { ArtHeader } from "./art-header.js";
-import { DescriptionBar } from "./description-bar.js";
-import { DETAILS_HINTS, barRows, detailsGeometry, detailsMaxScroll } from "./description.js";
-import { DetailsPopup, DetailsView } from "./details-view.js";
-import { HintLine } from "./hint-line.js";
-import { fitHints, setupHintItems } from "./hints.js";
+import { DetailsView } from "./details-view.js";
+import { setupHintItems } from "./hints.js";
 import { INDENT } from "./indent.js";
-import { CHECKED_COLOR, EXPERIMENTAL_COLOR, FAILURE_COLOR, NOT_FOUND_COLOR } from "./row.js";
+import { CHECKED_COLOR, EXPERIMENTAL_COLOR, NOT_FOUND_COLOR } from "./row.js";
+import { ScreenFooter } from "./screen-footer.js";
 import { moveSelection } from "./selection.js";
 import { SETUP_ITEMS, SETUP_TEXTS, welcomeLines } from "./setup-items.js";
 import type { SetupItem } from "./setup-items.js";
 import { setupLayout } from "./setup-layout.js";
 import { useDetails } from "./use-details.js";
+import { useLatest } from "./use-latest.js";
 import { scrollTop } from "./window.js";
 
 export interface SetupScreenProps {
@@ -86,51 +84,36 @@ function OptionLine({ item, checked, selected, found }: { item: SetupItem; check
  * screen is short. The description bar is dropped before an option line is, and the details open as a popup in its place (see `setupLayout`).
  */
 export function SetupScreen({ initial, installed, first, height, width, version = MIRANTE_VERSION, active, blocked, notice, onSave, onLeave, onQuit }: SetupScreenProps) {
-  const [choice, setChoice] = useState(initial);
-  const [selected, setSelected] = useState(0);
-  // The latest as the last key left them: state changes only after a render, and two keys before one must both count.
-  const choiceNow = useRef(initial);
-  const selectedNow = useRef(0);
-  const details = useDetails();
+  const [choice, getChoice, setChoice] = useLatest(initial);
+  const [selected, getSelected, setSelected] = useLatest(0);
+  const focused = SETUP_ITEMS[selected];
+  const details = useDetails({ item: focused, height, keep: SETUP_ITEMS.length, now: () => SETUP_ITEMS[getSelected()] });
 
   function move(delta: number): void {
-    const next = moveSelection(selectedNow.current, delta, SETUP_ITEMS.length);
-    selectedNow.current = next;
-    setSelected(next);
+    setSelected(moveSelection(getSelected(), delta, SETUP_ITEMS.length));
   }
 
   function toggle(): void {
-    const item = SETUP_ITEMS[selectedNow.current];
-    if (!item) return;
-    choiceNow.current = toggled(item, choiceNow.current, CLI_ORDER);
-    setChoice(choiceNow.current);
+    const item = SETUP_ITEMS[getSelected()];
+    if (item) setChoice(toggled(item, getChoice(), CLI_ORDER));
   }
 
   useInput((input, key) => {
     // `isActive` and the props only take effect after a render, so a key that arrives in the same tick as the one that left this screen or
     // started the save (`blocked`) still reaches this handler. Ctrl and Alt combinations are not screen keys (Ctrl+C is the shell's, in App).
     if (!active || blocked?.() || key.ctrl || key.meta) return;
-    if (details.isOpen()) {
-      const length = SETUP_ITEMS[selectedNow.current]?.texts.details.length ?? 0;
-      const geometry = detailsGeometry(height, length, SETUP_ITEMS.length);
-      details.key(input, key, geometry.textRows, detailsMaxScroll(length, geometry));
-      return;
-    }
+    if (details.key(input, key)) return;
     if (key.upArrow || input === "k") move(-1);
     else if (key.downArrow || input === "j") move(1);
     else if (input === " ") toggle();
-    else if (key.return && !key.shift) onSave(choiceNow.current);
-    else if (input === "?") details.show();
+    else if (key.return && !key.shift) onSave(getChoice());
     else if (key.escape) { if (!first) onLeave(); }
     else if (input === "q") onQuit();
   }, { isActive: active });
 
-  const focused = SETUP_ITEMS[selected];
-  const geometry = details.open && focused ? detailsGeometry(height, focused.texts.details.length, SETUP_ITEMS.length) : undefined;
-  if (geometry?.mode === "full" && focused) return <DetailsView title={focused.label} details={focused.texts.details} scroll={details.scroll} height={height} width={width} />;
+  if (details.geometry?.mode === "full" && focused) return <DetailsView title={focused.label} details={focused.texts.details} scroll={details.scroll} height={height} width={width} />;
   // With the popup open it takes the place of the description bar, and what is left of the height is laid out as usual: the art goes first.
-  const popupRows = geometry?.rows ?? 0;
-  const layout = setupLayout(height - popupRows, SETUP_ITEMS.length, popupRows > 0 ? 0 : barRows(focused?.texts), first && popupRows === 0 ? { width, version } : undefined);
+  const layout = setupLayout(height - details.popupRows, SETUP_ITEMS.length, details.bar, first && details.popupRows === 0 ? { width, version } : undefined);
   const line = (item: SetupItem, index: number) => (
     <OptionLine key={index} item={item} checked={isChecked(item, choice)} selected={index === selected} found={item.kind === "feature" || installed.has(item.provider)} />
   );
@@ -157,12 +140,7 @@ export function SetupScreen({ initial, installed, first, height, width, version 
         )
         : SETUP_ITEMS.slice(top, top + layout.itemRows).map((item, index) => line(item, top + index))}
       <Box flexGrow={1} />
-      {geometry && focused && <DetailsPopup title={focused.label} details={focused.texts.details} scroll={details.scroll} width={width} textRows={geometry.textRows} />}
-      {layout.bar && <DescriptionBar texts={focused?.texts} notice={notice} width={width} />}
-      {layout.hints && (geometry ? <HintLine items={fitHints([...DETAILS_HINTS], width)} /> : notice !== undefined && !layout.bar
-        // No room for the description bar: the failure takes the hint row, so a failed save is never silent.
-        ? <Text color={FAILURE_COLOR} wrap="truncate">{INDENT}{notice}</Text>
-        : <HintLine items={fitHints(setupHintItems(active, first), width)} />)}
+      <ScreenFooter details={details} item={focused} width={width} bar={layout.bar} hints={layout.hints} items={setupHintItems(active, first)} notice={notice} />
     </Box>
   );
 }
