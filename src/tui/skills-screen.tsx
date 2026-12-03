@@ -8,9 +8,10 @@ import { HintLine } from "./hint-line.js";
 import { fitHints, skillsHintItems } from "./hints.js";
 import { INDENT } from "./indent.js";
 import { HEADER_STYLE, agentColor } from "./row.js";
+import { statePieces } from "./pieces.js";
 import { moveSelection } from "./selection.js";
 import { skillsLayout } from "./skills-layout.js";
-import { skillsHeaderLine, skillPieces, skillStatePieces } from "./skills-table.js";
+import { skillsHeaderLine, skillPieces } from "./skills-table.js";
 import { skillTexts } from "./skills-texts.js";
 import { cellWidth, printable } from "../text.js";
 import { useDetails } from "./use-details.js";
@@ -106,7 +107,7 @@ export function SkillsScreen({ view, height, width, blocked, onClose, onQuit }: 
       {view.states.slice(0, layout.states).map((line, index) => (
         <Text key={index} wrap="truncate">
           {INDENT}
-          {skillStatePieces(line, width - cellWidth(INDENT)).map((piece, at) => <Text key={at} color={piece.provider === undefined ? undefined : agentColor(piece.provider)}>{piece.text}</Text>)}
+          {statePieces(line, width - cellWidth(INDENT)).map((piece, at) => <Text key={at} color={piece.provider === undefined ? undefined : agentColor(piece.provider)}>{piece.text}</Text>)}
         </Text>
       ))}
       <Box flexGrow={1} />

@@ -5,7 +5,7 @@ import { SKILLS_TEXTS, isMixed, mergeSkills, rowSources, skillsView, sourceCell 
 const claude = (name: string, source: Skill["source"] = "own"): Skill => ({ provider: "claude-code", name, source });
 const codex = (name: string, source: Skill["source"] = "own"): Skill => ({ provider: "codex", name, source });
 const read = (skills: Skill[], unreadable = false): SkillsOfCli => ({ state: "read", skills, unreadable });
-const result = (c: SkillsOfCli, x: SkillsOfCli): SkillsResult => ({ state: "read", claude: c, codex: x });
+const result = (c: SkillsOfCli, x: SkillsOfCli): SkillsResult => ({ state: "read", "claude-code": c, codex: x });
 
 describe("mergeSkills", () => {
   it("merges the CLIs by exact name, sorts by name in code unit order, and keeps the CLIs in provider order and the sources of each CLI in the fixed order", () => {

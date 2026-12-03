@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellWidth, fit, fitStart, printable } from "./text.js";
+import { byCodeUnit, cellWidth, fit, fitStart, printable } from "./text.js";
 
 describe("printable", () => {
   it("keeps ordinary text, accents, and wide characters", () => {
@@ -66,5 +66,12 @@ describe("fitStart", () => {
     expect(fitStart("日本語の道", 5)).toBe("…の道");
     expect(fitStart("日本語の道", 4)).toBe("…道");
     for (let width = 1; width <= 10; width += 1) expect(cellWidth(fitStart("日本語の道abc", width))).toBeLessThanOrEqual(width);
+  });
+});
+
+describe("byCodeUnit", () => {
+  it("orders by code unit, not by locale: capitals before lower case, accents after Z", () => {
+    expect(["é", "b", "a", "B", "A"].sort(byCodeUnit)).toEqual(["A", "B", "a", "b", "é"]);
+    expect(byCodeUnit("a", "a")).toBe(0);
   });
 });

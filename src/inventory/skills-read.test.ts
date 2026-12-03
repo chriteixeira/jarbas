@@ -54,7 +54,7 @@ async function read(nodes: Record<string, Node>, options: { allowed?: ReadonlySe
   const fake = fakeFiles(nodes, options.unreadable);
   const result = await readSkillFolders({ home: HOME, env: options.env ?? {}, files: fake.files, allowed: options.allowed ?? BOTH, signal: options.signal ?? NEVER_STOPPED });
   const found = (cli: SkillsOfCli): Skill[] => (cli.state === "read" ? cli.skills : []);
-  return { ...fake, result, claude: found(result.claude), codex: found(result.codex) };
+  return { ...fake, result, claude: found(result["claude-code"]), codex: found(result.codex) };
 }
 
 const names = (skills: readonly Skill[]): string[] => skills.map((skill) => `${skill.name}:${skill.source}`).sort();
@@ -239,14 +239,14 @@ describe("readSkillFolders, what is listed and what is not", () => {
   });
 
   it("lists nothing of a CLI that is not allowed, and calls it `off`", async () => {
-    for (const [allowed, off, on, listed] of [[ONLY_CLAUDE, "codex", "claude", [`${HOME}/.claude/skills`, `${HOME}/.claude/skills/synced`, `${HOME}/.claude/skills/synced/acct`]], [ONLY_CODEX, "claude", "codex", [`${HOME}/.agents/skills`, `${HOME}/.codex/skills`, `${HOME}/.codex/skills/.system`]]] as const) {
+    for (const [allowed, off, on, listed] of [[ONLY_CLAUDE, "codex", "claude-code", [`${HOME}/.claude/skills`, `${HOME}/.claude/skills/synced`, `${HOME}/.claude/skills/synced/acct`]], [ONLY_CODEX, "claude-code", "codex", [`${HOME}/.agents/skills`, `${HOME}/.codex/skills`, `${HOME}/.codex/skills/.system`]]] as const) {
       const run = await read(DECOYS, { allowed });
       expect(run.result[off], off).toEqual({ state: "off" });
       expect(run.result[on].state, on).toBe("read");
       expect(new Set(run.listed), on).toEqual(new Set(listed));
     }
     const none = await read(DECOYS, { allowed: new Set<Provider>(["opencode"]) });
-    expect(none.result).toEqual({ claude: { state: "off" }, codex: { state: "off" } });
+    expect(none.result).toEqual({ "claude-code": { state: "off" }, codex: { state: "off" } });
     expect(none.listed).toEqual([]);
     expect(none.looked).toEqual([]);
   });
@@ -255,12 +255,12 @@ describe("readSkillFolders, what is listed and what is not", () => {
 describe("readSkillFolders, folders that are missing, unreadable, or change", () => {
   it("says nothing for a folder that does not exist: no skills, and not unreadable", async () => {
     const { result } = await read({});
-    expect(result).toEqual({ claude: { state: "read", skills: [], unreadable: false }, codex: { state: "read", skills: [], unreadable: false } });
+    expect(result).toEqual({ "claude-code": { state: "read", skills: [], unreadable: false }, codex: { state: "read", skills: [], unreadable: false } });
   });
 
   it("marks a CLI unreadable when one of its top folders exists and cannot be listed, and still lists what it could", async () => {
     const { result } = await read({ ...SKILL(`${CLAUDE}/alpha`), [`${CLAUDE}/synced`]: "dir", ...SKILL(`${CODEX}/codex-one`), ...SKILL(`${AGENTS}/agent-one`) }, { unreadable: [`${CLAUDE}/synced`, AGENTS] });
-    expect(result.claude).toEqual({ state: "read", skills: [{ provider: "claude-code", name: "alpha", source: "own" }], unreadable: true });
+    expect(result["claude-code"]).toEqual({ state: "read", skills: [{ provider: "claude-code", name: "alpha", source: "own" }], unreadable: true });
     expect(result.codex).toMatchObject({ state: "read", unreadable: true });
     expect(names(result.codex.state === "read" ? result.codex.skills : [])).toEqual(["codex-one:own"]);
   });
@@ -268,7 +268,7 @@ describe("readSkillFolders, folders that are missing, unreadable, or change", ()
   it("skips, with no message, a folder below the top that cannot be listed (it may have vanished while Claude Code syncs): it is not an unreadable CLI", async () => {
     const middle = `${CLAUDE}/synced/acct`;
     const { result } = await read({ ...SKILL(`${middle}/one`), ...SKILL(`${AGENTS}/locked/inner`), ...SKILL(`${AGENTS}/fine`) }, { unreadable: [middle, `${AGENTS}/locked`] });
-    expect(result.claude).toEqual({ state: "read", skills: [], unreadable: false });
+    expect(result["claude-code"]).toEqual({ state: "read", skills: [], unreadable: false });
     expect(result.codex).toMatchObject({ unreadable: false });
     expect(names(result.codex.state === "read" ? result.codex.skills : [])).toEqual(["fine:own"]);
   });
@@ -276,7 +276,7 @@ describe("readSkillFolders, folders that are missing, unreadable, or change", ()
   it("turns a listing or a type check that throws into `unreadable` and `not a skill`, never a rejection", async () => {
     const files: SkillFiles = { list: async () => { throw new Error("EACCES /Users/someone/secret"); }, kind: async () => { throw new Error("EACCES /Users/someone/secret"); } };
     const result = await readSkillFolders({ home: HOME, env: {}, files, allowed: BOTH, signal: NEVER_STOPPED });
-    expect(result).toEqual({ claude: { state: "read", skills: [], unreadable: true }, codex: { state: "read", skills: [], unreadable: true } });
+    expect(result).toEqual({ "claude-code": { state: "read", skills: [], unreadable: true }, codex: { state: "read", skills: [], unreadable: true } });
     expect(JSON.stringify(result)).not.toContain("someone");
   });
 
@@ -287,7 +287,7 @@ describe("readSkillFolders, folders that are missing, unreadable, or change", ()
     const result = await readSkillFolders({ home: HOME, env: {}, files, allowed: ONLY_CLAUDE, signal: controller.signal });
     expect(fake.listed).toEqual([CLAUDE]);
     expect(fake.looked).toEqual([]);
-    expect(result.claude).toEqual({ state: "read", skills: [], unreadable: false });
+    expect(result["claude-code"]).toEqual({ state: "read", skills: [], unreadable: false });
   });
 
   it("starts nothing when it was aborted before it began", async () => {

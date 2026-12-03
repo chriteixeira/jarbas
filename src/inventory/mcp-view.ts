@@ -1,16 +1,18 @@
 import { providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
+import { byCodeUnit } from "../text.js";
 import type { McpServer, McpType } from "./mcp-entries.js";
+import { MCP_PROVIDERS } from "./mcp-read.js";
 import type { McpFileResult, McpResult } from "./mcp-read.js";
+import { STATE_TEXTS } from "./state-line.js";
+import type { StateLine } from "./state-line.js";
 
 /** The fixed lines of the MCP block that are not servers. Each is at most 78 characters (the per-CLI ones with the agent label in front). */
 export const MCP_TEXTS = {
   notChecked: "MCP servers: not checked. Check a CLI and Read MCP servers in Settings.",
-  checking: "checking",
   none: "No MCP servers found.",
   noFile: "no config file",
-  unreadable: "unreadable",
-  off: "CLI not checked in Settings",
+  ...STATE_TEXTS,
 } as const;
 
 /** The type cell of a server that the CLIs do not agree on. */
@@ -26,10 +28,7 @@ interface McpAgent {
  * One line of the MCP block. A `server` line is one server merged across the CLIs that have it, a `state` line is the fixed
  * state of one CLI's file (`no config file`, `unreadable`, `CLI not checked in Settings`), and a `note` line is fixed text with no agent.
  */
-export type McpLine =
-  | { kind: "server"; name: string; type: McpType | typeof MIXED_TYPE; agents: McpAgent[] }
-  | { kind: "state"; provider: Provider; text: string }
-  | { kind: "note"; text: string };
+export type McpLine = { kind: "server"; name: string; type: McpType | typeof MIXED_TYPE; agents: McpAgent[] } | StateLine;
 
 /** The lines of the block, and whether they include servers (so the column header is worth a line). */
 export interface McpView {
@@ -59,10 +58,10 @@ export function mergeServers(servers: readonly McpServer[]): Extract<McpLine, { 
   const lines = [...byName.values()];
   // The agents of a line follow the provider order (`providerSchema.options`), the same as the CLI table on Home.
   for (const line of lines) line.agents.sort((a, b) => providerSchema.options.indexOf(a.provider) - providerSchema.options.indexOf(b.provider));
-  return lines.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return lines.sort((a, b) => byCodeUnit(a.name, b.name));
 }
 
-function stateLine(provider: Provider, file: McpFileResult): McpLine[] {
+function stateLine(provider: Provider, file: McpFileResult): StateLine[] {
   switch (file.state) {
     case "servers": return [];
     case "no-file": return [{ kind: "state", provider, text: MCP_TEXTS.noFile }];
@@ -79,9 +78,8 @@ function stateLine(provider: Provider, file: McpFileResult): McpLine[] {
 export function mcpView(result: McpResult | undefined): McpView {
   if (result === undefined) return note(MCP_TEXTS.checking);
   if (result.state === "not-checked") return note(MCP_TEXTS.notChecked);
-  const files: [Provider, McpFileResult][] = [["claude-code", result.claude], ["codex", result.codex]];
-  const servers = mergeServers(files.flatMap(([, file]) => (file.state === "servers" ? file.servers : [])));
-  const states = files.flatMap(([provider, file]) => stateLine(provider, file));
+  const servers = mergeServers(MCP_PROVIDERS.flatMap((provider) => { const file = result[provider]; return file.state === "servers" ? file.servers : []; }));
+  const states = MCP_PROVIDERS.flatMap((provider) => stateLine(provider, result[provider]));
   const lines = [...servers, ...states];
   return lines.length === 0 ? note(MCP_TEXTS.none) : { table: servers.length > 0, lines };
 }

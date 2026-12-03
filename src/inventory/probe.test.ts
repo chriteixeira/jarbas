@@ -35,9 +35,9 @@ interface Setup {
 const NEVER = <T,>(): Promise<T> => new Promise<T>(() => undefined);
 
 const MCP_BOTH: ReadonlySet<Provider> = new Set<Provider>(["claude-code", "codex"]);
-const READ: McpRead = { claude: { state: "servers", servers: [{ provider: "claude-code", name: "docs", type: "http", disabled: false }] }, codex: { state: "no-file" } };
+const READ: McpRead = { "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "docs", type: "http", disabled: false }] }, codex: { state: "no-file" } };
 
-const SKILLS_READ: SkillsRead = { claude: { state: "read", skills: [{ provider: "claude-code", name: "pdf", source: "own" }], unreadable: false }, codex: { state: "off" } };
+const SKILLS_READ: SkillsRead = { "claude-code": { state: "read", skills: [{ provider: "claude-code", name: "pdf", source: "own" }], unreadable: false }, codex: { state: "off" } };
 
 function setup({ detections = {}, allowed = async () => new Set(providerSchema.options), versions = {}, detectTimeoutMs = 50, mcpAllowed = async () => MCP_BOTH, readMcp = async () => READ, skillsAllowed = async () => MCP_BOTH, readSkills = async () => SKILLS_READ, readTimeoutMs }: Setup = {}) {
   const checkVersion = vi.fn<VersionDeps["checkVersion"]>(async (program) => {
@@ -272,7 +272,7 @@ describe("createMcpProbe", () => {
   it("reports both files as unreadable when the read rejects, with nothing of the failure", async () => {
     const { runMcp, mcp } = setup({ readMcp: async () => { throw new Error("SECRET /Users/someone/.claude.json"); } });
     await runMcp();
-    expect(mcp).toEqual([{ mcp: { state: "read", claude: { state: "unreadable" }, codex: { state: "unreadable" } } }]);
+    expect(mcp).toEqual([{ mcp: { state: "read", "claude-code": { state: "unreadable" }, codex: { state: "unreadable" } } }]);
   });
 
   it("reads the setup again on every run", async () => {
@@ -290,7 +290,7 @@ describe("createMcpProbe", () => {
     let stalled = true;
     const { runMcp, mcp, readMcpSpy } = setup({ readMcp: () => (stalled ? NEVER<McpRead>() : Promise.resolve(READ)), readTimeoutMs: 20 });
     await runMcp(); // Resolves: it is not held by the read.
-    expect(mcp).toEqual([{ mcp: { state: "read", claude: { state: "unreadable" }, codex: { state: "unreadable" } } }]);
+    expect(mcp).toEqual([{ mcp: { state: "read", "claude-code": { state: "unreadable" }, codex: { state: "unreadable" } } }]);
     stalled = false;
     await runMcp();
     expect(readMcpSpy).toHaveBeenCalledTimes(2);
@@ -373,7 +373,7 @@ describe("createSkillsProbe", () => {
   it("reports both CLIs as unreadable when the listing rejects, with nothing of the failure", async () => {
     const { runSkills, skills } = setup({ readSkills: async () => { throw new Error("SECRET /Users/someone/.claude/skills"); } });
     await runSkills();
-    expect(skills).toEqual([{ skills: { state: "read", claude: { state: "read", skills: [], unreadable: true }, codex: { state: "read", skills: [], unreadable: true } } }]);
+    expect(skills).toEqual([{ skills: { state: "read", "claude-code": { state: "read", skills: [], unreadable: true }, codex: { state: "read", skills: [], unreadable: true } } }]);
     expect(JSON.stringify(skills)).not.toContain("SECRET");
   });
 
@@ -382,7 +382,7 @@ describe("createSkillsProbe", () => {
     let stalled = true;
     const { runSkills, skills } = setup({ readSkills: (_allowed, signal) => { signals.push(signal); return stalled ? NEVER<SkillsRead>() : Promise.resolve(SKILLS_READ); }, readTimeoutMs: 20 });
     await runSkills(); // Resolves: it is not held by the listing.
-    expect(skills).toEqual([{ skills: { state: "read", claude: { state: "read", skills: [], unreadable: true }, codex: { state: "read", skills: [], unreadable: true } } }]);
+    expect(skills).toEqual([{ skills: { state: "read", "claude-code": { state: "read", skills: [], unreadable: true }, codex: { state: "read", skills: [], unreadable: true } } }]);
     expect(signals[0]?.aborted).toBe(true);
     stalled = false;
     await runSkills();
@@ -392,7 +392,7 @@ describe("createSkillsProbe", () => {
 
   it("marks only the allowed CLI unreadable when the listing fails or runs out of time: the CLI that was not allowed stays off", async () => {
     const ONLY_CODEX: ReadonlySet<Provider> = new Set<Provider>(["codex"]);
-    const expected = { skills: { state: "read", claude: { state: "off" }, codex: { state: "read", skills: [], unreadable: true } } };
+    const expected = { skills: { state: "read", "claude-code": { state: "off" }, codex: { state: "read", skills: [], unreadable: true } } };
     for (const readSkills of [async (): Promise<SkillsRead> => { throw new Error("SECRET"); }, () => NEVER<SkillsRead>()]) {
       const { runSkills, skills } = setup({ skillsAllowed: async () => ONLY_CODEX, readSkills, readTimeoutMs: 20 });
       await runSkills();

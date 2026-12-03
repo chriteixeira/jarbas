@@ -4,7 +4,7 @@ import { absoluteDirectory } from "../storage/paths.js";
 import type { FileRead, ReadConfigFile } from "./config-file.js";
 import { claudeServers } from "./mcp-claude.js";
 import { codexServers } from "./mcp-codex.js";
-import type { McpServer } from "./mcp-entries.js";
+import type { McpProvider, McpServer } from "./mcp-entries.js";
 
 /** The most bytes of `.claude.json` that are read. A larger file is `unreadable`. */
 export const CLAUDE_MAX_BYTES = 32 * 1024 * 1024;
@@ -12,22 +12,19 @@ export const CLAUDE_MAX_BYTES = 32 * 1024 * 1024;
 export const CODEX_MAX_BYTES = 1024 * 1024;
 
 /** The providers whose MCP config file Mirante can read, in the order of the block. */
-export const MCP_PROVIDERS: readonly Provider[] = ["claude-code", "codex"];
+export const MCP_PROVIDERS: readonly McpProvider[] = ["claude-code", "codex"];
 
 /** What one config file came to: its servers (maybe none), no file, a file that could not be used, or `off`: not opened, because its CLI is not checked in the setup. Never an error text. */
 export type McpFileResult = { state: "servers"; servers: McpServer[] } | { state: "no-file" } | { state: "unreadable" } | { state: "off" };
 
-/** The two files, read. */
-export interface McpRead {
-  claude: McpFileResult;
-  codex: McpFileResult;
-}
+/** The two files, read, by the provider whose file it is. */
+export type McpRead = Record<McpProvider, McpFileResult>;
 
 /** What the probe reports for the MCP block. `not-checked` is no CLI being allowed (the feature or every CLI is unchecked in the setup): no file was opened. */
 export type McpResult = { state: "not-checked" } | ({ state: "read" } & McpRead);
 
 /** The result for a probe that failed: both files count as unreadable. */
-export const MCP_UNREADABLE: McpResult = { state: "read", claude: { state: "unreadable" }, codex: { state: "unreadable" } };
+export const MCP_UNREADABLE: McpResult = { state: "read", "claude-code": { state: "unreadable" }, codex: { state: "unreadable" } };
 
 interface McpLocations {
   claude: string;
@@ -77,5 +74,5 @@ export async function readMcpServers({ home, env, read, allowed }: McpReadDeps):
     readOne(read, allowed.has("claude-code"), locations.claude, CLAUDE_MAX_BYTES, claudeServers),
     readOne(read, allowed.has("codex"), locations.codex, CODEX_MAX_BYTES, codexServers),
   ]);
-  return { claude, codex };
+  return { "claude-code": claude, codex };
 }

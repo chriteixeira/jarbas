@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Provider } from "../catalog/catalog.js";
 import type { SkillSource } from "../inventory/skills-read.js";
 import type { SkillAgent, SkillRow } from "../inventory/skills-view.js";
-import { piecesText } from "./mcp-table.js";
-import { skillPieces, skillStatePieces, skillWidth, skillsHeaderLine } from "./skills-table.js";
+import { piecesText } from "./pieces.js";
+import { skillPieces, skillWidth, skillsHeaderLine } from "./skills-table.js";
 import { cellWidth } from "../text.js";
 
 interface Options { name?: string; providers?: Provider[]; sources?: SkillSource[]; agents?: SkillAgent[] }
@@ -48,11 +48,5 @@ describe("Skills table", () => {
 
   it("makes a name printable: a control character is replaced and cannot steer the terminal", () => {
     expect(text(row({ name: "a\u001B[31mb" }), 76)).toContain("a�[31mb");
-  });
-
-  it("draws a state line as the coloured label and the fixed text, and a note as plain text", () => {
-    expect(skillStatePieces({ kind: "state", provider: "codex", text: "unreadable" }, 76)).toEqual([{ text: "Codex", provider: "codex" }, { text: ": unreadable" }]);
-    expect(skillStatePieces({ kind: "note", text: "No skills found." }, 76)).toEqual([{ text: "No skills found." }]);
-    expect(piecesText(skillStatePieces({ kind: "note", text: "No skills found." }, 8))).toBe("No skil…");
   });
 });

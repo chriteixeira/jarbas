@@ -698,7 +698,7 @@ describe("mirante tui, MCP servers read", () => {
     const update = await run();
     expect(opened()).toEqual([CLAUDE_FILE, CODEX_FILE]);
     expect(update).toEqual({ mcp: { state: "read",
-      claude: { state: "servers", servers: [{ provider: "claude-code", name: "files", type: "stdio", disabled: false }] },
+      "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "files", type: "stdio", disabled: false }] },
       codex: { state: "servers", servers: [{ provider: "codex", name: "docs", type: "http", disabled: false }] } } });
     expect(JSON.stringify(update)).not.toContain("MARKER");
   });
@@ -707,7 +707,7 @@ describe("mirante tui, MCP servers read", () => {
     await harness.enable(["codex"], ["mcp"]);
     const { run, opened } = await inventory();
     expect(opened()).toEqual([]);
-    expect(await run()).toMatchObject({ mcp: { state: "read", claude: { state: "off" }, codex: { state: "servers" } } });
+    expect(await run()).toMatchObject({ mcp: { state: "read", "claude-code": { state: "off" }, codex: { state: "servers" } } });
     expect(opened()).toEqual([CODEX_FILE]);
   });
 
@@ -770,7 +770,7 @@ describe("mirante tui, Skills listing", () => {
   it("lists only the folders of a CLI that is checked together with Read skills, reports the CLI that is not as off, and keeps nothing but names and sources", async () => {
     await harness.enable(["codex"], ["skills"]);
     const { run, listed } = await inventory();
-    expect(await run()).toEqual({ skills: { state: "read", claude: { state: "off" }, codex: { state: "read", unreadable: false, skills: [
+    expect(await run()).toEqual({ skills: { state: "read", "claude-code": { state: "off" }, codex: { state: "read", unreadable: false, skills: [
       { provider: "codex", name: "lint", source: "own" }, { provider: "codex", name: "imagegen", source: "built-in" },
     ] } } });
     expect(new Set(listed)).toEqual(new Set([path.join(harness.home, ".agents", "skills"), "/fake/codex-dir/skills", "/fake/codex-dir/skills/.system"]));
@@ -779,7 +779,7 @@ describe("mirante tui, Skills listing", () => {
   it("reads the setup again every time the area opens, so an uncheck made since the start is honoured", async () => {
     await harness.enable(["claude-code", "codex"], ["skills"]);
     const { run, listed } = await inventory();
-    expect(await run()).toMatchObject({ skills: { state: "read", claude: { state: "read" } } });
+    expect(await run()).toMatchObject({ skills: { state: "read", "claude-code": { state: "read" } } });
     const before = listed.length;
     await harness.run(["config", "feature", "skills", "off"]);
     expect(await run()).toEqual({ skills: { state: "not-checked" } });

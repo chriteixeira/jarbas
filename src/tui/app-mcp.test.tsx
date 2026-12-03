@@ -29,7 +29,7 @@ describe("App MCP servers area", () => {
     await press(view.stdin, "2");
     await vi.waitFor(() => { expect(view.mcp.runs).toHaveLength(1); });
     await vi.waitFor(() => { expect(view.frame()).toMatch(/MCP servers[\s\S]*checking/); });
-    view.mcp.emit(0, { mcp: { state: "read", claude: { state: "servers", servers: [{ provider: "claude-code", name: "files", type: "stdio", disabled: false }] }, codex: { state: "no-file" } } });
+    view.mcp.emit(0, { mcp: { state: "read", "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "files", type: "stdio", disabled: false }] }, codex: { state: "no-file" } } });
     await vi.waitFor(() => { expect(view.frame()).toMatch(/files\s+stdio\s+Claude\s/); });
     expect(view.frame()).toContain("Codex: no config file");
     expect(view.frame()).not.toContain("checking");
@@ -65,7 +65,7 @@ describe("App MCP servers area", () => {
   describe("when the config files are read", () => {
     /** The real probes (both) over a fake read: what was asked, and the setup. */
     function realProbes(allowed: () => Promise<ReadonlySet<Provider>>) {
-      const readMcp = vi.fn(async (): Promise<McpRead> => ({ claude: { state: "no-file" }, codex: { state: "no-file" } }));
+      const readMcp = vi.fn(async (): Promise<McpRead> => ({ "claude-code": { state: "no-file" }, codex: { state: "no-file" } }));
       const mcpAllowed = vi.fn(allowed);
       const mcp = createMcpProbe({ allowed: mcpAllowed, readMcp });
       const versions = createVersionProbe({
@@ -132,7 +132,7 @@ describe("App MCP servers area", () => {
       await vi.waitFor(() => { expect(view.frame()).toContain("checking"); });
       await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
       expect(signals[0]?.aborted).toBe(true);
-      runs[0]?.({ mcp: { state: "read", claude: { state: "servers", servers: [{ provider: "claude-code", name: "late-server", type: "stdio", disabled: false }] }, codex: { state: "no-file" } } });
+      runs[0]?.({ mcp: { state: "read", "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "late-server", type: "stdio", disabled: false }] }, codex: { state: "no-file" } } });
       // Home taking keys again is the marker that the app handled what came after the late result.
       await view.homeLive();
       expect(view.frame()).not.toContain("late-server");
@@ -140,7 +140,7 @@ describe("App MCP servers area", () => {
 
     it("starts from `checking` every time it opens, and never shows the result of an earlier opening", async () => {
       const view = await drawMcp();
-      view.mcp.emit(0, { mcp: { state: "read", claude: { state: "servers", servers: [{ provider: "claude-code", name: "first-open", type: "stdio", disabled: false }] }, codex: { state: "no-file" } } });
+      view.mcp.emit(0, { mcp: { state: "read", "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "first-open", type: "stdio", disabled: false }] }, codex: { state: "no-file" } } });
       await vi.waitFor(() => { expect(view.frame()).toContain("first-open"); });
       await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
       await view.homeLive();

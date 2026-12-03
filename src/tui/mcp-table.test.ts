@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { McpLine } from "../inventory/mcp-view.js";
-import { mcpHeaderLine, mcpPieces, piecesText, serverWidth } from "./mcp-table.js";
-import type { Piece } from "./mcp-table.js";
+import { mcpHeaderLine, mcpPieces, serverWidth } from "./mcp-table.js";
+import { piecesText } from "./pieces.js";
+import type { Piece } from "./pieces.js";
 import { cellWidth } from "../text.js";
 
 type ServerLine = Extract<McpLine, { kind: "server" }>;
@@ -23,12 +24,6 @@ describe("MCP table", () => {
       { text: "Claude", provider: "claude-code" }, { text: "Codex", provider: "codex" }, { text: " (disabled)", dim: true },
     ]);
     expect(mcpPieces(server({ agents: both() }), 76).find((piece) => piece.text === ", ")).toEqual({ text: ", " });
-  });
-
-  it("draws a state line as the coloured label and the fixed text, and a note as plain text", () => {
-    const pieces = mcpPieces({ kind: "state", provider: "codex", text: "no config file" }, 76);
-    expect(pieces).toEqual([{ text: "Codex", provider: "codex" }, { text: ": no config file" }]);
-    expect(mcpPieces({ kind: "note", text: "+3 more" }, 76)).toEqual([{ text: "+3 more" }]);
   });
 
   it("gives the Server column up to 40 cells but never less than 16 while the line has them, so the Agents cell is what gets cut", () => {

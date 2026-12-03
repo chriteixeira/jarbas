@@ -1,14 +1,16 @@
 import { providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
+import { byCodeUnit } from "../text.js";
+import { SKILLS_PROVIDERS } from "./skills-read.js";
 import type { Skill, SkillSource, SkillsResult } from "./skills-read.js";
+import { STATE_TEXTS } from "./state-line.js";
+import type { StateLine } from "./state-line.js";
 
 /** The fixed lines of the Skills area that are not skills. Each is at most 78 characters (the per-CLI ones with the agent label in front). */
 export const SKILLS_TEXTS = {
   notChecked: "Skills: not checked. Check a CLI and Read skills in Settings.",
-  checking: "checking",
   none: "No skills found.",
-  unreadable: "unreadable",
-  off: "CLI not checked in Settings",
+  ...STATE_TEXTS,
 } as const;
 
 /** The order of the source labels in a row: the user's own first, then the synced ones, then the bundled ones. */
@@ -46,13 +48,10 @@ export function sourceCell(row: SkillRow): string {
   return isMixed(row) ? MIXED_SOURCE : rowSources(row).join(", ");
 }
 
-/** A fixed line under the skills: the state of one CLI's folders, or a note with no agent. */
-export type SkillStateLine = { kind: "state"; provider: Provider; text: string } | { kind: "note"; text: string };
-
 /** What the Skills area draws: the skill rows (selectable), then the fixed state lines. */
 export interface SkillsView {
   rows: SkillRow[];
-  states: SkillStateLine[];
+  states: StateLine[];
 }
 
 /**
@@ -78,7 +77,7 @@ export function mergeSkills(skills: readonly Skill[]): SkillRow[] {
     row.agents.sort((a, b) => providerSchema.options.indexOf(a.provider) - providerSchema.options.indexOf(b.provider));
     for (const agent of row.agents) agent.sources.sort((a, b) => SOURCE_ORDER.indexOf(a) - SOURCE_ORDER.indexOf(b));
   }
-  return rows.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return rows.sort((a, b) => byCodeUnit(a.name, b.name));
 }
 
 const note = (text: string): SkillsView => ({ rows: [], states: [{ kind: "note", text }] });
@@ -90,9 +89,9 @@ const note = (text: string): SkillsView => ({ rows: [], states: [{ kind: "note",
 export function skillsView(result: SkillsResult | undefined): SkillsView {
   if (result === undefined) return note(SKILLS_TEXTS.checking);
   if (result.state === "not-checked") return note(SKILLS_TEXTS.notChecked);
-  const files = [["claude-code", result.claude], ["codex", result.codex]] as const;
-  const rows = mergeSkills(files.flatMap(([, cli]) => (cli.state === "read" ? cli.skills : [])));
-  const states = files.flatMap(([provider, cli]): SkillStateLine[] => {
+  const rows = mergeSkills(SKILLS_PROVIDERS.flatMap((provider) => { const cli = result[provider]; return cli.state === "read" ? cli.skills : []; }));
+  const states = SKILLS_PROVIDERS.flatMap((provider): StateLine[] => {
+    const cli = result[provider];
     if (cli.state === "off") return [{ kind: "state", provider, text: SKILLS_TEXTS.off }];
     return cli.unreadable ? [{ kind: "state", provider, text: SKILLS_TEXTS.unreadable }] : [];
   });

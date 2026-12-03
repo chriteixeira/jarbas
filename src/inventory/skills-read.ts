@@ -1,10 +1,13 @@
 import path from "node:path";
 import type { Provider } from "../catalog/catalog.js";
 import { absoluteDirectory } from "../storage/paths.js";
-import { fit, printable } from "../text.js";
+import { byCodeUnit, fit, printable } from "../text.js";
+
+/** The providers whose skill folders Mirante can list. */
+export type SkillsProvider = Extract<Provider, "claude-code" | "codex">;
 
 /** The providers whose skill folders Mirante can list, in the order of the screen. */
-export const SKILLS_PROVIDERS: readonly Provider[] = ["claude-code", "codex"];
+export const SKILLS_PROVIDERS: readonly SkillsProvider[] = ["claude-code", "codex"];
 
 /** The longest skill name that is kept, in terminal cells. A longer one is cut and ends in an ellipsis. */
 export const SKILL_NAME_MAX = 40;
@@ -29,17 +32,14 @@ export interface Skill {
 /** What the folders of one CLI came to: its skills (maybe none), and whether a folder that exists could not be listed. Or `off`: nothing was listed, because the CLI is not checked in the setup. Never an error text. */
 export type SkillsOfCli = { state: "read"; skills: Skill[]; unreadable: boolean } | { state: "off" };
 
-/** The two CLIs' folders, listed. */
-export interface SkillsRead {
-  claude: SkillsOfCli;
-  codex: SkillsOfCli;
-}
+/** The two CLIs' folders, listed, by CLI. */
+export type SkillsRead = Record<SkillsProvider, SkillsOfCli>;
 
 /** What the probe reports for the Skills area. `not-checked` is no CLI being allowed (the feature or every CLI is unchecked in the setup): nothing was listed. */
 export type SkillsResult = { state: "not-checked" } | ({ state: "read" } & SkillsRead);
 
 /** The result for a probe that failed when it does not know which CLIs were allowed (it only fails that way if it rejects, which the probe never does): both CLIs count as unreadable. */
-export const SKILLS_UNREADABLE: SkillsResult = { state: "read", claude: { state: "read", skills: [], unreadable: true }, codex: { state: "read", skills: [], unreadable: true } };
+export const SKILLS_UNREADABLE: SkillsResult = { state: "read", "claude-code": { state: "read", skills: [], unreadable: true }, codex: { state: "read", skills: [], unreadable: true } };
 
 /**
  * The result for a listing that failed or ran out of time: a CLI that was allowed is `unreadable`, and one that was not allowed is still `off`
@@ -47,7 +47,7 @@ export const SKILLS_UNREADABLE: SkillsResult = { state: "read", claude: { state:
  */
 export function skillsFailed(allowed: ReadonlySet<Provider>): SkillsResult {
   const cli = (provider: Provider): SkillsOfCli => (allowed.has(provider) ? { state: "read", skills: [], unreadable: true } : { state: "off" });
-  return { state: "read", claude: cli("claude-code"), codex: cli("codex") };
+  return { state: "read", "claude-code": cli("claude-code"), codex: cli("codex") };
 }
 
 /** What listing one folder came to. `missing` is a folder that does not exist (or vanished); every other failure is `unreadable`. */
@@ -99,7 +99,6 @@ interface Scan {
 
 const SKILL_FILE = "SKILL.md";
 const hidden = (name: string): boolean => name.startsWith(".");
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The name a skill is shown under: the folder name, made printable and cut. Empty only when the name was empty. */
 export function skillName(folder: string): string {
@@ -264,5 +263,5 @@ export async function readSkillFolders({ home, env, files, allowed, signal }: Sk
     allowed.has("claude-code") ? readClaude(files, signal, location.claude) : { state: "off" as const },
     allowed.has("codex") ? readCodex(files, signal, location) : { state: "off" as const },
   ]);
-  return { claude, codex };
+  return { "claude-code": claude, codex };
 }

@@ -12,7 +12,7 @@ afterEach(() => { cleanup(); cleanupUntilExit(); });
 
 const BOTH: ReadonlySet<Provider> = new Set<Provider>(["claude-code", "codex"]);
 const READ: SkillsRead = {
-  claude: { state: "read", skills: [{ provider: "claude-code", name: "pdf", source: "synced" }, { provider: "claude-code", name: "review", source: "own" }, { provider: "claude-code", name: "review", source: "synced" }], unreadable: false },
+  "claude-code": { state: "read", skills: [{ provider: "claude-code", name: "pdf", source: "synced" }, { provider: "claude-code", name: "review", source: "own" }, { provider: "claude-code", name: "review", source: "synced" }], unreadable: false },
   codex: { state: "read", skills: [{ provider: "codex", name: "review", source: "own" }, { provider: "codex", name: "imagegen", source: "built-in" }], unreadable: true },
 };
 

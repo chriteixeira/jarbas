@@ -1,5 +1,5 @@
 import type { Provider } from "../catalog/catalog.js";
-import { fit, printable } from "../text.js";
+import { byCodeUnit, fit, printable } from "../text.js";
 
 /** The transports an entry may name. The value that is returned is always one of these constants, never the text of the file. */
 const TYPES = ["stdio", "http", "sse", "ws", "sdk"] as const;
@@ -9,7 +9,7 @@ export type McpType = (typeof TYPES)[number] | "unknown";
 export const MCP_NAME_MAX = 40;
 
 /** The providers whose config files are read. */
-type McpProvider = Extract<Provider, "claude-code" | "codex">;
+export type McpProvider = Extract<Provider, "claude-code" | "codex">;
 
 /**
  * One MCP server as the MCP servers screen shows it: the three things the privacy rule allows to leave the parsers.
@@ -58,5 +58,5 @@ export function serversOf(provider: McpProvider, map: unknown, honourEnabled: bo
     if (!isTable(entry)) continue;
     servers.push({ provider, name: fit(printable(key), MCP_NAME_MAX, false), type: typeOf(entry), disabled: honourEnabled && entry["enabled"] === false });
   }
-  return servers.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return servers.sort((a, b) => byCodeUnit(a.name, b.name));
 }

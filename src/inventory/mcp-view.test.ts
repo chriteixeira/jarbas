@@ -5,7 +5,7 @@ import { MCP_TEXTS, mcpView, mergeServers } from "./mcp-view.js";
 
 const server = (provider: McpServer["provider"], name: string, overrides: Partial<McpServer> = {}): McpServer => ({ provider, name, type: "stdio", disabled: false, ...overrides });
 const servers = (list: McpServer[]): McpFileResult => ({ state: "servers", servers: list });
-const read = (claude: McpFileResult, codex: McpFileResult) => mcpView({ state: "read", claude, codex });
+const read = (claude: McpFileResult, codex: McpFileResult) => mcpView({ state: "read", "claude-code": claude, codex });
 
 describe("mergeServers", () => {
   it("makes one line of a server with the same name in both CLIs, agents in provider order whatever the input order", () => {

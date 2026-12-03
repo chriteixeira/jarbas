@@ -67,3 +67,6 @@ export function fitStart(text: string, width: number): string {
   }
   return `…${result}`;
 }
+
+/** Orders two strings by UTF-16 code unit, never by locale, so a sort gives the same order on every machine. */
+export const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
