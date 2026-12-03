@@ -18,11 +18,12 @@ Status: alpha. The package is private and is not published to npm.
 
 ## Features
 
-- A Setup screen on the first start, where you check which CLIs Mirante may use and which features it may turn on. Nothing runs until you save it, and Home's `3 Settings` opens it again.
+- A Setup screen on the first start, where you check which CLIs Mirante may use and which features it may turn on. Nothing runs until you save it, and Home's `4 Settings` opens it again.
 - Discovery of Claude Code, Codex, and OpenCode sessions, for the CLIs you checked. OpenCode support is experimental (a label on the Setup screen and Home): it passes the automated tests but has not been run against a real OpenCode yet.
-- A Home screen, where Mirante starts: a small mountain in terminal art, Mirante's version, a table that shows for Claude Code, Codex, and OpenCode whether the program is installed, its version, how many sessions Mirante knows, and the last use, one line about the sync, and the areas to open (`1 Sessions`, `2 MCP servers`, `3 Settings`), with a short description of the focused area above the key hints. Home is read-only and stores nothing.
+- A Home screen, where Mirante starts: a small mountain in terminal art, Mirante's version, a table that shows for Claude Code, Codex, and OpenCode whether the program is installed, its version, how many sessions Mirante knows, and the last use, one line about the sync, and the areas to open (`1 Sessions`, `2 MCP servers`, `3 Skills`, `4 Settings`), with a short description of the focused area above the key hints. Home is read-only and stores nothing.
 - A full-screen session list (the Sessions area) with search and a details panel.
 - An MCP servers area that lists the user-level MCP servers of Claude Code and Codex, one row per server with its type and the CLIs that have it (`Claude, Codex`), once you check Read MCP servers in Settings (names and types only). It is read-only and stores nothing.
+- A Skills area that lists the user-level skills of Claude Code and Codex, one row per skill name with the CLIs that have it (`Claude, Codex`) and where it comes from (`own`, `synced` from your claude.ai account, or `built-in` to Codex), once you check Read skills in Settings. It lists folder names only and never opens a skill file. When a name is in both CLIs and they have it from different places, the Source cell says `mixed` and `?` lists each CLI with its own sources. A scrolling list with a selection: the description bar explains where the selected skill comes from, and `?` opens the longer text. It is read-only and stores nothing.
 - Open a session in place, open it and quit Mirante, open it in a new tmux window or split, or in a new iTerm2 tab or window.
 - Labels: rename a session and archive or unarchive it.
 - Metadata only. Mirante does not copy conversation content.
@@ -50,6 +51,8 @@ alias mirante='node /path/to/mirante/dist/bin/mirante.js'
 
 During development you can run the TypeScript source with `pnpm mirante <command>`.
 
+To see the first-run Setup screen again without touching your real files, run `pnpm mirante:fresh`. It starts Mirante with a new, empty config and catalog in a temporary folder.
+
 ## Usage
 
 Run `mirante` on a terminal to open the terminal UI. It is the same as `mirante tui`. It starts on Home. The first time, it shows the Setup screen (see First run). Afterwards, press Enter on an area, or its number, to open it, and Escape to come back to Home. A one-line description of the focused option sits between two dividers at the bottom of Home and Setup, and `?` opens the longer explanation as a popup above the hint line, with the screen still visible above it.
@@ -58,16 +61,16 @@ The Sessions area shows the sessions of the folder you started it in and everyth
 
 ### First run
 
-The first time, `mirante` shows the Setup screen. It starts with the same header as Home (the mountain art, Mirante's version, and the tagline) and a short welcome text that says what Mirante keeps (session metadata only, MCP server names and types shown but not saved, no copies of conversations, secrets, or tokens). The art goes first when the terminal is short, then the welcome text from its last line up. It has two lists:
+The first time, `mirante` shows the Setup screen. It starts with the same header as Home (the mountain art, Mirante's version, and the tagline) and a short welcome text that says what Mirante keeps (session metadata only, MCP server and skill names shown but not saved and never their contents, no copies of conversations, secrets, or tokens). The art goes first when the terminal is short, then the welcome text from its last line up. It has two lists:
 
 - **CLIs**: Claude Code, Codex, and OpenCode (marked `experimental`). A CLI that is not on your `PATH` shows `(not found)` and can still be checked, so it works once it is installed.
-- **Features**: Sync sessions, and Read MCP servers.
+- **Features**: Sync sessions, Read MCP servers, and Read skills.
 
-Found, stable CLIs and Sync sessions start checked. OpenCode and Read MCP servers start unchecked. Space checks or unchecks, `?` explains the focused option, and Enter saves and goes to Home. `q` or Ctrl+C quits and saves nothing, and the screen comes back at the next start. Nothing runs before you save: no sync, no version check, and no native CLI config file is read.
+Found, stable CLIs and Sync sessions start checked. OpenCode, Read MCP servers, and Read skills start unchecked. Space checks or unchecks, `?` explains the focused option, and Enter saves and goes to Home. `q` or Ctrl+C quits and saves nothing, and the screen comes back at the next start. Nothing runs before you save: no sync, no version check, no native CLI config file is read, and no skill folder is listed.
 
-An action runs only when its CLI and its feature are both checked: sync needs the CLI and Sync sessions, the MCP servers area needs the CLI and Read MCP servers. The version check on Home needs only the CLI. Opening a session is never gated by the setup. Unchecking something stops future runs and does not delete catalog entries.
+An action runs only when its CLI and its feature are both checked: sync needs the CLI and Sync sessions, the MCP servers area needs the CLI and Read MCP servers, the Skills area needs the CLI and Read skills. The version check on Home needs only the CLI. Opening a session is never gated by the setup. Unchecking something stops future runs and does not delete catalog entries.
 
-To change your choices later, open `3 Settings` on Home. Escape leaves without saving, and Enter saves and refreshes Home. For scripts and terminals without the UI, `mirante config cli <name> on|off` and `mirante config feature <name> on|off` make the same choices, and `mirante sync` then syncs without asking anything. After the setup, `mirante list` and the UI start-up sync on their own while sync mode is `auto`. IDs for the CLI commands come from `mirante list`.
+To change your choices later, open `4 Settings` on Home. Escape leaves without saving, and Enter saves and refreshes Home. For scripts and terminals without the UI, `mirante config cli <name> on|off` and `mirante config feature <name> on|off` make the same choices, and `mirante sync` then syncs without asking anything. After the setup, `mirante list` and the UI start-up sync on their own while sync mode is `auto`. IDs for the CLI commands come from `mirante list`.
 
 ### Keys
 
@@ -77,12 +80,12 @@ Home:
 | --- | --- |
 | Up, Down, `j`, `k` | Move between the areas |
 | Enter | Open the selected area |
-| `1` to `9` | Open that area directly (`1` Sessions, `2` MCP servers, `3` Settings) |
+| `1` to `9` | Open that area directly (`1` Sessions, `2` MCP servers, `3` Skills, `4` Settings) |
 | `?` | Show the details of the focused area in a popup; `?` or Escape closes it, and Up, Down, `j`, `k` scroll it |
 | `r` | Sync, and run the version checks again |
 | `q`, Ctrl+C | Quit |
 
-The version checks run when Mirante starts (once the setup is saved) and again on `r`, and their results are kept in memory for that run. The MCP config files are read only when the MCP servers area opens. In the MCP servers area, Escape goes back to Home and `q` quits.
+The version checks run when Mirante starts (once the setup is saved) and again on `r`, and their results are kept in memory for that run. The MCP config files are read only when the MCP servers area opens. In the MCP servers area, Escape goes back to Home and `q` quits. The skill folders are listed only when the Skills area opens. In the Skills area, Up, Down, `j`, and `k` move the selection (the list scrolls), `?` opens the details of the selected skill (Escape or `?` closes them), Escape goes back to Home, and `q` quits.
 
 Setup and Settings:
 
@@ -133,7 +136,7 @@ Ctrl+Enter (open here and quit) and Shift+Enter (open in a new tmux window or iT
 | `mirante config include <add\|remove> <path>` | Import only the listed projects. Applies to new sessions. |
 | `mirante config exclude <add\|remove> <path>` | Leave the listed projects out. Exclude wins over include. Applies to new sessions. |
 | `mirante config cli <name> <on\|off>` | Check or uncheck a CLI (`claude-code`, `codex`, or `opencode`), the same choice as the Setup screen. The first such command saves the setup with only what it names. Unchecking keeps the catalog entries. |
-| `mirante config feature <name> <on\|off>` | Check or uncheck a feature: `sync` (Sync sessions) or `mcp` (Read MCP servers). |
+| `mirante config feature <name> <on\|off>` | Check or uncheck a feature: `sync` (Sync sessions), `mcp` (Read MCP servers), or `skills` (Read skills). |
 
 Providers are `claude-code`, `codex`, and `opencode`.
 
@@ -166,6 +169,7 @@ Relative paths are resolved from the directory where you run the command.
 - **Titles come from the provider.** A title that repeats your first prompt is dropped. This check is a best effort, not a proof. OpenCode titles are stored as OpenCode reports them.
 - **Your choice first.** Mirante starts or reads nothing for a provider until you save the Setup screen, and then only for a CLI you checked, for the feature you checked. The one exception is opening a session: it always starts its CLI, whatever the setup says. `mirante config cli <name> off` withdraws a CLI. Add `--purge` to also delete the entries that discovery added.
 - **The MCP servers screen reads two config files, only when you check Read MCP servers.** Without it no config file is opened, and the block says `MCP servers: not checked. Check a CLI and Read MCP servers in Settings.` A file is read only for a CLI that is checked too. With both checked, each time the MCP servers screen opens (never on Home) Mirante reads `~/.claude.json` (the user-level `mcpServers` only) and `~/.codex/config.toml` (the `mcp_servers` table only), or the same files in the folders named by `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when those are set to absolute paths. Those files can hold secrets and account data, so only the server name, its type (`stdio`, `http`, `sse`, `ws`, `sdk`, or `unknown`), and whether a Codex server is `enabled = false` are taken from them. Commands, arguments, URLs, environment values, headers, tokens, project entries, and everything else are never shown, stored, or logged, and the files are never written. Server names are shown as written (terminal control characters replaced, cut to 40 cells). An entry whose `type` is not one of the known ones shows `unknown`. Per-project servers, plugin servers, claude.ai connectors, and OpenCode are not covered. `mirante config feature mcp off` turns it off.
+- **The Skills area lists skill folders, only when you check Read skills.** Without it no skill folder is listed, and the area says `Skills: not checked. Check a CLI and Read skills in Settings.` Folders are listed only for a CLI that is checked too. With both checked, each time the Skills area opens (never on Home) Mirante lists `~/.claude/skills` and `~/.claude/skills/synced` for Claude Code (or the `skills` folder inside `CLAUDE_CONFIG_DIR` when that is an absolute path), and `~/.agents/skills`, `~/.codex/skills`, and `~/.codex/skills/.system` for Codex (the last two inside `CODEX_HOME` when that is an absolute path). It uses only directory listings and file-type checks: it checks that a `SKILL.md` is there and never opens it, so there is no description, and it keeps and shows only the folder name (terminal control characters replaced, cut to 40 cells) and where the skill comes from. No path, link target, or other folder name is shown. The listing is limited to 2000 ms and stops when you leave the area. Plugin skills, project skills, admin skills, Claude Code's bundled skills, and OpenCode are not covered. `mirante config feature skills off` turns it off.
 - **Programs it starts.** The native CLI, to open a session, list sessions (`codex app-server`, `opencode api`), or read its version (`--version`, when Mirante starts and on `r` at Home, and only for a CLI you checked). `tmux` and `/usr/bin/osascript` for the tmux and iTerm2 targets. Always by absolute path, with an argument list, without a shell, and without added permission flags.
 - **A check before opening.** A Claude Code or OpenCode session that the provider says no longer exists is not opened.
 - **Your setup stays untouched.** Mirante never edits a native CLI's config. It runs no server and no background daemon, and leaves no port open. OpenCode itself may create or upgrade its own database when Mirante starts it.

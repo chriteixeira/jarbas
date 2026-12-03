@@ -14,6 +14,7 @@
   },
   "scripts": {
     "mirante": "tsx bin/mirante.ts",
+    "mirante:fresh": "d=$(mktemp -d) && echo \"Clean state in $d\" && tsx bin/mirante.ts --config \"$d/config.json\" --catalog \"$d/catalog.json\"",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
