@@ -36,7 +36,7 @@ export const WELCOME_TEXT_LINES = 4;
 /**
  * What fits in `height` lines. As the height grows the parts are added in this order: the key hints, the option lines (all of them), the
  * headings, the title, the description bar (`barRows` lines, 0 for none, dropped whole), the blank line under the title, and on the first
- * start (`header`) the welcome block, a line at a time from the top, and last the art. The art is the first thing dropped, then the welcome block
+ * start (`header`) the welcome block, a line at a time from the top, and last the art (`ART_HEIGHT` lines, in place of the one title line). The art is the first thing dropped, then the welcome block
  * from its last line upward (the title line stays longest), and the description bar goes
  * before an option line does. Something hidden at one height is hidden at every smaller one.
  */

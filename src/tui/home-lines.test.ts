@@ -20,13 +20,14 @@ describe("the title text", () => {
 });
 
 describe("artLineWidth", () => {
-  it("is the indent, the art, the gap, and the wider of the two text lines", () => {
-    expect(artLineWidth("0.0.0")).toBe(cellWidth(INDENT) + ART_WIDTH + cellWidth(ART_GAP) + cellWidth(HOME_TAGLINE));
+  it("is the indent and the wider of the tagline and the wordmark with the gap and the version", () => {
+    expect(HOME_TAGLINE).toBe("Find your sessions and keep an eye on your coding agents.");
+    expect(artLineWidth("0.0.0")).toBe(cellWidth(INDENT) + cellWidth(HOME_TAGLINE));
     expect(artLineWidth("0.0.0")).toBeLessThanOrEqual(80);
   });
 
-  it("follows a version longer than the tagline", () => {
-    expect(artLineWidth("1".repeat(60))).toBe(cellWidth(INDENT) + ART_WIDTH + cellWidth(ART_GAP) + cellWidth(titleText("1".repeat(60))));
+  it("follows a version so long that the wordmark line is the wider one", () => {
+    expect(artLineWidth("1".repeat(60))).toBe(cellWidth(INDENT) + ART_WIDTH + cellWidth(ART_GAP) + 60);
   });
 });
 

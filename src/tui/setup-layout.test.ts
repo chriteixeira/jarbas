@@ -29,7 +29,8 @@ describe("setupLayout", () => {
     expect(at(17)).toMatchObject({ welcome: 2 });
     expect(at(18)).toMatchObject({ welcome: 3 });
     expect(at(19)).toMatchObject({ welcome: 4, art: false });
-    expect(at(23)).toMatchObject({ welcome: 4, art: false });
+    expect(at(21)).toMatchObject({ welcome: 4, art: false });
+    expect(at(22)).toMatchObject({ welcome: 4, art: true });
     expect(at(24)).toEqual({ hints: true, itemRows: 6, headings: true, title: true, bar: true, gap: true, welcome: 4, art: true }); // 80 by 24 shows everything.
   });
 
@@ -60,7 +61,8 @@ describe("setupLayout", () => {
     expect(at(12)).toMatchObject({ gap: true, welcome: 0 });
     expect(at(13)).toMatchObject({ welcome: 1, art: false });
     expect(at(16)).toMatchObject({ welcome: 4, art: false });
-    expect(at(21)).toMatchObject({ welcome: 4, art: true });
+    expect(at(18)).toMatchObject({ welcome: 4, art: false });
+    expect(at(19)).toMatchObject({ welcome: 4, art: true });
     expect(at(30).bar).toBe(false);
   });
 

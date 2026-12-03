@@ -6,7 +6,7 @@ import { artLineWidth } from "./home-lines.js";
 import { ART_HEIGHT } from "./terminal-art.js";
 
 const VERSION = "0.0.0";
-/** The lines a layout takes: the art block holds the two title lines beside it. */
+/** The lines a layout takes: the art header (`ART_HEIGHT`) stands in for the two title lines. */
 const BAR = 3;
 const used = (layout: HomeLayout): number =>
   Number(layout.hints) + layout.areaRows + layout.cliRows + Number(layout.cliHeader) + Number(layout.sync) + (layout.art ? ART_HEIGHT : layout.title) + (layout.gaps ? 2 : 0) + (layout.bar ? BAR : 0);
@@ -26,11 +26,11 @@ describe("homeLayout", () => {
     expect(at(10)).toMatchObject({ sync: true, title: 0 });
     expect(at(11)).toMatchObject({ title: 1, art: false });
     expect(at(12)).toMatchObject({ title: 2, art: false });
-    expect(at(14)).toMatchObject({ title: 2, art: false, gaps: false });
-    expect(at(15)).toMatchObject({ title: 2, art: true, gaps: false });
-    expect(at(17)).toMatchObject({ art: true, gaps: true, bar: false });
-    expect(at(19, BAR)).toMatchObject({ gaps: true, bar: false });
-    expect(at(20, BAR)).toMatchObject({ gaps: true, bar: true });
+    expect(at(13)).toMatchObject({ title: 2, art: true, gaps: false });
+    expect(at(14)).toMatchObject({ title: 2, art: true, gaps: false });
+    expect(at(15)).toMatchObject({ art: true, gaps: true, bar: false });
+    expect(at(17, BAR)).toMatchObject({ gaps: true, bar: false });
+    expect(at(18, BAR)).toMatchObject({ gaps: true, bar: true });
     expect(at(24)).toEqual({ hints: true, areaRows: 4, cliRows: 3, cliHeader: true, sync: true, title: 2, art: true, gaps: true, bar: false });
     expect(at(24, BAR)).toMatchObject({ gaps: true, bar: true });
   });

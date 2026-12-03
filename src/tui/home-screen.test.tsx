@@ -8,13 +8,11 @@ import { cellWidth } from "../text.js";
 afterEach(() => { cleanup(); });
 
 describe("HomeScreen", () => {
-  it("draws, at 80 by 24, the art with the title and tagline, the CLI table, the sync line, the numbered areas, and the hint line last", () => {
+  it("draws, at 80 by 24, the wordmark with the version beside it, the tagline under it, the CLI table, the sync line, the numbered areas, and the hint line last", () => {
     expect(draw().lines()).toEqual([
-      "         /\\",
-      "        /  \\   /\\     Jarbas 0.0.0",
-      "       /    \\ /  \\    Find and open your coding agent sessions.",
-      "      /      /    \\",
-      "     /      /      \\",
+      "   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀",
+      " █▄█ █▀█ █▀▄ █▄█ █▀█ ▄█  0.0.0",
+      " Find your sessions and keep an eye on your coding agents.",
       "",
       " Agent                  Installed  Version             Sessions  Last used",
       " Claude                 yes        2.1.150                   12  20/11/26 08:30",
@@ -26,7 +24,7 @@ describe("HomeScreen", () => {
       "   2 MCP servers",
       "   3 Skills",
       "   4 Settings",
-      "", "", "", "",
+      "", "", "", "", "", "",
       " ──────────────────────────────────────────────────────────────────────────────",
       " Browse your catalog's sessions and open one in its native CLI.",
       " ──────────────────────────────────────────────────────────────────────────────",
@@ -45,8 +43,9 @@ describe("HomeScreen", () => {
     ]);
   });
 
-  it("shows the version it is given in the title", () => {
-    expect(draw({ version: "1.2.3" }).lines()[1]).toContain("Jarbas 1.2.3");
+  it("shows the version it is given beside the wordmark, and in the title when the art is gone", () => {
+    expect(draw({ version: "1.2.3" }).lines()[1]).toMatch(/ ▄█ {2}1\.2\.3$/);
+    expect(draw({ version: "1.2.3", width: 30 }).lines().join("\n")).toContain("Jarbas 1.2.3");
   });
 
   it.each([
@@ -54,21 +53,28 @@ describe("HomeScreen", () => {
     ["manual", { kind: "manual" } as const, "Sync: manual (press r)"],
     ["skipped", { kind: "skipped", text: "Sync skipped: the catalog or config is locked. Run jarbas sync to see why." } as const, "Sync skipped: the catalog or config is locked. Run jarbas sync to see why."],
   ])("draws the sync line for a sync that is %s", (_name, sync, text) => {
-    expect(draw({ sync }).lines()[10]).toBe(` ${text}`);
+    expect(draw({ sync }).lines()[8]).toBe(` ${text}`);
   });
 
   it("drops the detail of the Sessions area before it cuts the label, and counts one session in the singular", () => {
-    expect(draw({ sessionCount: 1 }).lines()[12]).toMatch(/^ > 1 Sessions\s+1 session$/);
+    expect(draw({ sessionCount: 1 }).lines()[10]).toMatch(/^ > 1 Sessions\s+1 session$/);
     expect(draw({ width: 20, height: 24 }).lines().find((line) => line.includes("Sessions") && line.includes(">"))).toBe(" > 1 Sessions");
   });
 
-  it("drops the art before it cuts the title: one column short of what the art and the whole text need, the title is whole and the art is gone", () => {
+  it("drops the art before it cuts the title: one column short of what the art header needs, the two title lines are whole and the art is gone", () => {
     const need = artLineWidth("0.0.0");
-    expect(draw({ width: need }).lines()[0]).toContain("/\\");
+    expect(draw({ width: need }).lines()[0]).toContain("█");
     const narrow = draw({ width: need - 1 }).lines();
-    expect(narrow.join("\n")).not.toContain("/\\");
+    expect(narrow.join("\n")).not.toContain("█");
     expect(narrow[0]).toBe(" Jarbas 0.0.0");
-    expect(narrow[1]).toBe(" Find and open your coding agent sessions.");
+    // The tagline is the widest line, so one column short it is cut by the screen (never wrapped), as it would be with the art.
+    expect(narrow[1]).toBe(" Find your sessions and keep an eye on your coding agent…");
+  });
+
+  it("drops the art before it cuts the title when the height is short: at 12 lines the title and the tagline are the two lines at the top", () => {
+    const lines = draw({ height: 12 }).lines();
+    expect(lines.slice(0, 2)).toEqual([" Jarbas 0.0.0", " Find your sessions and keep an eye on your coding agents."]);
+    expect(lines.join("\n")).not.toContain("█");
   });
 
   it.each([0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 15, 24])("fills exactly %i lines, and every line fits the width, at 80 and at 30 columns", (height) => {
@@ -88,8 +94,9 @@ describe("HomeScreen", () => {
     ]);
     await press(view.stdin, "j", "j", "j");
     await vi.waitFor(() => { expect(view.lines().at(-3)).toBe(" Choose which CLIs and features Jarbas may use."); });
-    // 19 lines hold everything but the bar: the bar is the first thing to go, both dividers with it.
-    const small = draw({ height: 19 }).lines();
+    // 18 lines hold everything with the bar, and 17 everything but the bar: the bar is the first thing to go, both dividers with it.
+    expect(draw({ height: 18 }).lines().join("\n")).toContain("─────");
+    const small = draw({ height: 17 }).lines();
     expect(small.join("\n")).not.toContain("─────");
     expect(small.find((line) => line.includes("Sync:"))).toBeDefined();
     expect(small.filter((line) => /^ [> ] \d /.test(line))).toHaveLength(4);
@@ -100,12 +107,12 @@ describe("HomeScreen", () => {
 
     it("opens on ? as a framed box at the bottom, titled with the focused area, with Home still drawn above it and the art dropped to make room", async () => {
       const view = draw();
-      expect(view.lines()[0]).toBe("         /\\");
+      expect(view.lines()[0]).toBe("   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀");
       await press(view.stdin, "?");
       await vi.waitFor(() => { expect(popupTitle(view)).toMatch(/^╭─ Sessions ─+╮$/); });
       const lines = view.lines();
       expect(lines).toHaveLength(24);
-      expect(lines.join("\n")).not.toContain("/\\"); // The art went first.
+      expect(lines.join("\n")).not.toContain("█"); // The art went first.
       expect(lines.find((line) => /^ [> ] 1 /.test(line))).toMatch(/^ > 1 Sessions/);
       expect(lines.find((line) => line.startsWith(" Claude"))).toBeDefined(); // The table is still there.
       expect(lines.join("\n")).toContain("│ Enter opens the session in its native CLI in this terminal. o picks another");

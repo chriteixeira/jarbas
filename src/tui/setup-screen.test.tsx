@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { ARROW_DOWN, ENTER, ESCAPE, KITTY, press, pressUntil } from "../../test/tui-fixtures.js";
 import { DEFAULTS, draw, opt } from "../../test/setup-screen-fixtures.js";
+import { artLineWidth } from "./home-lines.js";
 import { welcomeLines } from "./setup-items.js";
 import { cellWidth } from "../text.js";
 
@@ -10,11 +11,9 @@ afterEach(() => { cleanup(); });
 describe("SetupScreen", () => {
   it("draws, at 80 by 24 on the first start, the art header, the welcome line, the two lists with their labels, the description bar of the focused option, and the hints", () => {
     expect(draw().lines()).toEqual([
-      "         /\\",
-      "        /  \\   /\\     Jarbas 0.0.0",
-      "       /    \\ /  \\    Find and open your coding agent sessions.",
-      "      /      /    \\",
-      "     /      /      \\",
+      "   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀",
+      " █▄█ █▀█ █▀▄ █▄█ █▀█ ▄█  0.0.0",
+      " Find your sessions and keep an eye on your coding agents.",
       "",
       " Welcome to Jarbas.",
       " Before you start, choose what Jarbas may read.",
@@ -30,6 +29,7 @@ describe("SetupScreen", () => {
       "   [x] Sync sessions",
       "   [ ] Read MCP servers",
       "   [ ] Read skills",
+      "", "",
       " ──────────────────────────────────────────────────────────────────────────────",
       " Lists your Claude Code sessions and runs claude --version at start.",
       " ──────────────────────────────────────────────────────────────────────────────",
@@ -47,18 +47,18 @@ describe("SetupScreen", () => {
     const settings = draw({ first: false }).lines();
     expect(settings.slice(0, 4)).toEqual([" Settings", "", " CLIs", " > [x] Claude Code"]);
     expect(settings.join("\n")).not.toContain("Welcome");
-    expect(settings.join("\n")).not.toContain("/\\");
+    expect(settings.join("\n")).not.toContain("█");
   });
 
   it("drops the art first when the height or the width is short, before the welcome block and the description bar", () => {
-    const noArt = (lines: string[]): boolean => !lines.join("\n").includes("/\\");
+    const noArt = (lines: string[]): boolean => !lines.join("\n").includes("█");
     const has = (lines: string[], text: string): boolean => lines.join("\n").includes(text);
-    expect(draw({ height: 24 }).lines()[0]).toBe("         /\\"); // 80 by 24 shows everything, art included.
-    const short = draw({ height: 23 }).lines(); // One line short of the art: the whole block stays.
+    expect(draw({ height: 22 }).lines()[0]).toBe("   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀"); // 22 lines show everything, art included.
+    const short = draw({ height: 21 }).lines(); // One line short of the art: the whole block stays.
     expect(noArt(short)).toBe(true);
     expect(short[0]).toBe(" Set up Jarbas");
     expect(has(short, "never contents.")).toBe(true);
-    const narrow = draw({ width: 60 }).lines(); // Less than the art and its text need.
+    const narrow = draw({ width: artLineWidth("0.0.0") - 1 }).lines(); // One column less than the art header needs.
     expect(noArt(narrow)).toBe(true);
     expect(narrow[0]).toBe(" Set up Jarbas");
     expect(has(narrow, "Lists your Claude Code")).toBe(true);

@@ -17,19 +17,19 @@ describe("HomeScreen, keys", () => {
   it.each([["arrow down", ARROW_DOWN], ["j", "j"]])("moves the selection down on %s and opens that area, and up again on the other keys", async (_name, down) => {
     const view = draw();
     await press(view.stdin, down);
-    await vi.waitFor(() => { expect(view.lines()[12]).toMatch(/^ {3}1 Sessions/); });
-    expect(view.lines()[13]).toMatch(/^ > 2 MCP servers/);
+    await vi.waitFor(() => { expect(view.lines()[10]).toMatch(/^ {3}1 Sessions/); });
+    expect(view.lines()[11]).toMatch(/^ > 2 MCP servers/);
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(view.onOpenArea).toHaveBeenCalledWith("mcp"); });
     await press(view.stdin, down, ARROW_UP, ARROW_UP);
-    await vi.waitFor(() => { expect(view.lines()[12]).toMatch(/^ > 1 Sessions/); });
+    await vi.waitFor(() => { expect(view.lines()[10]).toMatch(/^ > 1 Sessions/); });
     await press(view.stdin, "j", "k");
-    await vi.waitFor(() => { expect(view.lines()[12]).toMatch(/^ > 1 Sessions/); });
+    await vi.waitFor(() => { expect(view.lines()[10]).toMatch(/^ > 1 Sessions/); });
   });
 
   it("counts two moves written in the same tick as two, and Enter after them opens the area they reached", async () => {
     const view = draw();
-    await pressUntil(view.stdin, "k", () => { expect(view.lines()[12]).toMatch(/^ > 1 Sessions/); }); // Home takes keys.
+    await pressUntil(view.stdin, "k", () => { expect(view.lines()[10]).toMatch(/^ > 1 Sessions/); }); // Home takes keys.
     for (const key of ["j", "j", "j", "j", "j"]) view.stdin.write(key); // The fourth and fifth are clamped: the last area stays selected.
     for (const key of ["k", "k", "k"]) view.stdin.write(key);
     view.stdin.write(ENTER);
@@ -83,7 +83,7 @@ describe("HomeScreen, keys", () => {
   it("draws nothing and ignores every key while hidden, and shows the same selection again when it is shown", async () => {
     const view = draw();
     await press(view.stdin, "j");
-    await vi.waitFor(() => { expect(view.lines()[13]).toMatch(/^ > 2 MCP servers/); });
+    await vi.waitFor(() => { expect(view.lines()[11]).toMatch(/^ > 2 MCP servers/); });
     const before = view.lines();
     const props = { rows: ROWS, sessionCount: 15, sync: SYNC, height: 24, width: 80, timeZone: "UTC", version: "0.0.0", active: true, onOpenArea: view.onOpenArea, onReload: view.onReload, onQuit: view.onQuit };
     view.rerender(<HomeScreen {...props} hidden />);

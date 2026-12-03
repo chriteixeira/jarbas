@@ -4,12 +4,10 @@ import { cellWidth, fit } from "../text.js";
 import { INDENT } from "./indent.js";
 
 /** The one fixed line under the version. */
-export const HOME_TAGLINE = "Find and open your coding agent sessions.";
+export const HOME_TAGLINE = "Find your sessions and keep an eye on your coding agents.";
 
-/** Cells between the art and the text beside it. */
+/** Cells between the wordmark and the version beside it. */
 export const ART_GAP = "  ";
-/** The art line (from 0) that the title is drawn beside, and the tagline on the one after it. */
-export const TITLE_ART_ROW = 1;
 /** Lines of the title text: the title and the tagline. */
 export const TITLE_LINES = 2;
 
@@ -18,14 +16,14 @@ export function titleText(version: string): string {
   return `Jarbas ${version}`;
 }
 
-/** The text beside the art, whole: the title line and the tagline. */
+/** The title text without the art, whole: the title line and the tagline. */
 export function titleLines(version: string): readonly [string, string] {
   return [titleText(version), HOME_TAGLINE];
 }
 
-/** The cells the art and the text beside it need on a line, indent included. When the width is less, the art is the one dropped. */
+/** The cells the art header needs on its widest line (the wordmark with the version, or the tagline), indent included. When the width is less, the art is the one dropped. */
 export function artLineWidth(version: string): number {
-  return cellWidth(INDENT) + ART_WIDTH + cellWidth(ART_GAP) + Math.max(...titleLines(version).map(cellWidth));
+  return cellWidth(INDENT) + Math.max(ART_WIDTH + cellWidth(ART_GAP) + cellWidth(version), cellWidth(HOME_TAGLINE));
 }
 
 /** The dim detail of the Sessions area: how many sessions the catalog holds that are not marked missing. */

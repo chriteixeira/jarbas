@@ -15,7 +15,7 @@ import { McpScreen } from "./mcp-screen.js";
 import { SessionList } from "./session-list.js";
 import { SetupScreen } from "./setup-screen.js";
 import { SkillsScreen } from "./skills-screen.js";
-import { SLOPE_LEFT, SLOPE_RIGHT } from "./terminal-art.js";
+import { WORDMARK_COLOR } from "./terminal-art.js";
 import type { SessionListProps } from "./session-list.js";
 import { cellWidth } from "../text.js";
 
@@ -128,25 +128,21 @@ describe("agent colours on screen", () => {
       }
     });
 
-    it("draws the left slope of the art in the light green of the logo and the right slope in the dark green, and nothing else of the art in colour", () => {
+    it("draws the wordmark in the light green of the logo, the version bold beside it, and the tagline dim, and nothing else of the header in colour", () => {
       const light = `${ESC}[38;2;111;168;106m`;
-      const dark = `${ESC}[38;2;60;122;76m`;
-      expect([SLOPE_LEFT, SLOPE_RIGHT]).toEqual(["#6FA86A", "#3C7A4C"]);
-      const frame = draw();
-      const peak = lineWith(frame, "\\   /\\");
-      expect(coloured(peak, light)).toBe("/  \\");
-      expect(coloured(peak, dark)).toBe("/\\");
-      const base = frame.split("\n")[4] ?? "";
-      expect(coloured(base, light)).toBe("/");
-      expect(coloured(base, dark)).toBe("/      \\");
-      expect(frame.split("\n").slice(0, 5).join("\n")).not.toMatch(/\u001B\[38;2;(?!111;168;106|60;122;76)/);
+      expect(WORDMARK_COLOR).toBe("#6FA86A");
+      const header = draw().split("\n").slice(0, 3);
+      expect(coloured(header[0] ?? "", light)).toBe("  █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀");
+      expect(coloured(header[1] ?? "", light)).toBe("█▄█ █▀█ █▀▄ █▄█ █▀█ ▄█");
+      expect(strip(header[1] ?? "")).toMatch(/ {2}0\.0\.0$/);
+      expect(header.join("\n")).not.toMatch(/\u001B\[38;2;(?!111;168;106)/);
     });
 
     it("keeps the text, the line widths, and the cutting as without colour", () => {
       for (const width of [10, 30, 60, 80]) {
         for (const line of draw(width, 12).split("\n")) expect(cellWidth(strip(line)), `width ${String(width)}`).toBeLessThanOrEqual(width);
       }
-      expect(strip(draw(80)).split("\n")[7]).toBe(" Claude                 yes        2.1.150                   12  20/11/26 08:30");
+      expect(strip(draw(80)).split("\n")[5]).toBe(" Claude                 yes        2.1.150                   12  20/11/26 08:30");
     });
 
     it("colours only the part of the Agent cell that was left after cutting", () => {

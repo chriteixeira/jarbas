@@ -10,10 +10,10 @@ afterEach(() => { cleanup(); cleanupUntilExit(); });
 const TWO = (): ReturnType<typeof here>[] => [here("Alpha"), here("Beta")];
 
 describe("App on Home", () => {
-  it("starts on Home, not on the session list: the title with the version, the CLI table, the sync line, the numbered areas, and the hints", () => {
+  it("starts on Home, not on the session list: the wordmark with the version, the CLI table, the sync line, the numbered areas, and the hints", () => {
     const view = drawApp({ entries: [here("A", { provider: "claude-code" }), here("B", { provider: "codex", archived: true }), here("C", { provider: "codex", missing: true })] });
     expect(view.lines()).toHaveLength(24);
-    expect(view.frame()).toContain(`Jarbas ${JARBAS_VERSION}`);
+    expect(view.lines()[1]).toBe(` █▄█ █▀█ █▀▄ █▄█ █▀█ ▄█  ${JARBAS_VERSION}`);
     expect(view.lines().find((line) => line.includes("Claude"))).toMatch(/Claude\s+checking\s+1 /);
     expect(view.lines().find((line) => line.includes("Codex"))).toMatch(/Codex\s+checking\s+1 /); // Archived counts, missing does not.
     expect(areaLine(view, "Sessions")).toMatch(/^ > 1 Sessions\s+2 sessions$/);
