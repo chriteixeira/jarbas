@@ -252,7 +252,7 @@ describe("App Open in menu", () => {
 async function drawExiting(props: Partial<TuiProps> = {}) {
   const items = props.entries ?? [entry({ title: "Alpha", nativeSessionId: "alpha-id", projectPath: "/work/alpha" }), entry({ title: "Beta", nativeSessionId: "beta-id", projectPath: "/work/beta" })];
   const tree = (
-    <App {...SAVED_SETUP} entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })} tmux={OUTSIDE} openTmux={async () => ""} iterm={NOT_ITERM} openIterm={async () => ""} versions={async () => undefined} mcp={async () => undefined} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />
+    <App {...SAVED_SETUP} entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })} tmux={OUTSIDE} openTmux={async () => ""} iterm={NOT_ITERM} openIterm={async () => ""} versions={async () => undefined} mcp={async () => undefined} skills={async () => undefined} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />
   );
   const view = renderUntilExit(tree);
   await enterArea(view, tree);

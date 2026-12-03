@@ -9,7 +9,7 @@ vi.mock("ink", () => ({ render: vi.fn(() => ({ waitUntilExit: async () => undefi
 const props: TuiProps = {
   ...SAVED_SETUP, entries: [], notices: [], reload: async () => ({ entries: [], notices: [] }), open: async () => "", prepare: async () => ({ refusal: "x" }), home: "/home/me", scope: GLOBAL_SCOPE,
   tmux: { available: false, reason: "not inside tmux" }, openTmux: async () => "",
-  iterm: { available: false, reason: "not in iTerm2" }, openIterm: async () => "", versions: async () => undefined, mcp: async () => undefined,
+  iterm: { available: false, reason: "not in iTerm2" }, openIterm: async () => "", versions: async () => undefined, mcp: async () => undefined, skills: async () => undefined,
 };
 const launch = { command: { command: "/opt/mirante-test/bin/claude", args: ["--resume", "abc"], cwd: "/work/app" }, program: "claude" };
 

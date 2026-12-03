@@ -19,7 +19,8 @@ describe("App on Home", () => {
     expect(areaLine(view, "Sessions")).toMatch(/^ > 1 Sessions\s+2 sessions$/);
     expect(areaLine(view, "MCP servers")).toBe("   2 MCP servers");
     expect(view.lines().at(-1)).toBe(" enter open · r sync · ? details · ↑↓ jk move · q quit");
-    expect(areaLine(view, "Settings")).toBe("   3 Settings");
+    expect(areaLine(view, "Skills")).toBe("   3 Skills");
+    expect(areaLine(view, "Settings")).toBe("   4 Settings");
     expect(view.frame()).not.toContain("Sessions ·"); // The list's title.
     expect(view.frame()).not.toContain("Details");
   });

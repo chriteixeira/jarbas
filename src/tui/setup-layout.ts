@@ -15,7 +15,7 @@ export interface SetupLayout {
   bar: boolean;
   /** The blank line under the header. */
   gap: boolean;
-  /** How many of the welcome block's `WELCOME_TEXT_LINES` text lines show, from the top (0 for none, and always 0 for Settings). From the second line on, a blank line sits after the first. */
+  /** How many of the welcome block's `WELCOME_TEXT_LINES` text lines show, from the top (0 for none, and always 0 for Settings). */
   welcome: number;
   /** The art header of the first start, in place of the plain title line, with a blank line under it. */
   art: boolean;
@@ -32,11 +32,6 @@ export interface SetupHeader {
 
 /** Text lines of the welcome block: the title line, and three lines about what Mirante keeps. */
 export const WELCOME_TEXT_LINES = 4;
-
-/** Rows that the first `lines` text lines of the welcome block take: the blank line after the first comes with the second. */
-export function welcomeRows(lines: number): number {
-  return lines + Number(lines >= 2);
-}
 
 /** Lines the art takes more than the plain title line it replaces: its own height, less that line, and a blank line under it. */
 export const ART_EXTRA_LINES = ART_HEIGHT;
@@ -65,8 +60,8 @@ export function setupLayout(height: number, itemCount: number, barRows: number, 
   left -= Number(gap);
   let welcome = 0;
   if (header !== undefined && gap) {
-    while (welcome < WELCOME_TEXT_LINES && left >= welcomeRows(welcome + 1) - welcomeRows(welcome)) {
-      left -= welcomeRows(welcome + 1) - welcomeRows(welcome);
+    while (welcome < WELCOME_TEXT_LINES && left >= 1) {
+      left -= 1;
       welcome += 1;
     }
   }

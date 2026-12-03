@@ -16,6 +16,9 @@ describe("allows: an action runs only when its CLI and its feature are both chec
     ["the CLI is not checked: mcp", saved(["claude-code"], ["mcp"]), "mcp", false],
     ["the feature is not checked: sync", saved(["codex"], ["mcp"]), "sync", false],
     ["the feature is not checked: mcp", saved(["codex"], ["sync"]), "mcp", false],
+    ["both checked: skills", saved(["codex"], ["skills"]), "skills", true],
+    ["the CLI is not checked: skills", saved(["claude-code"], ["skills"]), "skills", false],
+    ["the feature is not checked: skills", saved(["codex"], ["sync", "mcp"]), "skills", false],
     ["the version check needs the CLI only", saved(["codex"], []), "version", true],
     ["the version check of an unchecked CLI", saved(["claude-code"], ["sync", "mcp"]), "version", false],
   ];

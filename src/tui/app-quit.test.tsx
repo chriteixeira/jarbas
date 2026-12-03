@@ -13,7 +13,7 @@ async function start(reload: TuiProps["reload"], quitWaitMs?: number) {
     <App
       {...SAVED_SETUP} entries={items} notices={[]} reload={reload} open={async () => ""} prepare={async () => ({ refusal: "x" })}
       tmux={{ available: false, reason: "not inside tmux" }} openTmux={async () => ""}
-      iterm={{ available: false, reason: "not in iTerm2" }} openIterm={async () => ""} versions={async () => undefined} mcp={async () => undefined}
+      iterm={{ available: false, reason: "not in iTerm2" }} openIterm={async () => ""} versions={async () => undefined} mcp={async () => undefined} skills={async () => undefined}
       height={8} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} quitWaitMs={quitWaitMs}
     />
   );

@@ -42,7 +42,7 @@ function setup(tmux: TmuxAvailability, iterm: ItermAvailability, deps: Partial<L
   const open = vi.fn<OpenSession>(async () => "claude exited with code 0.");
   const props: Omit<TuiProps, "entries"> = {
     ...SAVED_SETUP, notices: [], reload: async (): Promise<TuiData> => ({ entries: [], notices: [] }), open, prepare: vi.fn(createPreparer(launcher)),
-    tmux, openTmux: createTmuxOpener(tmux, tmuxSpawn), iterm, openIterm: createItermOpener(iterm, WORDS, osascriptSpawn, undefined), versions: async () => undefined, mcp: async () => undefined,
+    tmux, openTmux: createTmuxOpener(tmux, tmuxSpawn), iterm, openIterm: createItermOpener(iterm, WORDS, osascriptSpawn, undefined), versions: async () => undefined, mcp: async () => undefined, skills: async () => undefined,
     height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
   };
   return { props, open, nativeSpawn, tmuxSpawn, osascriptSpawn };

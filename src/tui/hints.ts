@@ -137,3 +137,12 @@ export function fitHints(items: readonly HintItem[], width: number): HintItem[] 
   }
   return kept;
 }
+
+/** The hints of the Skills area: movement and details while there is a skill to select, the way home and quit always. */
+export function skillsHintItems(selectable: boolean): HintItem[] {
+  return [
+    ...(selectable ? [{ keys: "↑↓ jk", label: "move" }, { keys: "?", label: "details" }] : []),
+    { keys: "esc", label: "home" },
+    { keys: "q", label: "quit" },
+  ];
+}

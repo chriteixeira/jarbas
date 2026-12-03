@@ -4,6 +4,8 @@ import { within } from "../process/within.js";
 import type { SessionLister } from "../providers/types.js";
 import { MCP_UNREADABLE } from "./mcp-read.js";
 import type { McpRead, McpResult } from "./mcp-read.js";
+import { skillsFailed } from "./skills-read.js";
+import type { SkillsRead, SkillsResult } from "./skills-read.js";
 
 /** The providers of the inventory, in the order of its rows. */
 export const INVENTORY_PROVIDERS: readonly Provider[] = ["claude-code", "codex", "opencode"];
@@ -22,11 +24,12 @@ export type VersionResult =
   | { state: "not-checked" }
   | { state: "none" };
 
-/** One finished step of the probe: whether the program was found, what its version check came to, or what the MCP config files held. */
+/** One finished step of the probe: whether the program was found, what its version check came to, what the MCP config files held, or what the skill folders held. */
 export type ProbeUpdate =
   | { provider: Provider; installed: boolean }
   | { provider: Provider; version: VersionResult }
-  | { mcp: McpResult };
+  | { mcp: McpResult }
+  | { skills: SkillsResult };
 
 /**
  * Starts the checks and reports each result as it arrives. The promise resolves when every provider is done and never rejects.
@@ -55,6 +58,16 @@ export interface McpDeps {
   /** Reads the config files of `allowed` and returns their servers. Called only when at least one provider is allowed. Never rejects. */
   readMcp: (allowed: ReadonlySet<Provider>) => Promise<McpRead>;
   /** The most a config read may take, in milliseconds (default `MCP_READ_TIMEOUT_MS`; tests pass a small one). */
+  readTimeoutMs?: number;
+}
+
+/** What the Skills area's folder listing needs. */
+export interface SkillsDeps {
+  /** The providers whose skill folders may be listed (the CLI and Read skills are both checked in the saved setup), read from the config at the start of every probe. A throw means none. */
+  allowed: () => Promise<ReadonlySet<Provider>>;
+  /** Lists the skill folders of `allowed` and returns their skills. Called only when at least one provider is allowed. Never rejects. `signal` stops the walk when the run ends or times out. */
+  readSkills: (allowed: ReadonlySet<Provider>, signal: AbortSignal) => Promise<SkillsRead>;
+  /** The most the setup read and the listing may each take, in milliseconds (default `MCP_READ_TIMEOUT_MS`; tests pass a small one). */
   readTimeoutMs?: number;
 }
 
@@ -117,8 +130,24 @@ async function probeMcp(deps: McpDeps, emit: Emit, signal: AbortSignal): Promise
 }
 
 /**
+ * The Skills area: asks which providers may be listed first and lists nothing when there is none (`not-checked`), then lists the folders of
+ * those. Both steps are bounded like the MCP read: a setup that cannot be read in time allows nothing, and folders that cannot be listed in time
+ * are `unreadable` for the CLIs that were allowed (the others stay `off`). The walk gets its own signal, aborted when the step ends however it ends (done, timed out, or the run aborted), so a walk
+ * nobody waits for any more lists nothing more. Always ends with one `skills` update, unless the run was aborted: it then reports nothing.
+ */
+async function probeSkills(deps: SkillsDeps, emit: Emit, signal: AbortSignal): Promise<void> {
+  const allowed = await bounded(deps, signal, deps.allowed);
+  if (signal.aborted) return;
+  if (allowed === undefined || allowed.size === 0) { emit({ skills: { state: "not-checked" } }); return; }
+  const walk = new AbortController();
+  const read = await bounded(deps, signal, () => deps.readSkills(allowed, walk.signal)).finally(() => { walk.abort(); });
+  if (signal.aborted) return;
+  emit({ skills: read === undefined ? skillsFailed(allowed) : { state: "read", ...read } });
+}
+
+/**
  * The version checks, run when Home is first shown and again on `r`: the three providers in parallel. Nothing is stored, logged, or written;
- * the results go only to `onUpdate`, and the program path never leaves this function. It never reads a config file for the MCP servers.
+ * the results go only to `onUpdate`, and the program path never leaves this function. It never reads a config file for the MCP servers and never lists a skill folder.
  */
 export function createVersionProbe(deps: VersionDeps): InventoryProbe {
   return async (onUpdate, signal) => {
@@ -133,5 +162,13 @@ export function createMcpProbe(deps: McpDeps): InventoryProbe {
   return async (onUpdate, signal) => {
     if (signal.aborted) return;
     await probeMcp(deps, onUpdate, signal).catch(() => undefined);
+  };
+}
+
+/** The Skills area's folder listing, run when the area opens. It starts no program and never runs on Home. */
+export function createSkillsProbe(deps: SkillsDeps): InventoryProbe {
+  return async (onUpdate, signal) => {
+    if (signal.aborted) return;
+    await probeSkills(deps, onUpdate, signal).catch(() => undefined);
   };
 }

@@ -36,7 +36,7 @@ export function opener(overrides: Partial<LauncherDeps> = {}) {
 }
 
 /** Both probes of an app that never reports anything: the version checks and the MCP read end at once. */
-export const NO_PROBES = { versions: async (): Promise<void> => undefined, mcp: async (): Promise<void> => undefined };
+export const NO_PROBES = { versions: async (): Promise<void> => undefined, mcp: async (): Promise<void> => undefined, skills: async (): Promise<void> => undefined };
 
 /** The whole app over fakes, on Home: 8 rows, 80 columns, the whole machine, no tmux, no iTerm2. */
 export function drawHome(props: Partial<TuiProps> = {}) {

@@ -49,7 +49,7 @@ describe("ConfigStore", () => {
   it("refuses a setup with an unknown key, a repeated or unknown CLI or feature, or a bad time, and leaves the file unchanged", async () => {
     await fs.mkdir(path.dirname(file), { recursive: true });
     const base = { saved: true, clis: ["codex"], features: ["sync"] };
-    for (const setup of [{ ...base, extra: 1 }, { ...base, clis: ["codex", "codex"] }, { ...base, clis: ["codex2"] }, { ...base, features: ["skills"] }, { ...base, features: ["sync", "sync"] }, { ...base, savedAt: "yesterday" }, { saved: "yes", clis: [], features: [] }]) {
+    for (const setup of [{ ...base, extra: 1 }, { ...base, clis: ["codex", "codex"] }, { ...base, clis: ["codex2"] }, { ...base, features: ["plugins"] }, { ...base, features: ["sync", "sync"] }, { ...base, savedAt: "yesterday" }, { saved: "yes", clis: [], features: [] }]) {
       await fs.writeFile(file, JSON.stringify({ ...defaultConfig(), setup }));
       await expect(store.read()).rejects.toThrow("invalid or unsupported config");
     }

@@ -19,18 +19,19 @@ describe("homeLayout", () => {
     expect(at(2)).toMatchObject({ areaRows: 1, cliRows: 0 });
     expect(at(3)).toMatchObject({ areaRows: 2, cliRows: 0 });
     expect(at(4)).toMatchObject({ areaRows: 3, cliRows: 0 });
-    expect(at(5)).toMatchObject({ cliRows: 1, cliHeader: false });
-    expect(at(7)).toMatchObject({ cliRows: 3, cliHeader: false });
-    expect(at(8)).toMatchObject({ cliHeader: true, sync: false });
-    expect(at(9)).toMatchObject({ sync: true, title: 0 });
-    expect(at(10)).toMatchObject({ title: 1, art: false });
-    expect(at(11)).toMatchObject({ title: 2, art: false });
-    expect(at(13)).toMatchObject({ title: 2, art: false, gaps: false });
-    expect(at(14)).toMatchObject({ title: 2, art: true, gaps: false });
-    expect(at(16)).toMatchObject({ art: true, gaps: true, bar: false });
-    expect(at(18, BAR)).toMatchObject({ gaps: true, bar: false });
-    expect(at(19, BAR)).toMatchObject({ gaps: true, bar: true });
-    expect(at(24)).toEqual({ hints: true, areaRows: 3, cliRows: 3, cliHeader: true, sync: true, title: 2, art: true, gaps: true, bar: false });
+    expect(at(5)).toMatchObject({ areaRows: 4, cliRows: 0 });
+    expect(at(6)).toMatchObject({ cliRows: 1, cliHeader: false });
+    expect(at(8)).toMatchObject({ cliRows: 3, cliHeader: false });
+    expect(at(9)).toMatchObject({ cliHeader: true, sync: false });
+    expect(at(10)).toMatchObject({ sync: true, title: 0 });
+    expect(at(11)).toMatchObject({ title: 1, art: false });
+    expect(at(12)).toMatchObject({ title: 2, art: false });
+    expect(at(14)).toMatchObject({ title: 2, art: false, gaps: false });
+    expect(at(15)).toMatchObject({ title: 2, art: true, gaps: false });
+    expect(at(17)).toMatchObject({ art: true, gaps: true, bar: false });
+    expect(at(19, BAR)).toMatchObject({ gaps: true, bar: false });
+    expect(at(20, BAR)).toMatchObject({ gaps: true, bar: true });
+    expect(at(24)).toEqual({ hints: true, areaRows: 4, cliRows: 3, cliHeader: true, sync: true, title: 2, art: true, gaps: true, bar: false });
     expect(at(24, BAR)).toMatchObject({ gaps: true, bar: true });
   });
 
@@ -53,8 +54,8 @@ describe("homeLayout", () => {
     expect(homeLayout(24, need, VERSION)).toMatchObject({ art: true, title: 2 });
     expect(homeLayout(24, need - 1, VERSION)).toMatchObject({ art: false, title: 2 });
     // With no art to wait for, the blank lines come as soon as the title text is whole and two lines are left.
-    expect(homeLayout(12, need - 1, VERSION)).toMatchObject({ art: false, gaps: false });
-    expect(homeLayout(13, need - 1, VERSION)).toMatchObject({ art: false, gaps: true });
+    expect(homeLayout(13, need - 1, VERSION)).toMatchObject({ art: false, gaps: false });
+    expect(homeLayout(14, need - 1, VERSION)).toMatchObject({ art: false, gaps: true });
     expect(homeLayout(24, 20, VERSION)).toMatchObject({ art: false, title: 2 });
   });
 

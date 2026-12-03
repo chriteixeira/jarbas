@@ -34,7 +34,7 @@ export interface McpLocations {
 }
 
 /** A location variable counts only when it is set to an absolute path. An empty or relative value is ignored. */
-function absoluteDirectory(value: string | undefined): string | undefined {
+export function absoluteDirectory(value: string | undefined): string | undefined {
   return value !== undefined && value !== "" && path.isAbsolute(value) ? value : undefined;
 }
 

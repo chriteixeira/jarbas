@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { entry } from "../../test/tui-fixtures.js";
 import { MCP_UNREADABLE } from "./mcp-read.js";
-import { NO_PROBE, applyUpdate, failMcp, failVersions, inventoryRows, restartMcp, restartVersions } from "./rows.js";
+import { SKILLS_UNREADABLE } from "./skills-read.js";
+import { NO_PROBE, applyUpdate, failMcp, failSkills, failVersions, inventoryRows, restartMcp, restartSkills, restartVersions } from "./rows.js";
 import type { ProbeState } from "./rows.js";
 
 describe("applyUpdate", () => {
@@ -42,6 +43,27 @@ describe("the MCP result in the probe state", () => {
     expect(restartVersions(state)).toEqual({ mcp: { state: "not-checked" } });
     expect(restartVersions({ codex: { installed: true } })).toEqual({});
     expect(restartMcp(state)).toEqual({ codex: { installed: true, version: { state: "unknown" } } });
+  });
+});
+
+describe("the skills result in the probe state", () => {
+  const ALL: ProbeState = { codex: { installed: true }, mcp: { state: "not-checked" }, skills: { state: "not-checked" } };
+
+  it("is recorded as it arrives, next to the providers and the MCP result", () => {
+    expect(applyUpdate({ codex: { installed: true }, mcp: { state: "not-checked" } }, { skills: { state: "not-checked" } })).toEqual(ALL);
+  });
+
+  it("failSkills turns an area that is still checking into unreadable, and keeps a result and everything else", () => {
+    expect(failSkills({ codex: { installed: true } })).toEqual({ codex: { installed: true }, skills: SKILLS_UNREADABLE });
+    expect(failSkills(ALL)).toBe(ALL);
+  });
+
+  it("every restart and every failure leaves the skills result and the other blocks alone, and resets only its own part", () => {
+    expect(restartSkills(ALL)).toEqual({ codex: { installed: true }, mcp: { state: "not-checked" } });
+    expect(restartMcp(ALL)).toEqual({ codex: { installed: true }, skills: { state: "not-checked" } });
+    expect(restartVersions(ALL)).toEqual({ mcp: { state: "not-checked" }, skills: { state: "not-checked" } });
+    expect(failVersions({ ...ALL, "claude-code": { version: { state: "none" } }, codex: { version: { state: "none" } }, opencode: { version: { state: "none" } } }).skills).toEqual({ state: "not-checked" });
+    expect(failMcp(ALL)).toBe(ALL);
   });
 });
 

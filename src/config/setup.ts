@@ -3,8 +3,8 @@ import { providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
 import { providerStatus } from "../providers/status.js";
 
-/** What Mirante may do besides starting a CLI to show its version: the features of the Setup screen. A skills feature comes with the skills slice. */
-export const FEATURES = ["sync", "mcp"] as const;
+/** What Mirante may do besides starting a CLI to show its version: the features of the Setup screen. A saved setup that lacks a feature reads as having it unchecked. */
+export const FEATURES = ["sync", "mcp", "skills"] as const;
 export type Feature = (typeof FEATURES)[number];
 
 const unique = <T>(items: readonly T[]): boolean => new Set(items).size === items.length;
@@ -33,7 +33,7 @@ export function defaultSetup(): Setup {
   return { saved: false, clis: [], features: [] };
 }
 
-/** What a program can be asked to do: list sessions (`sync`), have its MCP config read (`mcp`), or be started once with `--version` (`version`). */
+/** What a program can be asked to do: list sessions (`sync`), have its MCP config read (`mcp`), have its skill folders listed (`skills`), or be started once with `--version` (`version`). */
 export type Action = Feature | "version";
 
 /**

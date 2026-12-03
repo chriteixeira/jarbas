@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { ENTER, ESCAPE, KITTY, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
-import { areaLine, drawHome, drawSessions, here, listLive, onHome, onMcp, selectedRow } from "../../test/home-app-fixtures.js";
+import { areaLine, drawHome, drawSessions, here, listLive, onHome, onMcp, onSkills, selectedRow } from "../../test/home-app-fixtures.js";
 const TWO = (): ReturnType<typeof here>[] => [here("Alpha"), here("Beta")];
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
@@ -67,5 +67,29 @@ describe("App Home, a key in the same tick as a screen switch", () => {
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
     await view.homeLive();
     expect(view.running()).toBe(true);
+  });
+
+  it("does not reach the Skills area after a digit on Home: a `q` right behind it does not quit", async () => {
+    const view = drawHome();
+    await view.homeLive();
+    view.stdin.write("3");
+    view.stdin.write("q");
+    await vi.waitFor(() => { expect(onSkills(view)).toBe(true); });
+    await view.skillsLive(); // The area takes keys.
+    expect(view.running()).toBe(true);
+    expect(view.skills.probe).toHaveBeenCalledOnce();
+  });
+
+  it("does not reach the Skills area, nor Home, after Escape in the area: a `q` right behind it does not quit, and a digit does not open another area", async () => {
+    const view = drawHome();
+    await view.homeLive();
+    await press(view.stdin, "3");
+    await vi.waitFor(() => { expect(onSkills(view)).toBe(true); });
+    await view.skillsLive();
+    for (const key of [KITTY.escape, "q", "2"]) view.stdin.write(key); // The kitty form: a lone legacy Escape is held back by Ink for 20 ms.
+    await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
+    await view.homeLive();
+    expect(view.running()).toBe(true);
+    expect(view.mcp.probe).not.toHaveBeenCalled();
   });
 });

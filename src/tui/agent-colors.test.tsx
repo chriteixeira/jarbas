@@ -6,6 +6,7 @@ vi.hoisted(() => { process.env.FORCE_COLOR = "3"; });
 
 import { cleanup, render } from "ink-testing-library";
 import type { McpView } from "../inventory/mcp-view.js";
+import type { SkillsView } from "../inventory/skills-view.js";
 import type { InventoryRow } from "../inventory/rows.js";
 import { entry, press } from "../../test/tui-fixtures.js";
 import { DetailsContent } from "./details-box.js";
@@ -13,6 +14,7 @@ import { HomeScreen } from "./home-screen.js";
 import { McpScreen } from "./mcp-screen.js";
 import { SessionList } from "./session-list.js";
 import { SetupScreen } from "./setup-screen.js";
+import { SkillsScreen } from "./skills-screen.js";
 import { SLOPE_LEFT, SLOPE_RIGHT } from "./terminal-art.js";
 import type { SessionListProps } from "./session-list.js";
 import { cellWidth } from "./text.js";
@@ -172,6 +174,30 @@ describe("agent colours on screen", () => {
       expect(coloured(lineWith(out, "no config file"), START.codex)).toBe("Codex");
       expect(lineWith(out, "+2 more")).not.toMatch(COLOUR_START);
       expect(lineWith(out, "Server")).not.toMatch(COLOUR_START); // The header keeps its own style.
+    });
+  });
+
+  describe("the Skills screen", () => {
+    const view: SkillsView = {
+      rows: [
+        { name: "first", agents: [{ provider: "claude-code", sources: ["own"] }] },
+        { name: "both", agents: [{ provider: "claude-code", sources: ["own"] }, { provider: "codex", sources: ["own"] }] },
+      ],
+      states: [{ kind: "state", provider: "codex", text: "unreadable" }],
+    };
+    const frame = (): string => render(<SkillsScreen view={view} height={16} width={80} onClose={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "";
+
+    it("colours the CLIs of an unselected row in their agent colours with the separator plain, draws the selected row inverted with no agent colour, and keeps the header and the sources uncoloured", () => {
+      const out = frame();
+      const both = lineWith(out, "both");
+      expect(coloured(both, START.claude)).toBe("Claude");
+      expect(coloured(both, START.codex)).toBe("Codex");
+      expect(both).not.toMatch(/\u001B\[38;2;(?!217;119;87|16;163;127)/);
+      const selected = lineWith(out, "first");
+      expect(selected).toContain(INVERSE);
+      expect(selected).not.toMatch(COLOUR_START);
+      expect(coloured(lineWith(out, "Codex: unreadable"), START.codex)).toBe("Codex");
+      expect(lineWith(out, "Skill ")).not.toMatch(COLOUR_START);
     });
   });
 

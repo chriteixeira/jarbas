@@ -2,6 +2,8 @@ import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 import { MCP_UNREADABLE } from "./mcp-read.js";
 import type { McpResult } from "./mcp-read.js";
 import { INVENTORY_PROVIDERS } from "./probe.js";
+import { SKILLS_UNREADABLE } from "./skills-read.js";
+import type { SkillsResult } from "./skills-read.js";
 import type { ProbeUpdate, VersionResult } from "./probe.js";
 
 /** What the probe has reported for one provider so far. A field that is not set yet is still being checked. */
@@ -9,8 +11,10 @@ export interface ProviderProbe {
   installed?: boolean;
   version?: VersionResult;
 }
-/** The providers' results, and `mcp`: what the MCP config files came to (not set yet means the block is still being checked). */
-export type ProbeState = Readonly<Partial<Record<Provider, ProviderProbe>> & { mcp?: McpResult }>;
+/** The providers' results, `mcp`: what the MCP config files came to, and `skills`: what the skill folders came to (not set yet means the block is still being checked). */
+export type ProbeState = Readonly<Partial<Record<Provider, ProviderProbe>> & { mcp?: McpResult; skills?: SkillsResult }>;
+
+type MutableState = Partial<Record<Provider, ProviderProbe>> & { mcp?: McpResult; skills?: SkillsResult };
 
 /** One row of the CLI table on Home, as plain text and numbers. */
 export interface InventoryRow {
@@ -30,6 +34,7 @@ export const NO_PROBE: ProbeState = {};
 /** The state after one update. */
 export function applyUpdate(state: ProbeState, update: ProbeUpdate): ProbeState {
   if ("mcp" in update) return { ...state, mcp: update.mcp };
+  if ("skills" in update) return { ...state, skills: update.skills };
   const before = state[update.provider] ?? {};
   const after = "installed" in update ? { ...before, installed: update.installed } : { ...before, version: update.version };
   return { ...state, [update.provider]: after };
@@ -42,7 +47,7 @@ export function applyUpdate(state: ProbeState, update: ProbeUpdate): ProbeState 
  */
 export function failVersions(state: ProbeState): ProbeState {
   if (INVENTORY_PROVIDERS.every((provider) => state[provider]?.version !== undefined)) return state;
-  const next: Partial<Record<Provider, ProviderProbe>> & { mcp?: McpResult } = { ...state };
+  const next: MutableState = { ...state };
   for (const provider of INVENTORY_PROVIDERS) {
     const probe = state[provider] ?? {};
     if (probe.version === undefined) next[provider] = { ...probe, version: { state: "unknown" } };
@@ -55,19 +60,34 @@ export function failMcp(state: ProbeState): ProbeState {
   return state.mcp === undefined ? { ...state, mcp: MCP_UNREADABLE } : state;
 }
 
-/** The state when the version checks start again: every provider is `checking`, and the MCP result is left alone. */
-export function restartVersions(state: ProbeState): ProbeState {
-  return state.mcp === undefined ? NO_PROBE : { mcp: state.mcp };
+/** The state without one block's result, so that block is `checking` again. */
+function without(state: ProbeState, block: "mcp" | "skills"): ProbeState {
+  const next: MutableState = { ...state };
+  delete next[block];
+  return next;
 }
 
-/** The state when the MCP read starts again: the block is `checking`, and the providers are left alone. */
-export function restartMcp(state: ProbeState): ProbeState {
-  const next: Partial<Record<Provider, ProviderProbe>> = {};
-  for (const provider of INVENTORY_PROVIDERS) {
-    const probe = state[provider];
-    if (probe !== undefined) next[provider] = probe;
-  }
+/** The state when the Skills listing itself failed: an area that is still being checked becomes `unreadable`. */
+export function failSkills(state: ProbeState): ProbeState {
+  return state.skills === undefined ? { ...state, skills: SKILLS_UNREADABLE } : state;
+}
+
+/** The state when the version checks start again: every provider is `checking`, and the MCP and skills results are left alone. */
+export function restartVersions(state: ProbeState): ProbeState {
+  const next: MutableState = {};
+  if (state.mcp !== undefined) next.mcp = state.mcp;
+  if (state.skills !== undefined) next.skills = state.skills;
   return next;
+}
+
+/** The state when the MCP read starts again: the block is `checking`, and the providers and the skills result are left alone. */
+export function restartMcp(state: ProbeState): ProbeState {
+  return without(state, "mcp");
+}
+
+/** The state when the Skills listing starts again: the area is `checking`, and the providers and the MCP result are left alone. */
+export function restartSkills(state: ProbeState): ProbeState {
+  return without(state, "skills");
 }
 
 function installedText(probe: ProviderProbe): string {

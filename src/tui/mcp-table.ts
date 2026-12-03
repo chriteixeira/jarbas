@@ -33,10 +33,10 @@ export interface Piece {
   dim?: boolean;
 }
 
-const plain = (text: string): Piece => ({ text });
+export const plain = (text: string): Piece => ({ text });
 
 /** `pieces` cut to `width` cells, ending in an ellipsis when something was cut, like `fit`. The cut piece keeps its style. */
-function cutPieces(pieces: readonly Piece[], width: number): Piece[] {
+export function cutPieces(pieces: readonly Piece[], width: number): Piece[] {
   if (width <= 0) return [];
   if (pieces.reduce((total, piece) => total + cellWidth(piece.text), 0) <= width) return [...pieces];
   const kept: Piece[] = [];
@@ -58,7 +58,7 @@ function cutPieces(pieces: readonly Piece[], width: number): Piece[] {
 }
 
 /** The pieces without the spaces at the end of the last one: a line never ends in padding. */
-function trimEnd(pieces: Piece[]): Piece[] {
+export function trimEnd(pieces: Piece[]): Piece[] {
   const out = [...pieces];
   while (out.length > 0) {
     const last = out[out.length - 1];

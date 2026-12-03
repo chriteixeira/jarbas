@@ -12,6 +12,7 @@ import type { SessionLister } from "../providers/types.js";
 import type { ProbeUpdate } from "../inventory/probe.js";
 import type { VersionSpawn } from "../inventory/check.js";
 import type { FileRead, ReadConfigFile } from "../inventory/config-file.js";
+import type { SkillFiles } from "../inventory/skills-read.js";
 import { scriptedOpencode } from "../../test/fake-opencode.js";
 import type { TuiProps } from "../tui/app.js";
 import type { TuiResult } from "../tui/result.js";
@@ -722,5 +723,77 @@ describe("mirante tui, MCP servers read", () => {
     await harness.run(["config", "feature", "mcp", "off"]);
     expect(await run()).toEqual({ mcp: { state: "not-checked" } });
     expect(read).toHaveBeenCalledTimes(opened);
+  });
+});
+
+describe("mirante tui, Skills listing", () => {
+  /** The fake folders: Claude Code's and Codex's moved by their variables, and `~/.agents/skills` in the harness's fake home. */
+  const folders = (): Record<string, "dir" | "file"> => {
+    const agents = path.join(harness.home, ".agents", "skills");
+    return {
+      "/fake/claude-dir/skills": "dir", "/fake/claude-dir/skills/review": "dir", "/fake/claude-dir/skills/review/SKILL.md": "file",
+      [agents]: "dir", [`${agents}/lint`]: "dir", [`${agents}/lint/SKILL.md`]: "file",
+      "/fake/codex-dir/skills": "dir", "/fake/codex-dir/skills/.system": "dir", "/fake/codex-dir/skills/.system/imagegen": "dir", "/fake/codex-dir/skills/.system/imagegen/SKILL.md": "file",
+    };
+  };
+
+  /** Opens the screen with a fake file access over `folders()` and runs its skills listing once: what it was asked to list, and the update it reported. */
+  async function inventory() {
+    const listed: string[] = [];
+    const tree = folders();
+    const skillFiles: SkillFiles = {
+      async list(dir) {
+        listed.push(dir);
+        if (tree[dir] !== "dir") return { state: "missing" };
+        return { state: "names", names: Object.keys(tree).filter((key) => key.startsWith(`${dir}/`) && !key.slice(dir.length + 1).includes("/")).map((key) => key.slice(dir.length + 1)) };
+      },
+      async kind(target) { return tree[target] ?? "missing"; },
+    };
+    const screen = await openTui({ skillFiles, env: { CLAUDE_CONFIG_DIR: "/fake/claude-dir", CODEX_HOME: "/fake/codex-dir" }, listers: [] });
+    const run = async (): Promise<ProbeUpdate | undefined> => {
+      const updates: ProbeUpdate[] = [];
+      await screen.skills((update) => { updates.push(update); }, new AbortController().signal);
+      return updates.find((update) => "skills" in update);
+    };
+    return { run, screen, listed };
+  }
+
+  const ALL = ["claude-code", "codex", "opencode"] as const;
+
+  it("lists nothing and reports `not-checked` while no CLI is allowed: before any save, with only the CLIs checked, and with only the feature checked", async () => {
+    const { run, listed } = await inventory();
+    expect(await run()).toEqual({ skills: { state: "not-checked" } });
+    await harness.enable([...ALL], ["sync", "mcp"]);
+    expect(await run()).toEqual({ skills: { state: "not-checked" } });
+    for (const cli of ALL) await harness.run(["config", "cli", cli, "off"]);
+    await harness.run(["config", "feature", "skills", "on"]);
+    expect(await run()).toEqual({ skills: { state: "not-checked" } });
+    expect(listed).toEqual([]);
+  });
+
+  it("lists only the folders of a CLI that is checked together with Read skills, reports the CLI that is not as off, and keeps nothing but names and sources", async () => {
+    await harness.enable(["codex"], ["skills"]);
+    const { run, listed } = await inventory();
+    expect(await run()).toEqual({ skills: { state: "read", claude: { state: "off" }, codex: { state: "read", unreadable: false, skills: [
+      { provider: "codex", name: "lint", source: "own" }, { provider: "codex", name: "imagegen", source: "built-in" },
+    ] } } });
+    expect(new Set(listed)).toEqual(new Set([path.join(harness.home, ".agents", "skills"), "/fake/codex-dir/skills", "/fake/codex-dir/skills/.system"]));
+  });
+
+  it("reads the setup again every time the area opens, so an uncheck made since the start is honoured", async () => {
+    await harness.enable(["claude-code", "codex"], ["skills"]);
+    const { run, listed } = await inventory();
+    expect(await run()).toMatchObject({ skills: { state: "read", claude: { state: "read" } } });
+    const before = listed.length;
+    await harness.run(["config", "feature", "skills", "off"]);
+    expect(await run()).toEqual({ skills: { state: "not-checked" } });
+    expect(listed).toHaveLength(before);
+  });
+
+  it("is not started by the version checks, and the version checks list no folder", async () => {
+    await harness.enable([...ALL], ["sync", "mcp", "skills"]);
+    const { screen, listed } = await inventory();
+    await screen.versions(() => undefined, new AbortController().signal);
+    expect(listed).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 import { afterEach, expect, vi } from "vitest";
 import { readConfigFile } from "../src/inventory/config-file.js";
+import { realSkillFiles } from "../src/inventory/skills-files.js";
 import { spawnVersion } from "../src/inventory/spawn.js";
 import { spawnOsascript } from "../src/launch/osascript-spawn.js";
 import { spawnNative } from "../src/launch/spawn.js";
@@ -97,6 +98,19 @@ vi.mock("../src/inventory/config-file.js", () => ({
   }),
 }));
 
+// And for the Skills area: the one module that lists the native CLIs' skill folders (`~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills`) is
+// replaced, so a test that forgets to inject a fake file access fails before any real folder is listed or looked at.
+vi.mock("../src/inventory/skills-files.js", () => ({
+  realSkillFiles: {
+    list: vi.fn(() => {
+      throw new Error("Tests must inject a fake skill file access: a real skill folder is never listed.");
+    }),
+    kind: vi.fn(() => {
+      throw new Error("Tests must inject a fake skill file access: a real skill path is never looked at.");
+    }),
+  },
+}));
+
 // `vi.waitFor` gives up after 1 second unless told otherwise. A screen with several renders can need longer on a busy or slow
 // machine (CI), and a wait that times out there is a flaky failure, not a finding. A call that passes its own timeout keeps it.
 // It stays below the 5 second test limit, so a wait that really fails reports its own error and not the test timeout.
@@ -112,4 +126,6 @@ afterEach(() => {
   expect(vi.mocked(spawnOsascript), "a test reached the real osascript spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnVersion), "a test reached the real version spawn").not.toHaveBeenCalled();
   expect(vi.mocked(readConfigFile), "a test reached the real config file read").not.toHaveBeenCalled();
+  expect(vi.mocked(realSkillFiles.list), "a test reached the real skill folder listing").not.toHaveBeenCalled();
+  expect(vi.mocked(realSkillFiles.kind), "a test reached the real skill path check").not.toHaveBeenCalled();
 });

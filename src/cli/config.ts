@@ -86,7 +86,7 @@ export function registerConfig(program: Command, context: CliContext): void {
       if (opts.purge) await purge(context, command, [name]);
     }));
 
-  config.command("feature").description("Check (on) or uncheck (off) a feature in the setup: sync (Sync sessions) or mcp (Read MCP servers). The first such command saves the setup with only what it names.")
+  config.command("feature").description("Check (on) or uncheck (off) a feature in the setup: sync (Sync sessions), mcp (Read MCP servers), or skills (Read skills). The first such command saves the setup with only what it names.")
     .addArgument(new Argument("<name>").choices(FEATURES))
     .addArgument(new Argument("<state>").choices(["on", "off"]))
     .action(context.action(async (name: Feature, state: "on" | "off", _opts: unknown, command: Command) => {

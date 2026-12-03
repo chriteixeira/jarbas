@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HINT_DROP_ORDER, fitHints, hintItems, hintText, homeHintItems, mcpHintItems, setupHintItems } from "./hints.js";
+import { HINT_DROP_ORDER, fitHints, hintItems, hintText, homeHintItems, mcpHintItems, setupHintItems, skillsHintItems } from "./hints.js";
 import type { HintState } from "./hints.js";
 import { cellWidth } from "./text.js";
 
@@ -96,7 +96,7 @@ describe("homeHintItems", () => {
   });
 
   it("uses each key once, because the line is keyed by it, and only keys that have a drop rank", () => {
-    for (const items of [homeHintItems(true), homeHintItems(false), mcpHintItems(), setupHintItems(true, true), setupHintItems(true, false), setupHintItems(false, false)]) {
+    for (const items of [homeHintItems(true), homeHintItems(false), mcpHintItems(), skillsHintItems(true), skillsHintItems(false), setupHintItems(true, true), setupHintItems(true, false), setupHintItems(false, false)]) {
       const keys = items.map((item) => item.keys);
       expect(new Set(keys).size).toBe(keys.length);
       for (const key of keys) expect(HINT_DROP_ORDER).toContain(key);
@@ -128,6 +128,14 @@ describe("mcpHintItems", () => {
     expect(cellWidth(hintText(mcpHintItems()))).toBe(18);
     expect(hintText(fitHints(mcpHintItems(), 18))).toBe(" esc home · q quit");
     expect(hintText(fitHints(mcpHintItems(), 17))).toBe(" q quit");
+  });
+});
+
+describe("skillsHintItems", () => {
+  it("lists move, ? details, esc home, and q quit while there is a skill to select, and only the way home and quit when there is none", () => {
+    expect(hintText(skillsHintItems(true))).toBe(" ↑↓ jk move · ? details · esc home · q quit");
+    expect(hintText(skillsHintItems(false))).toBe(" esc home · q quit");
+    expect(cellWidth(hintText(skillsHintItems(true)))).toBeLessThanOrEqual(80);
   });
 });
 

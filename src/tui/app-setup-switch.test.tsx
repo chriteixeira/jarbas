@@ -9,11 +9,11 @@ afterEach(() => { cleanup(); cleanupUntilExit(); });
 describe("App, a key in the same tick as a switch to or from the Setup screen", () => {
   const SAVED = { setup: { clis: ["codex" as const], features: ["sync" as const] } };
 
-  it("does not reach Home, nor the list, after the digit 3 on Home: an Enter right behind it opens no session and saves nothing", async () => {
+  it("does not reach Home, nor the list, after the digit 4 on Home: an Enter right behind it opens no session and saves nothing", async () => {
     const saveSetup = vi.fn(async () => undefined);
     const view = drawHome({ ...SAVED, saveSetup }, TWO());
     await view.homeLive();
-    view.stdin.write("3");
+    view.stdin.write("4");
     view.stdin.write(ENTER);
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });
     await setupLive(view); // The screen takes keys: the Enter before it was dropped.
@@ -26,7 +26,7 @@ describe("App, a key in the same tick as a switch to or from the Setup screen", 
     const saveSetup = vi.fn(async () => undefined);
     const view = drawHome({ ...SAVED, saveSetup }, TWO());
     await view.homeLive();
-    await press(view.stdin, "3");
+    await press(view.stdin, "4");
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });
     await setupLive(view);
     for (const key of [KITTY.escape, ENTER]) view.stdin.write(key); // The kitty form: a lone legacy Escape is held back by Ink for 20 ms.
@@ -42,7 +42,7 @@ describe("App, a key in the same tick as a switch to or from the Setup screen", 
     const saveSetup = vi.fn(async () => undefined);
     const view = drawHome({ ...SAVED, saveSetup }, TWO());
     await view.homeLive();
-    await press(view.stdin, "3");
+    await press(view.stdin, "4");
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });
     await setupLive(view);
     for (const key of [ENTER, ENTER, "1"]) view.stdin.write(key);
@@ -82,12 +82,12 @@ describe("App, a key in the same tick as a switch to or from the Setup screen", 
     const saveSetup = vi.fn(async () => undefined);
     const view = drawHome({ ...SAVED, saveSetup }, TWO());
     await view.homeLive();
-    await press(view.stdin, "3");
+    await press(view.stdin, "4");
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });
-    await setupLive(view); // The focus is on Read MCP servers, the last option.
+    await setupLive(view); // The focus is on Read skills, the last option.
     for (const key of ["?", KITTY.escape, "k"]) view.stdin.write(key); // The kitty Escape: a lone legacy one is held back by Ink for 20 ms.
     // Only Settings with its details closed can move the focus up: with the details open `k` scrolls them, and had the Escape left the screen there would be no focus at all.
-    await vi.waitFor(() => { expect(view.lines().find((line) => line.startsWith(" > "))).toContain("Sync sessions"); });
+    await vi.waitFor(() => { expect(view.lines().find((line) => line.startsWith(" > "))).toContain("Read MCP servers"); });
     expect(onSetup(view)).toBe(true);
     expect(onHome(view)).toBe(false);
     expect(saveSetup).not.toHaveBeenCalled();

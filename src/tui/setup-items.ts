@@ -10,9 +10,10 @@ export type SetupItem =
   | { kind: "feature"; feature: Feature; label: string; texts: ItemTexts };
 
 /**
- * The welcome block of the first start: the title line, then (after a blank line) three lines about what Mirante keeps. Each claim is true to the code:
- * the catalog keeps session metadata only (ID, project path, title, times, branch, file size), the MCP reader returns only names and types and nothing
- * of it is stored, and the titles come from the CLIs (they can reflect what was discussed), so the text says so instead of claiming no conversation text.
+ * The welcome block of the first start: the title line, then three lines about what Mirante keeps. Each claim is true to the code: the catalog keeps
+ * session metadata only (ID, project path, title, times, branch, file size), the MCP reader returns only names, types, and the Codex disabled flag and
+ * the skills reader only folder names and sources (nothing of either is stored, and no skill file is opened), and the titles come from the CLIs (they
+ * can reflect what was discussed), so the text says so instead of claiming no conversation text.
  */
 export function welcomeLines(): readonly string[] {
   return [SETUP_TEXTS.welcomeTitle, SETUP_TEXTS.welcomeChoose, SETUP_TEXTS.welcomeKeeps, SETUP_TEXTS.welcomeNever];
@@ -24,7 +25,7 @@ export const SETUP_TEXTS = {
   titleSettings: "Settings",
   welcomeTitle: "Welcome to Mirante.",
   welcomeChoose: "Before you start, choose what Mirante may read.",
-  welcomeKeeps: "It keeps only session metadata, and only shows MCP server names and types.",
+  welcomeKeeps: "It keeps only session metadata, and shows MCP and skill names, never contents.",
   welcomeNever: "It never copies conversations, secrets, or tokens. Titles come from each CLI.",
   clis: "CLIs",
   features: "Features",
@@ -103,7 +104,7 @@ const CLI_TEXTS: Record<Provider, ItemTexts> = {
   },
 };
 
-const FEATURE_LABELS: Record<Feature, string> = { sync: "Sync sessions", mcp: "Read MCP servers" };
+const FEATURE_LABELS: Record<Feature, string> = { sync: "Sync sessions", mcp: "Read MCP servers", skills: "Read skills" };
 
 const FEATURE_TEXTS: Record<Feature, ItemTexts> = {
   sync: {
@@ -133,6 +134,23 @@ const FEATURE_TEXTS: Record<Feature, ItemTexts> = {
       "",
       "It takes only server names and types. It never shows or stores commands,",
       "URLs, or secrets, and never changes those files.",
+    ],
+  },
+  skills: {
+    short: "Lists the names of your skill folders. It opens no skill file.",
+    details: [
+      "Shows the skills of Claude Code and Codex on the Skills screen. Mirante",
+      "lists skill folders each time that screen opens, and only for a CLI that is",
+      "checked.",
+      "",
+      "Claude Code: ~/.claude/skills, and ~/.claude/skills/synced for the skills",
+      "that claude.ai syncs. CLAUDE_CONFIG_DIR moves them.",
+      "",
+      "Codex: ~/.agents/skills, ~/.codex/skills, and ~/.codex/skills/.system for",
+      "the bundled ones. CODEX_HOME moves the last two.",
+      "",
+      "It only lists folders and checks that a SKILL.md is there. It never opens a",
+      "skill file, so it shows no description, and it never changes anything.",
     ],
   },
 };

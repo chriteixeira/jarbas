@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Provider } from "../catalog/catalog.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { INVENTORY_PROVIDERS, MCP_READ_TIMEOUT_MS, createMcpProbe, createVersionProbe } from "./probe.js";
-import type { McpDeps, ProbeUpdate, VersionDeps } from "./probe.js";
+import { INVENTORY_PROVIDERS, MCP_READ_TIMEOUT_MS, createMcpProbe, createSkillsProbe, createVersionProbe } from "./probe.js";
+import type { McpDeps, ProbeUpdate, SkillsDeps, VersionDeps } from "./probe.js";
 import type { McpRead } from "./mcp-read.js";
+import type { SkillsRead } from "./skills-read.js";
 
 const PATHS: Record<Provider, string> = {
   "claude-code": "/opt/mirante-test/bin/claude",
@@ -24,6 +25,8 @@ interface Setup {
   detectTimeoutMs?: number;
   mcpAllowed?: () => Promise<ReadonlySet<Provider>>;
   readMcp?: (allowed: ReadonlySet<Provider>) => Promise<McpRead>;
+  skillsAllowed?: () => Promise<ReadonlySet<Provider>>;
+  readSkills?: (allowed: ReadonlySet<Provider>, signal: AbortSignal) => Promise<SkillsRead>;
   readTimeoutMs?: number;
 }
 
@@ -33,7 +36,9 @@ const NEVER = <T,>(): Promise<T> => new Promise<T>(() => undefined);
 const MCP_BOTH: ReadonlySet<Provider> = new Set<Provider>(["claude-code", "codex"]);
 const READ: McpRead = { claude: { state: "servers", servers: [{ provider: "claude-code", name: "docs", type: "http", disabled: false }] }, codex: { state: "no-file" } };
 
-function setup({ detections = {}, allowed = async () => new Set(INVENTORY_PROVIDERS), versions = {}, detectTimeoutMs = 50, mcpAllowed = async () => MCP_BOTH, readMcp = async () => READ, readTimeoutMs }: Setup = {}) {
+const SKILLS_READ: SkillsRead = { claude: { state: "read", skills: [{ provider: "claude-code", name: "pdf", source: "own" }], unreadable: false }, codex: { state: "off" } };
+
+function setup({ detections = {}, allowed = async () => new Set(INVENTORY_PROVIDERS), versions = {}, detectTimeoutMs = 50, mcpAllowed = async () => MCP_BOTH, readMcp = async () => READ, skillsAllowed = async () => MCP_BOTH, readSkills = async () => SKILLS_READ, readTimeoutMs }: Setup = {}) {
   const checkVersion = vi.fn<VersionDeps["checkVersion"]>(async (program) => {
     const provider = INVENTORY_PROVIDERS.find((candidate) => PATHS[candidate] === program);
     return provider ? (versions[provider]?.() ?? "1.2.3") : undefined;
@@ -46,14 +51,19 @@ function setup({ detections = {}, allowed = async () => new Set(INVENTORY_PROVID
     detectTimeoutMs, allowed: allowedSpy, checkVersion, readTimeoutMs,
   };
   const mcpDeps: McpDeps = { allowed: mcpAllowedSpy, readMcp: readMcpSpy, readTimeoutMs };
-  // The provider updates and the MCP updates are kept apart, so the provider tests do not depend on the MCP block.
+  const skillsAllowedSpy = vi.fn(skillsAllowed);
+  const readSkillsSpy = vi.fn(readSkills);
+  const skillsDeps: SkillsDeps = { allowed: skillsAllowedSpy, readSkills: readSkillsSpy, readTimeoutMs };
+  // The provider, MCP, and skills updates are kept apart, so the provider tests do not depend on the other blocks.
   const updates: ProbeUpdate[] = [];
   const mcp: ProbeUpdate[] = [];
-  const collect = (update: ProbeUpdate): void => { ("mcp" in update ? mcp : updates).push(update); };
+  const skills: ProbeUpdate[] = [];
+  const collect = (update: ProbeUpdate): void => { ("mcp" in update ? mcp : "skills" in update ? skills : updates).push(update); };
   const run = (signal: AbortSignal = new AbortController().signal): Promise<void> => createVersionProbe(deps)(collect, signal);
   const runMcp = (signal: AbortSignal = new AbortController().signal): Promise<void> => createMcpProbe(mcpDeps)(collect, signal);
+  const runSkills = (signal: AbortSignal = new AbortController().signal): Promise<void> => createSkillsProbe(skillsDeps)(collect, signal);
   const of = (provider: Provider): ProbeUpdate[] => updates.filter((update) => "provider" in update && update.provider === provider);
-  return { checkVersion, allowedSpy, mcpAllowedSpy, readMcpSpy, deps, updates, mcp, run, runMcp, of, collect };
+  return { checkVersion, allowedSpy, mcpAllowedSpy, readMcpSpy, skillsAllowedSpy, readSkillsSpy, deps, updates, mcp, skills, run, runMcp, runSkills, of, collect };
 }
 
 describe("createVersionProbe", () => {
@@ -210,12 +220,14 @@ describe("createVersionProbe", () => {
     expect(JSON.stringify(updates)).not.toContain("/opt/mirante-test");
   });
 
-  it("reads no MCP config file and asks for no MCP permission: the MCP servers are read only when their area opens", async () => {
-    const { run, mcp, mcpAllowedSpy, readMcpSpy } = setup();
+  it("reads no MCP config file and lists no skill folder, and asks for neither permission: both areas read only when they open", async () => {
+    const { run, mcp, skills, mcpAllowedSpy, readMcpSpy, skillsAllowedSpy, readSkillsSpy } = setup();
     await run();
     expect(mcpAllowedSpy).not.toHaveBeenCalled();
     expect(readMcpSpy).not.toHaveBeenCalled();
-    expect(mcp).toEqual([]);
+    expect(skillsAllowedSpy).not.toHaveBeenCalled();
+    expect(readSkillsSpy).not.toHaveBeenCalled();
+    expect([mcp, skills]).toEqual([[], []]);
   });
 });
 
@@ -321,3 +333,81 @@ describe("createMcpProbe", () => {
   });
 });
 
+
+describe("createSkillsProbe", () => {
+  it("lists the folders of the allowed providers, and reports what they held in one update", async () => {
+    const { runSkills, skills, readSkillsSpy } = setup();
+    await runSkills();
+    expect(readSkillsSpy).toHaveBeenCalledExactlyOnceWith(MCP_BOTH, expect.any(AbortSignal));
+    expect(skills).toEqual([{ skills: { state: "read", ...SKILLS_READ } }]);
+  });
+
+  it.each([
+    ["no CLI is allowed (the feature or every CLI is unchecked)", async (): Promise<ReadonlySet<Provider>> => new Set<Provider>()],
+    ["a config that cannot be read", async (): Promise<ReadonlySet<Provider>> => { throw new Error("Cannot read config /Users/someone/.mirante/config.json"); }],
+  ])("lists nothing, and says `not-checked`, for %s", async (_name, skillsAllowed) => {
+    const { runSkills, skills, readSkillsSpy } = setup({ skillsAllowed });
+    await runSkills();
+    expect(readSkillsSpy).not.toHaveBeenCalled();
+    expect(skills).toEqual([{ skills: { state: "not-checked" } }]);
+  });
+
+  it("asks only its own permission, starts no program, reads no MCP file, and reads the setup again on every run", async () => {
+    const { runSkills, checkVersion, allowedSpy, mcpAllowedSpy, readMcpSpy, skillsAllowedSpy } = setup();
+    await runSkills();
+    await runSkills();
+    expect([checkVersion, allowedSpy, mcpAllowedSpy, readMcpSpy].map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0, 0]);
+    expect(skillsAllowedSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for nothing when it was aborted before it began", async () => {
+    const { runSkills, skills, skillsAllowedSpy, readSkillsSpy } = setup();
+    const controller = new AbortController();
+    controller.abort();
+    await runSkills(controller.signal);
+    expect([skillsAllowedSpy, readSkillsSpy].map((spy) => spy.mock.calls.length)).toEqual([0, 0]);
+    expect(skills).toEqual([]);
+  });
+
+  it("reports both CLIs as unreadable when the listing rejects, with nothing of the failure", async () => {
+    const { runSkills, skills } = setup({ readSkills: async () => { throw new Error("SECRET /Users/someone/.claude/skills"); } });
+    await runSkills();
+    expect(skills).toEqual([{ skills: { state: "read", claude: { state: "read", skills: [], unreadable: true }, codex: { state: "read", skills: [], unreadable: true } } }]);
+    expect(JSON.stringify(skills)).not.toContain("SECRET");
+  });
+
+  it("turns a listing that never ends into `unreadable` after the deadline and stops its walk, then lets the next run start and report", async () => {
+    const signals: AbortSignal[] = [];
+    let stalled = true;
+    const { runSkills, skills } = setup({ readSkills: (_allowed, signal) => { signals.push(signal); return stalled ? NEVER<SkillsRead>() : Promise.resolve(SKILLS_READ); }, readTimeoutMs: 20 });
+    await runSkills(); // Resolves: it is not held by the listing.
+    expect(skills).toEqual([{ skills: { state: "read", claude: { state: "read", skills: [], unreadable: true }, codex: { state: "read", skills: [], unreadable: true } } }]);
+    expect(signals[0]?.aborted).toBe(true);
+    stalled = false;
+    await runSkills();
+    expect(skills.at(-1)).toEqual({ skills: { state: "read", ...SKILLS_READ } });
+    expect(signals[1]?.aborted).toBe(true); // A finished walk is stopped too: nothing runs on after the probe.
+  });
+
+  it("marks only the allowed CLI unreadable when the listing fails or runs out of time: the CLI that was not allowed stays off", async () => {
+    const ONLY_CODEX: ReadonlySet<Provider> = new Set<Provider>(["codex"]);
+    const expected = { skills: { state: "read", claude: { state: "off" }, codex: { state: "read", skills: [], unreadable: true } } };
+    for (const readSkills of [async (): Promise<SkillsRead> => { throw new Error("SECRET"); }, () => NEVER<SkillsRead>()]) {
+      const { runSkills, skills } = setup({ skillsAllowed: async () => ONLY_CODEX, readSkills, readTimeoutMs: 20 });
+      await runSkills();
+      expect(skills).toEqual([expected]);
+    }
+  });
+
+  it("ends at once when it is aborted while the listing is stuck, stops the walk, and reports nothing", async () => {
+    const signals: AbortSignal[] = [];
+    const { runSkills, skills, readSkillsSpy } = setup({ readSkills: (_allowed, signal) => { signals.push(signal); return NEVER<SkillsRead>(); }, readTimeoutMs: 60_000 });
+    const controller = new AbortController();
+    const done = runSkills(controller.signal);
+    await vi.waitFor(() => { expect(readSkillsSpy).toHaveBeenCalledOnce(); });
+    controller.abort();
+    await done; // A step that waited for the 60 second deadline would fail the test by its own time limit.
+    expect(skills).toEqual([]);
+    expect(signals[0]?.aborted).toBe(true);
+  });
+});

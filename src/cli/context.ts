@@ -14,6 +14,7 @@ import type { ResumeCommand } from "../launch/command.js";
 import type { ChildOutcome } from "../launch/spawn.js";
 import type { VersionSpawn } from "../inventory/check.js";
 import type { ReadConfigFile } from "../inventory/config-file.js";
+import type { SkillFiles } from "../inventory/skills-read.js";
 import type { OsascriptSpawn } from "../launch/iterm.js";
 import type { SelfInvocation } from "../launch/self-command.js";
 import type { TmuxSpawn } from "../launch/tmux.js";
@@ -49,6 +50,8 @@ export interface CliDeps extends CatalogDeps {
   versionSpawn?: VersionSpawn;
   /** Reads one of the two config files for the MCP servers screen. Defaults to the real read-only file read; tests inject a fake or a temporary home. */
   readConfigFile?: ReadConfigFile;
+  /** Lists skill folders and checks the type of a path for the Skills area (it can read no file). Defaults to the real read-only listing; tests inject a fake or a temporary home. */
+  skillFiles?: SkillFiles;
   /** The environment: `PATH` for finding tmux, `TMUX` and `TMUX_PANE` for the tmux targets. Defaults to `process.env`; tests inject their own. */
   env?: NodeJS.ProcessEnv;
   /** Starts osascript for the iTerm2 open targets. Defaults to `spawnOsascript`; tests inject a fake. */

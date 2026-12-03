@@ -16,10 +16,11 @@ export function fakeProbe() {
   return { probe, runs, emit: (run: number, update: ProbeUpdate): void => { runs[run]?.(update); } };
 }
 
-/** The app over fakes, on Home: 24 rows, 80 columns. `versions` and `mcp` are the two fake probes the test drives. */
+/** The app over fakes, on Home: 24 rows, 80 columns. `versions`, `mcp`, and `skills` are the three fake probes the test drives. */
 export function drawHome(props: Partial<TuiProps> = {}, items: CatalogEntry[] = []) {
   const versions = fakeProbe();
   const mcp = fakeProbe();
+  const skills = fakeProbe();
   const open = vi.fn<OpenSession>(async () => "opened");
   const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "the test did not expect a check" }));
   const reload = vi.fn(async (): Promise<TuiData> => ({ entries: items, notices: [] }));
@@ -28,7 +29,7 @@ export function drawHome(props: Partial<TuiProps> = {}, items: CatalogEntry[] = 
       {...SAVED_SETUP} entries={items} notices={[]} reload={reload} open={open} prepare={prepare}
       tmux={{ available: false, reason: "not inside tmux" }} openTmux={async () => ""}
       iterm={{ available: false, reason: "not in iTerm2" }} openIterm={async () => ""}
-      versions={versions.probe} mcp={mcp.probe} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }} {...props}
+      versions={versions.probe} mcp={mcp.probe} skills={skills.probe} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }} {...props}
     />
   );
   const view = render(tree);
@@ -44,7 +45,12 @@ export function drawHome(props: Partial<TuiProps> = {}, items: CatalogEntry[] = 
     await vi.waitFor(() => { expect(mcp.runs.length).toBeGreaterThan(0); }); // The run starts when the area opens.
     await liveBy({ frame }, () => { mcp.emit(mcp.runs.length - 1, { mcp: { state: "not-checked" } }); }, /not checked/);
   };
-  return { ...view, tree, versions, mcp, open, prepare, reload, frame, lines, homeLive, mcpLive, running: () => view.stdin.listenerCount("readable") > 0 };
+  /** Proof that the Skills area takes keys, the same way, with a skills update. */
+  const skillsLive = async (): Promise<void> => {
+    await vi.waitFor(() => { expect(skills.runs.length).toBeGreaterThan(0); }); // The run starts when the area opens.
+    await liveBy({ frame }, () => { skills.emit(skills.runs.length - 1, { skills: { state: "not-checked" } }); }, /Skills: not checked/);
+  };
+  return { ...view, tree, versions, mcp, skills, open, prepare, reload, frame, lines, homeLive, mcpLive, skillsLive, running: () => view.stdin.listenerCount("readable") > 0 };
 }
 
 /** `drawHome`, then the real `1` key into the Sessions area, ready for keys. */
@@ -83,6 +89,8 @@ export const here = (title: string, overrides: Partial<CatalogEntry> = {}): Cata
 export const onHome = (view: { frame: () => string }): boolean => /1 Sessions/.test(view.frame());
 /** The MCP servers area is the screen: its framed block is drawn. */
 export const onMcp = (view: { frame: () => string }): boolean => /^╭─ MCP servers/m.test(view.frame());
+/** The Skills area is the screen: its title line is drawn. */
+export const onSkills = (view: { lines: () => string[] }): boolean => view.lines().some((line) => line.trimEnd() === " Skills");
 /** The Home line of an area (`> 1 Sessions`, `  2 MCP servers`), selected or not, or "". */
 export const areaLine = (view: { lines: () => string[] }, label: string): string => view.lines().find((line) => line.includes(label) && /^ [> ] \d /.test(line)) ?? "";
 
@@ -92,5 +100,5 @@ export const onSetup = (view: { lines: () => string[] }): boolean => view.lines(
 export const setupOption = (view: { lines: () => string[] }, label: string): string => view.lines().find((line) => line.includes(label) && /\[[x ]\]/.test(line)) ?? "";
 /** Proof that the Setup screen takes keys: `j` moves the focus down and clamps at the last option, so it is harmless to repeat. */
 export async function setupLive(view: { stdin: { write: (data: string) => void }; lines: () => string[] }): Promise<void> {
-  await pressUntil(view.stdin, "j", () => { expect(view.lines().find((line) => line.startsWith(" > "))).toContain("Read MCP servers"); });
+  await pressUntil(view.stdin, "j", () => { expect(view.lines().find((line) => line.startsWith(" > "))).toContain("Read skills"); });
 }

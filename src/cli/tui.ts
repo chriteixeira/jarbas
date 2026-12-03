@@ -7,7 +7,9 @@ import type { SetupChoice } from "../config/setup.js";
 import { readConfigFile } from "../inventory/config-file.js";
 import { runVersionCheck } from "../inventory/check.js";
 import { MCP_PROVIDERS, readMcpServers } from "../inventory/mcp-read.js";
-import { INVENTORY_PROVIDERS, createMcpProbe, createVersionProbe } from "../inventory/probe.js";
+import { INVENTORY_PROVIDERS, createMcpProbe, createSkillsProbe, createVersionProbe } from "../inventory/probe.js";
+import { realSkillFiles } from "../inventory/skills-files.js";
+import { SKILLS_PROVIDERS, readSkillFolders } from "../inventory/skills-read.js";
 import type { InventoryProbe } from "../inventory/probe.js";
 import { DETECT_TIMEOUT_MS, createOpener, createPreparer, describeOutcome, exitCodeFor, findCli, runGuarded } from "../launch/open.js";
 import type { LauncherDeps } from "../launch/open.js";
@@ -92,6 +94,17 @@ function createMcp(context: CliContext, command: Command, home: string): Invento
   });
 }
 
+/**
+ * The Skills area's folder listing, started every time the area opens and never on Home. The setup, read from the config every time, allows a CLI's
+ * folders when the CLI and Read skills are both checked. A config that cannot be read allows nothing: no folder is listed. Nothing is read from a file.
+ */
+function createSkills(context: CliContext, command: Command, home: string): InventoryProbe {
+  return createSkillsProbe({
+    allowed: async () => new Set(allowedProviders((await context.config(command).read()).setup, "skills", SKILLS_PROVIDERS)),
+    readSkills: (allowed, signal) => readSkillFolders({ home, env: context.env, files: context.deps.skillFiles ?? realSkillFiles, allowed, signal }),
+  });
+}
+
 /** The CLIs found on PATH, for the Setup screen's `(not found)` and its defaults. Nothing is started: this is the lister's `detect()`. */
 async function detectInstalled(context: CliContext): Promise<Set<Provider>> {
   const timeoutMs = context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS;
@@ -151,7 +164,7 @@ export function registerTui(program: Command, context: CliContext): void {
       };
       const result = await (context.deps.runTui ?? runTui)({
         ...initial, setup, installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
-        versions: createVersions(context, command), mcp: createMcp(context, command, home),
+        versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home),
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),
       });

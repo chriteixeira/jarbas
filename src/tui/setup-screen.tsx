@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { Provider } from "../catalog/catalog.js";
 import { FEATURES } from "../config/setup.js";
@@ -142,10 +142,7 @@ export function SetupScreen({ initial, installed, first, height, width, version 
         ? <><ArtHeader version={version} /><Text> </Text></>
         : layout.title && <Text bold wrap="truncate">{HOME_INDENT}{first ? SETUP_TEXTS.titleFirst : SETUP_TEXTS.titleSettings}</Text>}
       {welcomeLines().slice(0, layout.welcome).map((line, index) => (
-        <Fragment key={index}>
-          {index === 1 && <Text> </Text>}
-          <Text bold={index === 0} wrap="truncate">{HOME_INDENT}{line}</Text>
-        </Fragment>
+        <Text key={index} bold={index === 0} wrap="truncate">{HOME_INDENT}{line}</Text>
       ))}
       {layout.gap && <Text> </Text>}
       {layout.headings

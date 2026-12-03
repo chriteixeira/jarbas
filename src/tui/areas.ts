@@ -1,7 +1,7 @@
 import type { ItemTexts } from "./description.js";
 
 /** The ids of the areas Home opens. `settings` is also the screen Mirante starts on, the first time, before anything is saved. */
-export type AreaId = "sessions" | "mcp" | "settings";
+export type AreaId = "sessions" | "mcp" | "skills" | "settings";
 
 /** One area of Home: a screen the user can open, with the number that opens it directly, and its texts for the description bar and the details view. */
 export interface Area {
@@ -12,7 +12,7 @@ export interface Area {
 }
 
 /**
- * The areas, in the order Home lists them. A new area (Skills) is one more item with the next number, plus its screen in
+ * The areas, in the order Home lists them. A new area is one more item with the next number, plus its screen in
  * `App`; Home draws whatever this returns, the way the "Open in" menu draws `openTargets()`. Numbers `1` to `9` are keys, so there are at most nine.
  */
 export const AREAS: readonly Area[] = [
@@ -50,7 +50,25 @@ export const AREAS: readonly Area[] = [
     },
   },
   {
-    id: "settings", label: "Settings", number: 3,
+    id: "skills", label: "Skills", number: 3,
+    texts: {
+      short: "The skills of Claude Code and Codex: folder names, and where each one is.",
+      details: [
+        "The user-level skills of Claude Code and Codex, merged by name, with the",
+        "CLIs that have them and where each one comes from: your own skills folder,",
+        "the skills that claude.ai syncs, or the ones Codex bundles.",
+        "",
+        "Mirante lists skill folders each time this screen opens, only for a CLI",
+        "that is checked in Settings, and only when Read skills is checked. It",
+        "checks that a SKILL.md is there and never opens it, so it shows no",
+        "description. It never changes a skill.",
+        "",
+        "Up, Down, j, and k move. ? explains where the selected skill comes from.",
+      ],
+    },
+  },
+  {
+    id: "settings", label: "Settings", number: 4,
     texts: {
       short: "Choose which CLIs and features Mirante may use.",
       details: [

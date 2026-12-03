@@ -34,13 +34,15 @@ describe("mirante config", () => {
     expect((await setup() as { clis: string[] }).clis).toEqual(["claude-code"]);
   });
 
-  it("checks and unchecks the features sync and mcp, and rejects another name", async () => {
+  it("checks and unchecks the features sync, mcp, and skills, and rejects another name", async () => {
     expect(await harness.run(["config", "feature", "mcp", "on"])).toBe("mcp: on\n");
     await harness.run(["config", "feature", "sync", "on"]);
     expect(await setup()).toEqual({ saved: true, clis: [], features: ["mcp", "sync"], savedAt: NOW });
     await harness.run(["config", "feature", "mcp", "off"]);
     expect((await setup() as { features: string[] }).features).toEqual(["sync"]);
-    await expect(harness.run(["config", "feature", "skills", "on"])).rejects.toThrow("mcp");
+    expect(await harness.run(["config", "feature", "skills", "on"])).toBe("skills: on\n");
+    expect((await setup() as { features: string[] }).features).toEqual(["sync", "skills"]);
+    await expect(harness.run(["config", "feature", "plugins", "on"])).rejects.toThrow("skills");
   });
 
   it("saves a fresh setup with only what the first command names, and counts an off as a save", async () => {

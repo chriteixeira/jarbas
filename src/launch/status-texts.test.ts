@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 import { NOTHING_TO_SYNC, NOT_SET_UP, SYNC_ERROR_TEXTS, statusWarningText } from "../cli/sync.js";
 import { providerSchema } from "../catalog/catalog.js";
 import { MCP_TEXTS } from "../inventory/mcp-view.js";
+import { SKILLS_PROVIDERS } from "../inventory/skills-read.js";
+import type { Skill, SkillSource } from "../inventory/skills-read.js";
+import type { SkillRow } from "../inventory/skills-view.js";
+import { SKILLS_TEXTS, mergeSkills } from "../inventory/skills-view.js";
 import { TUI_HINT } from "../cli/tui.js";
 import { STATUS } from "../tui/app.js";
 import { AREAS } from "../tui/areas.js";
 import { visibleText } from "../tui/code-spans.js";
 import { DETAILS_MAX_WIDTH, TEXT_MAX_WIDTH } from "../tui/description.js";
 import { SETUP_ITEMS, SETUP_TEXTS } from "../tui/setup-items.js";
+import { skillTexts } from "../tui/skills-texts.js";
 import { SYNC_TEXTS } from "../tui/sync-line.js";
 import { agentLabel } from "../tui/row.js";
 import { CLI_NAMES, REFUSALS } from "./command.js";
@@ -66,10 +71,13 @@ const texts: [string, string][] = [
   ...Object.entries(MCP_TEXTS).map(([name, text]): [string, string] => [`MCP_TEXTS.${name}`, text]),
   // The per-CLI lines of the MCP block: the agent label, a colon, and the fixed state.
   ...providerSchema.options.flatMap((provider): [string, string][] => (["noFile", "unreadable", "off"] as const).map((state): [string, string] => [`MCP state line (${provider}, ${state})`, `${agentLabel(provider)}: ${MCP_TEXTS[state]}`])),
+  ...Object.entries(SKILLS_TEXTS).map(([name, text]): [string, string] => [`SKILLS_TEXTS.${name}`, text]),
+  // The per-CLI lines of the Skills area: the agent label, a colon, and the fixed state.
+  ...SKILLS_PROVIDERS.flatMap((provider): [string, string][] => (["unreadable", "off"] as const).map((state): [string, string] => [`Skills state line (${provider}, ${state})`, `${agentLabel(provider)}: ${SKILLS_TEXTS[state]}`])),
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */
-const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SYNC_TEXTS, SETUP_TEXTS };
+const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS };
 
 /** The path of every string and function in a table, such as `OPEN_TEXTS.sessionGone.codex` or `TMUX_TEXTS.opened`. */
 function textPaths(prefix: string, value: unknown): string[] {
@@ -114,14 +122,32 @@ describe("fixed status texts", () => {
   });
 
   describe("the short and details texts of the CLIs, the features, and the areas", () => {
+    /** Every row a Skills area can have: each CLI has none or a set of its own sources (Claude Code own and synced, Codex own and built-in), and at least one has some. */
+    const claudeSets: SkillSource[][] = [[], ["own"], ["synced"], ["own", "synced"]];
+    const codexSets: SkillSource[][] = [[], ["own"], ["built-in"], ["own", "built-in"]];
+    const rowOf = (skills: Skill[]): SkillRow => {
+      const [row] = mergeSkills(skills);
+      if (row === undefined) throw new Error("no row");
+      return row;
+    };
+    const rows = claudeSets.flatMap((own) => codexSets.map((bundled) => ({ own, bundled }))).filter(({ own, bundled }) => own.length + bundled.length > 0).map(({ own, bundled }) => ({
+      name: `skill row claude=${own.join("+") || "-"} codex=${bundled.join("+") || "-"}`,
+      row: rowOf([...own.map((source): Skill => ({ provider: "claude-code", name: "x", source })), ...bundled.map((source): Skill => ({ provider: "codex", name: "x", source }))]),
+    }));
+
     /** Every item with a text: its name, and its short and details lines. */
     const items = [
       ...SETUP_ITEMS.map((item) => ({ name: `${item.kind} ${item.kind === "cli" ? item.provider : item.feature}`, texts: item.texts })),
       ...AREAS.map((area) => ({ name: `area ${area.id}`, texts: area.texts })),
+      ...rows.map(({ name, row }) => ({ name, texts: skillTexts(row) })),
     ];
 
-    it("has a text for every CLI of the catalog, the two features, and every area, in the order the screens draw them", () => {
-      expect(items.map((item) => item.name)).toEqual(["cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "area sessions", "area mcp", "area settings"]);
+    it("has a text for every CLI of the catalog, the three features, every area, and every set of skill sources, in the order the screens draw them", () => {
+      expect(items.map((item) => item.name)).toEqual([
+        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "area sessions", "area mcp", "area skills", "area settings",
+        ...rows.map(({ name }) => name),
+      ]);
+      expect(rows).toHaveLength(15); // Four sets for Claude Code and four for Codex, less the one with neither.
     });
 
     it("gives every item exactly one short line, which is not empty, and a details text that is not empty", () => {
@@ -152,7 +178,10 @@ describe("fixed status texts", () => {
     });
 
     it("never carries a path other than the fixed names of the files Mirante reads or writes, and never a user name", () => {
-      const allowed = new Set(["~/.codex", "~/.claude.json", "~/.codex/config.toml", "~/.mirante/catalog.json", "~/.mirante/config.json"]);
+      const allowed = new Set([
+        "~/.codex", "~/.claude.json", "~/.codex/config.toml", "~/.mirante/catalog.json", "~/.mirante/config.json",
+        "~/.claude/skills", "~/.claude/skills/synced", "~/.agents/skills", "~/.codex/skills", "~/.codex/skills/.system",
+      ]);
       for (const { name, texts } of items) {
         for (const line of [texts.short, ...texts.details].map(visibleText)) {
           for (const found of line.match(/~\/[^\s,;)]*/g) ?? []) expect(allowed.has(found.replace(/[.:]$/, "")), `${name}: ${found}`).toBe(true);
@@ -178,6 +207,9 @@ describe("fixed status texts", () => {
       has(opencode, ["first once with --version", "any `opencode` found on your PATH", "--standalone", "private server", "opens no port", "upgrade its database to", "No prompt is sent and no model is called", "cannot compare it with the first", "ACP, SDK", "child (subagent) sessions", "starts `opencode` once with --version"]);
       const mcp = SETUP_ITEMS.find((item) => item.kind === "feature" && item.feature === "mcp")?.texts;
       has(mcp, ["~/.claude.json", "~/.codex/config.toml", "server names and types", "never shows or stores commands, URLs, or secrets", "never changes those files"]);
+      const skills = SETUP_ITEMS.find((item) => item.kind === "feature" && item.feature === "skills")?.texts;
+      has(skills, ["~/.claude/skills", "~/.claude/skills/synced", "~/.agents/skills", "~/.codex/skills", "~/.codex/skills/.system", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "only lists folders", "SKILL.md", "never opens a skill file", "never changes anything"]);
+      expect(skills?.short).toContain("opens no skill file");
     });
   });
 });
