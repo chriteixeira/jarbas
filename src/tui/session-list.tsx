@@ -19,14 +19,14 @@ import { hasSessionsIn, scopeLabel } from "./scope.js";
 import { scrollTop } from "./window.js";
 
 /** The "Open in" menu while it is open. Its presence turns the list's keys off and shows the menu where the Details box would be. */
-export interface MenuView {
+interface MenuView {
   targets: OpenTarget[];
   onPick: (target: OpenTarget) => void;
   onClose: () => void;
 }
 
 /** The scope the list starts in. The list keeps the current one itself and `s` switches it. */
-export interface ScopeView {
+interface ScopeView {
   /** The scope folder, as a real path. The list shows it, and its sessions, while it is scoped. */
   folder: string;
   /** True to start on the whole machine. */

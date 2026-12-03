@@ -4,10 +4,9 @@ import type { GuardHook } from "../../process/child-guard.js";
 import { ProviderUnavailableError } from "../types.js";
 import { spawnOpencode } from "./spawn.js";
 
-export { DRAIN_MS, GRACE_MS, MAX_OUTPUT_BYTES } from "../../process/run-bounded.js";
-export type { RunResult, SpawnFn } from "../../process/run-bounded.js";
+export { GRACE_MS, MAX_OUTPUT_BYTES } from "../../process/run-bounded.js";
 
-export type OpencodeErrorCode = "E_SPAWN" | "E_VERSION" | "E_EXIT" | "E_TIMEOUT" | "E_PROTOCOL" | "E_ABORTED";
+type OpencodeErrorCode = "E_SPAWN" | "E_VERSION" | "E_EXIT" | "E_TIMEOUT" | "E_PROTOCOL" | "E_ABORTED";
 const MESSAGES: Record<OpencodeErrorCode, string> = {
   E_SPAWN: "opencode could not be started",
   E_VERSION: "opencode is not version 2 or newer",

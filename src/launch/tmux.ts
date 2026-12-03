@@ -4,7 +4,7 @@ import type { ResumeCommand } from "./command.js";
 import { detectWithTimeout } from "./open.js";
 
 /** Where a new tmux pane goes: a window of its own, or a split of the current pane. */
-export type TmuxMode = "window" | "split";
+type TmuxMode = "window" | "split";
 
 /** The two environment values that say Mirante runs inside tmux. Passed in, never read from `process.env` here. */
 export interface TmuxEnv {
@@ -40,7 +40,7 @@ export const TMUX_TEXTS = {
 /** The program name tmux is found under on PATH. */
 export const TMUX_PROGRAM = "tmux";
 /** The name of a new tmux window. */
-export const TMUX_WINDOW_NAME = "mirante";
+const TMUX_WINDOW_NAME = "mirante";
 
 const PANE_ID = /^%\d+$/;
 

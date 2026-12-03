@@ -25,16 +25,13 @@ export interface SetupLayout {
 export const HEADING_LINES = 3;
 
 /** What the first start adds: the welcome block, and the art when the width fits it. Absent for Settings, which has neither. */
-export interface SetupHeader {
+interface SetupHeader {
   width: number;
   version: string;
 }
 
 /** Text lines of the welcome block: the title line, and three lines about what Mirante keeps. */
 export const WELCOME_TEXT_LINES = 4;
-
-/** Lines the art takes more than the plain title line it replaces: its own height, less that line, and a blank line under it. */
-export const ART_EXTRA_LINES = ART_HEIGHT;
 
 /**
  * What fits in `height` lines. As the height grows the parts are added in this order: the key hints, the option lines (all of them), the
@@ -65,6 +62,6 @@ export function setupLayout(height: number, itemCount: number, barRows: number, 
       welcome += 1;
     }
   }
-  const art = welcome === WELCOME_TEXT_LINES && header !== undefined && wholeLines(header.width) >= artLineWidth(header.version) && left >= ART_EXTRA_LINES;
+  const art = welcome === WELCOME_TEXT_LINES && header !== undefined && wholeLines(header.width) >= artLineWidth(header.version) && left >= ART_HEIGHT;
   return { hints, itemRows, headings, title, bar, gap, welcome, art };
 }

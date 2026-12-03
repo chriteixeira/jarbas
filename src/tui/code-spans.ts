@@ -1,7 +1,7 @@
 import { fit } from "./text.js";
 
 /** One run of a fixed text: plain, or `code` (it was written between backticks, and is drawn in the code colour without them). */
-export interface Segment {
+interface Segment {
   text: string;
   code: boolean;
 }

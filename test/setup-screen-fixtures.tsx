@@ -5,7 +5,7 @@ import { SetupScreen } from "../src/tui/setup-screen.js";
 import type { SetupScreenProps } from "../src/tui/setup-screen.js";
 
 export const DEFAULTS = { clis: ["claude-code", "codex"] as Provider[], features: ["sync" as const] };
-export const FOUND = new Set<Provider>(["claude-code", "codex"]);
+const FOUND = new Set<Provider>(["claude-code", "codex"]);
 
 /** The line of an option (it has a checkbox), as `> [x] Codex`. */
 export const opt = (view: { lines: () => string[] }, label: string): string => view.lines().find((line) => line.includes(label) && /\[[x ]\]/.test(line)) ?? "";

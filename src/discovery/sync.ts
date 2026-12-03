@@ -30,12 +30,12 @@ export interface SyncFailure {
   detail: string;
 }
 /** A provider that listed successfully, with the number of sessions that passed mapping (before filters). */
-export interface ProviderListing {
+interface ProviderListing {
   provider: Provider;
   sessions: number;
 }
 /** A provider whose CLI is installed but too old to list. A fixed notice, not a failure: it does not change the exit code. */
-export interface SyncUnsupported {
+interface SyncUnsupported {
   provider: Provider;
   /** The provider module's own fixed text. Safe to print. */
   message: string;

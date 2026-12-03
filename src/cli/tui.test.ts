@@ -575,10 +575,6 @@ describe("mirante tui, scope", () => {
     await expect(run({}, "list", "--path", ".")).rejects.toThrow("unknown option '--path'");
     await expect(run({}, "sync", "--global")).rejects.toThrow("unknown option '--global'");
   });
-
-  it("has no --here option", async () => {
-    await expect(run({ runTui: vi.fn(), isTerminal: () => true }, "tui", "--here")).rejects.toThrow("unknown option '--here'");
-  });
 });
 
 describe("mirante tui, version checks", () => {

@@ -38,7 +38,7 @@ const threadSchema = z.object({
 });
 type Thread = z.infer<typeof threadSchema>;
 
-export interface CodexListerDeps extends Omit<AppServerOptions, "command"> {
+interface CodexListerDeps extends Omit<AppServerOptions, "command"> {
   /** Where `codex` is looked up on PATH (tests). */
   cli?: CliLookup;
 }

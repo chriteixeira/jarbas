@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Box, Text } from "ink";
 import { borderTop } from "./border.js";
 
-export interface PanelProps {
+interface PanelProps {
   title: string;
   /** Text at the right of the top border, such as the position counter. Must be printable. */
   right?: string;

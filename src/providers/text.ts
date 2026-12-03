@@ -1,6 +1,6 @@
 import { nativeSchema } from "../catalog/catalog.js";
 
-export const MAX_NATIVE_TITLE = 200;
+const MAX_NATIVE_TITLE = 200;
 
 // Control sequences are removed whole so no stray "[31m" is left in a title.
 const ANSI_SEQUENCE = /\u001b\[[0-?]*[ -/]*[@-~]/g;

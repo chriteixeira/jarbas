@@ -33,7 +33,7 @@ export const MIN_POPUP_TEXT_ROWS = 3;
 export const FULL_CHROME_ROWS = 3;
 
 /** How the details are shown: as a popup of `rows` rows (borders included) above the hint line, or over the whole screen. `textRows` is how many text lines show. */
-export interface DetailsGeometry {
+interface DetailsGeometry {
   mode: "popup" | "full";
   rows: number;
   textRows: number;
@@ -65,7 +65,7 @@ export function detailsMaxScroll(lineCount: number, geometry: DetailsGeometry): 
 }
 
 /** The part of the details that is visible: the lines to draw (the last one is `+N more` while there is more below), and whether that is so. */
-export interface DetailsWindow {
+interface DetailsWindow {
   lines: string[];
   scroll: number;
   more: boolean;

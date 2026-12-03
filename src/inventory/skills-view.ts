@@ -11,7 +11,7 @@ export const SKILLS_TEXTS = {
 } as const;
 
 /** The order of the source labels in a row: the user's own first, then the synced ones, then the bundled ones. */
-export const SOURCE_ORDER: readonly SkillSource[] = ["own", "synced", "built-in"];
+const SOURCE_ORDER: readonly SkillSource[] = ["own", "synced", "built-in"];
 
 /** The order of the CLIs in a row: the provider order of the CLI table on Home. */
 const AGENT_ORDER: readonly Provider[] = ["claude-code", "codex", "opencode"];
@@ -30,7 +30,7 @@ export interface SkillRow {
 }
 
 /** The Source cell of a row whose CLIs do not have the same sources. */
-export const MIXED_SOURCE = "mixed";
+const MIXED_SOURCE = "mixed";
 
 /** Every source label of the row, once, in `SOURCE_ORDER`. */
 export function rowSources(row: SkillRow): SkillSource[] {

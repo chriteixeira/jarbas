@@ -6,7 +6,7 @@ import type { Piece } from "./mcp-table.js";
 import { GAP, agentLabel } from "./row.js";
 import { cellWidth, fit, printable } from "./text.js";
 
-export const SKILLS_HEADER = { skill: "Skill", clis: "CLIs", source: "Source" } as const;
+const SKILLS_HEADER = { skill: "Skill", clis: "CLIs", source: "Source" } as const;
 
 /** The CLIs column in full: `Claude, Codex`. */
 const CLIS_WIDTH = cellWidth("Claude, Codex");

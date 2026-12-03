@@ -10,21 +10,21 @@ const absolutePath = z.string().min(1)
 
 const filters = { syncMode: z.enum(["auto", "manual"]), include: z.array(absolutePath), exclude: z.array(absolutePath) };
 
-export const discoveryConfigSchema = z.object(filters).strict();
+const discoveryConfigSchema = z.object(filters).strict();
 
-export const configSchema = z.object({
+const configSchema = z.object({
   version: z.literal(3),
   discovery: discoveryConfigSchema,
   setup: setupSchema,
 }).strict();
 
 /**
- * The formats before the setup block (versions 1 and 2) held per-provider consents. There are no users of them, so they are not read
- * or migrated: such a file counts as "not set up", and the first save of the Setup screen replaces it. Only the version is looked at.
+ * Versions 1 and 2 (the formats before the setup block) have no users, so they are not read or migrated: such a file counts
+ * as "not set up", and the first save of the Setup screen replaces it. Only the version is looked at.
  */
 const oldFormatSchema = z.object({ version: z.union([z.literal(1), z.literal(2)]) }).loose();
 
-export type Config = z.infer<typeof configSchema>;
+type Config = z.infer<typeof configSchema>;
 export type DiscoveryConfig = z.infer<typeof discoveryConfigSchema>;
 
 export function defaultConfig(): Config {
@@ -35,7 +35,7 @@ function parseConfig(value: unknown): Config {
   return oldFormatSchema.safeParse(value).success ? defaultConfig() : configSchema.parse(value);
 }
 
-export interface ConfigDeps {
+interface ConfigDeps {
   now?: () => Date;
   /** Directory that a relative config path resolves against (default: process.cwd()). */
   cwd?: string;

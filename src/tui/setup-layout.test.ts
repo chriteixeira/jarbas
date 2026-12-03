@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { artLineWidth } from "./home-lines.js";
-import { ART_EXTRA_LINES, HEADING_LINES, WELCOME_TEXT_LINES, setupLayout } from "./setup-layout.js";
+import { HEADING_LINES, WELCOME_TEXT_LINES, setupLayout } from "./setup-layout.js";
 import type { SetupLayout } from "./setup-layout.js";
+import { ART_HEIGHT } from "./terminal-art.js";
 
 const ITEMS = 6;
 const BAR = 3;
 const VERSION = "0.0.0";
 const FIRST = { width: 80, version: VERSION };
 const used = (layout: SetupLayout): number =>
-  Number(layout.hints) + layout.itemRows + (layout.headings ? HEADING_LINES : 0) + (layout.art ? ART_EXTRA_LINES + 1 : Number(layout.title)) + (layout.bar ? BAR : 0)
+  Number(layout.hints) + layout.itemRows + (layout.headings ? HEADING_LINES : 0) + (layout.art ? ART_HEIGHT + 1 : Number(layout.title)) + (layout.bar ? BAR : 0)
   + Number(layout.gap) + layout.welcome;
 
 describe("setupLayout", () => {

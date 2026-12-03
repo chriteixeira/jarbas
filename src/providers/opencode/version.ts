@@ -11,7 +11,7 @@ const NEW_FORMAT = /^opencode v(\d+)\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]{1,40})?$/;
 /** Version 1.x prints the bare number: `1.19.6`. */
 const OLD_FORMAT = /^(\d+)\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]{1,40})?$/;
 
-export type VersionVerdict = "supported" | "too-old" | "unknown";
+type VersionVerdict = "supported" | "too-old" | "unknown";
 
 /**
  * Reads the output of `opencode --version`. Only the `opencode vX.Y.Z` form with a major of 2 or more is

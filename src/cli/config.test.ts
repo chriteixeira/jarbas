@@ -57,11 +57,6 @@ describe("mirante config", () => {
     expect(await harness.exists(harness.configFile)).toBe(false);
   });
 
-  it("has no consent commands any more", async () => {
-    await expect(harness.run(["config", "consent", "grant"])).rejects.toThrow();
-    await expect(harness.run(["config", "inventory-consent", "grant"])).rejects.toThrow();
-  });
-
   it("reads an old format file as not set up, leaves it alone, and replaces it at the first save", async () => {
     await fs.mkdir(path.dirname(harness.configFile), { recursive: true });
     const old = JSON.stringify({ version: 2, discovery: { syncMode: "manual", include: [], exclude: [], providers: { codex: { consent: "granted", consentAt: NOW } } } });

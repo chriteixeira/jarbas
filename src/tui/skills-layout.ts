@@ -1,7 +1,7 @@
 import { wholeLines } from "./layout.js";
 
 /** What the Skills area has to show: its number of skill rows and of fixed state lines, and the rows the description bar takes (0 for none). */
-export interface SkillsSize {
+interface SkillsSize {
   rows: number;
   states: number;
   barRows: number;

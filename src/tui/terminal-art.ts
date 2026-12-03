@@ -4,7 +4,7 @@ export const SLOPE_LEFT = "#6FA86A";
 export const SLOPE_RIGHT = "#3C7A4C";
 
 /** A run of art text. No colour means the terminal's own. */
-export interface ArtSegment {
+interface ArtSegment {
   text: string;
   color?: string;
 }

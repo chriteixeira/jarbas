@@ -5,7 +5,7 @@ import { DATE_WIDTH, formatDate } from "./date.js";
 import { cellWidth, fit, printable } from "./text.js";
 
 /** The words of one list row, before any padding or colour. Every text field is safe to print. */
-export interface RowParts {
+interface RowParts {
   provider: Provider;
   date: string;
   agent: string;
@@ -136,7 +136,7 @@ export const CODE_COLOR = "cyan";
 /** How the column header is drawn: bold cyan. */
 export const HEADER_STYLE = { bold: true, color: CYAN } as const;
 
-export interface RowStyle {
+interface RowStyle {
   inverse: boolean;
   /** Whether the project is dimmed. Not on the selected row, where dim text would be hard to read. */
   dimProject: boolean;

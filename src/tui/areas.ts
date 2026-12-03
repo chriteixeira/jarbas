@@ -87,6 +87,6 @@ export const AREAS: readonly Area[] = [
 ];
 
 /** The area a typed key opens: a single digit that is an area's number. Anything else (a paste of two digits, `0`, a letter) is none. */
-export function areaForDigit(input: string, areas: readonly Area[] = AREAS): Area | undefined {
-  return /^[1-9]$/.test(input) ? areas.find((area) => area.number === Number(input)) : undefined;
+export function areaForDigit(input: string): Area | undefined {
+  return /^[1-9]$/.test(input) ? AREAS.find((area) => area.number === Number(input)) : undefined;
 }

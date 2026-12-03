@@ -1,5 +1,5 @@
 /** The part of a child process that the guard needs. */
-export interface Killable {
+interface Killable {
   kill(signal?: NodeJS.Signals): boolean;
 }
 

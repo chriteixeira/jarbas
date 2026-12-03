@@ -19,7 +19,7 @@ export const nativeIdSchema = nativeId;
 export const catalogIdSchema = z.uuid();
 /** The catalog's project path rules, shared with discovery. */
 export const projectPathSchema = projectPath;
-export const sourceSchema = z.enum(["manual", "discovered"]);
+const sourceSchema = z.enum(["manual", "discovered"]);
 
 /** Provider-reported fields, refreshed on every sync. Never holds the first prompt or conversation content. */
 export const nativeSchema = z.object({
@@ -106,7 +106,7 @@ export interface AddSession {
   title: string;
   purpose?: string;
 }
-export interface CatalogFilter {
+interface CatalogFilter {
   provider?: Provider;
   projectPath?: string;
   search?: string;

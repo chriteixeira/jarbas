@@ -34,7 +34,7 @@ export interface SkillsScreenProps {
   onQuit: () => void;
 }
 
-export const SKILLS_TITLE = "Skills";
+const SKILLS_TITLE = "Skills";
 /** Lines of the screen that the popup keeps besides the hint line: the column header and the selected row. */
 const POPUP_KEEPS = 2;
 /** The marker of the selected row, so the selection reads without colour. */

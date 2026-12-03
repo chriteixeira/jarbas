@@ -9,7 +9,7 @@ export type McpType = (typeof TYPES)[number] | "unknown";
 export const MCP_NAME_MAX = 40;
 
 /** The providers whose config files are read. */
-export type McpProvider = Extract<Provider, "claude-code" | "codex">;
+type McpProvider = Extract<Provider, "claude-code" | "codex">;
 
 /**
  * One MCP server as the MCP servers screen shows it: the three things the privacy rule allows to leave the parsers.

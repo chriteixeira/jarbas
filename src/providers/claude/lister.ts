@@ -7,10 +7,10 @@ import { cleanText, cleanTitle, isoFromMilliseconds } from "../text.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../types.js";
 
 /** The part of the SDK's listing function that Mirante uses. */
-export type ListSessionsFn = (options?: { includeProgrammatic?: boolean }) => Promise<SDKSessionInfo[]>;
+type ListSessionsFn = (options?: { includeProgrammatic?: boolean }) => Promise<SDKSessionInfo[]>;
 
 /** The part of the SDK's single-session lookup that Mirante uses. Only whether it found something matters. */
-export type GetSessionInfoFn = (sessionId: string, options?: { dir?: string }) => Promise<SDKSessionInfo | undefined>;
+type GetSessionInfoFn = (sessionId: string, options?: { dir?: string }) => Promise<SDKSessionInfo | undefined>;
 
 /**
  * The SDK's `customTitle` is the user's /rename title, or else Claude's own generated title.

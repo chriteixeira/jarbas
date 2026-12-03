@@ -1,7 +1,7 @@
 import { wholeLines } from "./layout.js";
 
 /** What the MCP servers area has to show: its number of lines, and whether they are a table (a column header is then worth a line). */
-export interface McpSize {
+interface McpSize {
   lines: number;
   table: boolean;
 }

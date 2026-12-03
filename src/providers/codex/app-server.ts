@@ -35,7 +35,7 @@ export interface AppServerProcess {
 }
 export type SpawnFn = (command: string, args: string[]) => AppServerProcess;
 
-export type AppServerErrorCode = "E_SPAWN" | "E_EXIT" | "E_TIMEOUT" | "E_SERVER_ERROR" | "E_PROTOCOL" | "E_CLOSED";
+type AppServerErrorCode = "E_SPAWN" | "E_EXIT" | "E_TIMEOUT" | "E_SERVER_ERROR" | "E_PROTOCOL" | "E_CLOSED";
 const MESSAGES: Record<AppServerErrorCode, string> = {
   E_SPAWN: "codex app-server could not be started",
   E_EXIT: "codex app-server exited before it answered",

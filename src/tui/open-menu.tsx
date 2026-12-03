@@ -22,7 +22,7 @@ export interface OpenMenuProps {
   onClose: () => void;
 }
 
-export const MENU_TITLE = "Open in";
+const MENU_TITLE = "Open in";
 
 /** The row of the first target that can be used, or 0. */
 function firstAvailable(targets: OpenTarget[]): number {
@@ -41,7 +41,7 @@ const SHORTCUT_GAP = 2;
  * The shortcut shown at the right of a row, or undefined when the row has none or the text and the
  * shortcut do not both fit with the gap between them. The row text is never cut for it.
  */
-export function shortcutFits(text: string, shortcut: string | undefined, width: number): string | undefined {
+function shortcutFits(text: string, shortcut: string | undefined, width: number): string | undefined {
   if (shortcut === undefined) return undefined;
   return cellWidth(text) + SHORTCUT_GAP + cellWidth(shortcut) <= width ? shortcut : undefined;
 }

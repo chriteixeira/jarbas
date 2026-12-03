@@ -13,10 +13,10 @@ export const MCP_TEXTS = {
 } as const;
 
 /** The type cell of a server that the CLIs do not agree on. */
-export const MIXED_TYPE = "mixed";
+const MIXED_TYPE = "mixed";
 
 /** One CLI that has a server, and whether that CLI has it switched off (only Codex says so). */
-export interface McpAgent {
+interface McpAgent {
   provider: Provider;
   disabled: boolean;
 }

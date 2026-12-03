@@ -22,7 +22,7 @@ export const QUIT_SHORTCUT = "ctrl+enter";
 /** The direct key of a new tab: the first available target of `NEW_TAB_ORDER`. */
 export const NEW_TAB_SHORTCUT = "shift+enter";
 /** Which targets Shift+Enter tries, in order: a tmux window first (Mirante runs inside tmux), else an iTerm2 tab. */
-export const NEW_TAB_ORDER: readonly OpenTargetId[] = ["tmux-window", "iterm-tab"];
+const NEW_TAB_ORDER: readonly OpenTargetId[] = ["tmux-window", "iterm-tab"];
 
 function gated(id: OpenTargetId, label: string, availability: TmuxAvailability | ItermAvailability): OpenTarget {
   return availability.available ? { id, label, available: true } : { id, label, available: false, reasonUnavailable: availability.reason };

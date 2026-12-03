@@ -9,7 +9,7 @@ export interface DetachedProcess {
 }
 
 /** `ok` is exit code 0, `timeout` is a child that had to be killed, `failed` is every other end (a non-zero code, a signal, a start error). */
-export type DetachedOutcome = "ok" | "failed" | "timeout";
+type DetachedOutcome = "ok" | "failed" | "timeout";
 
 /**
  * Supervises a child that Mirante only waits for: the terminal stays with Mirante and the child's streams are

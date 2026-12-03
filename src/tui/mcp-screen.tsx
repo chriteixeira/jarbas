@@ -25,7 +25,7 @@ export interface McpScreenProps {
   onQuit: () => void;
 }
 
-export const MCP_TITLE = "MCP servers";
+const MCP_TITLE = "MCP servers";
 
 /**
  * The MCP servers area: the user-level servers of Claude Code and Codex, name and type only. Read-only. It owns its keys while it is

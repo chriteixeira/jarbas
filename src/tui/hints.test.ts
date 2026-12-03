@@ -19,11 +19,6 @@ describe("hintItems", () => {
     expect(keys(list).indexOf("esc home")).toBe(keys({ ...list, query: "log" }).indexOf("esc clear"));
   });
 
-  it("has no i hint any more", () => {
-    for (const state of [list, { ...list, query: "x" }, { ...list, scoped: false }]) expect(hintItems(state).map((item) => item.keys)).not.toContain("i");
-    expect(HINT_DROP_ORDER).not.toContain("i");
-  });
-
   it("says hide archived while archived sessions are shown", () => {
     expect(hintText(hintItems({ ...list, showArchived: true }))).toContain("a hide archived");
   });

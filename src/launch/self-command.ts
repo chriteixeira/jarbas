@@ -15,7 +15,7 @@ export interface SelfInvocation {
  * parsing rules are not documented, so nothing in it may mean anything to a shell, to a splitter on
  * quotes or backslashes, or to an interpolation: letters, digits, and `/._-`. Words are joined by single spaces.
  */
-export const COMMAND_WORD = /^[A-Za-z0-9/._-]+$/;
+const COMMAND_WORD = /^[A-Za-z0-9/._-]+$/;
 /** What a whole command text always matches. */
 export const COMMAND_TEXT = /^[A-Za-z0-9/._-]+( [A-Za-z0-9/._-]+)*$/;
 

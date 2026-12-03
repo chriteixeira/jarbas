@@ -36,17 +36,17 @@ export interface LaunchRequest {
 }
 
 /** The result of the checks that come before opening: what to run, or the fixed refusal text. */
-export type Prepared = LaunchRequest | { refusal: string };
+type Prepared = LaunchRequest | { refusal: string };
 
 /** Runs every check that can refuse, without handing over the terminal or starting anything. Never throws. */
 export type PrepareOpen = (entry: CatalogEntry) => Promise<Prepared>;
 
 /** The terminal signals that reach the whole process group while the child runs. */
-export const GUARDED_SIGNALS = ["SIGINT", "SIGQUIT"] as const;
-export type GuardedSignal = (typeof GUARDED_SIGNALS)[number];
+const GUARDED_SIGNALS = ["SIGINT", "SIGQUIT"] as const;
+type GuardedSignal = (typeof GUARDED_SIGNALS)[number];
 
 /** The part of `process` used for the signal guard. */
-export interface SignalTarget {
+interface SignalTarget {
   on(event: GuardedSignal, listener: () => void): unknown;
   off(event: GuardedSignal, listener: () => void): unknown;
 }

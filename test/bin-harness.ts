@@ -7,7 +7,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const TSX = path.join(ROOT, "node_modules", ".bin", "tsx");
 const ENTRY = path.join(ROOT, "bin", "mirante.ts");
 
-export interface Run {
+interface Run {
   code: number | null;
   stdout: string;
   stderr: string;

@@ -29,7 +29,7 @@ describe("mirante sync", () => {
     expect(await harness.exists(path.join(harness.home, ".mirante"))).toBe(false);
   });
 
-  it("asks nothing, syncs the checked CLI, prints counts only, and has no --yes", async () => {
+  it("asks nothing, syncs the checked CLI, and prints counts only", async () => {
     await harness.enable(["claude-code"]);
     const { lister, list } = fakeLister([discovered("s1", { nativeTitle: "Secret-looking title" }), discovered("s2", { projectPath: "/tmp/scratch" })]);
     const output = await harness.run(["sync"], { listers: [lister], tempRoots: undefined });
@@ -37,7 +37,6 @@ describe("mirante sync", () => {
     expect(harness.stderr).toBe("");
     expect(list).toHaveBeenCalledOnce();
     expect((await entries()).map((entry) => entry.nativeSessionId)).toEqual(["s1"]);
-    await expect(harness.run(["sync", "--yes"], { listers: [lister] })).rejects.toThrow("unknown option");
   });
 
   it.each([

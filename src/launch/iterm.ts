@@ -3,7 +3,7 @@ import type { NativeRequest } from "./native-payload.js";
 import { openNativeText } from "./self-command.js";
 
 /** Where the new iTerm2 session goes: a tab of the current window, or a window of its own. */
-export type ItermMode = "tab" | "window";
+type ItermMode = "tab" | "window";
 
 /** Where osascript lives on every macOS. Always run by this absolute path, never looked up on PATH. */
 export const OSASCRIPT_PATH = "/usr/bin/osascript";

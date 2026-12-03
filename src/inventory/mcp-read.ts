@@ -28,7 +28,7 @@ export type McpResult = { state: "not-checked" } | ({ state: "read" } & McpRead)
 /** The result for a probe that failed: both files count as unreadable. */
 export const MCP_UNREADABLE: McpResult = { state: "read", claude: { state: "unreadable" }, codex: { state: "unreadable" } };
 
-export interface McpLocations {
+interface McpLocations {
   claude: string;
   codex: string;
 }
@@ -50,7 +50,7 @@ export function mcpLocations(home: string, env: NodeJS.ProcessEnv): McpLocations
   };
 }
 
-export interface McpReadDeps {
+interface McpReadDeps {
   home: string;
   env: NodeJS.ProcessEnv;
   read: ReadConfigFile;

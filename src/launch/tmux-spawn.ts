@@ -3,7 +3,7 @@ import path from "node:path";
 import { runDetached } from "../process/detached.js";
 
 /** After this long tmux is killed and the open counts as failed. */
-export const TMUX_TIMEOUT_MS = 3000;
+const TMUX_TIMEOUT_MS = 3000;
 
 /**
  * The only place that starts `tmux`. It is a separate module so that `test/setup.ts` can replace it,

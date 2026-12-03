@@ -7,7 +7,7 @@ import type { SkillsResult } from "./skills-read.js";
 import type { ProbeUpdate, VersionResult } from "./probe.js";
 
 /** What the probe has reported for one provider so far. A field that is not set yet is still being checked. */
-export interface ProviderProbe {
+interface ProviderProbe {
   installed?: boolean;
   version?: VersionResult;
 }

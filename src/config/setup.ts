@@ -10,8 +10,8 @@ export type Feature = (typeof FEATURES)[number];
 const unique = <T>(items: readonly T[]): boolean => new Set(items).size === items.length;
 
 /**
- * The one block that replaces the per-provider discovery consents and the inventory consent: whether the Setup screen (or a
- * `mirante config cli|feature` command) saved a choice, the CLIs and the features that are checked, and when it was saved.
+ * The one block of choices: whether the Setup screen (or a `mirante config cli|feature` command) saved a choice, the CLIs and the
+ * features that are checked, and when it was saved.
  * Nothing runs until `saved` is true (see `allows`).
  */
 export const setupSchema = z.object({

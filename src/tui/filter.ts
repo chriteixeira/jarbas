@@ -3,7 +3,7 @@ import { compareEntries, displayTitle } from "../catalog/catalog.js";
 import type { CatalogEntry } from "../catalog/catalog.js";
 import { isInScope } from "./scope.js";
 
-export interface ViewOptions {
+interface ViewOptions {
   /** Search text typed by the user. Empty means no search. */
   query: string;
   /** When false, archived sessions are hidden. */

@@ -10,7 +10,7 @@ import { SAVED_SETUP, enterArea, entry, pressUntil } from "./tui-fixtures.js";
 export const FOLDER = "/home/me/project/mirante";
 
 /** A probe that does nothing by itself: the test calls `emit` for the run it wants, as the real checks would. */
-export function fakeProbe() {
+function fakeProbe() {
   const runs: ((update: ProbeUpdate) => void)[] = [];
   const probe = vi.fn<InventoryProbe>(async (onUpdate) => { runs.push(onUpdate); });
   return { probe, runs, emit: (run: number, update: ProbeUpdate): void => { runs[run]?.(update); } };
@@ -79,7 +79,7 @@ export async function listLive(view: { stdin: { write: (data: string) => void };
  * screen's first commit runs that commit's effects first (React flushes pending passive effects before it renders again), so once the update
  * shows, the screen's key subscription is in place.
  */
-export async function liveBy(view: { frame: () => string }, update: () => void, shows: RegExp): Promise<void> {
+async function liveBy(view: { frame: () => string }, update: () => void, shows: RegExp): Promise<void> {
   update();
   await vi.waitFor(() => { expect(shows.test(view.frame())).toBe(true); });
 }

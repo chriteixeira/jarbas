@@ -66,7 +66,7 @@ export interface SkillFiles {
   kind(target: string, follow: boolean): Promise<PathKind>;
 }
 
-export interface SkillsLocations {
+interface SkillsLocations {
   /** `CLAUDE_CONFIG_DIR` when it is an absolute path, else `<home>/.claude`. */
   claude: string;
   /** `CODEX_HOME` when it is an absolute path, else `<home>/.codex`. */
@@ -244,7 +244,7 @@ async function readCodex(files: SkillFiles, signal: AbortSignal, location: Skill
   return { state: "read", skills: unique(found.skills), unreadable: found.unreadable };
 }
 
-export interface SkillsReadDeps {
+interface SkillsReadDeps {
   home: string;
   env: NodeJS.ProcessEnv;
   files: SkillFiles;

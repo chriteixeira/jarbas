@@ -51,17 +51,17 @@ describe("homeLayout", () => {
 
   it("drops the art before it cuts the title: below the width the art and the whole text need, the art is gone and the title text stays", () => {
     const need = artLineWidth(VERSION);
-    expect(homeLayout(24, need, VERSION)).toMatchObject({ art: true, title: 2 });
-    expect(homeLayout(24, need - 1, VERSION)).toMatchObject({ art: false, title: 2 });
+    expect(homeLayout(24, need, VERSION, AREAS.length, 0)).toMatchObject({ art: true, title: 2 });
+    expect(homeLayout(24, need - 1, VERSION, AREAS.length, 0)).toMatchObject({ art: false, title: 2 });
     // With no art to wait for, the blank lines come as soon as the title text is whole and two lines are left.
-    expect(homeLayout(13, need - 1, VERSION)).toMatchObject({ art: false, gaps: false });
-    expect(homeLayout(14, need - 1, VERSION)).toMatchObject({ art: false, gaps: true });
-    expect(homeLayout(24, 20, VERSION)).toMatchObject({ art: false, title: 2 });
+    expect(homeLayout(13, need - 1, VERSION, AREAS.length, 0)).toMatchObject({ art: false, gaps: false });
+    expect(homeLayout(14, need - 1, VERSION, AREAS.length, 0)).toMatchObject({ art: false, gaps: true });
+    expect(homeLayout(24, 20, VERSION, AREAS.length, 0)).toMatchObject({ art: false, title: 2 });
   });
 
   it("is not thrown by a height or width that is not a whole number", () => {
-    expect(homeLayout(Number.NaN, 80, VERSION).hints).toBe(false);
-    expect(homeLayout(7.9, 80, VERSION)).toEqual(homeLayout(7, 80, VERSION));
-    expect(homeLayout(24, Number.NaN, VERSION).art).toBe(false);
+    expect(homeLayout(Number.NaN, 80, VERSION, AREAS.length, 0).hints).toBe(false);
+    expect(homeLayout(7.9, 80, VERSION, AREAS.length, 0)).toEqual(homeLayout(7, 80, VERSION, AREAS.length, 0));
+    expect(homeLayout(24, Number.NaN, VERSION, AREAS.length, 0).art).toBe(false);
   });
 });

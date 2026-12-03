@@ -165,7 +165,7 @@ export class LockedError extends Error {
   }
 }
 
-export interface HeldLock {
+interface HeldLock {
   /** Closes the lock file and removes it, but only when it still holds this holder's own record. */
   release(): Promise<void>;
 }

@@ -18,7 +18,7 @@ export interface ScopeStart {
 }
 
 /** The first view: global or scoped, and whether the screen has to say that it moved to the whole machine. */
-export interface StartingView {
+interface StartingView {
   global: boolean;
   /**
    * True when the default scope was empty and the whole machine, which has sessions, is shown instead.

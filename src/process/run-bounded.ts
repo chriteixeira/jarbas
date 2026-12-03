@@ -21,7 +21,7 @@ export interface BoundedProcess {
 /** Starts the program. Each caller has its own spawn module (the only place that starts that program) and passes it in. */
 export type SpawnFn = (command: string, args: string[]) => BoundedProcess;
 
-export type ProcessErrorCode = "E_SPAWN" | "E_NOT_FOUND" | "E_TIMEOUT" | "E_PROTOCOL" | "E_ABORTED";
+type ProcessErrorCode = "E_SPAWN" | "E_NOT_FOUND" | "E_TIMEOUT" | "E_PROTOCOL" | "E_ABORTED";
 const MESSAGES: Record<ProcessErrorCode, string> = {
   E_SPAWN: "the program could not be started",
   E_NOT_FOUND: "the program does not exist",

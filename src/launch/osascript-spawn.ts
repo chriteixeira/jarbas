@@ -7,7 +7,7 @@ import type { OsascriptOutcome } from "./iterm.js";
  * After this long osascript is killed and the open counts as timed out. The first run asks macOS for
  * the Automation permission and waits for the user's answer, which is the usual reason it hangs.
  */
-export const OSASCRIPT_TIMEOUT_MS = 10_000;
+const OSASCRIPT_TIMEOUT_MS = 10_000;
 
 /**
  * The only place that starts `osascript`. It is a separate module so that `test/setup.ts` can replace

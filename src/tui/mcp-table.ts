@@ -4,10 +4,10 @@ import type { McpLine } from "../inventory/mcp-view.js";
 import { GAP, agentLabel } from "./row.js";
 import { cellWidth, fit, printable } from "./text.js";
 
-export const MCP_HEADER = { server: "Server", type: "Type", agents: "Agents" } as const;
+const MCP_HEADER = { server: "Server", type: "Type", agents: "Agents" } as const;
 
 /** The suffix after the label of a Codex server that is switched off. It is dim, and never coloured. */
-export const DISABLED_SUFFIX = " (disabled)";
+const DISABLED_SUFFIX = " (disabled)";
 /** The widest type is `unknown`, so no type is cut. `mixed` is shorter. */
 const TYPE_WIDTH = 7;
 /** The Agents column in full: `Claude, Codex (disabled)`. */

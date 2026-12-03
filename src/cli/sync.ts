@@ -36,9 +36,9 @@ export function statusWarningText(warning: SyncWarning): string {
     : `Sync warning: ${warning.provider} listing incomplete; missing ones were not checked.`;
 }
 
-export type ProviderStatus = "synced" | "not-installed" | "unsupported" | "off" | "failed";
+type ProviderStatus = "synced" | "not-installed" | "unsupported" | "off" | "failed";
 /** One provider's line in the `sync` report. `detail` is fixed text, set only for a failed or unsupported provider. */
-export interface ProviderReport {
+interface ProviderReport {
   provider: Provider;
   cli: CliDetection["cli"];
   status: ProviderStatus;
@@ -167,7 +167,7 @@ async function listable(context: CliContext, setup: Setup): Promise<SessionListe
   return allowed.filter((lister) => !missing.has(lister));
 }
 
-export interface SyncNoticeOptions {
+interface SyncNoticeOptions {
   /** The user asked for this sync (`r` in the TUI): it runs in manual mode too. */
   explicit?: boolean;
   /** The notices go to the TUI's status line, so an error that stops the sync is reported as a fixed text, never with its message (see `SYNC_ERROR_TEXTS`). */
@@ -180,9 +180,9 @@ function errorNotice(error: unknown, statusLine: boolean): string {
 }
 
 /** What `runSync` did: it `ran`, it did nothing in manual mode (`manual`), no provider could be listed (`nothing`), or it could not run (`skipped`: the setup is not saved, or an error; the one notice is the fixed text). */
-export type SyncKind = "ran" | "manual" | "nothing" | "skipped";
+type SyncKind = "ran" | "manual" | "nothing" | "skipped";
 
-export interface SyncRun {
+interface SyncRun {
   notices: string[];
   kind: SyncKind;
 }
@@ -218,7 +218,7 @@ export async function runSync(context: CliContext, command: Command, hint: strin
 }
 
 /** `runSync`, keeping only the notices: what `list` prints. */
-export async function syncNotices(context: CliContext, command: Command, hint: string, options: SyncNoticeOptions = {}): Promise<string[]> {
+async function syncNotices(context: CliContext, command: Command, hint: string, options: SyncNoticeOptions = {}): Promise<string[]> {
   return (await runSync(context, command, hint, options)).notices;
 }
 

@@ -17,7 +17,7 @@ export const RENDER_OPTIONS = {
 } as const satisfies RenderOptions;
 
 /** The streams the screen is drawn on and read from. The real terminal when none are given; tests pass fakes. */
-export interface RenderIo {
+interface RenderIo {
   stdin?: NodeJS.ReadStream;
   stdout?: NodeJS.WriteStream;
   stderr?: NodeJS.WriteStream;

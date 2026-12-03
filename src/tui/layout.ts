@@ -1,7 +1,7 @@
 /** Lines of the Details box: its top border, four fields, and its bottom border. */
 export const DETAILS_HEIGHT = 6;
 /** List rows the Sessions box keeps before the Details box is shown under it. */
-export const MIN_ROWS_WITH_DETAILS = 3;
+const MIN_ROWS_WITH_DETAILS = 3;
 /** Lines the menu's frame takes: its top border (with the title) and its bottom border. */
 export const MENU_FRAME_LINES = 2;
 

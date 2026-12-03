@@ -55,7 +55,7 @@ async function prepareDirectory(directory: string, label: string, managedDirecto
   await tightenManagedDirectory(directory, stat, managedDirectory);
 }
 
-export interface PrivateFileOptions {
+interface PrivateFileOptions {
   /**
    * The data directory that Mirante itself owns (the default `~/.mirante`). A write tightens it to 0700
    * when it is owned by the user and has group or other permission bits. Leave undefined for any
@@ -69,7 +69,7 @@ export interface PrivateFileOptions {
 /** A temporary file of this write that is older than this was left by a write that never finished. */
 export const ABANDONED_TEMPORARY_MS = 60_000;
 
-export interface FileMutation<T> {
+interface FileMutation<T> {
   result: T;
   /** New file content. Leave undefined to write nothing. */
   next?: string;

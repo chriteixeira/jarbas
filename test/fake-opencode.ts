@@ -8,7 +8,7 @@ import type { BoundedProcess, SpawnFn } from "../src/process/run-bounded.js";
  * With `holdStreams` it ends like a child whose grandchild keeps the pipes open: `exit` is emitted, but
  * stdout never ends and `close` never comes.
  */
-export class FakeOpencodeChild extends EventEmitter {
+class FakeOpencodeChild extends EventEmitter {
   readonly stdout = new PassThrough();
   readonly stderr = new PassThrough();
   readonly signals: NodeJS.Signals[] = [];
@@ -58,7 +58,7 @@ export interface Reply {
   throws?: NodeJS.ErrnoException;
 }
 
-export interface SpawnCall {
+interface SpawnCall {
   command: string;
   args: string[];
 }

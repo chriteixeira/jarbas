@@ -27,7 +27,7 @@ export const PAYLOAD_MAX_HEX = 32768;
 export const PATH_ENV_MAX_CHARS = 4096;
 
 /** A non-empty value of at most `PATH_ENV_MAX_CHARS` characters with no control character (a newline or an escape sequence could not belong to a `PATH`). */
-export const pathEnvSchema = z.string().min(1).max(PATH_ENV_MAX_CHARS).refine((value) => !/\p{Cc}/u.test(value));
+const pathEnvSchema = z.string().min(1).max(PATH_ENV_MAX_CHARS).refine((value) => !/\p{Cc}/u.test(value));
 
 const HEX = /^(?:[0-9a-f]{2})+$/;
 
@@ -74,7 +74,7 @@ export function decodePayload(hex: string): NativeRequest | undefined {
 }
 
 /** The file system checks of a request, injected so tests can decide them. */
-export interface RequestChecks {
+interface RequestChecks {
   isDirectory: (directory: string) => Promise<boolean>;
   isExecutableFile: (file: string) => Promise<boolean>;
 }

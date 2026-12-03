@@ -35,7 +35,7 @@ export function sessionsDetail(count: number): string {
 }
 
 /** One area line as three runs: the lead (marker, number, label; inverted when selected), the padding, and the dim detail. */
-export interface AreaLine {
+interface AreaLine {
   lead: string;
   gap: string;
   detail: string;

@@ -2,7 +2,7 @@ import { Text } from "ink";
 import type { CatalogEntry } from "../catalog/catalog.js";
 import { detailFields, detailLines } from "./detail-fields.js";
 
-export interface DetailsProps {
+interface DetailsProps {
   /** The selected session. Undefined when nothing is selected (the list is empty). */
   entry: CatalogEntry | undefined;
   /** Home directory, shortened to `~` in the folder. Injected, never read from the environment here. */

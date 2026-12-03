@@ -12,7 +12,7 @@ import type { OpencodeOptions } from "./run.js";
 import { UPGRADE_NOTICE, requireVersionTwo } from "./version.js";
 
 /** One deadline for the version check and every page. */
-export const DEADLINE_MS = 3000;
+const DEADLINE_MS = 3000;
 /**
  * The longest a listing can take from start until the child is gone: the deadline, then a wait after
  * SIGTERM and one after SIGKILL. A test checks it against the provider budget (`LISTER_TIMEOUT_MS`).

@@ -4,7 +4,7 @@ import { AGENT_WIDTH, GAP, agentLabel } from "./row.js";
 import { DATE_WIDTH, formatDate } from "./date.js";
 import { cellWidth, fit, printable } from "./text.js";
 
-export const HEADER = { agent: "Agent", installed: "Installed", version: "Version", sessions: "Sessions", lastUsed: "Last used" } as const;
+const HEADER = { agent: "Agent", installed: "Installed", version: "Version", sessions: "Sessions", lastUsed: "Last used" } as const;
 
 /** The widest fixed text of the Installed column is `not found` (9 cells), also the width of its label. */
 const INSTALLED_WIDTH = 9;

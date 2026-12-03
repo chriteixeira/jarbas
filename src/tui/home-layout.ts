@@ -1,4 +1,3 @@
-import { AREAS } from "./areas.js";
 import { wholeLines } from "./layout.js";
 import { ART_HEIGHT } from "./terminal-art.js";
 import { TITLE_LINES, artLineWidth } from "./home-lines.js";
@@ -30,7 +29,7 @@ export interface HomeLayout {
  * `ART_HEIGHT` lines in all, two of which the title text already has beside it, and it is dropped before the title text is cut: when the
  * width is less than the art and the whole text need, the art is not drawn at all. Lines are cut by the screen, never wrapped.
  */
-export function homeLayout(height: number, width: number, version: string, areaCount: number = AREAS.length, barRows = 0): HomeLayout {
+export function homeLayout(height: number, width: number, version: string, areaCount: number, barRows: number): HomeLayout {
   let left = wholeLines(height);
   const hints = left >= 1;
   left -= Number(hints);

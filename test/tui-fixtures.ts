@@ -58,7 +58,7 @@ export function entry(overrides: Partial<CatalogEntry> = {}): CatalogEntry {
  * lone Escape (Ink holds it for 20 ms to tell it from the start of a sequence). The wait is not a
  * guarantee that Ink has rendered, so assertions after it must use `vi.waitFor`, never a fixed sleep.
  */
-export const tick = (ms = 20): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const tick = (ms = 20): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 export const ARROW_DOWN = "\u001B[B";
 export const ARROW_UP = "\u001B[A";
 export const PAGE_DOWN = "\u001B[6~";

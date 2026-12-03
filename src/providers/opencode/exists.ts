@@ -22,7 +22,7 @@ export const EXISTS_WORST_CASE_MS = EXISTS_DEADLINE_MS + 2 * EXISTS_GRACE_MS;
  * a version check that exits with an error or prints something unreadable). A timeout or a failure to
  * start the program is "unknown", never "unsupported".
  */
-export type SessionCheck = "exists" | "missing" | "unsupported" | "unknown";
+type SessionCheck = "exists" | "missing" | "unsupported" | "unknown";
 
 const foundSchema = z.object({ data: z.object({ id: z.string() }) });
 /** Only the `_tag` of an error body is read. `message` and `sessionID` quote the input and are never kept. */
@@ -76,7 +76,7 @@ export async function checkOpencodeSession(options: OpencodeOptions, id: string,
   }
 }
 
-export interface ExistsBudget {
+interface ExistsBudget {
   /** The whole check, detection included (default `EXISTS_WORST_CASE_MS`). Tests make it small. */
   totalMs?: number;
   graceMs?: number;
