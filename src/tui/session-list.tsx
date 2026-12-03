@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { Key } from "ink";
 import type { CatalogEntry } from "../catalog/catalog.js";
@@ -106,10 +105,12 @@ function Cells({ cells, agentTint, projectDim }: { cells: RowCells; agentTint?: 
 export function SessionList({ entries, scope, height, width, home, timeZone, status, active, menu, hidden = false, blocked, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onHome, onReload, onQuit }: SessionListProps) {
   const [searching, getSearching, setSearching] = useLatest(false);
   const [query, getQuery, setQuery] = useLatest("");
-  const [showArchived, setShowArchived] = useState(false);
+  const [showArchived, getShowArchived, setShowArchived] = useLatest(false);
   const [global, getGlobal, setGlobal] = useLatest(scope.global);
-  const [selection, setSelection] = useState<Selection>({ index: 0 });
-  const [storedTop, setStoredTop] = useState(0);
+  // The selection is kept as the `Selection` the last key made (not as a row number), and the row is worked out from it against the rows
+  // shown, so it still follows its session when the rows change. Handlers read the getters, so keys written in one tick all count.
+  const [selection, getSelection, setSelection] = useLatest<Selection>({ index: 0 });
+  const [storedTop, getStoredTop, setStoredTop] = useLatest(0);
 
   const folder = global ? undefined : scope.folder;
   const items = visibleEntries(entries, { query, showArchived, folder });
@@ -121,10 +122,19 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
   const top = scrollTop(storedTop, selected, listHeight, items.length);
   const page = Math.max(1, listHeight);
 
-  function select(index: number): void {
-    const next = moveSelection(index, 0, items.length);
-    setSelection({ id: items[next]?.id, index: next });
-    setStoredTop(scrollTop(top, next, listHeight, items.length));
+  /** The rows shown, the selected row, and the window's first row, as the keys before this one left them (the same rules as the drawing above). */
+  function latest(): { rows: CatalogEntry[]; at: number; first: number } {
+    const rows = visibleEntries(entries, { query: getQuery(), showArchived: getShowArchived(), folder: getGlobal() ? undefined : scope.folder });
+    const at = resolveSelection(getSelection(), rows.map((row) => row.id));
+    return { rows, at, first: scrollTop(getStoredTop(), at, listHeight, rows.length) };
+  }
+
+  /** Selects the row `target` gives, from the selected row and the number of rows. */
+  function select(target: (at: number, count: number) => number): void {
+    const { rows, at, first } = latest();
+    const next = moveSelection(target(at, rows.length), 0, rows.length);
+    setSelection({ id: rows[next]?.id, index: next });
+    setStoredTop(scrollTop(first, next, listHeight, rows.length));
   }
 
   /** A new search text puts the selection back on the first row. */
@@ -139,12 +149,14 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
    * `s`: switches between the scope folder and the whole machine. The search and the archived toggle
    * stay. The selection stays on the same session when it is still shown, otherwise it goes to the first row.
    */
-  function toggleScope(current: CatalogEntry | undefined): void {
+  function toggleScope(): void {
+    const { rows, at } = latest();
+    const current = rows[at];
     const wasGlobal = getGlobal();
     const nextFolder = wasGlobal ? scope.folder : undefined;
-    const stays = current !== undefined && visibleEntries(entries, { query, showArchived, folder: nextFolder }).some((item) => item.id === current.id);
+    const stays = current !== undefined && visibleEntries(entries, { query: getQuery(), showArchived: getShowArchived(), folder: nextFolder }).some((item) => item.id === current.id);
     if (stays) {
-      setSelection({ id: current.id, index: selected });
+      setSelection({ id: current.id, index: at });
     } else {
       setSelection({ index: 0 });
       setStoredTop(0);
@@ -173,7 +185,8 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
   }
 
   function listKey(input: string, key: Key): void {
-    const current = items[selected];
+    const { rows, at } = latest();
+    const current = rows[at];
     if (directKey(key, current)) return;
     // Other Ctrl and Alt combinations are not list keys (Ctrl+C is the shell's, in App).
     if (key.ctrl || key.meta) return;
@@ -182,14 +195,14 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
     // Ink delivers keys that arrive in one read (a paste, or typing faster than it reads) as one
     // string such as "jj". It equals none of the single-key commands below and is ignored on
     // purpose: pasted text must never trigger a command.
-    else if (input === "j") select(selected + 1);
-    else if (input === "k") select(selected - 1);
-    else if (input === "g") select(0);
-    else if (input === "G") select(items.length - 1);
+    else if (input === "j") select((from) => from + 1);
+    else if (input === "k") select((from) => from - 1);
+    else if (input === "g") select(() => 0);
+    else if (input === "G") select((_from, count) => count - 1);
     else if (input === "o") { if (current) onOpenMenu(current); }
     else if (input === "/") setSearching(true);
-    else if (input === "a") setShowArchived((shown) => !shown);
-    else if (input === "s") toggleScope(current);
+    else if (input === "a") setShowArchived(!getShowArchived());
+    else if (input === "s") toggleScope();
     else if (input === "r") onReload();
     else if (input === "q") onQuit();
   }
@@ -198,10 +211,10 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
     // `isActive` and the props only take effect after a render, so a key that arrives in the same tick as the one
     // that made the shell busy, opened the menu, or went back to Home (`blocked`), still reaches this handler.
     if (!active || menu || hidden || blocked?.()) return;
-    if (key.upArrow) select(selected - 1);
-    else if (key.downArrow) select(selected + 1);
-    else if (key.pageUp) select(selected - page);
-    else if (key.pageDown) select(selected + page);
+    if (key.upArrow) select((from) => from - 1);
+    else if (key.downArrow) select((from) => from + 1);
+    else if (key.pageUp) select((from) => from - page);
+    else if (key.pageDown) select((from) => from + page);
     else if (getSearching()) searchKey(input, key);
     else listKey(input, key);
   }, { isActive: active && !menu && !hidden });

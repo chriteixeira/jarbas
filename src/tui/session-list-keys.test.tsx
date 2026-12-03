@@ -48,6 +48,16 @@ describe("SessionList navigation", () => {
     });
   });
 
+  it("counts every move key written in the same tick: j j from the second row ends on the fourth, then j k k ends on the third", async () => {
+    const view = draw({ entries: sessions(6) });
+    await press(view.stdin, "j");
+    await vi.waitFor(() => { expect(view.selected()).toContain("Session 02"); }); // The list takes keys.
+    for (const key of ["j", "j"]) view.stdin.write(key);
+    await vi.waitFor(() => { expect(view.selected()).toContain("Session 04"); });
+    for (const key of ["j", "k", "k"]) view.stdin.write(key);
+    await vi.waitFor(() => { expect(view.selected()).toContain("Session 03"); });
+  });
+
   it("jumps to the last row with G and to the first with g", async () => {
     const view = draw({ entries: sessions(20) });
     await press(view.stdin, "G");

@@ -235,7 +235,7 @@ Skills:
 - Same-tick rule: key handlers read getters from `useLatest` (`src/tui/use-latest.ts`), never render state. A screen's `blocked` reads `getScreen()` (and `working` where relevant). A hidden screen is not subscribed to keys. Why: a key written in the same tick as a switch reached the old screen; a double Enter must never open a session.
 - Add one regression test per new screen switch (`app-home-switch.test.tsx`, `app-setup-switch.test.tsx`).
 - Same for details: `useDetails().key` reads the getter; a screen ignores a key it returns true for.
-- The list's selection and scroll window stay plain state on purpose; change that only with the owner.
+- The list's selection (kept as a `Selection` of ID and row, resolved against the rows shown), scroll window, and archived toggle are `useLatest` values too, and its handlers work from `latest()`, so every move key written in one tick counts.
 - Saving the Setup sets `working` in the same tick so a second Enter does nothing.
 - Colour is never the only signal: every colour has a word or mark next to it.
 - `agentColor` and `providerStatus` are `Record<Provider, ...>` so a new provider fails to compile until it has both.
