@@ -3,7 +3,7 @@ import { cleanup } from "ink-testing-library";
 import { ARROW_DOWN, ENTER, ESCAPE, KITTY, press, pressUntil } from "../../test/tui-fixtures.js";
 import { DEFAULTS, draw, opt } from "../../test/setup-screen-fixtures.js";
 import { welcomeLines } from "./setup-items.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 afterEach(() => { cleanup(); });
 

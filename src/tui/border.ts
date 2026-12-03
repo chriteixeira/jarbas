@@ -1,4 +1,4 @@
-import { cellWidth, fit, fitStart } from "./text.js";
+import { cellWidth, fit, fitStart } from "../text.js";
 
 /**
  * The top line of a rounded box, in pieces so that the caller can dim the line and draw the texts

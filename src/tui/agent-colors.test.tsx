@@ -17,7 +17,7 @@ import { SetupScreen } from "./setup-screen.js";
 import { SkillsScreen } from "./skills-screen.js";
 import { SLOPE_LEFT, SLOPE_RIGHT } from "./terminal-art.js";
 import type { SessionListProps } from "./session-list.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 afterEach(() => { cleanup(); });
 

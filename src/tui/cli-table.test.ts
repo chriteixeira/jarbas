@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { InventoryRow } from "../inventory/rows.js";
-import { headerLine, rowSegments, versionWidth } from "./inventory-table.js";
-import { cellWidth } from "./text.js";
+import { headerLine, rowSegments, versionWidth } from "./cli-table.js";
+import { cellWidth } from "../text.js";
 
 /** One provider's line: the three segments of `rowSegments` joined, as the screen draws them. The date is in `timeZone`. */
 function rowLine(row: InventoryRow, width: number, timeZone?: string): string {
@@ -13,7 +13,7 @@ const row = (overrides: Partial<InventoryRow> = {}): InventoryRow => ({
   provider: "claude-code", installed: "yes", version: "2.1.150", sessions: 12, lastUsed: "2026-11-20T08:30:00.000Z", ...overrides,
 });
 
-describe("inventory table", () => {
+describe("CLI table", () => {
   it("draws the header and a row in aligned columns at 76 cells", () => {
     expect(headerLine(76)).toBe("Agent                  Installed  Version           Sessions  Last used");
     expect(rowLine(row(), 76, "UTC")).toBe("Claude                 yes        2.1.150                 12  20/11/26 08:30");

@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { Provider } from "../catalog/catalog.js";
-import { fit, printable } from "../tui/text.js";
-import { absoluteDirectory } from "./mcp-read.js";
+import { absoluteDirectory } from "../storage/paths.js";
+import { fit, printable } from "../text.js";
 
 /** The providers whose skill folders Mirante can list, in the order of the screen. */
 export const SKILLS_PROVIDERS: readonly Provider[] = ["claude-code", "codex"];

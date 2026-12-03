@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { errnoError, scriptedOpencode } from "../../test/fake-opencode.js";
 import type { Reply } from "../../test/fake-opencode.js";
 import { runBounded } from "../process/run-bounded.js";
-import { VERSION_DEADLINE_MS, VERSION_GRACE_MS, VERSION_MAX_BYTES, VERSION_STOP_WAIT_MS, VERSION_WORST_CASE_MS, runVersionCheck } from "./check.js";
+import { VERSION_DEADLINE_MS, VERSION_GRACE_MS, VERSION_MAX_BYTES, PROBE_STOP_WAIT_MS, VERSION_WORST_CASE_MS, runVersionCheck } from "./check.js";
 import type { VersionCheckOptions } from "./check.js";
 
 // Calls through to the real runner; only records what the check hands it.
@@ -111,7 +111,7 @@ describe("runVersionCheck", () => {
       expect(children[0]?.signals).toEqual(["SIGTERM", "SIGKILL"]);
       await vi.advanceTimersByTimeAsync(VERSION_GRACE_MS);
       expect(await result).toBeUndefined();
-      expect(2 * VERSION_GRACE_MS).toBeLessThanOrEqual(VERSION_STOP_WAIT_MS);
+      expect(2 * VERSION_GRACE_MS).toBeLessThanOrEqual(PROBE_STOP_WAIT_MS);
     });
   });
 
@@ -140,8 +140,8 @@ describe("timing constants", () => {
   });
 
   it("keep the wait before a handoff at two grace periods and a little more, far below one check's deadline", () => {
-    expect(VERSION_STOP_WAIT_MS).toBe(700);
-    expect(VERSION_STOP_WAIT_MS).toBeGreaterThanOrEqual(2 * VERSION_GRACE_MS);
-    expect(VERSION_STOP_WAIT_MS).toBeLessThan(VERSION_DEADLINE_MS);
+    expect(PROBE_STOP_WAIT_MS).toBe(700);
+    expect(PROBE_STOP_WAIT_MS).toBeGreaterThanOrEqual(2 * VERSION_GRACE_MS);
+    expect(PROBE_STOP_WAIT_MS).toBeLessThan(VERSION_DEADLINE_MS);
   });
 });

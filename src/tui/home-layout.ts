@@ -1,7 +1,7 @@
 import { wholeLines } from "./layout.js";
 import { ART_HEIGHT } from "./terminal-art.js";
 import { TITLE_LINES, artLineWidth } from "./home-lines.js";
-import { INVENTORY_PROVIDERS } from "../inventory/probe.js";
+import { providerSchema } from "../catalog/catalog.js";
 
 /** What Home draws at one size, top to bottom: the art with the title (or the title alone), the CLI table, the sync line, the areas, and the hint line. */
 export interface HomeLayout {
@@ -35,9 +35,9 @@ export function homeLayout(height: number, width: number, version: string, areaC
   left -= Number(hints);
   const areaRows = Math.min(wholeLines(areaCount), left);
   left -= areaRows;
-  const cliRows = Math.min(INVENTORY_PROVIDERS.length, left);
+  const cliRows = Math.min(providerSchema.options.length, left);
   left -= cliRows;
-  const cliHeader = cliRows === INVENTORY_PROVIDERS.length && left >= 1;
+  const cliHeader = cliRows === providerSchema.options.length && left >= 1;
   left -= Number(cliHeader);
   const sync = cliHeader && left >= 1;
   left -= Number(sync);

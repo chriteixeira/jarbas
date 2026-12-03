@@ -9,7 +9,7 @@ import { ProviderUnsupportedError } from "../providers/types.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
 import { REFUSALS } from "./command.js";
 import type { ResumeCommand } from "./command.js";
-import { createOpener, createPreparer, describeOutcome, detectWithTimeout, exitCodeFor, isLaunchRequest, OPEN_TEXTS, runGuarded } from "./open.js";
+import { createOpener, createPreparer, describeOutcome, exitCodeFor, isLaunchRequest, OPEN_TEXTS, runGuarded } from "./open.js";
 import type { Handoff, LauncherDeps } from "./open.js";
 import type { ChildOutcome } from "./spawn.js";
 
@@ -296,21 +296,6 @@ describe("isLaunchRequest", () => {
     ["a refusal", { refusal: "no" }],
   ])("refuses %s", (_label, value) => {
     expect(isLaunchRequest(value)).toBe(false);
-  });
-});
-
-describe("detectWithTimeout", () => {
-  it("returns what the detection returns when it is in time", async () => {
-    expect(await detectWithTimeout(async () => ({ cli: "found", path: CLAUDE }), 50)).toEqual({ cli: "found", path: CLAUDE });
-  });
-
-  it("counts a throw as not found", async () => {
-    expect(await detectWithTimeout(async () => { throw new Error(`no ${CLAUDE}`); }, 50)).toEqual({ cli: "not-found" });
-    expect(await detectWithTimeout(() => { throw new Error("sync"); }, 50)).toEqual({ cli: "not-found" });
-  });
-
-  it("counts a detection that takes longer than the timeout as not found", async () => {
-    expect(await detectWithTimeout(() => new Promise<CliDetection>(() => undefined), 10)).toEqual({ cli: "not-found" });
   });
 });
 

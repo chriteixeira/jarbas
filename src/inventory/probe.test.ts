@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { INVENTORY_PROVIDERS, MCP_READ_TIMEOUT_MS, createMcpProbe, createSkillsProbe, createVersionProbe } from "./probe.js";
+import { READ_TIMEOUT_MS, createMcpProbe, createSkillsProbe, createVersionProbe } from "./probe.js";
 import type { McpDeps, ProbeUpdate, SkillsDeps, VersionDeps } from "./probe.js";
 import type { McpRead } from "./mcp-read.js";
 import type { SkillsRead } from "./skills-read.js";
@@ -38,16 +39,16 @@ const READ: McpRead = { claude: { state: "servers", servers: [{ provider: "claud
 
 const SKILLS_READ: SkillsRead = { claude: { state: "read", skills: [{ provider: "claude-code", name: "pdf", source: "own" }], unreadable: false }, codex: { state: "off" } };
 
-function setup({ detections = {}, allowed = async () => new Set(INVENTORY_PROVIDERS), versions = {}, detectTimeoutMs = 50, mcpAllowed = async () => MCP_BOTH, readMcp = async () => READ, skillsAllowed = async () => MCP_BOTH, readSkills = async () => SKILLS_READ, readTimeoutMs }: Setup = {}) {
+function setup({ detections = {}, allowed = async () => new Set(providerSchema.options), versions = {}, detectTimeoutMs = 50, mcpAllowed = async () => MCP_BOTH, readMcp = async () => READ, skillsAllowed = async () => MCP_BOTH, readSkills = async () => SKILLS_READ, readTimeoutMs }: Setup = {}) {
   const checkVersion = vi.fn<VersionDeps["checkVersion"]>(async (program) => {
-    const provider = INVENTORY_PROVIDERS.find((candidate) => PATHS[candidate] === program);
+    const provider = providerSchema.options.find((candidate) => PATHS[candidate] === program);
     return provider ? (versions[provider]?.() ?? "1.2.3") : undefined;
   });
   const allowedSpy = vi.fn(allowed);
   const mcpAllowedSpy = vi.fn(mcpAllowed);
   const readMcpSpy = vi.fn(readMcp);
   const deps: VersionDeps = {
-    listers: INVENTORY_PROVIDERS.map((provider) => lister(provider, detections[provider] ?? (async () => FOUND(provider)))),
+    listers: providerSchema.options.map((provider) => lister(provider, detections[provider] ?? (async () => FOUND(provider)))),
     detectTimeoutMs, allowed: allowedSpy, checkVersion, readTimeoutMs,
   };
   const mcpDeps: McpDeps = { allowed: mcpAllowedSpy, readMcp: readMcpSpy, readTimeoutMs };
@@ -191,7 +192,7 @@ describe("createVersionProbe", () => {
       const done = run(controller.signal);
       await vi.waitFor(() => { expect(updates.filter((update) => "installed" in update)).toHaveLength(3); });
       controller.abort();
-      answer(new Set(INVENTORY_PROVIDERS));
+      answer(new Set(providerSchema.options));
       await done;
       expect(checkVersion).not.toHaveBeenCalled();
       expect(updates.filter((update) => "version" in update)).toEqual([]);
@@ -282,7 +283,7 @@ describe("createMcpProbe", () => {
   });
 
   it("bounds every config read at 2 seconds", () => {
-    expect(MCP_READ_TIMEOUT_MS).toBe(2000);
+    expect(READ_TIMEOUT_MS).toBe(2000);
   });
 
   it("turns a read of the files that never answers into `unreadable` after the deadline, and the next run starts and reports", async () => {

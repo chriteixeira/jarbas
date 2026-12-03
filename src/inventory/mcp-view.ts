@@ -1,3 +1,4 @@
+import { providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
 import type { McpServer, McpType } from "./mcp-entries.js";
 import type { McpFileResult, McpResult } from "./mcp-read.js";
@@ -38,9 +39,6 @@ export interface McpView {
 
 const note = (text: string): McpView => ({ table: false, lines: [{ kind: "note", text }] });
 
-/** The order of the agents in a line: the provider order of the CLI table on Home. */
-const AGENT_ORDER: readonly Provider[] = ["claude-code", "codex", "opencode"];
-
 /**
  * The servers of every CLI, one line per name. Servers are the same server when their cleaned, cut names are equal (nothing else of
  * a server is looked at, and nothing else exists on the rows to look at). The agents of a line follow the fixed provider order, the type
@@ -59,7 +57,8 @@ export function mergeServers(servers: readonly McpServer[]): Extract<McpLine, { 
     known.agents.push({ provider: server.provider, disabled: server.disabled });
   }
   const lines = [...byName.values()];
-  for (const line of lines) line.agents.sort((a, b) => AGENT_ORDER.indexOf(a.provider) - AGENT_ORDER.indexOf(b.provider));
+  // The agents of a line follow the provider order (`providerSchema.options`), the same as the CLI table on Home.
+  for (const line of lines) line.agents.sort((a, b) => providerSchema.options.indexOf(a.provider) - providerSchema.options.indexOf(b.provider));
   return lines.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 

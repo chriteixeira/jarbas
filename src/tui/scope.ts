@@ -2,7 +2,7 @@ import path from "node:path";
 import type { CatalogEntry } from "../catalog/catalog.js";
 import { isInside } from "../storage/paths.js";
 import { homeRelative } from "./detail-fields.js";
-import { printable } from "./text.js";
+import { printable } from "../text.js";
 
 /** What the Sessions box title says for a view of the whole machine. */
 export const GLOBAL_LABEL = "all";

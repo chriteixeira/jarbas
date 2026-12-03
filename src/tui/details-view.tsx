@@ -1,10 +1,11 @@
 import { Box, Text } from "ink";
 import { DETAILS_HINTS, FULL_CHROME_ROWS, detailsWindow } from "./description.js";
 import { HintLine } from "./hint-line.js";
-import { HINT_INDENT, fitHints } from "./hints.js";
+import { fitHints } from "./hints.js";
+import { INDENT } from "./indent.js";
 import { Panel, PANEL_FRAME_WIDTH } from "./panel.js";
 import { CodeLine } from "./code-line.js";
-import { fit } from "./text.js";
+import { fit } from "../text.js";
 
 interface DetailsProps {
   title: string;
@@ -37,13 +38,13 @@ export function DetailsPopup({ title, details, scroll, width, textRows }: Detail
 export function DetailsView({ title, details, scroll, height, width }: DetailsProps & { height: number }) {
   const rows = Math.max(0, Math.floor(height) - FULL_CHROME_ROWS);
   const window = detailsWindow(details, scroll, rows);
-  const inner = Math.max(0, width - HINT_INDENT.length);
+  const inner = Math.max(0, width - INDENT.length);
   return (
     <Box flexDirection="column" width={width} height={Math.max(0, height)}>
-      {height >= FULL_CHROME_ROWS && <Text bold wrap="truncate">{HINT_INDENT}{fit(title, inner, false)}</Text>}
+      {height >= FULL_CHROME_ROWS && <Text bold wrap="truncate">{INDENT}{fit(title, inner, false)}</Text>}
       {height >= FULL_CHROME_ROWS && <Text> </Text>}
       {window.lines.map((line, index) => (
-        <Text key={index} wrap="truncate" dimColor={window.more && index === window.lines.length - 1}>{HINT_INDENT}<CodeLine line={line} width={inner} /></Text>
+        <Text key={index} wrap="truncate" dimColor={window.more && index === window.lines.length - 1}>{INDENT}<CodeLine line={line} width={inner} /></Text>
       ))}
       <Box flexGrow={1} />
       {height >= 1 && <HintLine items={fitHints(DETAILS_HINTS, width)} />}

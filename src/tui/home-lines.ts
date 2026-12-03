@@ -1,12 +1,11 @@
 import type { Area } from "./areas.js";
 import { ART_WIDTH } from "./terminal-art.js";
-import { cellWidth, fit } from "./text.js";
+import { cellWidth, fit } from "../text.js";
+import { INDENT } from "./indent.js";
 
 /** The one fixed line under the version. */
 export const HOME_TAGLINE = "Find and open your coding agent sessions.";
 
-/** Columns of space before every line of Home, the same as the key hint line's indent. Home is drawn between the two. */
-export const HOME_INDENT = " ";
 /** Cells between the art and the text beside it. */
 export const ART_GAP = "  ";
 /** The art line (from 0) that the title is drawn beside, and the tagline on the one after it. */
@@ -26,7 +25,7 @@ export function titleLines(version: string): readonly [string, string] {
 
 /** The cells the art and the text beside it need on a line, indent included. When the width is less, the art is the one dropped. */
 export function artLineWidth(version: string): number {
-  return cellWidth(HOME_INDENT) + ART_WIDTH + cellWidth(ART_GAP) + Math.max(...titleLines(version).map(cellWidth));
+  return cellWidth(INDENT) + ART_WIDTH + cellWidth(ART_GAP) + Math.max(...titleLines(version).map(cellWidth));
 }
 
 /** The dim detail of the Sessions area: how many sessions the catalog holds that are not marked missing. */

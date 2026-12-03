@@ -4,7 +4,7 @@ import type { SkillSource } from "../inventory/skills-read.js";
 import type { SkillAgent, SkillRow } from "../inventory/skills-view.js";
 import { piecesText } from "./mcp-table.js";
 import { skillPieces, skillStatePieces, skillWidth, skillsHeaderLine } from "./skills-table.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 interface Options { name?: string; providers?: Provider[]; sources?: SkillSource[]; agents?: SkillAgent[] }
 const row = ({ name = "pdf", providers = ["claude-code"], sources = ["synced"], agents }: Options = {}): SkillRow => ({ name, agents: agents ?? providers.map((provider) => ({ provider, sources })) });

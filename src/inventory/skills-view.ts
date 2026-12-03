@@ -1,3 +1,4 @@
+import { providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
 import type { Skill, SkillSource, SkillsResult } from "./skills-read.js";
 
@@ -12,9 +13,6 @@ export const SKILLS_TEXTS = {
 
 /** The order of the source labels in a row: the user's own first, then the synced ones, then the bundled ones. */
 const SOURCE_ORDER: readonly SkillSource[] = ["own", "synced", "built-in"];
-
-/** The order of the CLIs in a row: the provider order of the CLI table on Home. */
-const AGENT_ORDER: readonly Provider[] = ["claude-code", "codex", "opencode"];
 
 /** One CLI that has a skill, and the sources it has it from (in `SOURCE_ORDER`). */
 export interface SkillAgent {
@@ -76,7 +74,8 @@ export function mergeSkills(skills: readonly Skill[]): SkillRow[] {
   }
   const rows = [...byName.values()];
   for (const row of rows) {
-    row.agents.sort((a, b) => AGENT_ORDER.indexOf(a.provider) - AGENT_ORDER.indexOf(b.provider));
+    // The CLIs of a row follow the provider order (`providerSchema.options`), the same as the CLI table on Home.
+    row.agents.sort((a, b) => providerSchema.options.indexOf(a.provider) - providerSchema.options.indexOf(b.provider));
     for (const agent of row.agents) agent.sources.sort((a, b) => SOURCE_ORDER.indexOf(a) - SOURCE_ORDER.indexOf(b));
   }
   return rows.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));

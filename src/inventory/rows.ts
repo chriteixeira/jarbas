@@ -1,7 +1,7 @@
+import { providerSchema } from "../catalog/catalog.js";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 import { MCP_UNREADABLE } from "./mcp-read.js";
 import type { McpResult } from "./mcp-read.js";
-import { INVENTORY_PROVIDERS } from "./probe.js";
 import { SKILLS_UNREADABLE } from "./skills-read.js";
 import type { SkillsResult } from "./skills-read.js";
 import type { ProbeUpdate, VersionResult } from "./probe.js";
@@ -46,9 +46,9 @@ export function applyUpdate(state: ProbeState, update: ProbeUpdate): ProbeState 
  * same object comes back when there is nothing to settle.
  */
 export function failVersions(state: ProbeState): ProbeState {
-  if (INVENTORY_PROVIDERS.every((provider) => state[provider]?.version !== undefined)) return state;
+  if (providerSchema.options.every((provider) => state[provider]?.version !== undefined)) return state;
   const next: MutableState = { ...state };
-  for (const provider of INVENTORY_PROVIDERS) {
+  for (const provider of providerSchema.options) {
     const probe = state[provider] ?? {};
     if (probe.version === undefined) next[provider] = { ...probe, version: { state: "unknown" } };
   }
@@ -116,7 +116,7 @@ function activity(entry: CatalogEntry): string {
  * already holds (missing ones excluded, archived ones included); nothing is read.
  */
 export function inventoryRows(entries: readonly CatalogEntry[], state: ProbeState): InventoryRow[] {
-  return INVENTORY_PROVIDERS.map((provider) => {
+  return providerSchema.options.map((provider) => {
     const own = entries.filter((entry) => entry.provider === provider && !entry.missing);
     let newest: { iso: string; time: number } | undefined;
     for (const entry of own) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HINT_DROP_ORDER, fitHints, hintItems, hintText, homeHintItems, mcpHintItems, setupHintItems, skillsHintItems } from "./hints.js";
 import type { HintState } from "./hints.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 const list: HintState = { active: true, menu: false, searching: false, query: "", showArchived: false, scoped: true };
 

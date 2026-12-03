@@ -4,7 +4,7 @@ import { ARROW_DOWN, CTRL_C, ENTER, ESCAPE, KITTY, press } from "../../test/tui-
 import { OpenMenu } from "./open-menu.js";
 import type { OpenMenuProps } from "./open-menu.js";
 import type { OpenTarget } from "./open-targets.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 afterEach(() => { cleanup(); });
 

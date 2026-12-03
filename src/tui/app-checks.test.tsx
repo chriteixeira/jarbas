@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import type { CatalogEntry } from "../catalog/catalog.js";
-import { VERSION_STOP_WAIT_MS } from "../inventory/check.js";
+import { PROBE_STOP_WAIT_MS } from "../inventory/check.js";
 import type { OpenSession, PrepareOpen } from "../launch/open.js";
 import type { TuiData } from "./app.js";
 import type { InventoryProbe } from "../inventory/probe.js";
@@ -219,7 +219,7 @@ describe("App version checks that outlive Home", () => {
       // The wait's timer starts inside this write, so the clock below counts from the Enter.
       view.stdin.write(ENTER);
       expect(openHere).toHaveBeenCalledOnce();
-      await vi.advanceTimersByTimeAsync(VERSION_STOP_WAIT_MS - 1);
+      await vi.advanceTimersByTimeAsync(PROBE_STOP_WAIT_MS - 1);
       expect(atHandoff).toEqual([]);
       await vi.advanceTimersByTimeAsync(1);
       expect(atHandoff).toEqual(["handed over"]);

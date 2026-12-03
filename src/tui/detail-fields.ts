@@ -5,7 +5,7 @@ import { DATE_WIDTH, formatDate } from "./date.js";
 import type { Provider } from "../catalog/catalog.js";
 import { agentColor, agentLabel } from "./row.js";
 import { formatSize } from "./size.js";
-import { cellWidth, fit, fitStart, printable } from "./text.js";
+import { cellWidth, fit, fitStart, printable } from "../text.js";
 
 /** The values the Details box shows for one session, printable and not yet cut. Unknown values are "-". */
 export interface DetailFields {

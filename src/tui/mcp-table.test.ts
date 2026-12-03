@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { McpLine } from "../inventory/mcp-view.js";
 import { mcpHeaderLine, mcpPieces, piecesText, serverWidth } from "./mcp-table.js";
 import type { Piece } from "./mcp-table.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 type ServerLine = Extract<McpLine, { kind: "server" }>;
 const server = (overrides: Partial<ServerLine> = {}): ServerLine => ({

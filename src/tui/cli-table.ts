@@ -2,7 +2,7 @@ import type { InventoryRow } from "../inventory/rows.js";
 import { EXPERIMENTAL_LABEL, statusLabel } from "../providers/status.js";
 import { AGENT_WIDTH, GAP, agentLabel } from "./row.js";
 import { DATE_WIDTH, formatDate } from "./date.js";
-import { cellWidth, fit, printable } from "./text.js";
+import { cellWidth, fit, printable } from "../text.js";
 
 const HEADER = { agent: "Agent", installed: "Installed", version: "Version", sessions: "Sessions", lastUsed: "Last used" } as const;
 

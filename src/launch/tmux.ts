@@ -1,7 +1,7 @@
 import path from "node:path";
+import { detectWithTimeout } from "../providers/cli-detect.js";
 import type { CliDetection } from "../providers/types.js";
 import type { ResumeCommand } from "./command.js";
-import { detectWithTimeout } from "./open.js";
 
 /** Where a new tmux pane goes: a window of its own, or a split of the current pane. */
 type TmuxMode = "window" | "split";

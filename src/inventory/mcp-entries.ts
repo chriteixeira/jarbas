@@ -1,5 +1,5 @@
 import type { Provider } from "../catalog/catalog.js";
-import { fit, printable } from "../tui/text.js";
+import { fit, printable } from "../text.js";
 
 /** The transports an entry may name. The value that is returned is always one of these constants, never the text of the file. */
 const TYPES = ["stdio", "http", "sse", "ws", "sdk"] as const;

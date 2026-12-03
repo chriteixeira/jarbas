@@ -3,7 +3,7 @@ import { cleanup } from "ink-testing-library";
 import { ENTER, KITTY, press } from "../../test/tui-fixtures.js";
 import { draw } from "../../test/home-screen-fixtures.js";
 import { artLineWidth } from "./home-lines.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 afterEach(() => { cleanup(); });
 

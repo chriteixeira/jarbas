@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fitCode, splitCode, visibleText } from "./code-spans.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 const plain = (text: string) => ({ text, code: false });
 const code = (text: string) => ({ text, code: true });

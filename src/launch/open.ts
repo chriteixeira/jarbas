@@ -1,16 +1,14 @@
 import fs from "node:fs/promises";
 import { constants as osConstants } from "node:os";
-import path from "node:path";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 import { within } from "../process/within.js";
+import { DETECT_TIMEOUT_MS, findCli } from "../providers/cli-detect.js";
 import { ProviderUnsupportedError } from "../providers/types.js";
-import type { CliDetection, SessionLister } from "../providers/types.js";
+import type { SessionLister } from "../providers/types.js";
 import { CLI_NAMES, REFUSALS, resumeCommand } from "./command.js";
 import type { ResumeCommand } from "./command.js";
 import type { ChildOutcome } from "./spawn.js";
 
-/** One detection may take this long. A slower one counts as not found, as before `list`. */
-export const DETECT_TIMEOUT_MS = 2000;
 /** The provider's check that a session still exists may take this long. A slower one counts as unknown and the open goes on. */
 export const EXISTS_TIMEOUT_MS = 2000;
 /**
@@ -96,11 +94,6 @@ export async function isExistingDirectory(directory: string): Promise<boolean> {
   }
 }
 
-/** Runs one detection under a timeout. A throw or a timeout counts as not found. */
-export async function detectWithTimeout(detect: () => Promise<CliDetection>, timeoutMs: number): Promise<CliDetection> {
-  return (await within(detect, timeoutMs)) ?? { cli: "not-found" };
-}
-
 /** What the provider's existence check allows: go on, refuse because the session is gone, or refuse because the program is not usable. */
 type Verdict = "go-on" | "gone" | "unsupported";
 
@@ -125,13 +118,6 @@ async function verdictOf(lister: SessionLister | undefined, entry: CatalogEntry,
   const answer = await within(() => askExists(() => check(entry.nativeSessionId, entry.projectPath)), timeoutMs);
   if (answer === "unsupported") return "unsupported";
   return answer === false ? "gone" : "go-on";
-}
-
-/** The absolute path of the provider's CLI, or undefined. A throw, a timeout, or a non-absolute path counts as not found. */
-export async function findCli(lister: SessionLister | undefined, timeoutMs: number): Promise<string | undefined> {
-  if (!lister) return undefined;
-  const detection = await detectWithTimeout(() => lister.detect(), timeoutMs);
-  return detection.cli === "found" && detection.path !== undefined && path.isAbsolute(detection.path) ? detection.path : undefined;
 }
 
 /** The one line shown after the child ends: the exit code or the signal, nothing else. */

@@ -2,7 +2,7 @@ import path from "node:path";
 import { displayTitle } from "../catalog/catalog.js";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 import { DATE_WIDTH, formatDate } from "./date.js";
-import { cellWidth, fit, printable } from "./text.js";
+import { cellWidth, fit, printable } from "../text.js";
 
 /** The words of one list row, before any padding or colour. Every text field is safe to print. */
 interface RowParts {

@@ -3,7 +3,7 @@ import { cleanup } from "ink-testing-library";
 import { BOUNDARY_HEIGHTS, KITTY, ENTER, PAGE_DOWN, press } from "../../test/tui-fixtures.js";
 import { MANY, draw, skill } from "../../test/skills-fixtures.js";
 import { skillTexts } from "./skills-texts.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 afterEach(() => { cleanup(); });
 

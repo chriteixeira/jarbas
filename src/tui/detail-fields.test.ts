@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { entry } from "../../test/tui-fixtures.js";
 import { detailFields, detailLines, folderText, homeRelative } from "./detail-fields.js";
 import type { DetailFields, DetailPiece } from "./detail-fields.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 const join = (pieces: DetailPiece[]): string => pieces.map((piece) => piece.text).join("");
 

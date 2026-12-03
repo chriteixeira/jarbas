@@ -2,7 +2,7 @@ import type { Provider } from "../catalog/catalog.js";
 import { MCP_NAME_MAX } from "../inventory/mcp-entries.js";
 import type { McpLine } from "../inventory/mcp-view.js";
 import { GAP, agentLabel } from "./row.js";
-import { cellWidth, fit, printable } from "./text.js";
+import { cellWidth, fit, printable } from "../text.js";
 
 const MCP_HEADER = { server: "Server", type: "Type", agents: "Agents" } as const;
 

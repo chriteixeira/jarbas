@@ -7,7 +7,7 @@ import { screenLayout } from "./layout.js";
 import { openTargets } from "./open-targets.js";
 import type { OpenTarget } from "./open-targets.js";
 import type { SessionListProps } from "./session-list.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 afterEach(() => { cleanup(); });
 

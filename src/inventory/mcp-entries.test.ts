@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MCP_NAME_MAX, serversOf } from "./mcp-entries.js";
 import type { McpType } from "./mcp-entries.js";
-import { cellWidth } from "../tui/text.js";
+import { cellWidth } from "../text.js";
 
 const typeOf = (entry: unknown): McpType | undefined => serversOf("claude-code", { x: entry }, false)[0]?.type;
 

@@ -1,6 +1,7 @@
 import { Text } from "ink";
 import { CYAN } from "./row.js";
-import { HINT_INDENT, HINT_SEPARATOR } from "./hints.js";
+import { HINT_SEPARATOR } from "./hints.js";
+import { INDENT } from "./indent.js";
 import type { HintItem } from "./hints.js";
 
 /** How a key is drawn: bold in the accent colour of the column header. The label and the separator are dim. */
@@ -10,7 +11,7 @@ export const HINT_KEY_STYLE = { bold: true, color: CYAN } as const;
 export function HintLine({ items }: { items: readonly HintItem[] }) {
   return (
     <Text wrap="truncate">
-      {HINT_INDENT}
+      {INDENT}
       {items.map((item, index) => (
         <Text key={item.keys}>
           {index > 0 && <Text dimColor>{HINT_SEPARATOR}</Text>}

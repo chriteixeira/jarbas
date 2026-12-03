@@ -1,25 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { NOTHING_TO_SYNC, NOT_SET_UP, SYNC_ERROR_TEXTS, statusWarningText } from "../cli/sync.js";
-import { providerSchema } from "../catalog/catalog.js";
-import { MCP_TEXTS } from "../inventory/mcp-view.js";
-import { SKILLS_PROVIDERS } from "../inventory/skills-read.js";
-import type { Skill, SkillSource } from "../inventory/skills-read.js";
-import type { SkillRow } from "../inventory/skills-view.js";
-import { SKILLS_TEXTS, mergeSkills } from "../inventory/skills-view.js";
-import { TUI_HINT } from "../cli/tui.js";
-import { STATUS } from "../tui/app.js";
-import { AREAS } from "../tui/areas.js";
-import { visibleText } from "../tui/code-spans.js";
-import { DETAILS_MAX_WIDTH, TEXT_MAX_WIDTH } from "../tui/description.js";
-import { SETUP_ITEMS, SETUP_TEXTS } from "../tui/setup-items.js";
-import { skillTexts } from "../tui/skills-texts.js";
-import { SYNC_TEXTS } from "../tui/sync-line.js";
-import { agentLabel } from "../tui/row.js";
-import { CLI_NAMES, REFUSALS } from "./command.js";
-import { ITERM_TEXTS } from "./iterm.js";
-import { UPGRADE_NOTICE } from "../providers/opencode/version.js";
-import { OPEN_TEXTS, describeOutcome } from "./open.js";
-import { TMUX_TEXTS } from "./tmux.js";
+import { NOTHING_TO_SYNC, NOT_SET_UP, SYNC_ERROR_TEXTS, statusWarningText } from "./cli/sync.js";
+import { providerSchema } from "./catalog/catalog.js";
+import { MCP_TEXTS } from "./inventory/mcp-view.js";
+import { SKILLS_PROVIDERS } from "./inventory/skills-read.js";
+import type { Skill, SkillSource } from "./inventory/skills-read.js";
+import type { SkillRow } from "./inventory/skills-view.js";
+import { SKILLS_TEXTS, mergeSkills } from "./inventory/skills-view.js";
+import { TUI_HINT } from "./cli/tui.js";
+import { STATUS } from "./tui/app.js";
+import { AREAS } from "./tui/areas.js";
+import { visibleText } from "./tui/code-spans.js";
+import { DETAILS_MAX_WIDTH, TEXT_MAX_WIDTH } from "./tui/description.js";
+import { SETUP_ITEMS, SETUP_TEXTS } from "./tui/setup-items.js";
+import { skillTexts } from "./tui/skills-texts.js";
+import { SYNC_TEXTS } from "./tui/sync-line.js";
+import { agentLabel } from "./tui/row.js";
+import { CLI_NAMES, REFUSALS } from "./launch/command.js";
+import { ITERM_TEXTS } from "./launch/iterm.js";
+import { UPGRADE_NOTICE } from "./providers/opencode/version.js";
+import { OPEN_TEXTS, describeOutcome } from "./launch/open.js";
+import { TMUX_TEXTS } from "./launch/tmux.js";
 
 /**
  * The status line is one line of the terminal, and the screen is meant to work at 80 columns. A longer

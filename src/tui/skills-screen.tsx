@@ -6,13 +6,13 @@ import { DETAILS_HINTS, barRows, detailsGeometry, detailsMaxScroll } from "./des
 import { DetailsPopup, DetailsView } from "./details-view.js";
 import { HintLine } from "./hint-line.js";
 import { fitHints, skillsHintItems } from "./hints.js";
-import { HOME_INDENT } from "./home-lines.js";
+import { INDENT } from "./indent.js";
 import { HEADER_STYLE, agentColor } from "./row.js";
 import { moveSelection } from "./selection.js";
 import { skillsLayout } from "./skills-layout.js";
 import { skillsHeaderLine, skillPieces, skillStatePieces } from "./skills-table.js";
 import { skillTexts } from "./skills-texts.js";
-import { cellWidth, printable } from "./text.js";
+import { cellWidth, printable } from "../text.js";
 import { useDetails } from "./use-details.js";
 import { scrollTop } from "./window.js";
 
@@ -85,28 +85,28 @@ export function SkillsScreen({ view, height, width, blocked, onClose, onQuit }: 
   });
 
   if (geometry?.mode === "full" && row !== undefined) return <DetailsView title={printable(row.name)} details={texts?.details ?? []} scroll={details.scroll} height={height} width={width} />;
-  const inner = Math.max(0, width - 2 * cellWidth(HOME_INDENT) - MARK.on.length);
+  const inner = Math.max(0, width - 2 * cellWidth(INDENT) - MARK.on.length);
   const shownTop = scrollTop(top, selected, layout.rows, count);
   const chosen = Math.min(selected, Math.max(0, count - 1));
   return (
     <Box flexDirection="column" width={width} height={Math.max(0, height)}>
-      {layout.title && <Text bold wrap="truncate">{HOME_INDENT}{SKILLS_TITLE}</Text>}
+      {layout.title && <Text bold wrap="truncate">{INDENT}{SKILLS_TITLE}</Text>}
       {layout.gap && <Text> </Text>}
-      {layout.header && <Text bold={HEADER_STYLE.bold} color={HEADER_STYLE.color} wrap="truncate">{HOME_INDENT}{MARK.off}{skillsHeaderLine(inner)}</Text>}
+      {layout.header && <Text bold={HEADER_STYLE.bold} color={HEADER_STYLE.color} wrap="truncate">{INDENT}{MARK.off}{skillsHeaderLine(inner)}</Text>}
       {view.rows.slice(shownTop, shownTop + layout.rows).map((item, offset) => {
         const pieces = skillPieces(item, inner);
         const isSelected = shownTop + offset === chosen;
         return (
           <Text key={item.name} wrap="truncate" inverse={isSelected}>
-            {HOME_INDENT}{isSelected ? MARK.on : MARK.off}
+            {INDENT}{isSelected ? MARK.on : MARK.off}
             {pieces.map((piece, at) => <Text key={at} color={piece.provider === undefined || isSelected ? undefined : agentColor(piece.provider)}>{piece.text}</Text>)}
           </Text>
         );
       })}
       {view.states.slice(0, layout.states).map((line, index) => (
         <Text key={index} wrap="truncate">
-          {HOME_INDENT}
-          {skillStatePieces(line, width - cellWidth(HOME_INDENT)).map((piece, at) => <Text key={at} color={piece.provider === undefined ? undefined : agentColor(piece.provider)}>{piece.text}</Text>)}
+          {INDENT}
+          {skillStatePieces(line, width - cellWidth(INDENT)).map((piece, at) => <Text key={at} color={piece.provider === undefined ? undefined : agentColor(piece.provider)}>{piece.text}</Text>)}
         </Text>
       ))}
       <Box flexGrow={1} />

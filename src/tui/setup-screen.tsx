@@ -11,7 +11,7 @@ import { DETAILS_HINTS, barRows, detailsGeometry, detailsMaxScroll } from "./des
 import { DetailsPopup, DetailsView } from "./details-view.js";
 import { HintLine } from "./hint-line.js";
 import { fitHints, setupHintItems } from "./hints.js";
-import { HOME_INDENT } from "./home-lines.js";
+import { INDENT } from "./indent.js";
 import { CHECKED_COLOR, EXPERIMENTAL_COLOR, FAILURE_COLOR, NOT_FOUND_COLOR } from "./row.js";
 import { moveSelection } from "./selection.js";
 import { SETUP_ITEMS, SETUP_TEXTS, welcomeLines } from "./setup-items.js";
@@ -69,7 +69,7 @@ function OptionLine({ item, checked, selected, found }: { item: SetupItem; check
   const status = item.kind === "cli" ? statusLabel(item.provider) : "";
   return (
     <Text wrap="truncate">
-      {HOME_INDENT}{selected ? "> " : "  "}
+      {INDENT}{selected ? "> " : "  "}
       <Text color={checked ? CHECKED_COLOR : undefined}>{checked ? "[x]" : "[ ]"}</Text>
       <Text bold={selected}>{` ${item.label}`}</Text>
       {status !== "" && <Text color={EXPERIMENTAL_COLOR}>{`  ${status}`}</Text>}
@@ -140,18 +140,18 @@ export function SetupScreen({ initial, installed, first, height, width, version 
     <Box flexDirection="column" width={width} height={Math.max(0, height)}>
       {layout.art
         ? <><ArtHeader version={version} /><Text> </Text></>
-        : layout.title && <Text bold wrap="truncate">{HOME_INDENT}{first ? SETUP_TEXTS.titleFirst : SETUP_TEXTS.titleSettings}</Text>}
+        : layout.title && <Text bold wrap="truncate">{INDENT}{first ? SETUP_TEXTS.titleFirst : SETUP_TEXTS.titleSettings}</Text>}
       {welcomeLines().slice(0, layout.welcome).map((line, index) => (
-        <Text key={index} bold={index === 0} wrap="truncate">{HOME_INDENT}{line}</Text>
+        <Text key={index} bold={index === 0} wrap="truncate">{INDENT}{line}</Text>
       ))}
       {layout.gap && <Text> </Text>}
       {layout.headings
         ? (
           <>
-            <Text bold wrap="truncate">{HOME_INDENT}{SETUP_TEXTS.clis}</Text>
+            <Text bold wrap="truncate">{INDENT}{SETUP_TEXTS.clis}</Text>
             {SETUP_ITEMS.slice(0, clis.length).map((item, index) => line(item, index))}
             <Text> </Text>
-            <Text bold wrap="truncate">{HOME_INDENT}{SETUP_TEXTS.features}</Text>
+            <Text bold wrap="truncate">{INDENT}{SETUP_TEXTS.features}</Text>
             {SETUP_ITEMS.slice(clis.length).map((item, index) => line(item, clis.length + index))}
           </>
         )
@@ -161,7 +161,7 @@ export function SetupScreen({ initial, installed, first, height, width, version 
       {layout.bar && <DescriptionBar texts={focused?.texts} notice={notice} width={width} />}
       {layout.hints && (geometry ? <HintLine items={fitHints([...DETAILS_HINTS], width)} /> : notice !== undefined && !layout.bar
         // No room for the description bar: the failure takes the hint row, so a failed save is never silent.
-        ? <Text color={FAILURE_COLOR} wrap="truncate">{HOME_INDENT}{notice}</Text>
+        ? <Text color={FAILURE_COLOR} wrap="truncate">{INDENT}{notice}</Text>
         : <HintLine items={fitHints(setupHintItems(active, first), width)} />)}
     </Box>
   );

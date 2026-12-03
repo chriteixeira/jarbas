@@ -2,7 +2,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { detectCli } from "./cli-detect.js";
+import { detectCli, detectWithTimeout } from "./cli-detect.js";
+import type { CliDetection } from "./types.js";
+
+const CLAUDE = "/opt/mirante-test/bin/claude";
 
 describe("detectCli", () => {
   let temporary: string;
@@ -93,5 +96,20 @@ describe("detectCli", () => {
 
   it("uses process.env when no environment is injected, and a miss carries no path", async () => {
     expect(await detectCli("mirante-no-such-program-4f2a")).toEqual({ cli: "not-found" });
+  });
+});
+
+describe("detectWithTimeout", () => {
+  it("returns what the detection returns when it is in time", async () => {
+    expect(await detectWithTimeout(async () => ({ cli: "found", path: CLAUDE }), 50)).toEqual({ cli: "found", path: CLAUDE });
+  });
+
+  it("counts a throw as not found", async () => {
+    expect(await detectWithTimeout(async () => { throw new Error(`no ${CLAUDE}`); }, 50)).toEqual({ cli: "not-found" });
+    expect(await detectWithTimeout(() => { throw new Error("sync"); }, 50)).toEqual({ cli: "not-found" });
+  });
+
+  it("counts a detection that takes longer than the timeout as not found", async () => {
+    expect(await detectWithTimeout(() => new Promise<CliDetection>(() => undefined), 10)).toEqual({ cli: "not-found" });
   });
 });

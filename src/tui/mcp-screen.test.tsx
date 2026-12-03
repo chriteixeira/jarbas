@@ -5,7 +5,7 @@ import type { McpLine, McpView } from "../inventory/mcp-view.js";
 import { ALT_Q, BOUNDARY_HEIGHTS, CTRL_Q, ENTER, ESCAPE, KITTY, press } from "../../test/tui-fixtures.js";
 import { McpScreen } from "./mcp-screen.js";
 import type { McpScreenProps } from "./mcp-screen.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 afterEach(() => { cleanup(); });
 

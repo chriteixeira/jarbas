@@ -4,7 +4,7 @@ import type { CatalogEntry } from "../catalog/catalog.js";
 import { BOUNDARY_HEIGHTS, ENTER, entry, press } from "../../test/tui-fixtures.js";
 import { LIST_KEYS, LIST_NO_R, LIST_WITH_R, LIST_LONG, FILTER_KEYS, SEARCH_KEYS, BUSY_KEYS, inside, sessions, draw } from "../../test/session-list-fixtures.js";
 import { NO_SELECTION } from "./details-box.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 afterEach(() => { cleanup(); });
 

@@ -5,7 +5,7 @@ import { allows } from "../config/setup.js";
 import type { Setup } from "../config/setup.js";
 import { NO_COUNTS, syncCatalog } from "../discovery/sync.js";
 import type { SyncCounts, SyncFailure, SyncOutcome, SyncWarning } from "../discovery/sync.js";
-import { DETECT_TIMEOUT_MS, detectWithTimeout } from "../launch/open.js";
+import { DETECT_TIMEOUT_MS, detectWithTimeout } from "../providers/cli-detect.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
 import { LockedError } from "../storage/lock-file.js";
 import type { CliContext } from "./context.js";
@@ -28,7 +28,7 @@ export const SYNC_ERROR_TEXTS = {
 
 /**
  * A sync warning as the TUI's status line says it: the provider and one fixed sentence, at most 78 characters (the warning's own
- * message, which `list` prints on stderr, is up to 100). Pinned for every provider and kind in `src/launch/status-texts.test.ts`.
+ * message, which `list` prints on stderr, is up to 100). Pinned for every provider and kind in `src/status-texts.test.ts`.
  */
 export function statusWarningText(warning: SyncWarning): string {
   return warning.kind === "empty"

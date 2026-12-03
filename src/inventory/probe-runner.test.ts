@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { VERSION_STOP_WAIT_MS } from "./check.js";
+import { PROBE_STOP_WAIT_MS } from "./check.js";
 import type { InventoryProbe, ProbeUpdate } from "./probe.js";
 import { createProbeRunner } from "./probe-runner.js";
 
@@ -136,7 +136,7 @@ describe("createProbeRunner", () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       let stopped = false;
       const stopping = runner.stop().then(() => { stopped = true; });
-      await vi.advanceTimersByTimeAsync(VERSION_STOP_WAIT_MS - 1);
+      await vi.advanceTimersByTimeAsync(PROBE_STOP_WAIT_MS - 1);
       expect(stopped).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       await stopping;
@@ -150,7 +150,7 @@ describe("createProbeRunner", () => {
       await vi.waitFor(() => { expect(runs).toHaveLength(1); });
       const started = Date.now();
       await runner.stop();
-      expect(Date.now() - started).toBeLessThan(VERSION_STOP_WAIT_MS);
+      expect(Date.now() - started).toBeLessThan(PROBE_STOP_WAIT_MS);
     });
   });
 });

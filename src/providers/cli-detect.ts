@@ -1,6 +1,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { CliDetection } from "./types.js";
+import { within } from "../process/within.js";
+import type { CliDetection, SessionLister } from "./types.js";
+
+/** One detection may take this long. A slower one counts as not found, as before `list`. */
+export const DETECT_TIMEOUT_MS = 2000;
 
 export interface CliLookup {
   /** Environment to read PATH from (default: process.env). */
@@ -42,4 +46,16 @@ export async function detectCli(command: string, lookup: CliLookup = {}): Promis
     if (await isExecutable(candidate)) return { cli: "found", path: candidate };
   }
   return { cli: "not-found" };
+}
+
+/** Runs one detection under a timeout. A throw or a timeout counts as not found. */
+export async function detectWithTimeout(detect: () => Promise<CliDetection>, timeoutMs: number): Promise<CliDetection> {
+  return (await within(detect, timeoutMs)) ?? { cli: "not-found" };
+}
+
+/** The absolute path of the provider's CLI, or undefined. A throw, a timeout, or a non-absolute path counts as not found. */
+export async function findCli(lister: SessionLister | undefined, timeoutMs: number): Promise<string | undefined> {
+  if (!lister) return undefined;
+  const detection = await detectWithTimeout(() => lister.detect(), timeoutMs);
+  return detection.cli === "found" && detection.path !== undefined && path.isAbsolute(detection.path) ? detection.path : undefined;
 }

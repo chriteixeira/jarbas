@@ -3,7 +3,7 @@ import { Text, useInput } from "ink";
 import type { Key } from "ink";
 import type { OpenTarget } from "./open-targets.js";
 import { PANEL_FRAME_WIDTH, Panel } from "./panel.js";
-import { cellWidth, fit, printable } from "./text.js";
+import { cellWidth, fit, printable } from "../text.js";
 import { scrollTop } from "./window.js";
 
 export interface OpenMenuProps {

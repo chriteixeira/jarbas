@@ -1,4 +1,5 @@
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
+import { INDENT } from "./indent.js";
 
 /**
  * One key hint: the key as the user presses it, and what it does. `shortKeys` is the form used when the
@@ -23,8 +24,6 @@ export interface HintState {
 
 /** Between two hints: a dim middle dot with a space each side. */
 export const HINT_SEPARATOR = " · ";
-/** One space before the first hint, so the line starts at the box content. */
-export const HINT_INDENT = " ";
 
 /**
  * The keys in the order they are dropped when the line is too narrow: the first is the first to go,
@@ -115,7 +114,7 @@ function dropRank(item: HintItem): number {
 
 /** The plain text of the line: the indent, then `keys label` items joined by the separator. */
 export function hintText(items: readonly HintItem[]): string {
-  return HINT_INDENT + items.map((item) => `${item.keys} ${item.label}`).join(HINT_SEPARATOR);
+  return INDENT + items.map((item) => `${item.keys} ${item.label}`).join(HINT_SEPARATOR);
 }
 
 function shortForm(item: HintItem): HintItem {

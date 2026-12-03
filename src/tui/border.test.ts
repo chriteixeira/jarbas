@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { borderTop } from "./border.js";
 import type { BorderTop } from "./border.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 /** The pieces joined into one line. */
 const joinBorder = (pieces: BorderTop): string => `${pieces.lead}${pieces.title}${pieces.fill}${pieces.right}${pieces.tail}`;

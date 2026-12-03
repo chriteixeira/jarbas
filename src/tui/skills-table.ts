@@ -4,7 +4,7 @@ import type { SkillRow, SkillStateLine } from "../inventory/skills-view.js";
 import { cutPieces, plain, trimEnd } from "./mcp-table.js";
 import type { Piece } from "./mcp-table.js";
 import { GAP, agentLabel } from "./row.js";
-import { cellWidth, fit, printable } from "./text.js";
+import { cellWidth, fit, printable } from "../text.js";
 
 const SKILLS_HEADER = { skill: "Skill", clis: "CLIs", source: "Source" } as const;
 

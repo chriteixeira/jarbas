@@ -1,17 +1,17 @@
 import { homedir } from "node:os";
 import type { Command } from "commander";
-import { canonicalProject } from "../catalog/catalog.js";
+import { canonicalProject, providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
 import { allowedProviders, savedSetup } from "../config/setup.js";
 import type { SetupChoice } from "../config/setup.js";
 import { readConfigFile } from "../inventory/config-file.js";
 import { runVersionCheck } from "../inventory/check.js";
 import { MCP_PROVIDERS, readMcpServers } from "../inventory/mcp-read.js";
-import { INVENTORY_PROVIDERS, createMcpProbe, createSkillsProbe, createVersionProbe } from "../inventory/probe.js";
+import { createMcpProbe, createSkillsProbe, createVersionProbe } from "../inventory/probe.js";
 import { realSkillFiles } from "../inventory/skills-files.js";
 import { SKILLS_PROVIDERS, readSkillFolders } from "../inventory/skills-read.js";
 import type { InventoryProbe } from "../inventory/probe.js";
-import { DETECT_TIMEOUT_MS, createOpener, createPreparer, describeOutcome, exitCodeFor, findCli, runGuarded } from "../launch/open.js";
+import { createOpener, createPreparer, describeOutcome, exitCodeFor, runGuarded } from "../launch/open.js";
 import type { LauncherDeps } from "../launch/open.js";
 import { OSASCRIPT_PATH, createItermOpener, itermAvailability } from "../launch/iterm.js";
 import type { ItermAvailability } from "../launch/iterm.js";
@@ -20,7 +20,7 @@ import { checkedSelfWords } from "../launch/self-command.js";
 import { spawnNative } from "../launch/spawn.js";
 import { TMUX_PROGRAM, createTmuxOpener, detectTmux } from "../launch/tmux.js";
 import { spawnTmux } from "../launch/tmux-spawn.js";
-import { detectCli } from "../providers/cli-detect.js";
+import { DETECT_TIMEOUT_MS, detectCli, findCli } from "../providers/cli-detect.js";
 import { canonicalIfExists } from "../storage/paths.js";
 import type { TuiData } from "../tui/app.js";
 import type { SyncOutcome } from "../tui/sync-line.js";
@@ -78,7 +78,7 @@ function createVersions(context: CliContext, command: Command): InventoryProbe {
   return createVersionProbe({
     listers: context.listers,
     detectTimeoutMs: context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS,
-    allowed: async () => new Set(allowedProviders((await context.config(command).read()).setup, "version", INVENTORY_PROVIDERS)),
+    allowed: async () => new Set(allowedProviders((await context.config(command).read()).setup, "version", providerSchema.options)),
     checkVersion: (program, signal) => runVersionCheck(program, { spawnProcess: context.deps.versionSpawn, signal }),
   });
 }

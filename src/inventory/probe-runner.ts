@@ -1,5 +1,5 @@
 import { within } from "../process/within.js";
-import { VERSION_STOP_WAIT_MS } from "./check.js";
+import { PROBE_STOP_WAIT_MS } from "./check.js";
 import type { InventoryProbe, ProbeUpdate } from "./probe.js";
 
 /** The lifecycle of the checks behind Home and the MCP servers screen: one run alive at a time, cancelled by an abort signal, stopped within a bounded wait. */
@@ -20,7 +20,7 @@ export interface ProbeRunner {
   stop(): Promise<void>;
 }
 
-export function createProbeRunner(stopWaitMs: number = VERSION_STOP_WAIT_MS): ProbeRunner {
+export function createProbeRunner(stopWaitMs: number = PROBE_STOP_WAIT_MS): ProbeRunner {
   let controller: AbortController | undefined;
   // The end of the last run. A run never rejects (it has a catch), so waiting for it is only ever bounded by time.
   let ended: Promise<void> = Promise.resolve();

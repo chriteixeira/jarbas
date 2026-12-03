@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { Provider } from "../catalog/catalog.js";
+import { absoluteDirectory } from "../storage/paths.js";
 import type { FileRead, ReadConfigFile } from "./config-file.js";
 import { claudeServers } from "./mcp-claude.js";
 import { codexServers } from "./mcp-codex.js";
@@ -31,11 +32,6 @@ export const MCP_UNREADABLE: McpResult = { state: "read", claude: { state: "unre
 interface McpLocations {
   claude: string;
   codex: string;
-}
-
-/** A location variable counts only when it is set to an absolute path. An empty or relative value is ignored. */
-export function absoluteDirectory(value: string | undefined): string | undefined {
-  return value !== undefined && value !== "" && path.isAbsolute(value) ? value : undefined;
 }
 
 /**

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { AREAS } from "./areas.js";
-import { ART_GAP, HOME_INDENT, HOME_TAGLINE, areaLine, artLineWidth, sessionsDetail, titleLines, titleText } from "./home-lines.js";
+import { ART_GAP, HOME_TAGLINE, areaLine, artLineWidth, sessionsDetail, titleLines, titleText } from "./home-lines.js";
+import { INDENT } from "./indent.js";
 import { ART_WIDTH } from "./terminal-art.js";
-import { cellWidth } from "./text.js";
+import { cellWidth } from "../text.js";
 
 const [sessions, mcp] = AREAS;
 if (!sessions || !mcp) throw new Error("the areas changed");
@@ -20,12 +21,12 @@ describe("the title text", () => {
 
 describe("artLineWidth", () => {
   it("is the indent, the art, the gap, and the wider of the two text lines", () => {
-    expect(artLineWidth("0.0.0")).toBe(cellWidth(HOME_INDENT) + ART_WIDTH + cellWidth(ART_GAP) + cellWidth(HOME_TAGLINE));
+    expect(artLineWidth("0.0.0")).toBe(cellWidth(INDENT) + ART_WIDTH + cellWidth(ART_GAP) + cellWidth(HOME_TAGLINE));
     expect(artLineWidth("0.0.0")).toBeLessThanOrEqual(80);
   });
 
   it("follows a version longer than the tagline", () => {
-    expect(artLineWidth("1".repeat(60))).toBe(cellWidth(HOME_INDENT) + ART_WIDTH + cellWidth(ART_GAP) + cellWidth(titleText("1".repeat(60))));
+    expect(artLineWidth("1".repeat(60))).toBe(cellWidth(INDENT) + ART_WIDTH + cellWidth(ART_GAP) + cellWidth(titleText("1".repeat(60))));
   });
 });
 

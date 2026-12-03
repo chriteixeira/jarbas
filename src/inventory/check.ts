@@ -17,7 +17,7 @@ export const VERSION_WORST_CASE_MS = VERSION_DEADLINE_MS + 2 * VERSION_GRACE_MS;
  * grace periods that stopping a child takes (SIGTERM, then SIGKILL) and a little time for the events to arrive.
  * Past it Mirante goes on anyway; a check that is still running was signalled and is guarded.
  */
-export const VERSION_STOP_WAIT_MS = 2 * VERSION_GRACE_MS + 100;
+export const PROBE_STOP_WAIT_MS = 2 * VERSION_GRACE_MS + 100;
 
 /** Starts `<command> --version`. Replaced in tests. */
 export type VersionSpawn = SpawnFn;
