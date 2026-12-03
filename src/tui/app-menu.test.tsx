@@ -4,7 +4,7 @@ import type { CatalogEntry } from "../catalog/catalog.js";
 import { runGuarded } from "../launch/open.js";
 import type { LauncherDeps, OpenSession, PrepareOpen } from "../launch/open.js";
 import type { ChildOutcome } from "../launch/spawn.js";
-import { CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, SAVED_SETUP, enterArea, entry, press, pressUntil, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
+import { CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, entry, press, pressUntil, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import { CLAUDE, OUTSIDE, NOT_ITERM, INSIDE, opener, draw } from "../../test/app-fixtures.js";
 import { App } from "./app.js";
 import type { TuiProps } from "./app.js";
@@ -252,7 +252,7 @@ describe("App Open in menu", () => {
 async function drawExiting(props: Partial<TuiProps> = {}) {
   const items = props.entries ?? [entry({ title: "Alpha", nativeSessionId: "alpha-id", projectPath: "/work/alpha" }), entry({ title: "Beta", nativeSessionId: "beta-id", projectPath: "/work/beta" })];
   const tree = (
-    <App {...SAVED_SETUP} entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })} tmux={OUTSIDE} openTmux={async () => ""} iterm={NOT_ITERM} openIterm={async () => ""} versions={async () => undefined} mcp={async () => undefined} skills={async () => undefined} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />
+    <App {...SAVED_SETUP} entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })} tmux={OUTSIDE} openTmux={async () => ""} iterm={NOT_ITERM} openIterm={async () => ""} {...NO_PROBES} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />
   );
   const view = renderUntilExit(tree);
   await enterArea(view, tree);

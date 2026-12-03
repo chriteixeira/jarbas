@@ -2,7 +2,9 @@ import { vi, expect } from "vitest";
 import { render } from "ink-testing-library";
 import type { CatalogEntry } from "../src/catalog/catalog.js";
 import type { OpenSession, PrepareOpen } from "../src/launch/open.js";
-import type { InventoryProbe, ProbeUpdate } from "../src/inventory/probe.js";
+import type { McpResult } from "../src/inventory/mcp-read.js";
+import type { AreaRead, VersionProbe, VersionUpdate } from "../src/inventory/probe.js";
+import type { SkillsResult } from "../src/inventory/skills-read.js";
 import { App } from "../src/tui/app.js";
 import type { TuiData, TuiProps } from "../src/tui/app.js";
 import { SAVED_SETUP, enterArea, entry, pressUntil } from "./tui-fixtures.js";
@@ -11,16 +13,30 @@ export const FOLDER = "/home/me/project/mirante";
 
 /** A probe that does nothing by itself: the test calls `emit` for the run it wants, as the real checks would. */
 function fakeProbe() {
-  const runs: ((update: ProbeUpdate) => void)[] = [];
-  const probe = vi.fn<InventoryProbe>(async (onUpdate) => { runs.push(onUpdate); });
-  return { probe, runs, emit: (run: number, update: ProbeUpdate): void => { runs[run]?.(update); } };
+  const runs: ((update: VersionUpdate) => void)[] = [];
+  const probe = vi.fn<VersionProbe>(async (onUpdate) => { runs.push(onUpdate); });
+  return { probe, runs, emit: (run: number, update: VersionUpdate): void => { runs[run]?.(update); } };
+}
+
+/**
+ * An area's read the test drives: `emit` answers the run it names, once (a run has one result). A run that is aborted settles with a
+ * result nobody uses, as the real read does, so the next run is not held behind it. A run answers once, so `mcpLive` and `skillsLive` use up run 0:
+ * a test that wants its own result in run 0 emits it instead of calling them.
+ */
+function fakeArea<T>(unused: T) {
+  const runs: ((result: T) => void)[] = [];
+  const probe = vi.fn<AreaRead<T>>((signal) => new Promise<T>((resolve) => {
+    runs.push(resolve);
+    signal.addEventListener("abort", () => { resolve(unused); }, { once: true });
+  }));
+  return { probe, runs, emit: (run: number, result: T): void => { runs[run]?.(result); } };
 }
 
 /** The app over fakes, on Home: 24 rows, 80 columns. `versions`, `mcp`, and `skills` are the three fake probes the test drives. */
 export function drawHome(props: Partial<TuiProps> = {}, items: CatalogEntry[] = []) {
   const versions = fakeProbe();
-  const mcp = fakeProbe();
-  const skills = fakeProbe();
+  const mcp = fakeArea<McpResult>({ state: "not-checked" });
+  const skills = fakeArea<SkillsResult>({ state: "not-checked" });
   const open = vi.fn<OpenSession>(async () => "opened");
   const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "the test did not expect a check" }));
   const reload = vi.fn(async (): Promise<TuiData> => ({ entries: items, notices: [] }));
@@ -40,15 +56,15 @@ export function drawHome(props: Partial<TuiProps> = {}, items: CatalogEntry[] = 
     await vi.waitFor(() => { expect(versions.runs.length).toBeGreaterThan(0); }); // The first run starts with the first paint.
     await liveBy({ frame }, () => { versions.emit(versions.runs.length - 1, { provider: "opencode", installed: true }); }, /OpenCode\s+experimental\s+yes/);
   };
-  /** Proof that the MCP servers area takes keys, the same way, with an MCP update. */
+  /** Proof that the MCP servers area takes keys, the same way, with an MCP result. */
   const mcpLive = async (): Promise<void> => {
     await vi.waitFor(() => { expect(mcp.runs.length).toBeGreaterThan(0); }); // The run starts when the area opens.
-    await liveBy({ frame }, () => { mcp.emit(mcp.runs.length - 1, { mcp: { state: "not-checked" } }); }, /not checked/);
+    await liveBy({ frame }, () => { mcp.emit(mcp.runs.length - 1, { state: "not-checked" }); }, /not checked/);
   };
-  /** Proof that the Skills area takes keys, the same way, with a skills update. */
+  /** Proof that the Skills area takes keys, the same way, with a skills result. */
   const skillsLive = async (): Promise<void> => {
     await vi.waitFor(() => { expect(skills.runs.length).toBeGreaterThan(0); }); // The run starts when the area opens.
-    await liveBy({ frame }, () => { skills.emit(skills.runs.length - 1, { skills: { state: "not-checked" } }); }, /Skills: not checked/);
+    await liveBy({ frame }, () => { skills.emit(skills.runs.length - 1, { state: "not-checked" }); }, /Skills: not checked/);
   };
   return { ...view, tree, versions, mcp, skills, open, prepare, reload, frame, lines, homeLive, mcpLive, skillsLive, running: () => view.stdin.listenerCount("readable") > 0 };
 }

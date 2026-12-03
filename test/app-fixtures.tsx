@@ -11,7 +11,7 @@ import type { ItermAvailability, OpenInIterm } from "../src/launch/iterm.js";
 import type { CliDetection, SessionLister } from "../src/providers/types.js";
 import { App } from "../src/tui/app.js";
 import type { TuiData, TuiProps } from "../src/tui/app.js";
-import { GLOBAL_SCOPE, SAVED_SETUP, enterArea } from "./tui-fixtures.js";
+import { GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea } from "./tui-fixtures.js";
 
 export const CLAUDE = "/opt/mirante-test/bin/claude";
 const CODEX = "/opt/mirante-test/bin/codex";
@@ -34,9 +34,6 @@ export function opener(overrides: Partial<LauncherDeps> = {}) {
   };
   return { spawn, deps, open: createOpener(deps), prepare: createPreparer(deps) };
 }
-
-/** Both probes of an app that never reports anything: the version checks and the MCP read end at once. */
-const NO_PROBES = { versions: async (): Promise<void> => undefined, mcp: async (): Promise<void> => undefined, skills: async (): Promise<void> => undefined };
 
 /** The whole app over fakes, on Home: 8 rows, 80 columns, the whole machine, no tmux, no iTerm2. */
 function drawHome(props: Partial<TuiProps> = {}) {

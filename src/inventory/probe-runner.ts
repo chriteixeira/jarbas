@@ -1,8 +1,8 @@
 import { within } from "../process/within.js";
 import { PROBE_STOP_WAIT_MS } from "./check.js";
-import type { InventoryProbe, ProbeUpdate } from "./probe.js";
+import type { AreaRead, VersionProbe, Probe, VersionUpdate } from "./probe.js";
 
-/** The lifecycle of the checks behind Home and the MCP servers screen: one run alive at a time, cancelled by an abort signal, stopped within a bounded wait. */
+/** The lifecycle of the checks behind Home and the areas that read on open: one run alive at a time, cancelled by an abort signal, stopped within a bounded wait. */
 export interface ProbeRunner {
   /**
    * Starts a run behind the one in flight, which is aborted first: at most one run is ever alive (three live children, a
@@ -10,7 +10,9 @@ export interface ProbeRunner {
    * `onFailure` are called only while the run has not been aborted, so nothing of a run that was cancelled reaches the
    * screen. A probe that throws or rejects (it should not) leaves no unhandled rejection and calls `onFailure` once.
    */
-  start(probe: InventoryProbe, onUpdate: (update: ProbeUpdate) => void, onFailure: () => void): void;
+  start(probe: VersionProbe, onUpdate: (update: VersionUpdate) => void, onFailure: () => void): void;
+  /** The same for an area's read, which has one result: `onResult` gets it, only while the run has not been aborted. A read that rejects (it should not) calls `onFailure` once. */
+  startRead<T>(read: AreaRead<T>, onResult: (result: T) => void, onFailure: () => void): void;
   /** Aborts the run in flight, if any. Safe to call twice. */
   abort(): void;
   /**
@@ -28,16 +30,18 @@ export function createProbeRunner(stopWaitMs: number = PROBE_STOP_WAIT_MS): Prob
     controller?.abort();
     controller = undefined;
   };
+  function begin<U>(probe: Probe<U>, onUpdate: (update: U) => void, onFailure: () => void): void {
+    abort();
+    const own = new AbortController();
+    controller = own;
+    const { signal } = own;
+    ended = ended
+      .then(() => (signal.aborted ? undefined : probe((update) => { if (!signal.aborted) onUpdate(update); }, signal)))
+      .catch(() => { if (!signal.aborted) onFailure(); });
+  }
   return {
-    start(probe, onUpdate, onFailure) {
-      abort();
-      const own = new AbortController();
-      controller = own;
-      const { signal } = own;
-      ended = ended
-        .then(() => (signal.aborted ? undefined : probe((update) => { if (!signal.aborted) onUpdate(update); }, signal)))
-        .catch(() => { if (!signal.aborted) onFailure(); });
-    },
+    start: begin,
+    startRead: (read, onResult, onFailure) => { begin((emit, signal) => read(signal).then(emit), onResult, onFailure); },
     abort,
     async stop() {
       abort();

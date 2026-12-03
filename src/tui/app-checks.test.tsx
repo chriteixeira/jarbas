@@ -4,7 +4,7 @@ import type { CatalogEntry } from "../catalog/catalog.js";
 import { PROBE_STOP_WAIT_MS } from "../inventory/check.js";
 import type { OpenSession, PrepareOpen } from "../launch/open.js";
 import type { TuiData } from "./app.js";
-import type { InventoryProbe } from "../inventory/probe.js";
+import type { VersionProbe } from "../inventory/probe.js";
 import type { Reply } from "../../test/fake-opencode.js";
 import { realProbe } from "../../test/real-version-probe.js";
 import { CTRL_C, ENTER, ESCAPE, KITTY, enterArea, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
@@ -60,7 +60,7 @@ describe("App version checks that outlive Home", () => {
   it("starts the next run only after the aborted one has ended", async () => {
     let finishFirst: () => void = () => undefined;
     const runs: AbortSignal[] = [];
-    const probe = vi.fn<InventoryProbe>((_onUpdate, signal) => {
+    const probe = vi.fn<VersionProbe>((_onUpdate, signal) => {
       runs.push(signal);
       return runs.length === 1 ? new Promise<void>((resolve) => { finishFirst = resolve; }) : Promise.resolve();
     });
@@ -207,7 +207,7 @@ describe("App version checks that outlive Home", () => {
   });
 
   it("goes on after the bounded wait when a check does not end, instead of holding the terminal, and not before it", async () => {
-    const probe = vi.fn<InventoryProbe>(() => new Promise<void>(() => undefined)); // Never ends.
+    const probe = vi.fn<VersionProbe>(() => new Promise<void>(() => undefined)); // Never ends.
     const atHandoff: string[] = [];
     const openHere = vi.fn<OpenSession>(async (_entry, handoff) => { await handoff(async () => { atHandoff.push("handed over"); }); return "opened"; });
     const view = drawHome({ versions: probe, open: openHere }, TWO());
@@ -229,7 +229,7 @@ describe("App version checks that outlive Home", () => {
   });
 
   it("does not leave an unhandled rejection, and settles the cells as unknown, when the probe throws", async () => {
-    for (const versions of [async (): Promise<void> => { throw new Error("boom /Users/someone"); }, ((): Promise<void> => { throw new Error("boom"); }) as InventoryProbe]) {
+    for (const versions of [async (): Promise<void> => { throw new Error("boom /Users/someone"); }, ((): Promise<void> => { throw new Error("boom"); }) as VersionProbe]) {
       const view = drawHome({ versions }, [here("Alpha")]);
       await vi.waitFor(() => { expect(view.frame()).toMatch(/Claude\s+unknown/); });
       expect(view.frame()).not.toContain("checking");

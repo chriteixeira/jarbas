@@ -7,11 +7,13 @@ import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch
 import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
 import type { OpenInTmux, TmuxAvailability } from "../launch/tmux.js";
 import { within } from "../process/within.js";
+import type { McpResult } from "../inventory/mcp-read.js";
 import { mcpView } from "../inventory/mcp-view.js";
+import type { SkillsResult } from "../inventory/skills-read.js";
 import { skillsView } from "../inventory/skills-view.js";
 import { inventoryRows } from "../inventory/rows.js";
-import type { InventoryProbe } from "../inventory/probe.js";
-import type { AreaId } from "./areas.js";
+import type { AreaRead, VersionProbe } from "../inventory/probe.js";
+import type { AreaId, Screen } from "./areas.js";
 import { HomeScreen } from "./home-screen.js";
 import { McpScreen } from "./mcp-screen.js";
 import { newTabTarget, openTargets } from "./open-targets.js";
@@ -64,11 +66,11 @@ export interface TuiProps extends TuiData {
   /** Asks iTerm2 for a new tab or window that resumes a checked request, without handing over the terminal, and returns one status line. */
   openIterm: OpenInIterm;
   /** Starts the version checks (program found, version) and reports each result as it arrives. Called when the app starts and on `r` at Home. Never rejects. */
-  versions: InventoryProbe;
-  /** Reads the MCP servers and reports the result. Called every time the MCP servers area opens, never on Home. Never rejects. */
-  mcp: InventoryProbe;
-  /** Lists the skill folders and reports the result. Called every time the Skills area opens, never on Home. Never rejects. */
-  skills: InventoryProbe;
+  versions: VersionProbe;
+  /** Reads the MCP servers and returns the result. Called every time the MCP servers area opens, never on Home. Never rejects. */
+  mcp: AreaRead<McpResult>;
+  /** Lists the skill folders and returns the result. Called every time the Skills area opens, never on Home. Never rejects. */
+  skills: AreaRead<SkillsResult>;
   /** Rows to draw. Defaults to the terminal height; tests pass a small number. */
   height?: number;
   /** Columns to draw. Defaults to the terminal width; tests pass a number. */
@@ -107,9 +109,6 @@ interface MenuState {
   targets: OpenTarget[];
 }
 
-/** The screens: Home, where Mirante starts, and the areas it opens. */
-type Screen = "home" | AreaId;
-
 /**
  * The shell: it decides which screen is shown (Home, or an area: the session list, the MCP servers, or the skills) and whether the "Open
  * in" menu is open (the list's keys are then off and the menu's are on), owns the global keys
@@ -143,7 +142,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
   // What the sync line on Home says.
   const [syncing, setSyncing] = useState<SyncState>(() => syncState(sync, notices));
   // The version checks (from the first paint, again on `r` at Home) and the MCP read (when its area opens). See `useInventoryProbe`.
-  const probe = useInventoryProbe(versions, mcp, skills, setup !== undefined);
+  const probe = useInventoryProbe(versions, { mcp, skills }, setup !== undefined);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
   // Set and checked synchronously by open and sync. `active` only changes after a render, so two
@@ -171,17 +170,15 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
   /** True while the "Open in" menu is open or another screen is shown, so the list's own callbacks do nothing. */
   const blocked = (): boolean => menuRef.current !== undefined || screenRef.current !== "sessions";
 
-  /** Shows another screen. The MCP read and the skills listing start when their area opens and stop when it closes. A switch to the screen already shown does nothing. */
+  /** Shows another screen. An area that reads starts its read when it opens and stops it when it closes (`useInventoryProbe`). A switch to the screen already shown does nothing. */
   function goTo(next: Screen): void {
     const from = screenRef.current;
     if (from === next) return;
     screenRef.current = next;
     setScreen(next);
     if (next === "settings") setSetupNotice(undefined);
-    if (next === "mcp") probe.openMcp();
-    else if (from === "mcp") probe.closeMcp();
-    if (next === "skills") probe.openSkills();
-    else if (from === "skills") probe.closeSkills();
+    probe.leave(from);
+    probe.enter(next);
   }
 
   /** Home's Enter or digit. Off while the shell is busy, and (through its `blocked`) once Home is no longer the screen. */

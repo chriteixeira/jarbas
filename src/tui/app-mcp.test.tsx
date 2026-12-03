@@ -3,14 +3,18 @@ import { cleanup } from "ink-testing-library";
 import { CTRL_C, ENTER, ESCAPE, enterArea, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import { drawHome, here, onHome, onMcp, selectedRow, listLive } from "../../test/home-app-fixtures.js";
 import type { Provider } from "../catalog/catalog.js";
-import { readMcpServers } from "../inventory/mcp-read.js";
-import type { McpRead } from "../inventory/mcp-read.js";
-import { createMcpProbe, createVersionProbe } from "../inventory/probe.js";
-import type { InventoryProbe } from "../inventory/probe.js";
+import { MCP_UNREADABLE, readMcpServers } from "../inventory/mcp-read.js";
+import type { McpRead, McpResult } from "../inventory/mcp-read.js";
+import { createAreaRead, createVersionProbe } from "../inventory/probe.js";
+import type { AreaRead } from "../inventory/probe.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
 
 const BOTH: ReadonlySet<Provider> = new Set<Provider>(["claude-code", "codex"]);
+
+/** The real MCP read over a fake file read, built as the app builds it. */
+const mcpRead = (allowed: () => Promise<ReadonlySet<Provider>>, read: (allowed: ReadonlySet<Provider>) => Promise<McpRead>): AreaRead<McpResult> =>
+  createAreaRead<McpRead>({ allowed, read, failed: () => MCP_UNREADABLE });
 
 /** The app on Home, then the real `2` key into the MCP servers area, ready for keys. */
 async function drawMcp(props: Parameters<typeof drawHome>[0] = {}) {
@@ -29,7 +33,7 @@ describe("App MCP servers area", () => {
     await press(view.stdin, "2");
     await vi.waitFor(() => { expect(view.mcp.runs).toHaveLength(1); });
     await vi.waitFor(() => { expect(view.frame()).toMatch(/MCP servers[\s\S]*checking/); });
-    view.mcp.emit(0, { mcp: { state: "read", "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "files", type: "stdio", disabled: false }] }, codex: { state: "no-file" } } });
+    view.mcp.emit(0, { state: "read", "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "files", type: "stdio", disabled: false }] }, codex: { state: "no-file" } });
     await vi.waitFor(() => { expect(view.frame()).toMatch(/files\s+stdio\s+Claude\s/); });
     expect(view.frame()).toContain("Codex: no config file");
     expect(view.frame()).not.toContain("checking");
@@ -50,10 +54,7 @@ describe("App MCP servers area", () => {
       }),
       "/fake/home/.codex/config.toml": `model = "${MARKER}"\n[mcp_servers.search]\ncommand = "${MARKER}"\nenabled = false\nenv = { K = "${MARKER}" }\n`,
     };
-    const mcp = createMcpProbe({
-      allowed: async () => BOTH,
-      readMcp: (allowed) => readMcpServers({ home: "/fake/home", env: {}, allowed, read: async (file) => (files[file] === undefined ? { state: "missing" } : { state: "text", text: files[file] }) }),
-    });
+    const mcp = mcpRead(async () => BOTH, (allowed) => readMcpServers({ home: "/fake/home", env: {}, allowed, read: async (file) => (files[file] === undefined ? { state: "missing" } : { state: "text", text: files[file] }) }));
     const view = drawHome({ mcp, height: 16 });
     await press(view.stdin, "2");
     await vi.waitFor(() => { expect(view.frame()).toMatch(/search\s+stdio\s+Codex \(disabled\)/); });
@@ -67,7 +68,7 @@ describe("App MCP servers area", () => {
     function realProbes(allowed: () => Promise<ReadonlySet<Provider>>) {
       const readMcp = vi.fn(async (): Promise<McpRead> => ({ "claude-code": { state: "no-file" }, codex: { state: "no-file" } }));
       const mcpAllowed = vi.fn(allowed);
-      const mcp = createMcpProbe({ allowed: mcpAllowed, readMcp });
+      const mcp = mcpRead(mcpAllowed, readMcp);
       const versions = createVersionProbe({
         listers: [], detectTimeoutMs: 50, allowed: async () => new Set(), checkVersion: async () => undefined,
       });
@@ -91,7 +92,7 @@ describe("App MCP servers area", () => {
       const view = drawHome({ versions: real.versions, mcp: real.mcp });
       await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+experimental\s+not found/); });
       await press(view.stdin, "2");
-      await vi.waitFor(() => { expect(real.readMcp).toHaveBeenCalledExactlyOnceWith(BOTH); });
+      await vi.waitFor(() => { expect(real.readMcp).toHaveBeenCalledExactlyOnceWith(BOTH, expect.any(AbortSignal)); });
       expect(real.mcpAllowed).toHaveBeenCalledOnce();
       await vi.waitFor(() => { expect(view.frame()).toContain("Codex: no config file"); }); // Both files said `no config file`: the block says so for each.
     });
@@ -120,11 +121,22 @@ describe("App MCP servers area", () => {
     });
   });
 
+  it("settles the block as unreadable when the read itself throws, with nothing of the failure on screen (the runner's net)", async () => {
+    const mcp: AreaRead<McpResult> = async () => { throw new Error("boom /Users/someone"); };
+    const view = drawHome({ mcp });
+    await view.homeLive();
+    await press(view.stdin, "2");
+    await vi.waitFor(() => { expect(view.frame()).toContain("Claude: unreadable"); });
+    expect(view.frame()).toContain("Codex: unreadable");
+    expect(view.frame()).not.toContain("checking");
+    expect(view.frames.filter((frame) => frame.includes("boom"))).toEqual([]);
+  });
+
   describe("closing it", () => {
     it("goes back to Home on Escape, aborts the read that is still running, and drops a result that arrives after", async () => {
       const signals: AbortSignal[] = [];
-      const runs: Parameters<InventoryProbe>[0][] = [];
-      const mcp: InventoryProbe = vi.fn(async (onUpdate, signal) => { runs.push(onUpdate); signals.push(signal); return new Promise<void>(() => undefined); });
+      const runs: ((result: McpResult) => void)[] = [];
+      const mcp: AreaRead<McpResult> = vi.fn((signal) => new Promise<McpResult>((resolve) => { runs.push(resolve); signals.push(signal); }));
       const view = drawHome({ mcp });
       await view.homeLive();
       await press(view.stdin, "2");
@@ -132,15 +144,18 @@ describe("App MCP servers area", () => {
       await vi.waitFor(() => { expect(view.frame()).toContain("checking"); });
       await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
       expect(signals[0]?.aborted).toBe(true);
-      runs[0]?.({ mcp: { state: "read", "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "late-server", type: "stdio", disabled: false }] }, codex: { state: "no-file" } } });
+      runs[0]?.({ state: "read", "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "late-server", type: "stdio", disabled: false }] }, codex: { state: "no-file" } });
       // Home taking keys again is the marker that the app handled what came after the late result.
       await view.homeLive();
       expect(view.frame()).not.toContain("late-server");
     });
 
     it("starts from `checking` every time it opens, and never shows the result of an earlier opening", async () => {
-      const view = await drawMcp();
-      view.mcp.emit(0, { mcp: { state: "read", "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "first-open", type: "stdio", disabled: false }] }, codex: { state: "no-file" } } });
+      const view = drawHome();
+      await view.homeLive();
+      await press(view.stdin, "2");
+      await vi.waitFor(() => { expect(view.mcp.runs).toHaveLength(1); });
+      view.mcp.emit(0, { state: "read", "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "first-open", type: "stdio", disabled: false }] }, codex: { state: "no-file" } });
       await vi.waitFor(() => { expect(view.frame()).toContain("first-open"); });
       await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
       await view.homeLive();

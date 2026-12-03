@@ -2,19 +2,27 @@ import { providerSchema } from "../catalog/catalog.js";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 import { MCP_UNREADABLE } from "./mcp-read.js";
 import type { McpResult } from "./mcp-read.js";
-import { SKILLS_UNREADABLE } from "./skills-read.js";
+import { SKILLS_PROVIDERS, skillsFailed } from "./skills-read.js";
 import type { SkillsResult } from "./skills-read.js";
-import type { ProbeUpdate, VersionResult } from "./probe.js";
+import type { VersionUpdate, VersionResult } from "./probe.js";
 
 /** What the probe has reported for one provider so far. A field that is not set yet is still being checked. */
 interface ProviderProbe {
   installed?: boolean;
   version?: VersionResult;
 }
-/** The providers' results, `mcp`: what the MCP config files came to, and `skills`: what the skill folders came to (not set yet means the block is still being checked). */
-export type ProbeState = Readonly<Partial<Record<Provider, ProviderProbe>> & { mcp?: McpResult; skills?: SkillsResult }>;
 
-type MutableState = Partial<Record<Provider, ProviderProbe>> & { mcp?: McpResult; skills?: SkillsResult };
+/** The results of the areas that read on open, by area (a result that is not set yet means the area is still being checked). */
+export interface AreaResults {
+  mcp: McpResult;
+  skills: SkillsResult;
+}
+export type AreaKey = keyof AreaResults;
+
+type Versions = Partial<Record<Provider, ProviderProbe>>;
+
+/** What the probes have reported: the version checks by provider, and the result of each area, as separate fields, so restarting one never copies the others. */
+export type ProbeState = Readonly<{ versions: Readonly<Versions> } & Partial<AreaResults>>;
 
 /** One row of the CLI table on Home, as plain text and numbers. */
 export interface InventoryRow {
@@ -29,15 +37,13 @@ export interface InventoryRow {
   lastUsed?: string;
 }
 
-export const NO_PROBE: ProbeState = {};
+export const NO_PROBE: ProbeState = { versions: {} };
 
-/** The state after one update. */
-export function applyUpdate(state: ProbeState, update: ProbeUpdate): ProbeState {
-  if ("mcp" in update) return { ...state, mcp: update.mcp };
-  if ("skills" in update) return { ...state, skills: update.skills };
-  const before = state[update.provider] ?? {};
+/** The state after one update of the version checks. */
+export function applyUpdate(state: ProbeState, update: VersionUpdate): ProbeState {
+  const before = state.versions[update.provider] ?? {};
   const after = "installed" in update ? { ...before, installed: update.installed } : { ...before, version: update.version };
-  return { ...state, [update.provider]: after };
+  return { ...state, versions: { ...state.versions, [update.provider]: after } };
 }
 
 /**
@@ -46,48 +52,37 @@ export function applyUpdate(state: ProbeState, update: ProbeUpdate): ProbeState 
  * same object comes back when there is nothing to settle.
  */
 export function failVersions(state: ProbeState): ProbeState {
-  if (providerSchema.options.every((provider) => state[provider]?.version !== undefined)) return state;
-  const next: MutableState = { ...state };
+  if (providerSchema.options.every((provider) => state.versions[provider]?.version !== undefined)) return state;
+  const versions: Versions = { ...state.versions };
   for (const provider of providerSchema.options) {
-    const probe = state[provider] ?? {};
-    if (probe.version === undefined) next[provider] = { ...probe, version: { state: "unknown" } };
+    const probe = versions[provider] ?? {};
+    if (probe.version === undefined) versions[provider] = { ...probe, version: { state: "unknown" } };
   }
-  return next;
+  return { ...state, versions };
 }
 
-/** The state when the MCP read itself failed: a block that is still being checked becomes `unreadable`. */
-export function failMcp(state: ProbeState): ProbeState {
-  return state.mcp === undefined ? { ...state, mcp: MCP_UNREADABLE } : state;
-}
-
-/** The state without one block's result, so that block is `checking` again. */
-function without(state: ProbeState, block: "mcp" | "skills"): ProbeState {
-  const next: MutableState = { ...state };
-  delete next[block];
-  return next;
-}
-
-/** The state when the Skills listing itself failed: an area that is still being checked becomes `unreadable`. */
-export function failSkills(state: ProbeState): ProbeState {
-  return state.skills === undefined ? { ...state, skills: SKILLS_UNREADABLE } : state;
-}
-
-/** The state when the version checks start again: every provider is `checking`, and the MCP and skills results are left alone. */
+/** The state when the version checks start again: every provider is `checking`, and the areas' results are left alone. */
 export function restartVersions(state: ProbeState): ProbeState {
-  const next: MutableState = {};
-  if (state.mcp !== undefined) next.mcp = state.mcp;
-  if (state.skills !== undefined) next.skills = state.skills;
-  return next;
+  return { ...state, versions: {} };
 }
 
-/** The state when the MCP read starts again: the block is `checking`, and the providers and the skills result are left alone. */
-export function restartMcp(state: ProbeState): ProbeState {
-  return without(state, "mcp");
+/** The state with one area's result set, or (`undefined`) the area `checking` again. The versions and the other area are left alone. */
+export function withArea<K extends AreaKey>(state: ProbeState, area: K, result: AreaResults[K] | undefined): ProbeState {
+  return { ...state, [area]: result };
 }
 
-/** The state when the Skills listing starts again: the area is `checking`, and the providers and the MCP result are left alone. */
-export function restartSkills(state: ProbeState): ProbeState {
-  return without(state, "skills");
+/**
+ * What an area shows when its read threw, which it never does: nothing is known about which CLIs were allowed, so every CLI of the area
+ * is `unreadable`.
+ */
+const AREA_FAILED: AreaResults = {
+  mcp: { state: "read", ...MCP_UNREADABLE },
+  skills: { state: "read", ...skillsFailed(new Set(SKILLS_PROVIDERS)) },
+};
+
+/** The state when an area's read itself failed: an area that is still being checked becomes `unreadable`, and a result is kept. */
+export function failArea(state: ProbeState, area: AreaKey): ProbeState {
+  return state[area] === undefined ? withArea(state, area, AREA_FAILED[area]) : state;
 }
 
 function installedText(probe: ProviderProbe): string {
@@ -124,7 +119,7 @@ export function inventoryRows(entries: readonly CatalogEntry[], state: ProbeStat
       const time = Date.parse(iso);
       if (!Number.isNaN(time) && (newest === undefined || time > newest.time)) newest = { iso, time };
     }
-    const probe = state[provider] ?? {};
+    const probe = state.versions[provider] ?? {};
     return { provider, installed: installedText(probe), version: versionText(probe), sessions: own.length, ...(newest !== undefined ? { lastUsed: newest.iso } : {}) };
   });
 }

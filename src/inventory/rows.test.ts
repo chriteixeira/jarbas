@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { entry } from "../../test/tui-fixtures.js";
 import { MCP_UNREADABLE } from "./mcp-read.js";
-import { SKILLS_UNREADABLE } from "./skills-read.js";
-import { NO_PROBE, applyUpdate, failMcp, failSkills, failVersions, inventoryRows, restartMcp, restartSkills, restartVersions } from "./rows.js";
+import { skillsFailed } from "./skills-read.js";
+import { NO_PROBE, applyUpdate, failArea, failVersions, inventoryRows, restartVersions, withArea } from "./rows.js";
 import type { ProbeState } from "./rows.js";
 
 describe("applyUpdate", () => {
@@ -11,59 +11,48 @@ describe("applyUpdate", () => {
     state = applyUpdate(state, { provider: "codex", installed: true });
     state = applyUpdate(state, { provider: "codex", version: { state: "version", version: "0.167.2" } });
     state = applyUpdate(state, { provider: "opencode", installed: false });
-    expect(state).toEqual({ codex: { installed: true, version: { state: "version", version: "0.167.2" } }, opencode: { installed: false } });
-    expect(NO_PROBE).toEqual({});
+    expect(state.versions).toEqual({ codex: { installed: true, version: { state: "version", version: "0.167.2" } }, opencode: { installed: false } });
+    expect(NO_PROBE).toEqual({ versions: {} });
+  });
+
+  it("keeps the areas' results", () => {
+    const state: ProbeState = { versions: {}, mcp: { state: "not-checked" }, skills: { state: "not-checked" } };
+    expect(applyUpdate(state, { provider: "codex", installed: true })).toEqual({ ...state, versions: { codex: { installed: true } } });
   });
 });
 
-describe("the MCP result in the probe state", () => {
-  it("is recorded as it arrives, next to the providers", () => {
-    const state = applyUpdate(applyUpdate(NO_PROBE, { provider: "codex", installed: true }), { mcp: { state: "not-checked" } });
-    expect(state).toEqual({ codex: { installed: true }, mcp: { state: "not-checked" } });
+describe("the area results in the probe state", () => {
+  const ALL: ProbeState = { versions: { codex: { installed: true } }, mcp: { state: "not-checked" }, skills: { state: "not-checked" } };
+
+  it("withArea sets one area's result, or (undefined) puts that area back to checking, and leaves the versions and the other area alone", () => {
+    expect(withArea({ versions: { codex: { installed: true } } }, "mcp", { state: "not-checked" })).toEqual({ versions: { codex: { installed: true } }, mcp: { state: "not-checked" } });
+    expect(withArea(ALL, "skills", undefined)).toEqual({ versions: { codex: { installed: true } }, mcp: { state: "not-checked" } });
+    expect(withArea(ALL, "mcp", undefined)).toEqual({ versions: { codex: { installed: true } }, skills: { state: "not-checked" } });
   });
 
-  it("failVersions turns the versions that are still checking into unknown, keeps what was reported and the MCP result, and returns the same object when nothing is left", () => {
-    const failed = failVersions({ codex: { installed: true, version: { state: "none" } }, mcp: { state: "not-checked" } });
-    expect(failed.codex).toEqual({ installed: true, version: { state: "none" } });
-    expect(failed["claude-code"]).toEqual({ version: { state: "unknown" } });
-    expect(failed.opencode).toEqual({ version: { state: "unknown" } });
-    expect(failed.mcp).toEqual({ state: "not-checked" });
-    const settled: ProbeState = { "claude-code": { version: { state: "none" } }, codex: { version: { state: "none" } }, opencode: { version: { state: "none" } } };
+  it("failVersions turns the versions that are still checking into unknown, keeps what was reported and the areas' results, and returns the same object when nothing is left", () => {
+    const failed = failVersions({ versions: { codex: { installed: true, version: { state: "none" } } }, mcp: { state: "not-checked" }, skills: { state: "not-checked" } });
+    expect(failed.versions.codex).toEqual({ installed: true, version: { state: "none" } });
+    expect(failed.versions["claude-code"]).toEqual({ version: { state: "unknown" } });
+    expect(failed.versions.opencode).toEqual({ version: { state: "unknown" } });
+    expect([failed.mcp, failed.skills]).toEqual([{ state: "not-checked" }, { state: "not-checked" }]);
+    const settled: ProbeState = { versions: { "claude-code": { version: { state: "none" } }, codex: { version: { state: "none" } }, opencode: { version: { state: "none" } } } };
     expect(failVersions(settled)).toBe(settled);
   });
 
-  it("failMcp turns a block that is still checking into unreadable, and keeps a result and the providers", () => {
-    expect(failMcp({ codex: { installed: true } })).toEqual({ codex: { installed: true }, mcp: MCP_UNREADABLE });
-    const read: ProbeState = { mcp: { state: "not-checked" } };
-    expect(failMcp(read)).toBe(read);
+  it("restartVersions resets only the versions, and every area's restart or failure leaves the versions and the other area alone", () => {
+    expect(restartVersions(ALL)).toEqual({ versions: {}, mcp: { state: "not-checked" }, skills: { state: "not-checked" } });
+    expect(restartVersions({ versions: { codex: { installed: true } } })).toEqual({ versions: {} });
+    expect(failArea({ ...ALL, mcp: undefined }, "mcp")).toEqual({ ...ALL, mcp: { state: "read", ...MCP_UNREADABLE } });
+    expect(failArea({ ...ALL, skills: undefined }, "skills")).toEqual({ ...ALL, skills: { state: "read", ...skillsFailed(new Set(["claude-code", "codex"])) } });
   });
 
-  it("restartVersions and restartMcp reset only their own part", () => {
-    const state: ProbeState = { codex: { installed: true, version: { state: "unknown" } }, mcp: { state: "not-checked" } };
-    expect(restartVersions(state)).toEqual({ mcp: { state: "not-checked" } });
-    expect(restartVersions({ codex: { installed: true } })).toEqual({});
-    expect(restartMcp(state)).toEqual({ codex: { installed: true, version: { state: "unknown" } } });
-  });
-});
-
-describe("the skills result in the probe state", () => {
-  const ALL: ProbeState = { codex: { installed: true }, mcp: { state: "not-checked" }, skills: { state: "not-checked" } };
-
-  it("is recorded as it arrives, next to the providers and the MCP result", () => {
-    expect(applyUpdate({ codex: { installed: true }, mcp: { state: "not-checked" } }, { skills: { state: "not-checked" } })).toEqual(ALL);
-  });
-
-  it("failSkills turns an area that is still checking into unreadable, and keeps a result and everything else", () => {
-    expect(failSkills({ codex: { installed: true } })).toEqual({ codex: { installed: true }, skills: SKILLS_UNREADABLE });
-    expect(failSkills(ALL)).toBe(ALL);
-  });
-
-  it("every restart and every failure leaves the skills result and the other blocks alone, and resets only its own part", () => {
-    expect(restartSkills(ALL)).toEqual({ codex: { installed: true }, mcp: { state: "not-checked" } });
-    expect(restartMcp(ALL)).toEqual({ codex: { installed: true }, skills: { state: "not-checked" } });
-    expect(restartVersions(ALL)).toEqual({ mcp: { state: "not-checked" }, skills: { state: "not-checked" } });
-    expect(failVersions({ ...ALL, "claude-code": { version: { state: "none" } }, codex: { version: { state: "none" } }, opencode: { version: { state: "none" } } }).skills).toEqual({ state: "not-checked" });
-    expect(failMcp(ALL)).toBe(ALL);
+  it("failArea turns an area that is still checking into unreadable (every CLI of it), and keeps a result", () => {
+    const failedSkills = failArea({ versions: {} }, "skills").skills;
+    expect(failedSkills).toEqual({ state: "read", "claude-code": { state: "read", skills: [], unreadable: true }, codex: { state: "read", skills: [], unreadable: true } });
+    expect(failArea({ versions: {} }, "mcp").mcp).toEqual({ state: "read", "claude-code": { state: "unreadable" }, codex: { state: "unreadable" } });
+    expect(failArea(ALL, "mcp")).toBe(ALL);
+    expect(failArea(ALL, "skills")).toBe(ALL);
   });
 });
 
@@ -83,23 +72,23 @@ describe("inventoryRows", () => {
     });
 
     it("say `yes` and keep `checking` once the program is found", () => {
-      expect(row({ codex: { installed: true } })).toMatchObject({ installed: "yes", version: "checking" });
+      expect(row({ versions: { codex: { installed: true } } })).toMatchObject({ installed: "yes", version: "checking" });
     });
 
     it("show the parsed version", () => {
-      expect(row({ codex: { installed: true, version: { state: "version", version: "0.167.2" } } })).toMatchObject({ installed: "yes", version: "0.167.2" });
+      expect(row({ versions: { codex: { installed: true, version: { state: "version", version: "0.167.2" } } } })).toMatchObject({ installed: "yes", version: "0.167.2" });
     });
 
     it("show `unknown` when the check failed", () => {
-      expect(row({ codex: { installed: true, version: { state: "unknown" } } })).toMatchObject({ version: "unknown" });
+      expect(row({ versions: { codex: { installed: true, version: { state: "unknown" } } } })).toMatchObject({ version: "unknown" });
     });
 
     it("show `not checked` when the CLI is not checked", () => {
-      expect(row({ codex: { installed: true, version: { state: "not-checked" } } })).toMatchObject({ installed: "yes", version: "not checked" });
+      expect(row({ versions: { codex: { installed: true, version: { state: "not-checked" } } } })).toMatchObject({ installed: "yes", version: "not checked" });
     });
 
     it("show `not found` and an empty version when the program was not found", () => {
-      expect(row({ codex: { installed: false, version: { state: "none" } } })).toMatchObject({ installed: "not found", version: "" });
+      expect(row({ versions: { codex: { installed: false, version: { state: "none" } } } })).toMatchObject({ installed: "not found", version: "" });
     });
   });
 

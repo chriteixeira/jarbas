@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import type { CatalogEntry } from "../catalog/catalog.js";
 import type { PrepareOpen } from "../launch/open.js";
-import type { InventoryProbe, ProbeUpdate } from "../inventory/probe.js";
+import type { VersionProbe, VersionUpdate } from "../inventory/probe.js";
 import type { ResumeCommand } from "../launch/command.js";
 import { realProbe } from "../../test/real-version-probe.js";
-import { CTRL_C, KITTY, SAVED_SETUP, enterArea, press, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
+import { CTRL_C, KITTY, NO_PROBES, SAVED_SETUP, enterArea, press, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import { FOLDER, drawHome, here, listLive } from "../../test/home-app-fixtures.js";
 import { App } from "./app.js";
 
@@ -39,13 +39,13 @@ describe("App version checks that outlive Home, leaving with a command", () => {
     const prepare = vi.fn<PrepareOpen>(async () => ({ command, program: "claude" }));
     const items = TWO();
     let ended = false;
-    const tracked: InventoryProbe = async (onUpdate: (update: ProbeUpdate) => void, signal) => { await real.probe(onUpdate, signal); ended = true; };
+    const tracked: VersionProbe = async (onUpdate: (update: VersionUpdate) => void, signal) => { await real.probe(onUpdate, signal); ended = true; };
     const tree = (
       <App
         {...SAVED_SETUP} entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={prepare}
         tmux={{ available: false, reason: "not inside tmux" }} openTmux={async () => ""}
         iterm={{ available: false, reason: "not in iTerm2" }} openIterm={async () => ""}
-        versions={tracked} mcp={async () => undefined} skills={async () => undefined} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }}
+        versions={tracked} mcp={NO_PROBES.mcp} skills={NO_PROBES.skills} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }}
       />
     );
     const view = renderUntilExit(tree);

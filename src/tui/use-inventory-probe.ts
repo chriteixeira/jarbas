@@ -1,49 +1,79 @@
 import { useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { applyUpdate, failMcp, failSkills, failVersions, NO_PROBE, restartMcp, restartSkills, restartVersions } from "../inventory/rows.js";
-import type { ProbeState } from "../inventory/rows.js";
-import type { InventoryProbe } from "../inventory/probe.js";
+import { applyUpdate, failArea, failVersions, NO_PROBE, restartVersions, withArea } from "../inventory/rows.js";
+import type { AreaKey, AreaResults, ProbeState } from "../inventory/rows.js";
+import type { AreaRead, VersionProbe } from "../inventory/probe.js";
 import { createProbeRunner } from "../inventory/probe-runner.js";
 import type { ProbeRunner } from "../inventory/probe-runner.js";
+import type { Screen } from "./areas.js";
 
-/** Starts a run whose updates go into the state, and whose failure (it should not) settles what is still checking. */
-function begin(runner: ProbeRunner, probe: InventoryProbe, setState: Dispatch<SetStateAction<ProbeState>>, fail: (state: ProbeState) => ProbeState): void {
-  runner.start(probe, (update) => { setState((current) => applyUpdate(current, update)); }, () => { setState(fail); });
+type SetState = Dispatch<SetStateAction<ProbeState>>;
+
+/** An area that reads when it opens: it owns its runner. */
+interface AreaSlot {
+  /** Shows `checking` and starts the read. */
+  enter(): void;
+  /** Stops a read that is still running and drops its result. */
+  leave(): void;
+  /** Stops it and waits, bounded, until it has ended. Never rejects. */
+  stop(): Promise<void>;
+}
+
+/** The read of each area that reads when it opens, by area. The keys of this object are the one list of those areas. */
+export type AreaReads = { [K in AreaKey]: AreaRead<AreaResults[K]> };
+
+/** Starts the version checks: their updates go into the state, and a failure (it should not happen) settles what is still checking. */
+function beginVersions(runner: ProbeRunner, probe: VersionProbe, setState: SetState): void {
+  runner.start(probe, (update) => { setState((current) => applyUpdate(current, update)); }, () => { setState(failVersions); });
 }
 
 /**
- * The checks behind Home, the MCP servers area, and the Skills area, and what they have reported. Three runners, because they live differently:
+ * One area's read. Entering it shows `checking` again and starts the read; its one result goes into the area's field, and a failure of the read
+ * (it should not happen) settles the area as `unreadable`. The runner drops a result that arrives after the area closed.
+ */
+function areaSlot<K extends AreaKey>(area: K, reads: AreaReads, setState: SetState): AreaSlot {
+  const read: AreaRead<AreaResults[K]> = reads[area];
+  const runner = createProbeRunner();
+  return {
+    enter() {
+      setState((current) => withArea(current, area, undefined));
+      runner.startRead(read, (result) => { setState((current) => withArea(current, area, result)); }, () => { setState((current) => failArea(current, area)); });
+    },
+    leave() { runner.abort(); },
+    stop: () => runner.stop(),
+  };
+}
+
+/**
+ * The checks behind Home, the MCP servers area, and the Skills area, and what they have reported. One runner for each, because they live differently:
  *
- * - the version checks start when the app mounts when the setup was saved before (`startVersions`), and when it is saved for the first time
+ * - the version checks start when the app mounts when the setup was saved before, and when it is saved for the first time
  *   (the app then calls `restartVersions`): nothing runs before the first save. They run again on `restartVersions`
  *   (`r` on Home, or a save of the setup, after the sync has ended). Their results are kept in memory for the run. Leaving Home does not stop them: only unmounting, `stop` (before a
  *   handoff), and a restart do;
- * - the MCP read starts when the MCP servers area opens (`openMcp`) and is aborted when it closes (`closeMcp`). Nothing reads a config file
- *   on Home;
- * - the skills listing starts when the Skills area opens (`openSkills`) and is aborted when it closes (`closeSkills`), the same way: nothing lists
- *   a skill folder on Home.
+ * - an area that reads (the MCP servers, the Skills) starts its read when the area opens (`enter`) and aborts it when it closes (`leave`), the same way for each:
+ *   nothing reads a config file or lists a skill folder on Home. The screens with no read (Home, Sessions, Settings) do nothing on `enter` and `leave`.
  *
- * A sync and every open abort the version checks first (`abortVersions`, no wait), so no version check runs next to the programs they start. `stop` aborts both and waits, bounded, for them to end: no `--version` child started by Mirante may be alive when the terminal is handed
+ * A sync and every open abort the version checks first (`abortVersions`, no wait), so no version check runs next to the programs they start. `stop` aborts every runner and waits, bounded, for them to end: no `--version` child started by Mirante may be alive when the terminal is handed
  * over. A version that was still being checked then shows `unknown` (see `failVersions`), so no cell stays on `checking` for good.
  */
-export function useInventoryProbe(versionProbe: InventoryProbe, mcpProbe: InventoryProbe, skillsProbe: InventoryProbe, startVersions: boolean) {
+export function useInventoryProbe(versionProbe: VersionProbe, reads: AreaReads, startVersions: boolean) {
   // Taken once: the app's probes are built once at start, and a changed prop must not start another run.
-  const [probes] = useState(() => ({ versions: versionProbe, mcp: mcpProbe, skills: skillsProbe, start: startVersions }));
+  const [probes] = useState(() => ({ versions: versionProbe, start: startVersions }));
   const [versionRunner] = useState(() => createProbeRunner());
-  const [mcpRunner] = useState(() => createProbeRunner());
-  const [skillsRunner] = useState(() => createProbeRunner());
   const [state, setState] = useState<ProbeState>(NO_PROBE);
+  const [areas] = useState(() => new Map<Screen, AreaSlot>((Object.keys(reads) as AreaKey[]).map((area) => [area, areaSlot(area, reads, setState)])));
 
   // The first run starts with the first paint, unless nothing was saved yet. Unmounting (quit) aborts what is still running, so no check outlives the screen.
   useEffect(() => {
-    if (probes.start) begin(versionRunner, probes.versions, setState, failVersions);
-    return () => { versionRunner.abort(); mcpRunner.abort(); skillsRunner.abort(); };
-  }, [probes, versionRunner, mcpRunner, skillsRunner]);
+    if (probes.start) beginVersions(versionRunner, probes.versions, setState);
+    return () => { versionRunner.abort(); for (const slot of areas.values()) slot.leave(); };
+  }, [probes, versionRunner, areas]);
 
   /** Runs the version checks again from `checking`: the run in flight is aborted first. */
   function restartVersionsNow(): void {
     setState(restartVersions);
-    begin(versionRunner, probes.versions, setState, failVersions);
+    beginVersions(versionRunner, probes.versions, setState);
   }
 
   /**
@@ -56,33 +86,21 @@ export function useInventoryProbe(versionProbe: InventoryProbe, mcpProbe: Invent
     setState(show === "unknown" ? failVersions : restartVersions);
   }
 
-  /** Opens the MCP servers area's read from `checking`. */
-  function openMcp(): void {
-    setState(restartMcp);
-    begin(mcpRunner, probes.mcp, setState, failMcp);
+  /** A screen opened: an area that reads starts its read from `checking`. */
+  function enter(screen: Screen): void {
+    areas.get(screen)?.enter();
   }
 
-  /** The area closed: a read that is still running is stopped, and the result still on its way is dropped. */
-  function closeMcp(): void {
-    mcpRunner.abort();
-  }
-
-  /** Opens the Skills area's listing from `checking`. */
-  function openSkills(): void {
-    setState(restartSkills);
-    begin(skillsRunner, probes.skills, setState, failSkills);
-  }
-
-  /** The area closed: a listing that is still running is stopped, and the result still on its way is dropped. */
-  function closeSkills(): void {
-    skillsRunner.abort();
+  /** A screen closed: a read that is still running is stopped, and the result still on its way is dropped. */
+  function leave(screen: Screen): void {
+    areas.get(screen)?.leave();
   }
 
   /** Aborts every run and waits, for at most the stop wait, until they have ended. Never rejects. */
   async function stop(): Promise<void> {
-    await Promise.all([versionRunner.stop(), mcpRunner.stop(), skillsRunner.stop()]);
+    await Promise.all([versionRunner.stop(), ...[...areas.values()].map((slot) => slot.stop())]);
     setState(failVersions);
   }
 
-  return { state, restartVersions: restartVersionsNow, abortVersions, openMcp, closeMcp, openSkills, closeSkills, stop };
+  return { state, restartVersions: restartVersionsNow, abortVersions, enter, leave, stop };
 }

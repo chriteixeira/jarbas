@@ -2,6 +2,7 @@ import path from "node:path";
 import type { Provider } from "../catalog/catalog.js";
 import { absoluteDirectory } from "../storage/paths.js";
 import type { FileRead, ReadConfigFile } from "./config-file.js";
+import type { AreaResult } from "./probe.js";
 import { claudeServers } from "./mcp-claude.js";
 import { codexServers } from "./mcp-codex.js";
 import type { McpProvider, McpServer } from "./mcp-entries.js";
@@ -21,10 +22,10 @@ export type McpFileResult = { state: "servers"; servers: McpServer[] } | { state
 export type McpRead = Record<McpProvider, McpFileResult>;
 
 /** What the probe reports for the MCP block. `not-checked` is no CLI being allowed (the feature or every CLI is unchecked in the setup): no file was opened. */
-export type McpResult = { state: "not-checked" } | ({ state: "read" } & McpRead);
+export type McpResult = AreaResult<McpRead>;
 
-/** The result for a probe that failed: both files count as unreadable. */
-export const MCP_UNREADABLE: McpResult = { state: "read", "claude-code": { state: "unreadable" }, codex: { state: "unreadable" } };
+/** The read for a probe that failed or ran out of time: both files count as unreadable, the one of a CLI that was not allowed too. */
+export const MCP_UNREADABLE: McpRead = { "claude-code": { state: "unreadable" }, codex: { state: "unreadable" } };
 
 interface McpLocations {
   claude: string;

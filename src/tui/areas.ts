@@ -3,6 +3,9 @@ import type { ItemTexts } from "./description.js";
 /** The ids of the areas Home opens. `settings` is also the screen Mirante starts on, the first time, before anything is saved. */
 export type AreaId = "sessions" | "mcp" | "skills" | "settings";
 
+/** The screen the app shows: Home, or the screen of one area. */
+export type Screen = "home" | AreaId;
+
 /** One area of Home: a screen the user can open, with the number that opens it directly, and its texts for the description bar and the details view. */
 export interface Area {
   id: AreaId;

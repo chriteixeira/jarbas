@@ -3,10 +3,10 @@ import { cleanup } from "ink-testing-library";
 import { CTRL_C, ESCAPE, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import { drawHome, here, listLive, onHome, onSkills, selectedRow } from "../../test/home-app-fixtures.js";
 import type { Provider } from "../catalog/catalog.js";
-import { createSkillsProbe } from "../inventory/probe.js";
-import type { InventoryProbe } from "../inventory/probe.js";
-import { readSkillFolders } from "../inventory/skills-read.js";
-import type { PathKind, SkillFiles, SkillsRead } from "../inventory/skills-read.js";
+import { createAreaRead } from "../inventory/probe.js";
+import type { AreaRead } from "../inventory/probe.js";
+import { readSkillFolders, skillsFailed } from "../inventory/skills-read.js";
+import type { PathKind, SkillFiles, SkillsRead, SkillsResult } from "../inventory/skills-read.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
 
@@ -35,7 +35,7 @@ describe("App Skills area", () => {
     await press(view.stdin, "3");
     await vi.waitFor(() => { expect(view.skills.runs).toHaveLength(1); });
     await vi.waitFor(() => { expect(view.frame()).toMatch(/Skills\n\n checking/); });
-    view.skills.emit(0, { skills: { state: "read", ...READ } });
+    view.skills.emit(0, { state: "read", ...READ });
     await vi.waitFor(() => { expect(view.frame()).toMatch(/imagegen\s+Codex\s+built-in/); });
     expect(view.frame()).toMatch(/> imagegen\s+Codex\s+built-in/);
     expect(view.frame()).toMatch(/pdf\s+Claude\s+synced/);
@@ -49,8 +49,11 @@ describe("App Skills area", () => {
   });
 
   it("opens the popup for the selected skill on ?", async () => {
-    const view = await drawSkills();
-    view.skills.emit(0, { skills: { state: "read", ...READ } });
+    const view = drawHome();
+    await view.homeLive();
+    await press(view.stdin, "3");
+    await vi.waitFor(() => { expect(view.skills.runs).toHaveLength(1); });
+    view.skills.emit(0, { state: "read", ...READ });
     await vi.waitFor(() => { expect(view.frame()).toContain("imagegen"); });
     await press(view.stdin, "j", "j", "?");
     await vi.waitFor(() => { expect(view.lines().find((line) => line.startsWith("╭─"))).toMatch(/^╭─ review ─+╮$/); });
@@ -83,7 +86,7 @@ describe("App Skills area", () => {
     function realProbe(allowed: () => Promise<ReadonlySet<Provider>>, tree = TREE) {
       const access = fakeAccess(tree);
       const skillsAllowed = vi.fn(allowed);
-      const skills = createSkillsProbe({ allowed: skillsAllowed, readSkills: (set, signal) => readSkillFolders({ home: "/home/me", env: {}, files: access.files, allowed: set, signal }) });
+      const skills = createAreaRead<SkillsRead>({ allowed: skillsAllowed, read: (set, signal) => readSkillFolders({ home: "/home/me", env: {}, files: access.files, allowed: set, signal }), failed: skillsFailed });
       return { ...access, skillsAllowed, skills };
     }
 
@@ -123,11 +126,22 @@ describe("App Skills area", () => {
     });
   });
 
+  it("settles the area as unreadable when the listing itself throws, with nothing of the failure on screen (the runner's net)", async () => {
+    const skills: AreaRead<SkillsResult> = async () => { throw new Error("boom /Users/someone"); };
+    const view = drawHome({ skills });
+    await view.homeLive();
+    await press(view.stdin, "3");
+    await vi.waitFor(() => { expect(view.frame()).toContain("Claude: unreadable"); });
+    expect(view.frame()).toContain("Codex: unreadable");
+    expect(view.frame()).not.toContain("checking");
+    expect(view.frames.filter((frame) => frame.includes("boom"))).toEqual([]);
+  });
+
   describe("closing it", () => {
     it("goes back to Home on Escape, aborts the listing that is still running, and drops a result that arrives after", async () => {
       const signals: AbortSignal[] = [];
-      const runs: Parameters<InventoryProbe>[0][] = [];
-      const skills: InventoryProbe = vi.fn(async (onUpdate, signal) => { runs.push(onUpdate); signals.push(signal); return new Promise<void>(() => undefined); });
+      const runs: ((result: SkillsResult) => void)[] = [];
+      const skills: AreaRead<SkillsResult> = vi.fn((signal) => new Promise<SkillsResult>((resolve) => { runs.push(resolve); signals.push(signal); }));
       const view = drawHome({ skills });
       await view.homeLive();
       await press(view.stdin, "3");
@@ -135,14 +149,17 @@ describe("App Skills area", () => {
       await vi.waitFor(() => { expect(view.frame()).toContain("checking"); });
       await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
       expect(signals[0]?.aborted).toBe(true);
-      runs[0]?.({ skills: { state: "read", ...READ } });
+      runs[0]?.({ state: "read", ...READ });
       await view.homeLive(); // Home taking keys again is the marker that the app handled what came after the late result.
       expect(view.frame()).not.toContain("imagegen");
     });
 
     it("starts from `checking` every time it opens, and never shows the result of an earlier opening", async () => {
-      const view = await drawSkills();
-      view.skills.emit(0, { skills: { state: "read", ...READ } });
+      const view = drawHome();
+      await view.homeLive();
+      await press(view.stdin, "3");
+      await vi.waitFor(() => { expect(view.skills.runs).toHaveLength(1); });
+      view.skills.emit(0, { state: "read", ...READ });
       await vi.waitFor(() => { expect(view.frame()).toContain("imagegen"); });
       await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
       await view.homeLive();

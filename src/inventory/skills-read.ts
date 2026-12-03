@@ -2,6 +2,7 @@ import path from "node:path";
 import type { Provider } from "../catalog/catalog.js";
 import { absoluteDirectory } from "../storage/paths.js";
 import { byCodeUnit, fit, printable } from "../text.js";
+import type { AreaResult } from "./probe.js";
 
 /** The providers whose skill folders Mirante can list. */
 export type SkillsProvider = Extract<Provider, "claude-code" | "codex">;
@@ -36,18 +37,15 @@ export type SkillsOfCli = { state: "read"; skills: Skill[]; unreadable: boolean 
 export type SkillsRead = Record<SkillsProvider, SkillsOfCli>;
 
 /** What the probe reports for the Skills area. `not-checked` is no CLI being allowed (the feature or every CLI is unchecked in the setup): nothing was listed. */
-export type SkillsResult = { state: "not-checked" } | ({ state: "read" } & SkillsRead);
-
-/** The result for a probe that failed when it does not know which CLIs were allowed (it only fails that way if it rejects, which the probe never does): both CLIs count as unreadable. */
-export const SKILLS_UNREADABLE: SkillsResult = { state: "read", "claude-code": { state: "read", skills: [], unreadable: true }, codex: { state: "read", skills: [], unreadable: true } };
+export type SkillsResult = AreaResult<SkillsRead>;
 
 /**
- * The result for a listing that failed or ran out of time: a CLI that was allowed is `unreadable`, and one that was not allowed is still `off`
+ * The read for a listing that failed or ran out of time: a CLI that was allowed is `unreadable`, and one that was not allowed is still `off`
  * (it was never touched, and the area keeps saying `CLI not checked in Settings` for it).
  */
-export function skillsFailed(allowed: ReadonlySet<Provider>): SkillsResult {
+export function skillsFailed(allowed: ReadonlySet<Provider>): SkillsRead {
   const cli = (provider: Provider): SkillsOfCli => (allowed.has(provider) ? { state: "read", skills: [], unreadable: true } : { state: "off" });
-  return { state: "read", "claude-code": cli("claude-code"), codex: cli("codex") };
+  return { "claude-code": cli("claude-code"), codex: cli("codex") };
 }
 
 /** What listing one folder came to. `missing` is a folder that does not exist (or vanished); every other failure is `unreadable`. */

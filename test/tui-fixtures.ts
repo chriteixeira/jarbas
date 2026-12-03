@@ -20,6 +20,13 @@ export const SAVED_SETUP: Pick<TuiProps, "setup" | "installed" | "saveSetup"> = 
   saveSetup: async () => undefined,
 };
 
+/** The probes of an app that reports nothing: the version checks end at once, and an area answers `not-checked`. Most tests never open an area. */
+export const NO_PROBES: Pick<TuiProps, "versions" | "mcp" | "skills"> = {
+  versions: async () => undefined,
+  mcp: async () => ({ state: "not-checked" }),
+  skills: async () => ({ state: "not-checked" }),
+};
+
 /** Lines a list layout takes: equal to the height it was made for. */
 export function layoutLines(layout: Layout): number {
   return (layout.borders ? 2 : 0) + Number(layout.header) + Number(layout.rule) + layout.rows + (layout.details ? DETAILS_HEIGHT : 0)

@@ -1,12 +1,21 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Provider } from "../catalog/catalog.js";
-import { MAX_ENTRIES_PER_ROOT, MAX_FOLDERS_PER_ROOT, MAX_WALK_DEPTH, SKILL_NAME_MAX, readSkillFolders, skillName, skillsLocations } from "./skills-read.js";
+import { MAX_ENTRIES_PER_ROOT, MAX_FOLDERS_PER_ROOT, MAX_WALK_DEPTH, SKILL_NAME_MAX, readSkillFolders, skillName, skillsFailed, skillsLocations } from "./skills-read.js";
 import type { PathKind, Skill, SkillFiles, SkillsOfCli } from "./skills-read.js";
 
 const HOME = "/fake/home";
 const BOTH = new Set<Provider>(["claude-code", "codex"]);
 const NEVER_STOPPED = new AbortController().signal;
+
+describe("skillsFailed", () => {
+  it("marks only the CLIs that were allowed as unreadable: one that was not allowed stays off, and none allowed is all off", () => {
+    const unreadable = { state: "read", skills: [], unreadable: true };
+    expect(skillsFailed(new Set<Provider>(["codex"]))).toEqual({ "claude-code": { state: "off" }, codex: unreadable });
+    expect(skillsFailed(BOTH)).toEqual({ "claude-code": unreadable, codex: unreadable });
+    expect(skillsFailed(new Set<Provider>())).toEqual({ "claude-code": { state: "off" }, codex: { state: "off" } });
+  });
+});
 
 /** What a path of the fake tree is. A link to a folder is listable, and answers `link` when links are not followed. */
 type Node = "dir" | "file" | "link-to-dir" | "link-to-file" | "broken-link" | "other";

@@ -9,10 +9,12 @@ import { encodePayload } from "../launch/native-payload.js";
 import type { SelfInvocation } from "../launch/self-command.js";
 import type { ChildOutcome } from "../launch/spawn.js";
 import type { SessionLister } from "../providers/types.js";
-import type { ProbeUpdate } from "../inventory/probe.js";
+import { READ_TIMEOUT_MS } from "../inventory/probe.js";
+import type { VersionUpdate } from "../inventory/probe.js";
 import type { VersionSpawn } from "../inventory/check.js";
 import type { FileRead, ReadConfigFile } from "../inventory/config-file.js";
-import type { SkillFiles } from "../inventory/skills-read.js";
+import type { McpResult } from "../inventory/mcp-read.js";
+import type { SkillFiles, SkillsResult } from "../inventory/skills-read.js";
 import { scriptedOpencode } from "../../test/fake-opencode.js";
 import type { TuiProps } from "../tui/app.js";
 import type { TuiResult } from "../tui/result.js";
@@ -26,7 +28,7 @@ beforeEach(async () => {
   harness.stdout = "";
   harness.stderr = "";
 });
-afterEach(() => harness.teardown());
+afterEach(() => { vi.useRealTimers(); return harness.teardown(); });
 
 const CLAUDE = "/opt/mirante-test/bin/claude";
 
@@ -598,9 +600,9 @@ describe("mirante tui, version checks", () => {
 
   /** Runs the screen's version checks once and returns what they reported. */
   async function runInventory(screen: TuiProps) {
-    const updates: ProbeUpdate[] = [];
+    const updates: VersionUpdate[] = [];
     await screen.versions((update) => { updates.push(update); }, new AbortController().signal);
-    const version = (provider: string): ProbeUpdate | undefined => updates.find((update) => "provider" in update && update.provider === provider && "version" in update);
+    const version = (provider: string): VersionUpdate | undefined => updates.find((update) => "provider" in update && update.provider === provider && "version" in update);
     return { updates, version };
   }
 
@@ -663,11 +665,7 @@ describe("mirante tui, MCP servers read", () => {
   async function inventory() {
     const read = vi.fn<ReadConfigFile>(async (file) => FILES[file] ?? { state: "missing" });
     const screen = await openTui({ readConfigFile: read, env: { CLAUDE_CONFIG_DIR: "/fake/claude-dir", CODEX_HOME: "/fake/codex-dir" }, listers: [] });
-    const run = async (): Promise<ProbeUpdate | undefined> => {
-      const updates: ProbeUpdate[] = [];
-      await screen.mcp((update) => { updates.push(update); }, new AbortController().signal);
-      return updates.find((update) => "mcp" in update);
-    };
+    const run = (): Promise<McpResult> => screen.mcp(new AbortController().signal);
     return { read, run, opened: (): string[] => read.mock.calls.map(([file]) => file).sort() };
   }
 
@@ -675,12 +673,12 @@ describe("mirante tui, MCP servers read", () => {
 
   it("opens no file and reports `not-checked` while no CLI is allowed: before any save, with only the CLIs checked, and with only the feature checked", async () => {
     const { read, run } = await inventory();
-    expect(await run()).toEqual({ mcp: { state: "not-checked" } });
+    expect(await run()).toEqual({ state: "not-checked" });
     await harness.enable([...ALL], ["sync"]);
-    expect(await run()).toEqual({ mcp: { state: "not-checked" } });
+    expect(await run()).toEqual({ state: "not-checked" });
     for (const cli of ALL) await harness.run(["config", "cli", cli, "off"]);
     await harness.run(["config", "feature", "mcp", "on"]);
-    expect(await run()).toEqual({ mcp: { state: "not-checked" } });
+    expect(await run()).toEqual({ state: "not-checked" });
     expect(read).not.toHaveBeenCalled();
   });
 
@@ -697,9 +695,9 @@ describe("mirante tui, MCP servers read", () => {
     const { run, opened } = await inventory();
     const update = await run();
     expect(opened()).toEqual([CLAUDE_FILE, CODEX_FILE]);
-    expect(update).toEqual({ mcp: { state: "read",
+    expect(update).toEqual({ state: "read",
       "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "files", type: "stdio", disabled: false }] },
-      codex: { state: "servers", servers: [{ provider: "codex", name: "docs", type: "http", disabled: false }] } } });
+      codex: { state: "servers", servers: [{ provider: "codex", name: "docs", type: "http", disabled: false }] } });
     expect(JSON.stringify(update)).not.toContain("MARKER");
   });
 
@@ -707,7 +705,7 @@ describe("mirante tui, MCP servers read", () => {
     await harness.enable(["codex"], ["mcp"]);
     const { run, opened } = await inventory();
     expect(opened()).toEqual([]);
-    expect(await run()).toMatchObject({ mcp: { state: "read", "claude-code": { state: "off" }, codex: { state: "servers" } } });
+    expect(await run()).toMatchObject({ state: "read", "claude-code": { state: "off" }, codex: { state: "servers" } });
     expect(opened()).toEqual([CODEX_FILE]);
   });
 
@@ -717,8 +715,21 @@ describe("mirante tui, MCP servers read", () => {
     await run();
     const opened = read.mock.calls.length;
     await harness.run(["config", "feature", "mcp", "off"]);
-    expect(await run()).toEqual({ mcp: { state: "not-checked" } });
+    expect(await run()).toEqual({ state: "not-checked" });
     expect(read).toHaveBeenCalledTimes(opened);
+  });
+
+  it("counts both files as unreadable when the read runs out of time, the file of a CLI that is not checked too (the area's failed value)", async () => {
+    await harness.enable(["codex"], ["mcp"]);
+    let asked: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => { asked = resolve; });
+    const read = vi.fn<ReadConfigFile>(() => { asked(); return new Promise<FileRead>(() => undefined); });
+    const screen = await openTui({ readConfigFile: read, env: { CLAUDE_CONFIG_DIR: "/fake/claude-dir", CODEX_HOME: "/fake/codex-dir" }, listers: [] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const result = screen.mcp(new AbortController().signal);
+    await started; // The setup was read (real file), and the read of the one allowed file is stuck.
+    await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS);
+    expect(await result).toEqual({ state: "read", "claude-code": { state: "unreadable" }, codex: { state: "unreadable" } });
   });
 });
 
@@ -746,11 +757,7 @@ describe("mirante tui, Skills listing", () => {
       async kind(target) { return tree[target] ?? "missing"; },
     };
     const screen = await openTui({ skillFiles, env: { CLAUDE_CONFIG_DIR: "/fake/claude-dir", CODEX_HOME: "/fake/codex-dir" }, listers: [] });
-    const run = async (): Promise<ProbeUpdate | undefined> => {
-      const updates: ProbeUpdate[] = [];
-      await screen.skills((update) => { updates.push(update); }, new AbortController().signal);
-      return updates.find((update) => "skills" in update);
-    };
+    const run = (): Promise<SkillsResult> => screen.skills(new AbortController().signal);
     return { run, screen, listed };
   }
 
@@ -758,32 +765,45 @@ describe("mirante tui, Skills listing", () => {
 
   it("lists nothing and reports `not-checked` while no CLI is allowed: before any save, with only the CLIs checked, and with only the feature checked", async () => {
     const { run, listed } = await inventory();
-    expect(await run()).toEqual({ skills: { state: "not-checked" } });
+    expect(await run()).toEqual({ state: "not-checked" });
     await harness.enable([...ALL], ["sync", "mcp"]);
-    expect(await run()).toEqual({ skills: { state: "not-checked" } });
+    expect(await run()).toEqual({ state: "not-checked" });
     for (const cli of ALL) await harness.run(["config", "cli", cli, "off"]);
     await harness.run(["config", "feature", "skills", "on"]);
-    expect(await run()).toEqual({ skills: { state: "not-checked" } });
+    expect(await run()).toEqual({ state: "not-checked" });
     expect(listed).toEqual([]);
   });
 
   it("lists only the folders of a CLI that is checked together with Read skills, reports the CLI that is not as off, and keeps nothing but names and sources", async () => {
     await harness.enable(["codex"], ["skills"]);
     const { run, listed } = await inventory();
-    expect(await run()).toEqual({ skills: { state: "read", "claude-code": { state: "off" }, codex: { state: "read", unreadable: false, skills: [
+    expect(await run()).toEqual({ state: "read", "claude-code": { state: "off" }, codex: { state: "read", unreadable: false, skills: [
       { provider: "codex", name: "lint", source: "own" }, { provider: "codex", name: "imagegen", source: "built-in" },
-    ] } } });
+    ] } });
     expect(new Set(listed)).toEqual(new Set([path.join(harness.home, ".agents", "skills"), "/fake/codex-dir/skills", "/fake/codex-dir/skills/.system"]));
   });
 
   it("reads the setup again every time the area opens, so an uncheck made since the start is honoured", async () => {
     await harness.enable(["claude-code", "codex"], ["skills"]);
     const { run, listed } = await inventory();
-    expect(await run()).toMatchObject({ skills: { state: "read", "claude-code": { state: "read" } } });
+    expect(await run()).toMatchObject({ state: "read", "claude-code": { state: "read" } });
     const before = listed.length;
     await harness.run(["config", "feature", "skills", "off"]);
-    expect(await run()).toEqual({ skills: { state: "not-checked" } });
+    expect(await run()).toEqual({ state: "not-checked" });
     expect(listed).toHaveLength(before);
+  });
+
+  it("marks only the CLI that is checked as unreadable when the listing runs out of time: the other stays off (the area's failed value)", async () => {
+    await harness.enable(["codex"], ["skills"]);
+    let asked: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => { asked = resolve; });
+    const skillFiles: SkillFiles = { list: () => { asked(); return new Promise(() => undefined); }, kind: async () => "missing" };
+    const screen = await openTui({ skillFiles, env: { CLAUDE_CONFIG_DIR: "/fake/claude-dir", CODEX_HOME: "/fake/codex-dir" }, listers: [] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const result = screen.skills(new AbortController().signal);
+    await started;
+    await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS);
+    expect(await result).toEqual({ state: "read", "claude-code": { state: "off" }, codex: { state: "read", skills: [], unreadable: true } });
   });
 
   it("is not started by the version checks, and the version checks list no folder", async () => {

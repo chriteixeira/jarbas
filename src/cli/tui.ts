@@ -6,11 +6,13 @@ import { allowedProviders, savedSetup } from "../config/setup.js";
 import type { SetupChoice } from "../config/setup.js";
 import { readConfigFile } from "../inventory/config-file.js";
 import { runVersionCheck } from "../inventory/check.js";
-import { MCP_PROVIDERS, readMcpServers } from "../inventory/mcp-read.js";
-import { createMcpProbe, createSkillsProbe, createVersionProbe } from "../inventory/probe.js";
+import { MCP_PROVIDERS, MCP_UNREADABLE, readMcpServers } from "../inventory/mcp-read.js";
+import type { McpRead, McpResult } from "../inventory/mcp-read.js";
+import { createAreaRead, createVersionProbe } from "../inventory/probe.js";
 import { realSkillFiles } from "../inventory/skills-files.js";
-import { SKILLS_PROVIDERS, readSkillFolders } from "../inventory/skills-read.js";
-import type { InventoryProbe } from "../inventory/probe.js";
+import { SKILLS_PROVIDERS, readSkillFolders, skillsFailed } from "../inventory/skills-read.js";
+import type { SkillsRead, SkillsResult } from "../inventory/skills-read.js";
+import type { AreaRead, VersionProbe } from "../inventory/probe.js";
 import { createOpener, createPreparer, describeOutcome, exitCodeFor, runGuarded } from "../launch/open.js";
 import type { LauncherDeps } from "../launch/open.js";
 import { OSASCRIPT_PATH, createItermOpener, itermAvailability } from "../launch/iterm.js";
@@ -74,7 +76,7 @@ async function detectIterm(context: CliContext): Promise<{ iterm: ItermAvailabil
  * every time they run, allows a program's `--version` check when its CLI is checked, so a change made since the start is honoured. A config
  * that cannot be read allows nothing: no program is started. They read no MCP config file.
  */
-function createVersions(context: CliContext, command: Command): InventoryProbe {
+function createVersions(context: CliContext, command: Command): VersionProbe {
   return createVersionProbe({
     listers: context.listers,
     detectTimeoutMs: context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS,
@@ -87,10 +89,11 @@ function createVersions(context: CliContext, command: Command): InventoryProbe {
  * The MCP servers read, started every time the MCP servers area opens and never on Home. The setup, read from the config every time, allows
  * a CLI's file when the CLI and Read MCP servers are both checked. A config that cannot be read allows nothing: no file is opened.
  */
-function createMcp(context: CliContext, command: Command, home: string): InventoryProbe {
-  return createMcpProbe({
+function createMcp(context: CliContext, command: Command, home: string): AreaRead<McpResult> {
+  return createAreaRead<McpRead>({
     allowed: async () => new Set(allowedProviders((await context.config(command).read()).setup, "mcp", MCP_PROVIDERS)),
-    readMcp: (allowed) => readMcpServers({ home, env: context.env, read: context.deps.readConfigFile ?? readConfigFile, allowed }),
+    read: (allowed) => readMcpServers({ home, env: context.env, read: context.deps.readConfigFile ?? readConfigFile, allowed }),
+    failed: () => MCP_UNREADABLE,
   });
 }
 
@@ -98,10 +101,11 @@ function createMcp(context: CliContext, command: Command, home: string): Invento
  * The Skills area's folder listing, started every time the area opens and never on Home. The setup, read from the config every time, allows a CLI's
  * folders when the CLI and Read skills are both checked. A config that cannot be read allows nothing: no folder is listed. Nothing is read from a file.
  */
-function createSkills(context: CliContext, command: Command, home: string): InventoryProbe {
-  return createSkillsProbe({
+function createSkills(context: CliContext, command: Command, home: string): AreaRead<SkillsResult> {
+  return createAreaRead<SkillsRead>({
     allowed: async () => new Set(allowedProviders((await context.config(command).read()).setup, "skills", SKILLS_PROVIDERS)),
-    readSkills: (allowed, signal) => readSkillFolders({ home, env: context.env, files: context.deps.skillFiles ?? realSkillFiles, allowed, signal }),
+    read: (allowed, signal) => readSkillFolders({ home, env: context.env, files: context.deps.skillFiles ?? realSkillFiles, allowed, signal }),
+    failed: skillsFailed,
   });
 }
 

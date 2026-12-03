@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROBE_STOP_WAIT_MS } from "./check.js";
-import type { InventoryProbe, ProbeUpdate } from "./probe.js";
+import type { AreaRead, VersionProbe, VersionUpdate } from "./probe.js";
 import { createProbeRunner } from "./probe-runner.js";
 
-const UPDATE: ProbeUpdate = { provider: "codex", installed: true };
-const OTHER: ProbeUpdate = { provider: "claude-code", installed: false };
+const UPDATE: VersionUpdate = { provider: "codex", installed: true };
+const OTHER: VersionUpdate = { provider: "claude-code", installed: false };
 
 afterEach(() => { vi.useRealTimers(); });
 
 /** A probe the test drives: it records each run's `onUpdate` and `signal`, and a run ends when the test calls its `finish`. */
 function drivenProbe() {
-  const runs: { emit: (update: ProbeUpdate) => void; signal: AbortSignal; finish: () => void }[] = [];
-  const probe = vi.fn<InventoryProbe>((emit, signal) => new Promise<void>((resolve) => { runs.push({ emit, signal, finish: resolve }); }));
+  const runs: { emit: (update: VersionUpdate) => void; signal: AbortSignal; finish: () => void }[] = [];
+  const probe = vi.fn<VersionProbe>((emit, signal) => new Promise<void>((resolve) => { runs.push({ emit, signal, finish: resolve }); }));
   return { probe, runs };
 }
 
@@ -21,7 +21,7 @@ const settle = (): Promise<void> => new Promise<void>((resolve) => { setImmediat
 describe("createProbeRunner", () => {
   it("starts the probe with a live signal and hands on its updates", async () => {
     const { probe, runs } = drivenProbe();
-    const updates: ProbeUpdate[] = [];
+    const updates: VersionUpdate[] = [];
     createProbeRunner().start(probe, (update) => { updates.push(update); }, vi.fn());
     await vi.waitFor(() => { expect(probe).toHaveBeenCalledOnce(); });
     expect(runs[0]?.signal.aborted).toBe(false);
@@ -32,7 +32,7 @@ describe("createProbeRunner", () => {
   it("drops the updates of a run that was aborted, including ones that arrive after it was replaced, and keeps the new run's", async () => {
     const { probe, runs } = drivenProbe();
     const runner = createProbeRunner();
-    const updates: ProbeUpdate[] = [];
+    const updates: VersionUpdate[] = [];
     runner.start(probe, (update) => { updates.push(update); }, vi.fn());
     await vi.waitFor(() => { expect(runs).toHaveLength(1); });
     runner.abort();
@@ -74,7 +74,7 @@ describe("createProbeRunner", () => {
 
   it.each([
     ["rejects", async (): Promise<void> => { throw new Error("boom /Users/someone"); }],
-    ["throws before it returns a promise", ((): Promise<void> => { throw new Error("boom"); }) as InventoryProbe],
+    ["throws before it returns a promise", ((): Promise<void> => { throw new Error("boom"); }) as VersionProbe],
   ])("calls onFailure once, with no unhandled rejection, when the probe %s, and the next run still starts", async (_name, failing) => {
     const unhandled = vi.fn();
     process.on("unhandledRejection", unhandled);
@@ -101,6 +101,58 @@ describe("createProbeRunner", () => {
     await settle();
     await runner.stop();
     expect(onFailure).not.toHaveBeenCalled();
+  });
+
+  describe("startRead (an area's read: one result)", () => {
+    /** A read the test drives: it records each run's signal, and a run ends when the test calls its `answer`. */
+    function drivenRead() {
+      const runs: { signal: AbortSignal; answer: (result: string) => void }[] = [];
+      const read = vi.fn<AreaRead<string>>((signal) => new Promise<string>((resolve) => { runs.push({ signal, answer: resolve }); }));
+      return { read, runs };
+    }
+
+    it("hands on the result with a live signal, and drops the result of a run that was aborted, also after a newer run began", async () => {
+      const { read, runs } = drivenRead();
+      const runner = createProbeRunner();
+      const results: string[] = [];
+      runner.startRead(read, (result) => { results.push(result); }, vi.fn());
+      await vi.waitFor(() => { expect(runs).toHaveLength(1); });
+      expect(runs[0]?.signal.aborted).toBe(false);
+      runner.abort();
+      runner.startRead(read, (result) => { results.push(result); }, vi.fn());
+      runs[0]?.answer("late"); // After the abort and a newer start: dropped.
+      await vi.waitFor(() => { expect(runs).toHaveLength(2); });
+      runs[1]?.answer("current");
+      await vi.waitFor(() => { expect(results).toEqual(["current"]); });
+    });
+
+    it.each([
+      ["rejects", async (): Promise<string> => { throw new Error("boom /Users/someone"); }],
+      ["throws before it returns a promise", ((): Promise<string> => { throw new Error("boom"); })],
+    ])("calls onFailure once when the read %s, and the next run still starts", async (_name, failing) => {
+      const runner = createProbeRunner();
+      const onFailure = vi.fn();
+      runner.startRead(failing, vi.fn(), onFailure);
+      await vi.waitFor(() => { expect(onFailure).toHaveBeenCalledOnce(); });
+      const next = drivenRead();
+      runner.startRead(next.read, vi.fn(), onFailure);
+      await vi.waitFor(() => { expect(next.read).toHaveBeenCalledOnce(); });
+      expect(onFailure).toHaveBeenCalledOnce();
+    });
+
+    it("shares the one run in flight with start: a read waits for the run before it to end", async () => {
+      const { probe, runs } = drivenProbe();
+      const { read } = drivenRead();
+      const runner = createProbeRunner();
+      runner.start(probe, vi.fn(), vi.fn());
+      await vi.waitFor(() => { expect(runs).toHaveLength(1); });
+      runner.startRead(read, vi.fn(), vi.fn());
+      expect(runs[0]?.signal.aborted).toBe(true);
+      await settle();
+      expect(read).not.toHaveBeenCalled();
+      runs[0]?.finish();
+      await vi.waitFor(() => { expect(read).toHaveBeenCalledOnce(); });
+    });
   });
 
   it("is safe to abort twice, or with nothing running", () => {
