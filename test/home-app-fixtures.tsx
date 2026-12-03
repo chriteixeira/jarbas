@@ -1,6 +1,8 @@
 import { vi, expect } from "vitest";
 import { render } from "ink-testing-library";
 import type { CatalogEntry } from "../src/catalog/catalog.js";
+import type { OpenInIterm } from "../src/launch/iterm.js";
+import type { OpenInTmux } from "../src/launch/tmux.js";
 import type { OpenSession, PrepareOpen } from "../src/launch/open.js";
 import type { McpResult } from "../src/inventory/mcp-read.js";
 import type { AreaRead, VersionProbe, VersionUpdate } from "../src/inventory/probe.js";
@@ -32,25 +34,32 @@ function fakeArea<T>(unused: T) {
   return { probe, runs, emit: (run: number, result: T): void => { runs[run]?.(result); } };
 }
 
-/** The app over fakes, on Home: 24 rows, 80 columns. `versions`, `mcp`, and `skills` are the three fake probes the test drives. */
-export function drawHome(props: Partial<TuiProps> = {}, items: CatalogEntry[] = []) {
+/**
+ * The whole app over fakes, on Home: 24 rows, 80 columns, the folder `FOLDER` as `--path` scope, and no tmux or iTerm2. `versions`, `mcp`, and `skills`
+ * are the three fake probes the test drives. `entries` is the catalog the app starts with and the one a reload returns (unless `reload` is passed).
+ * A suite that wants another size, scope, or probe passes it as a prop.
+ */
+export function drawApp(props: Partial<TuiProps> = {}) {
   const versions = fakeProbe();
   const mcp = fakeArea<McpResult>({ state: "not-checked" });
   const skills = fakeArea<SkillsResult>({ state: "not-checked" });
   const open = vi.fn<OpenSession>(async () => "opened");
   const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "the test did not expect a check" }));
-  const reload = vi.fn(async (): Promise<TuiData> => ({ entries: items, notices: [] }));
+  const openTmux = vi.fn<OpenInTmux>(async () => "the test did not expect a tmux open");
+  const openIterm = vi.fn<OpenInIterm>(async () => "the test did not expect an iTerm2 open");
+  const reload = vi.fn(async (): Promise<TuiData> => ({ entries: props.entries ?? [], notices: [] }));
   const tree = (
     <App
-      {...SAVED_SETUP} entries={items} notices={[]} reload={reload} open={open} prepare={prepare}
-      tmux={{ available: false, reason: "not inside tmux" }} openTmux={async () => ""}
-      iterm={{ available: false, reason: "not in iTerm2" }} openIterm={async () => ""}
+      {...SAVED_SETUP} entries={[]} notices={[]} reload={reload} open={open} prepare={prepare}
+      tmux={{ available: false, reason: "not inside tmux" }} openTmux={openTmux}
+      iterm={{ available: false, reason: "not in iTerm2" }} openIterm={openIterm}
       versions={versions.probe} mcp={mcp.probe} skills={skills.probe} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }} {...props}
     />
   );
   const view = render(tree);
   const frame = (): string => view.lastFrame() ?? "";
   const lines = (): string[] => frame().split("\n");
+  const selected = (): string => /^│ > .*$/m.exec(frame())?.[0] ?? "";
   /** Proof that Home takes keys: it has nothing a key can harmlessly change, so a version update is used (see `liveBy`). */
   const homeLive = async (): Promise<void> => {
     await vi.waitFor(() => { expect(versions.runs.length).toBeGreaterThan(0); }); // The first run starts with the first paint.
@@ -66,12 +75,12 @@ export function drawHome(props: Partial<TuiProps> = {}, items: CatalogEntry[] = 
     await vi.waitFor(() => { expect(skills.runs.length).toBeGreaterThan(0); }); // The run starts when the area opens.
     await liveBy({ frame }, () => { skills.emit(skills.runs.length - 1, { state: "not-checked" }); }, /Skills: not checked/);
   };
-  return { ...view, tree, versions, mcp, skills, open, prepare, reload, frame, lines, homeLive, mcpLive, skillsLive, running: () => view.stdin.listenerCount("readable") > 0 };
+  return { ...view, tree, versions, mcp, skills, open, prepare, openTmux, openIterm, reload, frame, lines, selected, homeLive, mcpLive, skillsLive, running: () => view.stdin.listenerCount("readable") > 0 };
 }
 
-/** `drawHome`, then the real `1` key into the Sessions area, ready for keys. */
-export async function drawSessions(props: Partial<TuiProps> = {}, items: CatalogEntry[] = []) {
-  const view = drawHome(props, items);
+/** `drawApp`, then the real `1` key into the Sessions area: the session list as most tests want it, ready for keys. */
+export async function drawSessions(props: Partial<TuiProps> = {}) {
+  const view = drawApp(props);
   await enterArea(view, view.tree);
   return view;
 }
@@ -112,8 +121,6 @@ export const areaLine = (view: { lines: () => string[] }, label: string): string
 
 /** The Setup screen (the first start, or Home's Settings) is the screen: an option with its checkbox is drawn, which Home and the list never have. */
 export const onSetup = (view: { lines: () => string[] }): boolean => view.lines().some((line) => /^ [> ] \[[x ]\] \S/.test(line));
-/** The Setup screen's line for an option, as `> [x] Codex`, or "". */
-export const setupOption = (view: { lines: () => string[] }, label: string): string => view.lines().find((line) => line.includes(label) && /\[[x ]\]/.test(line)) ?? "";
 /** Proof that the Setup screen takes keys: `j` moves the focus down and clamps at the last option, so it is harmless to repeat. */
 export async function setupLive(view: { stdin: { write: (data: string) => void }; lines: () => string[] }): Promise<void> {
   await pressUntil(view.stdin, "j", () => { expect(view.lines().find((line) => line.startsWith(" > "))).toContain("Read skills"); });

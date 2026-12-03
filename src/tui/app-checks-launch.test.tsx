@@ -6,7 +6,7 @@ import type { VersionProbe, VersionUpdate } from "../inventory/probe.js";
 import type { ResumeCommand } from "../launch/command.js";
 import { realProbe } from "../../test/real-version-probe.js";
 import { CTRL_C, KITTY, NO_PROBES, SAVED_SETUP, enterArea, press, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
-import { FOLDER, drawHome, here, listLive } from "../../test/home-app-fixtures.js";
+import { FOLDER, drawApp, here, listLive } from "../../test/home-app-fixtures.js";
 import { App } from "./app.js";
 
 // Records every `exit(...)` the app calls, so a test can tell "quit" (`undefined`) from "leave with a command" (`{ launch }`), also when
@@ -95,7 +95,7 @@ describe("App version checks that outlive Home, leaving with a command", () => {
     const command: ResumeCommand = { command: "/opt/mirante-test/bin/claude", args: ["--resume", "abc"], cwd: FOLDER };
     let finish: (prepared: Awaited<ReturnType<PrepareOpen>>) => void = () => undefined;
     const prepare = vi.fn<PrepareOpen>(() => new Promise((resolve) => { finish = resolve; }));
-    const view = drawHome({ prepare }, TWO());
+    const view = drawApp({ prepare, entries: TWO() });
     await enterArea(view, view.tree);
     await listLive(view);
     await press(view.stdin, KITTY.ctrlEnter); // Once: it is not a key to repeat.

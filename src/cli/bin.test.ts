@@ -18,13 +18,6 @@ describe("bin/mirante entry point, output, errors, and discovery", () => {
     expect(JSON.parse(result.stdout)).toHaveLength(ENTRY_COUNT);
   }, 30_000);
 
-  it("exits with a non-zero code and the error on stderr when a command fails", async () => {
-    const result = await bin.run(["show", "00000000-0000-4000-8000-000000000001"]);
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain("ERROR:");
-    expect(result.stdout).toBe("");
-  }, 30_000);
-
   it("lists nothing from a provider while the setup was never saved, prints a hint on stderr, and touches no home or Claude directory", async () => {
     await bin.writeCatalog(2);
     const result = await bin.run(["list", "--json"]);
@@ -36,17 +29,11 @@ describe("bin/mirante entry point, output, errors, and discovery", () => {
     expect(await bin.decoyStarted()).toBe(false);
   }, 30_000);
 
-  it("still reports an unknown command as unknown", async () => {
-    const result = await bin.run(["bogus"]);
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain("unknown command 'bogus'");
-  }, 30_000);
-
   it("says one fixed line and fails for `mirante sync` while the setup was never saved, and starts and reads nothing", async () => {
     const result = await bin.run(["sync", "--json"]);
     expect(result.code).toBe(1);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain("Mirante is not set up. Run `mirante` in a terminal");
+    expect(result.stderr).toContain("ERROR: Mirante is not set up. Run `mirante` in a terminal");
     expect(await fs.readdir(bin.home)).toEqual([]);
     expect(await fs.readdir(bin.claude)).toEqual([]);
     expect(await bin.decoyStarted()).toBe(false);

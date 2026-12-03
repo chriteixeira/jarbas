@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { ENTER, ESCAPE, KITTY, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
-import { areaLine, drawHome, drawSessions, here, listLive, onHome, onMcp, onSkills, selectedRow } from "../../test/home-app-fixtures.js";
+import { areaLine, drawApp, drawSessions, here, listLive, onHome, onMcp, onSkills, selectedRow } from "../../test/home-app-fixtures.js";
 const TWO = (): ReturnType<typeof here>[] => [here("Alpha"), here("Beta")];
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
 
 describe("App Home, a key in the same tick as a screen switch", () => {
   it("does not reach the list, nor Home, after Enter on Home: the selection of both is as it was", async () => {
-    const view = drawHome({}, TWO());
+    const view = drawApp({ entries: TWO() });
     await view.homeLive();
     // One ordered write: Home has not drawn the list yet when the `j` comes. If it reached Home it would select MCP servers there; if it reached the list it would select Beta.
     view.stdin.write(ENTER);
@@ -21,7 +21,7 @@ describe("App Home, a key in the same tick as a screen switch", () => {
   });
 
   it("does not reach the list after a digit on Home: an Enter right behind it opens no session", async () => {
-    const view = drawHome({}, TWO());
+    const view = drawApp({ entries: TWO() });
     await view.homeLive();
     view.stdin.write("1");
     view.stdin.write(ENTER);
@@ -33,7 +33,7 @@ describe("App Home, a key in the same tick as a screen switch", () => {
   });
 
   it("does not reach the MCP servers area after a digit on Home: nothing quits, and nothing goes back", async () => {
-    const view = drawHome();
+    const view = drawApp();
     await view.homeLive();
     view.stdin.write("2");
     view.stdin.write("q");
@@ -44,7 +44,7 @@ describe("App Home, a key in the same tick as a screen switch", () => {
   });
 
   it("does not reach the list, nor Home, after Escape on the list: an Enter and a digit right behind it open no session and no area", async () => {
-    const view = await drawSessions({}, TWO());
+    const view = await drawSessions({ entries: TWO() });
     await listLive(view);
     // One ordered write (Escape in the kitty form: a lone legacy Escape is held back by Ink for 20 ms, so it would not be a same-tick key). The list has
     // not drawn Home yet when the keys after it come. Enter would open the selected session; `1` would open Sessions again.
@@ -57,7 +57,7 @@ describe("App Home, a key in the same tick as a screen switch", () => {
   });
 
   it("does not reach the MCP servers area, nor Home, after Escape in the area: a `q` right behind it does not quit", async () => {
-    const view = drawHome();
+    const view = drawApp();
     await view.homeLive();
     await press(view.stdin, "2");
     await vi.waitFor(() => { expect(onMcp(view)).toBe(true); });
@@ -70,7 +70,7 @@ describe("App Home, a key in the same tick as a screen switch", () => {
   });
 
   it("does not reach the Skills area after a digit on Home: a `q` right behind it does not quit", async () => {
-    const view = drawHome();
+    const view = drawApp();
     await view.homeLive();
     view.stdin.write("3");
     view.stdin.write("q");
@@ -81,7 +81,7 @@ describe("App Home, a key in the same tick as a screen switch", () => {
   });
 
   it("does not reach the Skills area, nor Home, after Escape in the area: a `q` right behind it does not quit, and a digit does not open another area", async () => {
-    const view = drawHome();
+    const view = drawApp();
     await view.homeLive();
     await press(view.stdin, "3");
     await vi.waitFor(() => { expect(onSkills(view)).toBe(true); });

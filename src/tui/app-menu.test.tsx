@@ -5,7 +5,8 @@ import { runGuarded } from "../launch/open.js";
 import type { LauncherDeps, OpenSession, PrepareOpen } from "../launch/open.js";
 import type { ChildOutcome } from "../launch/spawn.js";
 import { CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, entry, press, pressUntil, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
-import { CLAUDE, OUTSIDE, NOT_ITERM, INSIDE, opener, draw } from "../../test/app-fixtures.js";
+import { CLAUDE, OUTSIDE, NOT_ITERM, INSIDE, opener } from "../../test/app-fixtures.js";
+import { drawSessions } from "../../test/home-app-fixtures.js";
 import { App } from "./app.js";
 import type { TuiProps } from "./app.js";
 import { isTuiResult } from "./result.js";
@@ -18,7 +19,7 @@ const MENU_HINTS = " enter open · 1-9 pick · esc close · ↑↓ jk move";
 const menuSelected = (frame: string): string => /^│ (> [1-9] .*?)(?: {2,}(?:ctrl|shift)\+enter)? *│$/m.exec(frame)?.[1] ?? "";
 
 function drawMenu(props: Partial<TuiProps> = {}) {
-  return draw({ entries: [entry({ title: "Alpha" }), entry({ title: "Beta" })], height: 24, width: 80, ...props });
+  return drawSessions({ entries: [entry({ title: "Alpha" }), entry({ title: "Beta" })], scope: GLOBAL_SCOPE, ...props });
 }
 
 describe("App Open in menu", () => {
@@ -94,7 +95,7 @@ describe("App Open in menu", () => {
   });
 
   it("does nothing on o when there is no session", async () => {
-    const view = await draw({ entries: [], height: 24 });
+    const view = await drawSessions({ entries: [], scope: GLOBAL_SCOPE });
     await press(view.stdin, "o", "j");
     await vi.waitFor(() => { expect(view.frame()).toContain("Details"); });
     expect(view.frame()).not.toContain("Open in");

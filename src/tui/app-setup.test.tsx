@@ -3,15 +3,16 @@ import { cleanup } from "ink-testing-library";
 import type { Provider } from "../catalog/catalog.js";
 import type { SetupChoice } from "../config/setup.js";
 import { ENTER, KITTY, press, pressUntil } from "../../test/tui-fixtures.js";
-import { drawHome, here, onHome, onSetup, setupLive, setupOption as option } from "../../test/home-app-fixtures.js";
+import { drawApp, here, onHome, onSetup, setupLive } from "../../test/home-app-fixtures.js";
+import { opt as option } from "../../test/setup-screen-fixtures.js";
 
 afterEach(() => { cleanup(); });
 
 const FIRST = { setup: undefined, installed: new Set<Provider>(["claude-code", "opencode"]) };
 
-function firstStart(props: Parameters<typeof drawHome>[0] = {}) {
+function firstStart(props: Parameters<typeof drawApp>[0] = {}) {
   const saveSetup = vi.fn<(choice: SetupChoice) => Promise<void>>(async () => undefined);
-  const view = drawHome({ ...FIRST, saveSetup, ...props }, [here("Alpha"), here("Beta")]);
+  const view = drawApp({ ...FIRST, saveSetup, ...props, entries: [here("Alpha"), here("Beta")] });
   return { ...view, saveSetup };
 }
 
@@ -88,9 +89,9 @@ describe("App on its first start (no saved setup)", () => {
 describe("App, Settings on Home", () => {
   const SAVED = { setup: { clis: ["codex"], features: ["sync"] } as SetupChoice, installed: new Set<Provider>(["claude-code", "codex", "opencode"]) };
 
-  async function openSettings(props: Parameters<typeof drawHome>[0] = {}) {
+  async function openSettings(props: Parameters<typeof drawApp>[0] = {}) {
     const saveSetup = vi.fn<(choice: SetupChoice) => Promise<void>>(async () => undefined);
-    const view = drawHome({ ...SAVED, saveSetup, ...props });
+    const view = drawApp({ ...SAVED, saveSetup, ...props });
     await view.homeLive();
     await press(view.stdin, "4");
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });

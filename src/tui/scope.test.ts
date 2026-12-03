@@ -57,6 +57,10 @@ describe("startingView", () => {
     expect(startingView(here, { folder: "/a/proj", mode: "here" })).toEqual({ global: false, fellBack: false });
   });
 
+  it("counts a folder with only archived sessions as having sessions: it starts scoped, without a fall back", () => {
+    expect(startingView([...elsewhere, entry({ projectPath: "/a/proj", archived: true })], { folder: "/a/proj", mode: "here" })).toEqual({ global: false, fellBack: false });
+  });
+
   it("falls back to the whole machine, and says so, when the default scope has nothing to show", () => {
     expect(startingView(elsewhere, { folder: "/a/proj", mode: "here" })).toEqual({ global: true, fellBack: true });
     expect(startingView([...elsewhere, entry({ projectPath: "/a/proj", missing: true })], { folder: "/a/proj", mode: "here" })).toEqual({ global: true, fellBack: true });

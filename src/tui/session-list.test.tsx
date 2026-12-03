@@ -205,7 +205,9 @@ describe("SessionList details", () => {
 describe("SessionList small terminals", () => {
   const status = "the status";
 
-  it.each([20, 80])("lays out the boundary heights from 0 to 20 in exactly that many lines at width %i, none wider", { timeout: 20_000 }, (width) => {
+  // One width, the narrowest: a line that is too wide wraps there and breaks the line count too. Which parts each height shows is `layout.test.ts`; the wide width is drawn by the tests below.
+  it("lays out the boundary heights from 0 to 20 in exactly that many lines at width 20, none wider", { timeout: 20_000 }, () => {
+    const width = 20;
     for (const height of BOUNDARY_HEIGHTS) {
       const { lines, frame, unmount } = draw({ entries: sessions(30), height, width, status });
       if (height === 0) expect(frame().trim()).toBe("");

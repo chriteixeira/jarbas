@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { CTRL_C, ENTER, ESCAPE, enterArea, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
-import { drawHome, here, onHome, onMcp, selectedRow, listLive } from "../../test/home-app-fixtures.js";
+import { drawApp, here, onHome, onMcp, selectedRow, listLive } from "../../test/home-app-fixtures.js";
 import type { Provider } from "../catalog/catalog.js";
 import { MCP_UNREADABLE, readMcpServers } from "../inventory/mcp-read.js";
 import type { McpRead, McpResult } from "../inventory/mcp-read.js";
@@ -17,8 +17,8 @@ const mcpRead = (allowed: () => Promise<ReadonlySet<Provider>>, read: (allowed: 
   createAreaRead<McpRead>({ allowed, read, failed: () => MCP_UNREADABLE });
 
 /** The app on Home, then the real `2` key into the MCP servers area, ready for keys. */
-async function drawMcp(props: Parameters<typeof drawHome>[0] = {}) {
-  const view = drawHome(props);
+async function drawMcp(props: Parameters<typeof drawApp>[0] = {}) {
+  const view = drawApp(props);
   await view.homeLive();
   await press(view.stdin, "2");
   await vi.waitFor(() => { expect(onMcp(view)).toBe(true); });
@@ -29,7 +29,7 @@ async function drawMcp(props: Parameters<typeof drawHome>[0] = {}) {
 
 describe("App MCP servers area", () => {
   it("shows the block as `checking` until its result arrives, then the servers, each with the agents that have it", async () => {
-    const view = drawHome();
+    const view = drawApp();
     await press(view.stdin, "2");
     await vi.waitFor(() => { expect(view.mcp.runs).toHaveLength(1); });
     await vi.waitFor(() => { expect(view.frame()).toMatch(/MCP servers[\s\S]*checking/); });
@@ -55,7 +55,7 @@ describe("App MCP servers area", () => {
       "/fake/home/.codex/config.toml": `model = "${MARKER}"\n[mcp_servers.search]\ncommand = "${MARKER}"\nenabled = false\nenv = { K = "${MARKER}" }\n`,
     };
     const mcp = mcpRead(async () => BOTH, (allowed) => readMcpServers({ home: "/fake/home", env: {}, allowed, read: async (file) => (files[file] === undefined ? { state: "missing" } : { state: "text", text: files[file] }) }));
-    const view = drawHome({ mcp, height: 16 });
+    const view = drawApp({ mcp, height: 16 });
     await press(view.stdin, "2");
     await vi.waitFor(() => { expect(view.frame()).toMatch(/search\s+stdio\s+Codex \(disabled\)/); });
     expect(view.frame()).toMatch(/docs\s+http\s+Claude\s/);
@@ -78,7 +78,7 @@ describe("App MCP servers area", () => {
     it("never on Home, even with every CLI and Read MCP servers checked: the version checks run, no setup is read for the MCP block and no file is opened", async () => {
       const real = realProbes(async () => BOTH);
       const reload = vi.fn(async () => ({ entries: [], notices: [], sync: { kind: "finished", at: "2026-12-01T10:05:00.000Z" } as const }));
-      const view = drawHome({ versions: real.versions, mcp: real.mcp, reload });
+      const view = drawApp({ versions: real.versions, mcp: real.mcp, reload });
       // The version checks have finished: with no lister every provider is `not found`, and the whole table says so.
       await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+experimental\s+not found/); });
       await press(view.stdin, "r"); // And again on `r`: still no file.
@@ -89,7 +89,7 @@ describe("App MCP servers area", () => {
 
     it("only when the area opens, once per opening, and only for the allowed CLIs: the setup is read first, then the files", async () => {
       const real = realProbes(async () => BOTH);
-      const view = drawHome({ versions: real.versions, mcp: real.mcp });
+      const view = drawApp({ versions: real.versions, mcp: real.mcp });
       await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+experimental\s+not found/); });
       await press(view.stdin, "2");
       await vi.waitFor(() => { expect(real.readMcp).toHaveBeenCalledExactlyOnceWith(BOTH, expect.any(AbortSignal)); });
@@ -99,7 +99,7 @@ describe("App MCP servers area", () => {
 
     it("never when no CLI is allowed: nothing is read, and the block says where to allow it", async () => {
       const real = realProbes(async () => new Set<Provider>());
-      const view = drawHome({ versions: real.versions, mcp: real.mcp });
+      const view = drawApp({ versions: real.versions, mcp: real.mcp });
       await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+experimental\s+not found/); });
       await press(view.stdin, "2");
       await vi.waitFor(() => { expect(view.frame()).toContain("MCP servers: not checked. Check a CLI and Read MCP servers in Settings."); });
@@ -109,7 +109,7 @@ describe("App MCP servers area", () => {
 
     it("reads the setup again every time the area opens", async () => {
       const real = realProbes(async () => BOTH);
-      const view = drawHome({ versions: real.versions, mcp: real.mcp });
+      const view = drawApp({ versions: real.versions, mcp: real.mcp });
       await vi.waitFor(() => { expect(view.frame()).toMatch(/OpenCode\s+experimental\s+not found/); });
       await press(view.stdin, "2");
       await vi.waitFor(() => { expect(real.mcpAllowed).toHaveBeenCalledOnce(); });
@@ -123,7 +123,7 @@ describe("App MCP servers area", () => {
 
   it("settles the block as unreadable when the read itself throws, with nothing of the failure on screen (the runner's net)", async () => {
     const mcp: AreaRead<McpResult> = async () => { throw new Error("boom /Users/someone"); };
-    const view = drawHome({ mcp });
+    const view = drawApp({ mcp });
     await view.homeLive();
     await press(view.stdin, "2");
     await vi.waitFor(() => { expect(view.frame()).toContain("Claude: unreadable"); });
@@ -137,7 +137,7 @@ describe("App MCP servers area", () => {
       const signals: AbortSignal[] = [];
       const runs: ((result: McpResult) => void)[] = [];
       const mcp: AreaRead<McpResult> = vi.fn((signal) => new Promise<McpResult>((resolve) => { runs.push(resolve); signals.push(signal); }));
-      const view = drawHome({ mcp });
+      const view = drawApp({ mcp });
       await view.homeLive();
       await press(view.stdin, "2");
       await vi.waitFor(() => { expect(runs).toHaveLength(1); });
@@ -151,7 +151,7 @@ describe("App MCP servers area", () => {
     });
 
     it("starts from `checking` every time it opens, and never shows the result of an earlier opening", async () => {
-      const view = drawHome();
+      const view = drawApp();
       await view.homeLive();
       await press(view.stdin, "2");
       await vi.waitFor(() => { expect(view.mcp.runs).toHaveLength(1); });
@@ -176,7 +176,7 @@ describe("App MCP servers area", () => {
   });
 
   it("does not let the list's keys reach the list while the area is open: Enter, r, o, s, a, /, and j do nothing", async () => {
-    const view = drawHome({}, [here("Alpha"), here("Beta")]);
+    const view = drawApp({ entries: [here("Alpha"), here("Beta")] });
     await view.homeLive();
     await press(view.stdin, "1");
     await vi.waitFor(() => { expect(onHome(view)).toBe(false); });
@@ -201,7 +201,7 @@ describe("App MCP servers area", () => {
 
   it("holds at 80 columns and at small heights: every line fits and the height is used exactly", async () => {
     for (const height of [1, 2, 4, 6, 7, 12]) { // The boundaries; `mcp-layout.test.ts` covers the rest.
-      const view = drawHome({ height });
+      const view = drawApp({ height });
       await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledOnce(); });
       await enterArea(view, view.tree, "2");
       await vi.waitFor(() => { expect(view.mcp.probe).toHaveBeenCalledOnce(); });

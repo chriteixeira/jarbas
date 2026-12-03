@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { CTRL_C, ESCAPE, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
-import { drawHome, here, listLive, onHome, onSkills, selectedRow } from "../../test/home-app-fixtures.js";
+import { drawApp, here, listLive, onHome, onSkills, selectedRow } from "../../test/home-app-fixtures.js";
 import type { Provider } from "../catalog/catalog.js";
 import { createAreaRead } from "../inventory/probe.js";
 import type { AreaRead } from "../inventory/probe.js";
@@ -17,8 +17,8 @@ const READ: SkillsRead = {
 };
 
 /** The app on Home, then the real `3` key into the Skills area, ready for keys. */
-async function drawSkills(props: Parameters<typeof drawHome>[0] = {}) {
-  const view = drawHome(props);
+async function drawSkills(props: Parameters<typeof drawApp>[0] = {}) {
+  const view = drawApp(props);
   await view.homeLive();
   await press(view.stdin, "3");
   await vi.waitFor(() => { expect(onSkills(view)).toBe(true); });
@@ -29,7 +29,7 @@ async function drawSkills(props: Parameters<typeof drawHome>[0] = {}) {
 
 describe("App Skills area", () => {
   it("shows `checking` until its result arrives, then the skills with the CLIs that have them and the unreadable CLI's line, and starts the listing once when it opens", async () => {
-    const view = drawHome();
+    const view = drawApp();
     await view.homeLive();
     expect(view.skills.probe).not.toHaveBeenCalled(); // Never on Home.
     await press(view.stdin, "3");
@@ -49,7 +49,7 @@ describe("App Skills area", () => {
   });
 
   it("opens the popup for the selected skill on ?", async () => {
-    const view = drawHome();
+    const view = drawApp();
     await view.homeLive();
     await press(view.stdin, "3");
     await vi.waitFor(() => { expect(view.skills.runs).toHaveLength(1); });
@@ -92,7 +92,7 @@ describe("App Skills area", () => {
 
     it("lists the folders only when the area opens, only for the allowed CLIs, shows the merged rows, and no frame ever carries the name of a folder that is not a skill", async () => {
       const real = realProbe(async () => BOTH);
-      const view = drawHome({ skills: real.skills });
+      const view = drawApp({ skills: real.skills });
       await view.homeLive();
       expect(real.asked).toEqual([]); // Nothing on Home.
       expect(real.skillsAllowed).not.toHaveBeenCalled();
@@ -107,7 +107,7 @@ describe("App Skills area", () => {
 
     it("lists nothing when no CLI is allowed: the area says where to allow it", async () => {
       const real = realProbe(async () => new Set<Provider>());
-      const view = drawHome({ skills: real.skills });
+      const view = drawApp({ skills: real.skills });
       await view.homeLive();
       await press(view.stdin, "3");
       await vi.waitFor(() => { expect(view.frame()).toContain("Skills: not checked. Check a CLI and Read skills in Settings."); });
@@ -116,7 +116,7 @@ describe("App Skills area", () => {
 
     it("reads the setup again every time the area opens", async () => {
       const real = realProbe(async () => BOTH);
-      const view = drawHome({ skills: real.skills });
+      const view = drawApp({ skills: real.skills });
       await view.homeLive();
       await press(view.stdin, "3");
       await vi.waitFor(() => { expect(view.frame()).toMatch(/review\s+Claude, Codex\s+own/); });
@@ -128,7 +128,7 @@ describe("App Skills area", () => {
 
   it("settles the area as unreadable when the listing itself throws, with nothing of the failure on screen (the runner's net)", async () => {
     const skills: AreaRead<SkillsResult> = async () => { throw new Error("boom /Users/someone"); };
-    const view = drawHome({ skills });
+    const view = drawApp({ skills });
     await view.homeLive();
     await press(view.stdin, "3");
     await vi.waitFor(() => { expect(view.frame()).toContain("Claude: unreadable"); });
@@ -142,7 +142,7 @@ describe("App Skills area", () => {
       const signals: AbortSignal[] = [];
       const runs: ((result: SkillsResult) => void)[] = [];
       const skills: AreaRead<SkillsResult> = vi.fn((signal) => new Promise<SkillsResult>((resolve) => { runs.push(resolve); signals.push(signal); }));
-      const view = drawHome({ skills });
+      const view = drawApp({ skills });
       await view.homeLive();
       await press(view.stdin, "3");
       await vi.waitFor(() => { expect(runs).toHaveLength(1); });
@@ -155,7 +155,7 @@ describe("App Skills area", () => {
     });
 
     it("starts from `checking` every time it opens, and never shows the result of an earlier opening", async () => {
-      const view = drawHome();
+      const view = drawApp();
       await view.homeLive();
       await press(view.stdin, "3");
       await vi.waitFor(() => { expect(view.skills.runs).toHaveLength(1); });
@@ -180,7 +180,7 @@ describe("App Skills area", () => {
   });
 
   it("does not let the list's keys reach the list while the area is open: r, o, s, a, and / do nothing, and the selection of the list is kept", async () => {
-    const view = drawHome({}, [here("Alpha"), here("Beta")]);
+    const view = drawApp({ entries: [here("Alpha"), here("Beta")] });
     await view.homeLive();
     await press(view.stdin, "1");
     await vi.waitFor(() => { expect(onHome(view)).toBe(false); });

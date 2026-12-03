@@ -8,7 +8,7 @@ import type { VersionProbe } from "../inventory/probe.js";
 import type { Reply } from "../../test/fake-opencode.js";
 import { realProbe } from "../../test/real-version-probe.js";
 import { CTRL_C, ENTER, ESCAPE, KITTY, enterArea, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
-import { drawHome, here, listLive, onHome } from "../../test/home-app-fixtures.js";
+import { drawApp, here, listLive, onHome } from "../../test/home-app-fixtures.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
 
@@ -21,7 +21,7 @@ describe("App version checks that outlive Home", () => {
 
   it("starts the three checks at the first paint, without a key, and keeps them running while the user goes Home, Sessions, and back", async () => {
     const real = realProbe(HANG, SLOW_GRACE_MS);
-    const view = drawHome({ versions: real.probe }, TWO());
+    const view = drawApp({ versions: real.probe, entries: TWO() });
     await vi.waitFor(() => { expect(real.fake.children).toHaveLength(3); });
     await enterArea(view, view.tree);
     await listLive(view);
@@ -32,7 +32,7 @@ describe("App version checks that outlive Home", () => {
 
   it("never has more than three checks alive, nor more than three guard handlers per event, however often r runs them again", async () => {
     const real = realProbe(HANG);
-    const view = drawHome({ versions: real.probe });
+    const view = drawApp({ versions: real.probe });
     await vi.waitFor(() => { expect(real.fake.children).toHaveLength(3); });
     await pressUntil(view.stdin, "j", () => { expect(view.frame()).toMatch(/> 2 MCP servers/); }); // Home takes keys (`j` clamps, so repeating it is harmless).
     await press(view.stdin, "r", "r", "r", "r", "r", "r");
@@ -47,7 +47,7 @@ describe("App version checks that outlive Home", () => {
 
   it("stops the checks when Mirante quits, with SIGTERM and then SIGKILL", async () => {
     const real = realProbe(HANG);
-    const view = drawHome({ versions: real.probe }, TWO());
+    const view = drawApp({ versions: real.probe, entries: TWO() });
     await vi.waitFor(() => { expect(real.fake.children).toHaveLength(3); });
     await pressUntil(view.stdin, "j", () => { expect(view.frame()).toMatch(/> 2 MCP servers/); });
     await press(view.stdin, "q");
@@ -64,7 +64,7 @@ describe("App version checks that outlive Home", () => {
       runs.push(signal);
       return runs.length === 1 ? new Promise<void>((resolve) => { finishFirst = resolve; }) : Promise.resolve();
     });
-    const view = drawHome({ versions: probe });
+    const view = drawApp({ versions: probe });
     await vi.waitFor(() => { expect(probe).toHaveBeenCalledOnce(); });
     // The first run's own results are what make Home take keys, so go through its update first.
     await vi.waitFor(() => { expect(view.running()).toBe(true); });
@@ -84,7 +84,7 @@ describe("App version checks that outlive Home", () => {
       let finish: (data: TuiData) => void = () => undefined;
       const atReload: boolean[] = [];
       const reload = vi.fn(() => { atReload.push(signalled(real)); return new Promise<TuiData>((resolve) => { finish = resolve; }); });
-      const view = drawHome({ versions: real.probe, reload });
+      const view = drawApp({ versions: real.probe, reload });
       await vi.waitFor(() => { expect(real.fake.children).toHaveLength(3); });
       await pressUntil(view.stdin, "j", () => { expect(view.frame()).toMatch(/> 2 MCP servers/); }); // Home takes keys.
       await press(view.stdin, "r");
@@ -101,7 +101,7 @@ describe("App version checks that outlive Home", () => {
       let finish: (data: TuiData) => void = () => undefined;
       const atReload: boolean[] = [];
       const reload = vi.fn(() => { atReload.push(signalled(real)); return new Promise<TuiData>((resolve) => { finish = resolve; }); });
-      const view = drawHome({ versions: real.probe, reload }, TWO());
+      const view = drawApp({ versions: real.probe, reload, entries: TWO() });
       await vi.waitFor(() => { expect(real.fake.children).toHaveLength(3); });
       await enterArea(view, view.tree);
       await listLive(view);
@@ -122,7 +122,7 @@ describe("App version checks that outlive Home", () => {
       const atCall: boolean[] = [];
       const open = vi.fn<OpenSession>(async () => { atCall.push(signalled(real)); return "opened"; });
       const prepare = vi.fn<PrepareOpen>(async () => { atCall.push(signalled(real)); return { refusal: "the test stops here" }; });
-      const view = drawHome({ versions: real.probe, open, prepare }, TWO());
+      const view = drawApp({ versions: real.probe, open, prepare, entries: TWO() });
       await vi.waitFor(() => { expect(real.fake.children).toHaveLength(3); });
       await enterArea(view, view.tree);
       await listLive(view);
@@ -134,7 +134,7 @@ describe("App version checks that outlive Home", () => {
 
   /** An app that was on Home with three hanging checks, and is now on the Sessions list, ready for the key that opens a session. */
   async function onListWithChecksRunning(real: ReturnType<typeof realProbe>, open: OpenSession) {
-    const view = drawHome({ versions: real.probe, open }, TWO());
+    const view = drawApp({ versions: real.probe, open, entries: TWO() });
     await vi.waitFor(() => { expect(real.fake.children).toHaveLength(3); });
     await enterArea(view, view.tree);
     await listLive(view);
@@ -210,7 +210,7 @@ describe("App version checks that outlive Home", () => {
     const probe = vi.fn<VersionProbe>(() => new Promise<void>(() => undefined)); // Never ends.
     const atHandoff: string[] = [];
     const openHere = vi.fn<OpenSession>(async (_entry, handoff) => { await handoff(async () => { atHandoff.push("handed over"); }); return "opened"; });
-    const view = drawHome({ versions: probe, open: openHere }, TWO());
+    const view = drawApp({ versions: probe, open: openHere, entries: TWO() });
     await vi.waitFor(() => { expect(probe).toHaveBeenCalledOnce(); });
     await enterArea(view, view.tree);
     await listLive(view);
@@ -230,7 +230,7 @@ describe("App version checks that outlive Home", () => {
 
   it("does not leave an unhandled rejection, and settles the cells as unknown, when the probe throws", async () => {
     for (const versions of [async (): Promise<void> => { throw new Error("boom /Users/someone"); }, ((): Promise<void> => { throw new Error("boom"); }) as VersionProbe]) {
-      const view = drawHome({ versions }, [here("Alpha")]);
+      const view = drawApp({ versions, entries: [here("Alpha")] });
       await vi.waitFor(() => { expect(view.frame()).toMatch(/Claude\s+unknown/); });
       expect(view.frame()).not.toContain("checking");
       expect(view.frame()).not.toContain("boom");

@@ -2,7 +2,7 @@ import { TUI_HINT } from "../cli/tui.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { ARROW_DOWN, CTRL_C, ENTER, ESCAPE, KITTY, enterArea, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
-import { areaLine, drawHome, drawSessions, here, listLive, onHome, onMcp, selectedRow } from "../../test/home-app-fixtures.js";
+import { areaLine, drawApp, drawSessions, here, listLive, onHome, onMcp, selectedRow } from "../../test/home-app-fixtures.js";
 import { MIRANTE_VERSION } from "../version.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
@@ -11,7 +11,7 @@ const TWO = (): ReturnType<typeof here>[] => [here("Alpha"), here("Beta")];
 
 describe("App on Home", () => {
   it("starts on Home, not on the session list: the title with the version, the CLI table, the sync line, the numbered areas, and the hints", () => {
-    const view = drawHome({}, [here("A", { provider: "claude-code" }), here("B", { provider: "codex", archived: true }), here("C", { provider: "codex", missing: true })]);
+    const view = drawApp({ entries: [here("A", { provider: "claude-code" }), here("B", { provider: "codex", archived: true }), here("C", { provider: "codex", missing: true })] });
     expect(view.lines()).toHaveLength(24);
     expect(view.frame()).toContain(`Mirante ${MIRANTE_VERSION}`);
     expect(view.lines().find((line) => line.includes("Claude"))).toMatch(/Claude\s+checking\s+1 /);
@@ -26,13 +26,13 @@ describe("App on Home", () => {
   });
 
   it("starts the version checks once, at the first paint, and never the MCP read", async () => {
-    const view = drawHome();
+    const view = drawApp();
     await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledOnce(); });
     expect(view.mcp.probe).not.toHaveBeenCalled();
   });
 
   it("fills each version in as its check ends, and keeps them while the user is in an area and when they come back", async () => {
-    const view = drawHome({}, TWO());
+    const view = drawApp({ entries: TWO() });
     await vi.waitFor(() => { expect(view.versions.runs).toHaveLength(1); });
     view.versions.emit(0, { provider: "codex", installed: true });
     view.versions.emit(0, { provider: "codex", version: { state: "version", version: "0.167.2" } });
@@ -53,7 +53,7 @@ describe("App on Home", () => {
   });
 
   it("shows `not checked` for a provider the probe did not check", async () => {
-    const view = drawHome();
+    const view = drawApp();
     await vi.waitFor(() => { expect(view.versions.runs).toHaveLength(1); });
     view.versions.emit(0, { provider: "claude-code", installed: true });
     view.versions.emit(0, { provider: "claude-code", version: { state: "not-checked" } });
@@ -66,17 +66,17 @@ describe("App on Home", () => {
     ["manual mode", { notices: [], sync: { kind: "manual" } as const }, "Sync: manual (press r)"],
     ["a sync that could not run, with its fixed text", { notices: ["Sync skipped: the catalog or config is locked. Run mirante sync to see why."], sync: { kind: "skipped" } as const }, "Sync skipped: the catalog or config is locked. Run mirante sync to see why."],
   ])("draws the sync line for %s", (_name, props, text) => {
-    expect(drawHome(props).lines()).toContain(` ${text}`);
+    expect(drawApp(props).lines()).toContain(` ${text}`);
   });
 
   it("keeps the notices off Home's sync line text, and on the status line of the list", async () => {
-    const view = await drawSessions({ notices: [TUI_HINT], sync: { kind: "skipped" } }, TWO());
+    const view = await drawSessions({ notices: [TUI_HINT], sync: { kind: "skipped" }, entries: TWO() });
     expect(view.lines().at(-2)).toBe(TUI_HINT);
   });
 
   describe("opening an area", () => {
     it.each([["Enter", ENTER], ["Enter in the kitty form", KITTY.enter], ["the digit 1", "1"]])("opens Sessions on %s, with the list as it always was", async (_name, key) => {
-      const view = drawHome({}, TWO());
+      const view = drawApp({ entries: TWO() });
       await pressUntil(view.stdin, key, () => { expect(onHome(view)).toBe(false); });
       expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/2 ─╮$/);
       expect(selectedRow(view)).toContain("Alpha");
@@ -84,7 +84,7 @@ describe("App on Home", () => {
     });
 
     it.each([["Enter on the second area", [ARROW_DOWN, ENTER]], ["the digit 2", ["2"]]])("opens the MCP servers area on %s, and starts its read then and not before", async (_name, keys) => {
-      const view = drawHome();
+      const view = drawApp();
       await view.homeLive();
       expect(view.mcp.probe).not.toHaveBeenCalled();
       await press(view.stdin, ...keys);
@@ -94,7 +94,7 @@ describe("App on Home", () => {
     });
 
     it("ignores a digit with no area and a paste of digits", async () => {
-      const view = drawHome();
+      const view = drawApp();
       await view.homeLive();
       await press(view.stdin, "4", "0", "12", "q");
       await vi.waitFor(() => { expect(view.running()).toBe(false); }); // `q` is the marker: it quit, and nothing opened before it.
@@ -103,7 +103,7 @@ describe("App on Home", () => {
 
     it("quits on q and on Ctrl+C", async () => {
       for (const quit of ["q", CTRL_C]) {
-        const view = drawHome();
+        const view = drawApp();
         expect(view.running()).toBe(true);
         await view.homeLive();
         await press(view.stdin, quit);
@@ -115,7 +115,7 @@ describe("App on Home", () => {
 
   it("holds at 80 columns and at small heights: every line fits and the height is used exactly", async () => {
     for (const height of [1, 2, 4, 6, 8, 12, 24]) { // The boundaries; `home-layout.test.ts` covers the rest.
-      const view = drawHome({ height }, [here("Alpha")]);
+      const view = drawApp({ height, entries: [here("Alpha")] });
       await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledOnce(); });
       expect(view.lines()).toHaveLength(height);
       for (const line of view.lines()) expect([...line].length).toBeLessThanOrEqual(80);

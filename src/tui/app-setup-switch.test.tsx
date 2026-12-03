@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { ENTER, KITTY, press, cleanupUntilExit } from "../../test/tui-fixtures.js";
-import { drawHome, here, onHome, onSetup, setupLive } from "../../test/home-app-fixtures.js";
+import { drawApp, here, onHome, onSetup, setupLive } from "../../test/home-app-fixtures.js";
 const TWO = (): ReturnType<typeof here>[] => [here("Alpha"), here("Beta")];
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
@@ -11,7 +11,7 @@ describe("App, a key in the same tick as a switch to or from the Setup screen", 
 
   it("does not reach Home, nor the list, after the digit 4 on Home: an Enter right behind it opens no session and saves nothing", async () => {
     const saveSetup = vi.fn(async () => undefined);
-    const view = drawHome({ ...SAVED, saveSetup }, TWO());
+    const view = drawApp({ ...SAVED, saveSetup, entries: TWO() });
     await view.homeLive();
     view.stdin.write("4");
     view.stdin.write(ENTER);
@@ -24,7 +24,7 @@ describe("App, a key in the same tick as a switch to or from the Setup screen", 
 
   it("does not reach Setup, nor Home, after Escape on it: an Enter right behind it saves nothing and opens no area", async () => {
     const saveSetup = vi.fn(async () => undefined);
-    const view = drawHome({ ...SAVED, saveSetup }, TWO());
+    const view = drawApp({ ...SAVED, saveSetup, entries: TWO() });
     await view.homeLive();
     await press(view.stdin, "4");
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });
@@ -40,7 +40,7 @@ describe("App, a key in the same tick as a switch to or from the Setup screen", 
 
   it("does not reach Setup, nor Home, after Enter on Settings: a second Enter and a digit behind it save once and open no session", async () => {
     const saveSetup = vi.fn(async () => undefined);
-    const view = drawHome({ ...SAVED, saveSetup }, TWO());
+    const view = drawApp({ ...SAVED, saveSetup, entries: TWO() });
     await view.homeLive();
     await press(view.stdin, "4");
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });
@@ -56,7 +56,7 @@ describe("App, a key in the same tick as a switch to or from the Setup screen", 
 
   it("does not reach Home after the first save: a double Enter saves once and opens no session", async () => {
     const saveSetup = vi.fn(async () => undefined);
-    const view = drawHome({ setup: undefined, saveSetup }, TWO());
+    const view = drawApp({ setup: undefined, saveSetup, entries: TWO() });
     await setupLive(view);
     for (const key of [ENTER, ENTER, "1"]) view.stdin.write(key);
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
@@ -68,7 +68,7 @@ describe("App, a key in the same tick as a switch to or from the Setup screen", 
   });
 
   it("keeps a digit right behind the ? on Home from opening an area: the details are open, so the digit is theirs", async () => {
-    const view = drawHome({ ...SAVED }, TWO());
+    const view = drawApp({ ...SAVED, entries: TWO() });
     await view.homeLive();
     view.stdin.write("?");
     view.stdin.write("1");
@@ -80,7 +80,7 @@ describe("App, a key in the same tick as a switch to or from the Setup screen", 
 
   it("keeps an Escape right behind the ? inside Settings from leaving it: the Escape closes the details, and the key after it is Settings'", async () => {
     const saveSetup = vi.fn(async () => undefined);
-    const view = drawHome({ ...SAVED, saveSetup }, TWO());
+    const view = drawApp({ ...SAVED, saveSetup, entries: TWO() });
     await view.homeLive();
     await press(view.stdin, "4");
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });

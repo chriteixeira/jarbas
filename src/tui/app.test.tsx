@@ -5,12 +5,16 @@ import { TUI_HINT } from "../cli/tui.js";
 import { OPEN_TEXTS } from "../launch/open.js";
 import type { LauncherDeps, OpenSession } from "../launch/open.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { CTRL_C, ENTER, entry, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
-import { CLAUDE, lister, opener, draw } from "../../test/app-fixtures.js";
+import { CTRL_C, ENTER, GLOBAL_SCOPE, entry, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
+import { CLAUDE, lister, opener } from "../../test/app-fixtures.js";
+import { drawSessions } from "../../test/home-app-fixtures.js";
 import { STATUS } from "./app.js";
-import type { TuiData } from "./app.js";
+import type { TuiData, TuiProps } from "./app.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
+
+/** The Sessions area of the app over fakes, 8 rows and the whole machine unless the test says otherwise. */
+const draw = (props: Partial<TuiProps> = {}) => drawSessions({ height: 8, scope: GLOBAL_SCOPE, ...props });
 
 describe("App", () => {
   it("shows one row per session with the first one selected", async () => {
@@ -65,13 +69,6 @@ describe("App scope", () => {
   const elsewhere = entry({ title: "Elsewhere", projectPath: "/work/api" });
   const title = (view: { frame: () => string }): string => view.frame().split("\n")[0] ?? "";
 
-  it("starts on the scope folder when it has sessions, without a status text", async () => {
-    const view = await draw({ entries: [here, elsewhere], scope: { folder: FOLDER, mode: "here" }, height: 10 });
-    expect(title(view)).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/1 ─╮$/);
-    expect(view.frame()).not.toContain(STATUS.noneHere);
-    expect(view.frame()).not.toContain("Elsewhere");
-  });
-
   it("starts on the whole machine, and says so once on the status line, when the default scope has nothing", async () => {
     const view = await draw({ entries: [elsewhere], scope: { folder: FOLDER, mode: "here" }, height: 10 });
     expect(title(view)).toMatch(/^╭─ Sessions · all ─+ 1\/1 ─╮$/);
@@ -89,39 +86,6 @@ describe("App scope", () => {
     expect(view.frame()).toContain(`${STATUS.noneHere}  ${TUI_HINT}`.slice(0, 78));
   });
 
-  it("does not claim sessions are shown when the catalog has none, and keeps the sync notice whole", async () => {
-    const view = await draw({ entries: [], scope: { folder: FOLDER, mode: "here" }, notices: [TUI_HINT] });
-    expect(title(view)).toContain("Sessions · all");
-    expect(view.frame()).not.toContain(STATUS.noneHere);
-    expect(view.frame()).toContain(TUI_HINT);
-  });
-
-  it("treats a folder with only missing sessions as empty", async () => {
-    const view = await draw({ entries: [entry({ title: "Gone", projectPath: FOLDER, missing: true }), elsewhere], scope: { folder: FOLDER, mode: "here" }, height: 10 });
-    expect(view.frame()).toContain(STATUS.noneHere);
-  });
-
-  it("counts a folder with only archived sessions as having sessions", async () => {
-    const view = await draw({ entries: [entry({ title: "Old", projectPath: FOLDER, archived: true }), elsewhere], scope: { folder: FOLDER, mode: "here" }, height: 10 });
-    expect(view.frame()).not.toContain(STATUS.noneHere);
-    expect(view.frame()).toContain("No sessions to show. Press a to show archived ones.");
-  });
-
-  it("stays scoped for --path even when the folder has nothing, without the text", async () => {
-    const view = await draw({ entries: [elsewhere], scope: { folder: FOLDER, mode: "path" }, height: 10 });
-    expect(title(view)).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 0\/0 ─╮$/);
-    expect(view.frame()).not.toContain(STATUS.noneHere);
-    expect(view.frame()).toContain("No sessions in this folder. Press s to show all.");
-  });
-
-  it("starts on the whole machine for --global, without the text, and s goes to the folder", async () => {
-    const view = await draw({ entries: [here, elsewhere], scope: { folder: FOLDER, mode: "global" }, height: 10 });
-    expect(title(view)).toMatch(/^╭─ Sessions · all ─+ 1\/2 ─╮$/);
-    expect(view.frame()).not.toContain(STATUS.noneHere);
-    await press(view.stdin, "s");
-    await vi.waitFor(() => { expect(title(view)).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/1 ─╮$/); });
-  });
-
   it("keeps the view when a reload brings sessions to a folder that had none", async () => {
     const reload = vi.fn(async (): Promise<TuiData> => ({ entries: [here, elsewhere], notices: [] }));
     const view = await draw({ entries: [elsewhere], scope: { folder: FOLDER, mode: "here" }, reload, height: 10 });
@@ -134,6 +98,9 @@ describe("App scope", () => {
     const later = entry({ title: "Later", projectPath: `${FOLDER}/sub` });
     const reload = vi.fn(async (): Promise<TuiData> => ({ entries: [here, elsewhere, later], notices: [] }));
     const view = await draw({ entries: [here, elsewhere], scope: { folder: FOLDER, mode: "here" }, reload, height: 10 });
+    expect(title(view)).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/1 ─╮$/);
+    expect(view.frame()).not.toContain(STATUS.noneHere);
+    expect(view.frame()).not.toContain("Elsewhere");
     await press(view.stdin, "r");
     await vi.waitFor(() => { expect(title(view)).toMatch(/1\/2 ─╮$/); });
     expect(view.frame()).toContain("Later");

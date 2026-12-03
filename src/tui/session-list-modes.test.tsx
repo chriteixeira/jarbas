@@ -62,7 +62,9 @@ describe("SessionList with the Open in menu", () => {
     expect(drawWithMenu({ active: false }).lines().at(-1)).toBe(BUSY_KEYS);
   });
 
-  it.each([20, 80])("lays out the boundary heights with the menu open in exactly that many lines at width %i, nothing overlapping", { timeout: 20_000 }, (width) => {
+  // One width, the narrowest: a line that is too wide wraps there and breaks the line count too. The layout values per height are `layout.test.ts`; the wide width is drawn by the other menu tests.
+  it("lays out the boundary heights with the menu open in exactly that many lines at width 20, nothing overlapping", { timeout: 20_000 }, () => {
+    const width = 20;
     const status = "the status";
     for (const height of BOUNDARY_HEIGHTS) {
       const view = drawWithMenu({ entries: sessions(30), height, width, status });

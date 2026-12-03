@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { press, cleanupUntilExit } from "../../test/tui-fixtures.js";
-import { drawHome, drawSessions, here, listLive, onHome } from "../../test/home-app-fixtures.js";
+import { drawApp, drawSessions, here, listLive, onHome } from "../../test/home-app-fixtures.js";
 import { STATUS } from "./app.js";
 import type { TuiData } from "./app.js";
 
@@ -13,7 +13,7 @@ describe("App, r on Home", () => {
   it("syncs and runs the version checks again from `checking`, and says so on the sync line", async () => {
     let finish: (data: TuiData) => void = () => undefined;
     const reload = vi.fn(() => new Promise<TuiData>((resolve) => { finish = resolve; }));
-    const view = drawHome({ reload, sync: { kind: "manual" } });
+    const view = drawApp({ reload, sync: { kind: "manual" } });
     await view.homeLive();
     expect(view.frame()).toMatch(/OpenCode\s+experimental\s+yes/);
     await press(view.stdin, "r");
@@ -30,7 +30,7 @@ describe("App, r on Home", () => {
   it("ignores Enter, a digit, and q while it syncs, and a second r in the same tick", async () => {
     let finish: (data: TuiData) => void = () => undefined;
     const reload = vi.fn(() => new Promise<TuiData>((resolve) => { finish = resolve; }));
-    const view = drawHome({ reload });
+    const view = drawApp({ reload });
     await view.homeLive();
     view.stdin.write("r");
     view.stdin.write("r");
@@ -46,7 +46,7 @@ describe("App, r on Home", () => {
   });
 
   it("says the fixed failure text on the sync line when the reload fails", async () => {
-    const view = drawHome({ reload: async () => { throw new Error("boom /Users/someone"); } });
+    const view = drawApp({ reload: async () => { throw new Error("boom /Users/someone"); } });
     await view.homeLive();
     await press(view.stdin, "r");
     await vi.waitFor(() => { expect(view.lines()).toContain(` ${STATUS.reloadFailed}`); });
@@ -54,7 +54,7 @@ describe("App, r on Home", () => {
   });
 
   it("runs the checks again and drops what the earlier run reports late", async () => {
-    const view = drawHome();
+    const view = drawApp();
     await view.homeLive();
     await press(view.stdin, "r");
     await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledTimes(2); }, { timeout: 3000 });
@@ -67,7 +67,7 @@ describe("App, r on Home", () => {
 
 describe("App, r in the Sessions area", () => {
   it("syncs as before, and does not run the version checks again", async () => {
-    const view = await drawSessions({}, TWO());
+    const view = await drawSessions({ entries: TWO() });
     await listLive(view);
     await press(view.stdin, "r");
     await vi.waitFor(() => { expect(view.reload).toHaveBeenCalledOnce(); });
