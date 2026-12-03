@@ -31,7 +31,7 @@ function request(overrides: Partial<NativeRequest> = {}): NativeRequest {
 
 const hexOf = (value: unknown): string => Buffer.from(JSON.stringify(value), "utf8").toString("hex");
 
-/** Runs `mirante open-native ...args` with a recording spawn and exit code. */
+/** Runs `jarbas open-native ...args` with a recording spawn and exit code. */
 async function run(args: string[], outcome: ChildOutcome = { status: 0, signal: null, failed: false }, env: NodeJS.ProcessEnv = {}) {
   return runWhole(["open-native", ...args], outcome, env);
 }
@@ -44,7 +44,7 @@ async function runWhole(args: string[], outcome: ChildOutcome = { status: 0, sig
   return { launchSpawn, setExitCode };
 }
 
-describe("mirante open-native", () => {
+describe("jarbas open-native", () => {
   it("starts Claude Code with --resume <id> in the folder through the injected spawn, and exits with its code", async () => {
     const { launchSpawn, setExitCode } = await run([encodePayload(request()) ?? ""], { status: 7, signal: null, failed: false });
     expect(launchSpawn).toHaveBeenCalledExactlyOnceWith({ command: path.join(bin, "claude"), args: ["--resume", "alpha-id"], cwd: project });
@@ -89,7 +89,7 @@ describe("mirante open-native", () => {
     expect(launchSpawn.mock.calls[0]?.[0].env).toEqual({ HOME: "/home/outer", PATH: "/nvm/node/bin" });
   });
 
-  it("runs a CLI that is a `#!/usr/bin/env node` script, though Mirante's own PATH has no node, because the request carries the PATH", async () => {
+  it("runs a CLI that is a `#!/usr/bin/env node` script, though Jarbas's own PATH has no node, because the request carries the PATH", async () => {
     // The real spawn module against a fake claude (never the real one). The new tab has a minimal PATH, as iTerm2 gives it.
     const { spawnNative } = await vi.importActual<typeof import("../launch/spawn.js")>("../launch/spawn.js");
     const marker = path.join(harness.project, "ran.txt");
@@ -171,7 +171,7 @@ describe("mirante open-native", () => {
     expect(harness.stderr).toBe(`${OPEN_NATIVE_REFUSAL}\n`);
     expect(harness.stdout).toBe("");
     for (const arg of given) if (arg !== "") expect(harness.stderr).not.toContain(arg);
-    expect(harness.stderr).not.toMatch(/alpha-id|\/work|mirante-cli-harness/);
+    expect(harness.stderr).not.toMatch(/alpha-id|\/work|jarbas-cli-harness/);
   });
 
   it.each([

@@ -3,7 +3,7 @@ import type { Provider } from "../catalog/catalog.js";
 import { FEATURES } from "../config/setup.js";
 import type { Feature, SetupChoice } from "../config/setup.js";
 import { statusLabel } from "../providers/status.js";
-import { MIRANTE_VERSION } from "../version.js";
+import { JARBAS_VERSION } from "../version.js";
 import { ArtHeader } from "./art-header.js";
 import { DetailsView } from "./details-view.js";
 import { setupHintItems } from "./hints.js";
@@ -21,7 +21,7 @@ import { scrollTop } from "./window.js";
 export interface SetupScreenProps {
   /** The boxes that are checked when the screen opens: the saved choice, or the defaults on the first start. */
   initial: SetupChoice;
-  /** The CLIs found on PATH when Mirante started. One that is not found shows `(not found)` and can still be checked. */
+  /** The CLIs found on PATH when Jarbas started. One that is not found shows `(not found)` and can still be checked. */
   installed: ReadonlySet<Provider>;
   /** True on the first start, before anything was saved: the title says so, Escape has nowhere to go, and `q` quits without saving. */
   first: boolean;
@@ -29,7 +29,7 @@ export interface SetupScreenProps {
   height: number;
   /** Columns of the terminal. */
   width: number;
-  /** Mirante's version, in the header of the first start. Defaults to `MIRANTE_VERSION`; tests pass one. */
+  /** Jarbas's version, in the header of the first start. Defaults to `JARBAS_VERSION`; tests pass one. */
   version?: string;
   /** False while the shell is busy (the save runs): the screen then ignores keys. */
   active: boolean;
@@ -41,7 +41,7 @@ export interface SetupScreenProps {
   onSave: (choice: SetupChoice) => void;
   /** Escape, from Home's Settings: back without saving. Never called on the first start. */
   onLeave: () => void;
-  /** `q`: quit Mirante, saving nothing. Ctrl+C is the shell's, in App. */
+  /** `q`: quit Jarbas, saving nothing. Ctrl+C is the shell's, in App. */
   onQuit: () => void;
 }
 
@@ -77,13 +77,13 @@ function OptionLine({ item, checked, selected, found }: { item: SetupItem; check
 }
 
 /**
- * The Setup screen: what Mirante may do. Two lists, the CLIs to use and the features to turn on, as one list for the keys (up, down, `j`, `k`),
+ * The Setup screen: what Jarbas may do. Two lists, the CLIs to use and the features to turn on, as one list for the keys (up, down, `j`, `k`),
  * with checkboxes (space toggles). Enter saves, `?` opens the details of the focused option, and Escape or `q` leave (see the props). Nothing is
  * written until Enter. It is mounted fresh every time it opens, so an Escape without saving shows the saved choice again next time. Every line is one
  * line of the width, cut and never wrapped; on the first start it has the art header and a welcome block above the lists, and the art goes first when the
  * screen is short. The description bar is dropped before an option line is, and the details open as a popup in its place (see `setupLayout`).
  */
-export function SetupScreen({ initial, installed, first, height, width, version = MIRANTE_VERSION, active, blocked, notice, onSave, onLeave, onQuit }: SetupScreenProps) {
+export function SetupScreen({ initial, installed, first, height, width, version = JARBAS_VERSION, active, blocked, notice, onSave, onLeave, onQuit }: SetupScreenProps) {
   const [choice, getChoice, setChoice] = useLatest(initial);
   const [selected, getSelected, setSelected] = useLatest(0);
   const focused = SETUP_ITEMS[selected];

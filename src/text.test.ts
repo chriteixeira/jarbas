@@ -51,7 +51,7 @@ describe("fitStart", () => {
   });
 
   it("cuts from the start so the end stays visible", () => {
-    expect(fitStart("~/project/chriteixeira/mirante", 12)).toBe("…ira/mirante");
+    expect(fitStart("~/project/chriteixeira/jarbas", 12)).toBe("…eira/jarbas");
     expect(fitStart("abc", 2)).toBe("…c");
     expect(fitStart("abc", 1)).toBe("…");
   });

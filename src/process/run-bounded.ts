@@ -31,7 +31,7 @@ const MESSAGES: Record<ProcessErrorCode, string> = {
 };
 
 /**
- * Every message is fixed text chosen by Mirante. stdout, stderr, the program path, and arguments can quote input
+ * Every message is fixed text chosen by Jarbas. stdout, stderr, the program path, and arguments can quote input
  * (an error body repeats what was sent), so none of them is ever put into an error. A caller that shows or
  * branches on an error of its own translates the code (OpenCode does: `OpencodeError`).
  */
@@ -98,14 +98,14 @@ function collect(stdout: Readable, maxBytes: number, onOverflow: () => void): ()
 
 /**
  * Runs one program once and resolves with its exit code and stdout. stderr is drained and
- * discarded, never read. A live child is guarded (`guardChild`) so it cannot outlive Mirante. When the
+ * discarded, never read. A live child is guarded (`guardChild`) so it cannot outlive Jarbas. When the
  * deadline passes, or stdout grows past `MAX_OUTPUT_BYTES` (or `maxOutputBytes`), the child gets SIGTERM, then SIGKILL after
  * one grace period, and the call fails after at most one more: the worst case is `deadlineMs` plus two
  * grace periods. It settles when the child has exited and stdout has ended, but never waits longer than
  * `DRAIN_MS` for the end: a grandchild that keeps the pipes open (a private server of the program, say) must
  * not turn a good reply into a timeout, so the streams are destroyed and what was read is used. The
  * child is not started in its own process group: that would keep the terminal's Ctrl+C from reaching it
- * during `mirante sync`, and `guardChild` does not cover SIGINT. Fails with a fixed `ProcessError`, whose code
+ * during `jarbas sync`, and `guardChild` does not cover SIGINT. Fails with a fixed `ProcessError`, whose code
  * is `E_NOT_FOUND` when the program does not exist. An optional `signal` cancels the run, see `RunOptions`.
  */
 export function runBounded(options: RunOptions, args: string[]): Promise<RunResult> {

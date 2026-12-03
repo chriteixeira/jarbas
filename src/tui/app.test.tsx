@@ -64,7 +64,7 @@ describe("App", () => {
 });
 
 describe("App scope", () => {
-  const FOLDER = "/home/me/project/mirante";
+  const FOLDER = "/home/me/project/jarbas";
   const here = entry({ title: "Here", projectPath: FOLDER });
   const elsewhere = entry({ title: "Elsewhere", projectPath: "/work/api" });
   const title = (view: { frame: () => string }): string => view.frame().split("\n")[0] ?? "";
@@ -98,7 +98,7 @@ describe("App scope", () => {
     const later = entry({ title: "Later", projectPath: `${FOLDER}/sub` });
     const reload = vi.fn(async (): Promise<TuiData> => ({ entries: [here, elsewhere, later], notices: [] }));
     const view = await draw({ entries: [here, elsewhere], scope: { folder: FOLDER, mode: "here" }, reload, height: 10 });
-    expect(title(view)).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/1 ─╮$/);
+    expect(title(view)).toMatch(/^╭─ Sessions · ~\/project\/jarbas ─+ 1\/1 ─╮$/);
     expect(view.frame()).not.toContain(STATUS.noneHere);
     expect(view.frame()).not.toContain("Elsewhere");
     await press(view.stdin, "r");
@@ -236,7 +236,7 @@ describe("App sync again", () => {
     await vi.waitFor(() => { expect(view.frame()).toContain(STATUS.syncing); });
     finish({ entries: items, notices: [] });
     await vi.waitFor(() => { expect(view.frame()).toContain(STATUS.synced); });
-    // The list is as it was: first row selected, no archived toggle, no search, and Mirante is still running (a quit would have waited for the reload).
+    // The list is as it was: first row selected, no archived toggle, no search, and Jarbas is still running (a quit would have waited for the reload).
     expect(view.selected()).toContain("Alpha");
     expect(view.frame().split("\n")[0]).not.toContain("archived shown");
     expect(view.frame()).not.toContain("/_");

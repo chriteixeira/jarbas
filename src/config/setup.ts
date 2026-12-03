@@ -3,14 +3,14 @@ import { providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
 import { providerStatus } from "../providers/status.js";
 
-/** What Mirante may do besides starting a CLI to show its version: the features of the Setup screen. A saved setup that lacks a feature reads as having it unchecked. */
+/** What Jarbas may do besides starting a CLI to show its version: the features of the Setup screen. A saved setup that lacks a feature reads as having it unchecked. */
 export const FEATURES = ["sync", "mcp", "skills"] as const;
 export type Feature = (typeof FEATURES)[number];
 
 const unique = <T>(items: readonly T[]): boolean => new Set(items).size === items.length;
 
 /**
- * The one block of choices: whether the Setup screen (or a `mirante config cli|feature` command) saved a choice, the CLIs and the
+ * The one block of choices: whether the Setup screen (or a `jarbas config cli|feature` command) saved a choice, the CLIs and the
  * features that are checked, and when it was saved.
  * Nothing runs until `saved` is true (see `allows`).
  */
@@ -38,7 +38,7 @@ export type Action = Feature | "version";
 
 /**
  * The one rule: an action runs only when the setup was saved, its CLI is checked, and its feature is checked. The version check
- * needs the CLI only. Every reader of what Mirante may do goes through this function. Opening a session is not an action of the
+ * needs the CLI only. Every reader of what Jarbas may do goes through this function. Opening a session is not an action of the
  * setup: it is never gated by it.
  */
 export function allows(setup: Setup, action: Action, provider: Provider): boolean {
@@ -63,7 +63,7 @@ function withItem<T>(list: readonly T[], item: T, on: boolean): T[] | undefined 
 }
 
 /**
- * The setup after `mirante config cli <name> on|off`. A first command saves the setup with only what was named: the defaults of the
+ * The setup after `jarbas config cli <name> on|off`. A first command saves the setup with only what was named: the defaults of the
  * Setup screen are a pre-check for a person, not a choice for a script. Undefined when a saved setup already has that answer.
  */
 export function withCli(setup: Setup, cli: Provider, on: boolean, now: string): Setup | undefined {
@@ -72,7 +72,7 @@ export function withCli(setup: Setup, cli: Provider, on: boolean, now: string): 
   return savedSetup({ clis: clis ?? setup.clis, features: setup.features }, now);
 }
 
-/** The same for `mirante config feature <name> on|off`. */
+/** The same for `jarbas config feature <name> on|off`. */
 export function withFeature(setup: Setup, feature: Feature, on: boolean, now: string): Setup | undefined {
   const features = withItem(setup.features, feature, on);
   if (features === undefined && setup.saved) return undefined;

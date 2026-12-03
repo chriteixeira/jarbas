@@ -9,7 +9,7 @@ import { WORST_CASE_MS } from "./lister.js";
 import { GRACE_MS, OpencodeError, runOpencode } from "./run.js";
 import type { RunOptions } from "./run.js";
 
-const COMMAND = "/opt/mirante-test/bin/opencode";
+const COMMAND = "/opt/jarbas-test/bin/opencode";
 const ARGS = ["api", "session.list", "--standalone"];
 
 function run(reply: Reply, overrides: Partial<RunOptions> = {}) {

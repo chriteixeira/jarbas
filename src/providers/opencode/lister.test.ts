@@ -7,7 +7,7 @@ import { createOpencodeLister, mapOpencodeSession, pageArgs } from "./lister.js"
 import type { OpencodeListerDeps } from "./lister.js";
 import { MAX_OUTPUT_BYTES } from "./run.js";
 
-const PATH = "/opt/mirante-test/bin";
+const PATH = "/opt/jarbas-test/bin";
 const COMMAND = `${PATH}/opencode`;
 const CLI = { env: { PATH }, isExecutable: async (file: string) => file === COMMAND };
 const FIRST = ["api", "session.list", "--param", "parentID=null", "--param", "order=asc", "--param", "limit=1000", "--standalone"];
@@ -288,7 +288,7 @@ describe("the OpenCode lister", () => {
       expect(result.sessions[0]).not.toHaveProperty("sizeBytes");
     });
 
-    it("ignores unknown fields and the ones Mirante never keeps", async () => {
+    it("ignores unknown fields and the ones Jarbas never keeps", async () => {
       const result = await list(sessionJson("ses_abc", {
         permissions: [{ rule: "secret" }], revert: { diff: "secret" }, model: { id: "secret" }, agent: "secret", outcome: "secret", subpath: "secret", fork: { sessionID: "secret" }, brandNew: { x: 1 },
       }));

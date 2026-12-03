@@ -31,9 +31,9 @@ import { runTui } from "../tui/run.js";
 import type { CliContext } from "./context.js";
 import { runSync } from "./sync.js";
 
-export const NOT_A_TERMINAL = "mirante tui needs an interactive terminal";
+export const NOT_A_TERMINAL = "jarbas tui needs an interactive terminal";
 /** The not-set-up hint inside the TUI (a sync that finds the setup unsaved). `tui` has no --no-sync, so unlike the `list` hint it does not mention it. */
-export const TUI_HINT = "Mirante is not set up. Open Settings on Home to choose what it may do.";
+export const TUI_HINT = "Jarbas is not set up. Open Settings on Home to choose what it may do.";
 
 /** Fixed texts for the scope options. They never carry the path the user typed. */
 export const SCOPE_CONFLICT = "--global and --path cannot be used together";
@@ -62,7 +62,7 @@ async function resolveScope(context: CliContext, opts: TuiOptions): Promise<Scop
 
 /**
  * The iTerm2 availability. osascript is looked for only on macOS inside iTerm2, and the files that
- * start Mirante again only when the targets are available.
+ * start Jarbas again only when the targets are available.
  */
 async function detectIterm(context: CliContext): Promise<{ iterm: ItermAvailability; selfWords: string[] | undefined }> {
   const { platform, env } = context;
@@ -129,12 +129,12 @@ async function readSavedSetup(context: CliContext, command: Command): Promise<Sa
 }
 
 /**
- * `mirante tui`, also what bare `mirante` runs on a terminal: on the first start (no saved setup) it shows the Setup screen and runs nothing
+ * `jarbas tui`, also what bare `jarbas` runs on a terminal: on the first start (no saved setup) it shows the Setup screen and runs nothing
  * until the user saves; after that it syncs the same way `list` does and
  * shows Home (what is installed, the sync, and the areas) until the user quits. Its Sessions area shows the sessions of the folder it was started
  * in and everything below it, `--path` picks another folder, `--global` the whole machine. The sync is global either way. Sync notices go to the status line, never to stderr,
- * because the screen owns the terminal. When the user opens a session with "quit Mirante after", the
- * native CLI runs here, after the screen has gone, and its exit code becomes Mirante's.
+ * because the screen owns the terminal. When the user opens a session with "quit Jarbas after", the
+ * native CLI runs here, after the screen has gone, and its exit code becomes Jarbas's.
  */
 export function registerTui(program: Command, context: CliContext): void {
   program.command("tui")
@@ -172,8 +172,8 @@ export function registerTui(program: Command, context: CliContext): void {
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),
       });
-      // "Here, quit Mirante after": the screen is already gone. The same spawn module and signal guard
-      // run the native CLI, then Mirante exits with its code and prints nothing of its own.
+      // "Here, quit Jarbas after": the screen is already gone. The same spawn module and signal guard
+      // run the native CLI, then Jarbas exits with its code and prints nothing of its own.
       if (result) {
         const outcome = await runGuarded(result.launch.command, launcher);
         if (outcome.failed) context.writeError(`${describeOutcome(result.launch.program, outcome)}\n`);

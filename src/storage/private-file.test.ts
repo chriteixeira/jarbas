@@ -295,7 +295,7 @@ describe("mutatePrivateFile lock", () => {
     await writeAged(lock, "owned by another writer");
     const error = await write().catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toBe(`Thing is locked: ${lock}. Retry in a moment; if no Mirante is running, delete that file.`);
+    expect((error as Error).message).toBe(`Thing is locked: ${lock}. Retry in a moment; if no Jarbas is running, delete that file.`);
     expect((error as Error).message).not.toContain("manual inspection");
   });
 
@@ -344,8 +344,8 @@ describe("mutatePrivateFile data directory mode", () => {
   let file: string;
 
   beforeEach(async () => {
-    temporary = await fs.mkdtemp(path.join(os.tmpdir(), "mirante-private-mode-"));
-    directory = path.join(temporary, ".mirante");
+    temporary = await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-private-mode-"));
+    directory = path.join(temporary, ".jarbas");
     file = path.join(directory, "thing.json");
     await fs.mkdir(directory);
   });

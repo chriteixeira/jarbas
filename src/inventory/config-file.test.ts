@@ -13,7 +13,7 @@ describe("readConfigFile", () => {
   let folder: string;
   let read: ReadConfigFile;
   beforeEach(async () => {
-    folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "mirante-config-file-test-")));
+    folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-config-file-test-")));
     read = await load();
   });
   afterEach(async () => { await fs.rm(folder, { recursive: true, force: true }); });

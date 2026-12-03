@@ -5,8 +5,8 @@ import { PAYLOAD_MAX_HEX, decodePayload } from "./native-payload.js";
 import type { NativeRequest } from "./native-payload.js";
 import { COMMAND_TEXT } from "./self-command.js";
 
-const WORDS = ["/opt/mirante-test/node/bin/node", "/opt/mirante-test/repo/dist/bin/mirante.js"];
-const REQUEST: NativeRequest = { cwd: "/work/my \"app\" $HOME", provider: "claude-code", id: "alpha-id", cliPath: "/opt/mirante-test/bin/claude" };
+const WORDS = ["/opt/jarbas-test/node/bin/node", "/opt/jarbas-test/repo/dist/bin/jarbas.js"];
+const REQUEST: NativeRequest = { cwd: "/work/my \"app\" $HOME", provider: "claude-code", id: "alpha-id", cliPath: "/opt/jarbas-test/bin/claude" };
 
 describe("itermAvailability", () => {
   const base: ItermEnvironment = { platform: "darwin", env: { LC_TERMINAL: "iTerm2" }, osascriptExists: true };
@@ -57,20 +57,20 @@ describe("ITERM_SCRIPT", () => {
 
 describe("osascriptArgv", () => {
   it.each(["tab", "window"] as const)("runs the absolute osascript with the fixed lines, then the %s mode and the text as two arguments", (mode) => {
-    const argv = osascriptArgv(mode, "/a/node /a/mirante.js open-native 7b7d");
+    const argv = osascriptArgv(mode, "/a/node /a/jarbas.js open-native 7b7d");
     expect(argv[0]).toBe(OSASCRIPT_PATH);
     expect(argv.slice(1, -2)).toEqual(ITERM_SCRIPT.flatMap((line) => ["-e", line]));
-    expect(argv.slice(-2)).toEqual([mode, "/a/node /a/mirante.js open-native 7b7d"]);
+    expect(argv.slice(-2)).toEqual([mode, "/a/node /a/jarbas.js open-native 7b7d"]);
   });
 
   it("never writes the text into the script lines", () => {
-    const text = "/x/node /x/mirante.js open-native 41424344";
+    const text = "/x/node /x/jarbas.js open-native 41424344";
     expect(osascriptArgv("tab", text).filter((arg) => arg.includes("41424344"))).toEqual([text]);
   });
 });
 
 describe("createItermOpener", () => {
-  /** `words` is taken as given: passing undefined means "Mirante's own words are unknown". */
+  /** `words` is taken as given: passing undefined means "Jarbas's own words are unknown". */
   function opener(outcome: OsascriptOutcome | Error, words: readonly string[] | undefined, searchPath?: string) {
     const spawn = vi.fn<OsascriptSpawn>(async () => { if (outcome instanceof Error) throw outcome; return outcome; });
     return { spawn, open: createItermOpener({ available: true }, words, spawn, searchPath) };
@@ -90,11 +90,11 @@ describe("createItermOpener", () => {
   });
 
   it("puts the PATH it was given into the payload, so the new tab can find node", async () => {
-    const { spawn, open } = opener("ok", WORDS, "/opt/mirante-test/node/bin:/usr/bin:/bin");
+    const { spawn, open } = opener("ok", WORDS, "/opt/jarbas-test/node/bin:/usr/bin:/bin");
     await open(REQUEST, "tab");
     const text = spawn.mock.calls[0]?.[0].at(-1) ?? "";
     expect(text).toMatch(COMMAND_TEXT);
-    expect(decodePayload(text.split(" ")[3] ?? "")).toEqual({ ...REQUEST, pathEnv: "/opt/mirante-test/node/bin:/usr/bin:/bin" });
+    expect(decodePayload(text.split(" ")[3] ?? "")).toEqual({ ...REQUEST, pathEnv: "/opt/jarbas-test/node/bin:/usr/bin:/bin" });
   });
 
   it.each([undefined, ""])("leaves the PATH out of the payload when there is none (%j)", async (searchPath) => {
@@ -116,12 +116,12 @@ describe("createItermOpener", () => {
     ["timeout", "window", ITERM_TEXTS.permission],
     ["failed", "tab", "Cannot open in iTerm2: the new tab could not be created."],
     ["failed", "window", "Cannot open in iTerm2: the new window could not be created."],
-    [new Error("execution error: Not authorized to send Apple events to iTerm. (-1743) /opt/mirante-test alpha-id"), "tab", "Cannot open in iTerm2: the new tab could not be created."],
+    [new Error("execution error: Not authorized to send Apple events to iTerm. (-1743) /opt/jarbas-test alpha-id"), "tab", "Cannot open in iTerm2: the new tab could not be created."],
   ])("maps %s for a %s to a fixed text", async (outcome, mode, text) => {
     const { open } = opener(outcome, WORDS);
     const status = await open(REQUEST, mode);
     expect(status).toBe(text);
-    expect(status).not.toMatch(/alpha-id|\/work|mirante-test|-1743/);
+    expect(status).not.toMatch(/alpha-id|\/work|jarbas-test|-1743/);
   });
 
   it("says the permission text names the Automation setting", () => {
@@ -129,9 +129,9 @@ describe("createItermOpener", () => {
   });
 
   it("refuses with the install path text, and starts nothing, when the words are unknown or unsafe", async () => {
-    for (const words of [undefined, ["/Users/me/My Apps/node", "/x/mirante.js"], ["/x/node@24/bin/node", "/x/mirante.js"]]) {
+    for (const words of [undefined, ["/Users/me/My Apps/node", "/x/jarbas.js"], ["/x/node@24/bin/node", "/x/jarbas.js"]]) {
       const { spawn, open } = opener("ok", words);
-      expect(await open(REQUEST, "tab")).toBe("Cannot open in iTerm2: Mirante's install path is not supported.");
+      expect(await open(REQUEST, "tab")).toBe("Cannot open in iTerm2: Jarbas's install path is not supported.");
       expect(spawn).not.toHaveBeenCalled();
     }
   });

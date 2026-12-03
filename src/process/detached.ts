@@ -12,7 +12,7 @@ export interface DetachedProcess {
 type DetachedOutcome = "ok" | "failed" | "timeout";
 
 /**
- * Supervises a child that Mirante only waits for: the terminal stays with Mirante and the child's streams are
+ * Supervises a child that Jarbas only waits for: the terminal stays with Jarbas and the child's streams are
  * ignored, so nothing it prints is read or kept (tmux creates a window, osascript asks iTerm2 for a tab).
  * `start` is the caller's spawn call, so each caller's spawn module stays the only place that starts its program.
  * While the child lives `guardChild` kills it on exit, SIGHUP, and SIGTERM, and the handlers are removed when it ends.
@@ -33,8 +33,8 @@ export function runDetached(start: () => DetachedProcess, timeoutMs: number, pro
     };
     try {
       const child = start();
-      // Mirante can quit while the child still runs. The guard kills it then (exit, SIGHUP, SIGTERM), so it
-      // does not act after Mirante is gone; it is removed as soon as the child ends, so nothing piles up.
+      // Jarbas can quit while the child still runs. The guard kills it then (exit, SIGHUP, SIGTERM), so it
+      // does not act after Jarbas is gone; it is removed as soon as the child ends, so nothing piles up.
       release = guardChild(child, processHook);
       timer = setTimeout(() => {
         finish("timeout"); // First: a kill that emits an error at once (EPERM) must not turn the timeout into a failure.

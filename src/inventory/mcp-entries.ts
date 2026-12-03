@@ -36,7 +36,7 @@ function has(entry: Record<string, unknown>, key: string): boolean {
 
 /**
  * The transport. An entry with a `type` key is what that key says when it is one of the known ones, and `unknown` for any other
- * value (a type that Mirante does not know is not guessed from the other keys). Only an entry without a `type` key is judged by its keys:
+ * value (a type that Jarbas does not know is not guessed from the other keys). Only an entry without a `type` key is judged by its keys:
  * `stdio` with a `command` key, `http` with a `url` key, else `unknown`. The result is a constant of this file, never the entry's own text.
  */
 function typeOf(entry: Record<string, unknown>): McpType {

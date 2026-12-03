@@ -26,7 +26,7 @@ describe("realSkillFiles, no read", () => {
   let files: SkillFiles;
   beforeEach(async () => {
     const real = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
-    folder = await real.realpath(await real.mkdtemp(path.join(os.tmpdir(), "mirante-skill-noread-test-")));
+    folder = await real.realpath(await real.mkdtemp(path.join(os.tmpdir(), "jarbas-skill-noread-test-")));
     await real.mkdir(path.join(folder, "skill"));
     await real.writeFile(path.join(folder, "skill", "SKILL.md"), "body");
     files = (await vi.importActual<typeof import("./skills-files.js")>("./skills-files.js")).realSkillFiles;

@@ -105,7 +105,7 @@ export function isVersion(args: string[]): boolean {
   return args.length === 1 && args[0] === "--version";
 }
 
-/** The JSON of one OpenCode session as `api session.list` prints it, with the fields Mirante ignores included. */
+/** The JSON of one OpenCode session as `api session.list` prints it, with the fields Jarbas ignores included. */
 export function sessionJson(id: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id, projectID: "7f86", cost: 0, tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },

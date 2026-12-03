@@ -13,7 +13,7 @@ const UNREADABLE: FileRead = { state: "unreadable" };
 /**
  * Reads a config file read-only. The path is followed through symlinks (a symlinked dotfile is normal), and only
  * a regular file is read: a directory, a pipe, a device, a file larger than `maxBytes`, and a file that changed size while it was read
- * are `unreadable`, and so is text that is not valid UTF-8. The file is opened without blocking, so a pipe cannot hold Mirante. Whatever goes wrong is one of the
+ * are `unreadable`, and so is text that is not valid UTF-8. The file is opened without blocking, so a pipe cannot hold Jarbas. Whatever goes wrong is one of the
  * three fixed states: the system error, which can name the path, is never kept.
  */
 export const readConfigFile: ReadConfigFile = async (file, maxBytes) => {

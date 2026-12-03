@@ -40,7 +40,7 @@ export async function readPrivateFile(file: string, label: string): Promise<stri
   }
 }
 
-/** Makes the data directory private when it is the one Mirante owns: the default one, owned by the user, with group or other bits. */
+/** Makes the data directory private when it is the one Jarbas owns: the default one, owned by the user, with group or other bits. */
 async function tightenManagedDirectory(directory: string, stat: Stats, managedDirectory: string | undefined): Promise<void> {
   if (managedDirectory === undefined || path.resolve(managedDirectory) !== path.resolve(directory)) return;
   const uid = process.getuid?.();
@@ -57,7 +57,7 @@ async function prepareDirectory(directory: string, label: string, managedDirecto
 
 interface PrivateFileOptions {
   /**
-   * The data directory that Mirante itself owns (the default `~/.mirante`). A write tightens it to 0700
+   * The data directory that Jarbas itself owns (the default `~/.jarbas`). A write tightens it to 0700
    * when it is owned by the user and has group or other permission bits. Leave undefined for any
    * custom path: the directory of a custom file is never changed.
    */

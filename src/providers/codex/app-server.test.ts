@@ -7,7 +7,7 @@ import { ProviderUnavailableError } from "../types.js";
 import { AppServerClient, AppServerError, ARGS, DEADLINE_MS, GRACE_MS, WORST_CASE_MS, withAppServer } from "./app-server.js";
 
 const SENTINEL = "SENTINEL fix my secret login flow";
-const CODEX = "/opt/mirante-test/bin/codex";
+const CODEX = "/opt/jarbas-test/bin/codex";
 const FAST = { command: CODEX, deadlineMs: 1000, graceMs: 20 };
 
 function start(child: FakeChild, extra: { deadlineMs?: number; graceMs?: number } = {}): AppServerClient {
@@ -40,12 +40,12 @@ describe("handshake and requests", () => {
     const client = start(child);
     const handshake = client.initialize("9.9.9");
     await new Promise((resolve) => setImmediate(resolve));
-    expect(child.received).toEqual([{ id: 1, method: "initialize", params: { clientInfo: { name: "mirante", version: "9.9.9" } } }]);
+    expect(child.received).toEqual([{ id: 1, method: "initialize", params: { clientInfo: { name: "jarbas", version: "9.9.9" } } }]);
     child.send({ id: 1, result: { userAgent: "fake" } });
     await handshake;
     await new Promise((resolve) => setImmediate(resolve));
     expect(child.received).toEqual([
-      { id: 1, method: "initialize", params: { clientInfo: { name: "mirante", version: "9.9.9" } } },
+      { id: 1, method: "initialize", params: { clientInfo: { name: "jarbas", version: "9.9.9" } } },
       { method: "initialized" },
     ]);
     await client.close();

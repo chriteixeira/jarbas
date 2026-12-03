@@ -4,7 +4,7 @@ import { MIXED_SHORT, SOURCE_TEXTS, skillTexts } from "./skills-texts.js";
 
 const row = (agents: SkillAgent[]): SkillRow => ({ name: "pdf", agents });
 const CLOSING = [
-  "Mirante lists the folder name only and checks that a SKILL.md is there. It",
+  "Jarbas lists the folder name only and checks that a SKILL.md is there. It",
   "never opens a skill file, so it shows no description, and it never changes a",
   "skill.",
 ];

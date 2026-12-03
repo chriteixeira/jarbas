@@ -4,9 +4,9 @@ import type { ResumeCommand } from "./command.js";
 import { TMUX_TEXTS, createTmuxOpener, detectTmux, escArg, escDir, insideTmux, tmuxArgv, tmuxAvailability } from "./tmux.js";
 import type { TmuxEnv } from "./tmux.js";
 
-const TMUX_PATH = "/opt/mirante-test/bin/tmux";
-const CLAUDE = "/opt/mirante-test/bin/claude";
-const CODEX = "/opt/mirante-test/bin/codex";
+const TMUX_PATH = "/opt/jarbas-test/bin/tmux";
+const CLAUDE = "/opt/jarbas-test/bin/claude";
+const CODEX = "/opt/jarbas-test/bin/codex";
 const INSIDE: TmuxEnv = { TMUX: "/private/tmp/tmux-501/default,123,0", TMUX_PANE: "%7" };
 const FOUND: CliDetection = { cli: "found", path: TMUX_PATH };
 const NOT_FOUND: CliDetection = { cli: "not-found" };
@@ -124,13 +124,13 @@ const codex = (overrides: Partial<ResumeCommand> = {}): ResumeCommand => ({ comm
 describe("tmuxArgv", () => {
   it("builds the new window command for Claude Code", () => {
     expect(tmuxArgv("window", TMUX, claude())).toEqual([
-      TMUX_PATH, "new-window", "-n", "mirante", "-c", "/work/app", "--", CLAUDE, "--resume", "abc-123",
+      TMUX_PATH, "new-window", "-n", "jarbas", "-c", "/work/app", "--", CLAUDE, "--resume", "abc-123",
     ]);
   });
 
   it("builds the new window command for Codex", () => {
     expect(tmuxArgv("window", TMUX, codex())).toEqual([
-      TMUX_PATH, "new-window", "-n", "mirante", "-c", "/work/shop", "--", CODEX, "resume", "019a",
+      TMUX_PATH, "new-window", "-n", "jarbas", "-c", "/work/shop", "--", CODEX, "resume", "019a",
     ]);
   });
 

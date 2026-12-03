@@ -88,7 +88,7 @@ describe("scopeLabel", () => {
   });
 
   it("shortens the home folder to ~", () => {
-    expect(scopeLabel("/home/me/project/mirante", false, "/home/me")).toBe("~/project/mirante");
+    expect(scopeLabel("/home/me/project/jarbas", false, "/home/me")).toBe("~/project/jarbas");
     expect(scopeLabel("/home/me", false, "/home/me")).toBe("~");
     expect(scopeLabel("/home/me2/work", false, "/home/me")).toBe("/home/me2/work");
     expect(scopeLabel("/", false, "/home/me")).toBe("/");

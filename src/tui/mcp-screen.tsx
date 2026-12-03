@@ -21,7 +21,7 @@ export interface McpScreenProps {
   blocked?: () => boolean;
   /** Escape: back to Home. */
   onClose: () => void;
-  /** `q`: quit Mirante. Ctrl+C is the shell's, in App. */
+  /** `q`: quit Jarbas. Ctrl+C is the shell's, in App. */
   onQuit: () => void;
 }
 

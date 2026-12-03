@@ -8,8 +8,8 @@ import { cellWidth } from "../text.js";
 
 afterEach(() => { cleanup(); });
 
-const HERE: OpenTarget = { id: "here", label: "Here, return to Mirante after", available: true };
-const QUIT: OpenTarget = { id: "here-quit", label: "Here, quit Mirante after", available: true };
+const HERE: OpenTarget = { id: "here", label: "Here, return to Jarbas after", available: true };
+const QUIT: OpenTarget = { id: "here-quit", label: "Here, quit Jarbas after", available: true };
 /** A target that cannot be used. No such target exists yet: later slices add them. */
 const OFF = { id: "here", label: "Somewhere else", available: false, reasonUnavailable: "needs iTerm2" } satisfies OpenTarget;
 
@@ -25,8 +25,8 @@ describe("OpenMenu", () => {
   it("draws a titled rounded box with one numbered target per line and the first one selected", () => {
     expect(draw().lines()).toEqual([
       `╭─ Open in ${"─".repeat(38)}╮`,
-      `│ > 1 Here, return to Mirante after${" ".repeat(13)} │`,
-      `│   2 Here, quit Mirante after${" ".repeat(18)} │`,
+      `│ > 1 Here, return to Jarbas after${" ".repeat(14)} │`,
+      `│   2 Here, quit Jarbas after${" ".repeat(19)} │`,
       `╰${"─".repeat(48)}╯`,
     ]);
   });
@@ -136,18 +136,18 @@ describe("OpenMenu shortcuts", () => {
     const view = draw({ targets: [HERE, QUIT_KEYED, TAB], rows: 3 });
     expect(view.lines()).toEqual([
       `╭─ Open in ${"─".repeat(38)}╮`,
-      `│ > 1 Here, return to Mirante after${" ".repeat(13)} │`,
-      `│   2 Here, quit Mirante after${" ".repeat(46 - 28 - 10)}ctrl+enter │`,
+      `│ > 1 Here, return to Jarbas after${" ".repeat(14)} │`,
+      `│   2 Here, quit Jarbas after${" ".repeat(46 - 27 - 10)}ctrl+enter │`,
       `│   3 New iTerm2 tab${" ".repeat(46 - 18 - 11)}shift+enter │`,
       `╰${"─".repeat(48)}╯`,
     ]);
   });
 
   it("drops the shortcut, never the row text, when the row is too narrow for both", () => {
-    // 28 columns of text, the two-space gap, and ten of shortcut need 40 inside: 44 with the frame.
-    expect(draw({ targets: [QUIT_KEYED], rows: 1, width: 44 }).lines()[1]).toBe("│ > 1 Here, quit Mirante after  ctrl+enter │");
-    expect(draw({ targets: [QUIT_KEYED], rows: 1, width: 43 }).lines()[1]).toBe(`│ > 1 Here, quit Mirante after${" ".repeat(11)} │`);
-    for (const width of [10, 20, 30, 43]) {
+    // 27 columns of text, the two-space gap, and ten of shortcut need 39 inside: 43 with the frame.
+    expect(draw({ targets: [QUIT_KEYED], rows: 1, width: 43 }).lines()[1]).toBe("│ > 1 Here, quit Jarbas after  ctrl+enter │");
+    expect(draw({ targets: [QUIT_KEYED], rows: 1, width: 42 }).lines()[1]).toBe(`│ > 1 Here, quit Jarbas after${" ".repeat(11)} │`);
+    for (const width of [10, 20, 30, 42]) {
       for (const line of draw({ targets: [QUIT_KEYED, TAB], rows: 2, width }).lines()) expect(cellWidth(line)).toBeLessThanOrEqual(width);
     }
   });
@@ -155,7 +155,7 @@ describe("OpenMenu shortcuts", () => {
   it("keeps the shortcut on an unavailable or selected row too", () => {
     const view = draw({ targets: [{ ...TAB, available: false, reasonUnavailable: "not in iTerm2" }, QUIT_KEYED], rows: 2, width: 60 });
     expect(view.lines()[1]).toMatch(/^│ {3}1 New iTerm2 tab \(not in iTerm2\) +shift\+enter │$/);
-    expect(view.lines()[2]).toMatch(/^│ > 2 Here, quit Mirante after +ctrl\+enter │$/);
+    expect(view.lines()[2]).toMatch(/^│ > 2 Here, quit Jarbas after +ctrl\+enter │$/);
   });
 
   it("ignores Ctrl+Enter and Shift+Enter: they are the list's keys, not a confirmation", async () => {

@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { PATH_ENV_MAX_CHARS, PAYLOAD_MAX_HEX, checkRequest, decodePayload, encodePayload } from "./native-payload.js";
 import type { NativeRequest } from "./native-payload.js";
 
-const CLAUDE: NativeRequest = { cwd: "/work/my app", provider: "claude-code", id: "0f6c1d3e-alpha", cliPath: "/opt/mirante-test/bin/claude" };
-const CODEX: NativeRequest = { cwd: "/work/shop", provider: "codex", id: "019a", cliPath: "/opt/mirante-test/bin/codex" };
+const CLAUDE: NativeRequest = { cwd: "/work/my app", provider: "claude-code", id: "0f6c1d3e-alpha", cliPath: "/opt/jarbas-test/bin/claude" };
+const CODEX: NativeRequest = { cwd: "/work/shop", provider: "codex", id: "019a", cliPath: "/opt/jarbas-test/bin/codex" };
 
-const OPENCODE: NativeRequest = { cwd: "/work/shop", provider: "opencode", id: "ses_de637c6f4ffehpeMi4sI54ZC4O", cliPath: "/opt/mirante-test/bin/opencode" };
+const OPENCODE: NativeRequest = { cwd: "/work/shop", provider: "opencode", id: "ses_de637c6f4ffehpeMi4sI54ZC4O", cliPath: "/opt/jarbas-test/bin/opencode" };
 
 const hexOf = (value: unknown): string => Buffer.from(JSON.stringify(value), "utf8").toString("hex");
 
@@ -100,12 +100,12 @@ describe("encodePayload and decodePayload", () => {
     ["an empty folder", hexOf({ ...CLAUDE, cwd: "" })],
     ["a relative CLI path", hexOf({ ...CLAUDE, cliPath: "bin/claude" })],
     ["a bare CLI name", hexOf({ ...CLAUDE, cliPath: "claude" })],
-    ["a CLI named after the other provider", hexOf({ ...CLAUDE, cliPath: "/opt/mirante-test/bin/codex" })],
+    ["a CLI named after the other provider", hexOf({ ...CLAUDE, cliPath: "/opt/jarbas-test/bin/codex" })],
     ["a CLI with another name", hexOf({ ...CLAUDE, cliPath: "/bin/sh" })],
-    ["an opencode request with the program opencode2", hexOf({ ...OPENCODE, cliPath: "/opt/mirante-test/bin/opencode2" })],
-    ["an opencode request with the program claude", hexOf({ ...OPENCODE, cliPath: "/opt/mirante-test/bin/claude" })],
-    ["a claude request with the program opencode", hexOf({ ...CLAUDE, cliPath: "/opt/mirante-test/bin/opencode" })],
-    ["a CLI whose name only starts with the program", hexOf({ ...CODEX, cliPath: "/opt/mirante-test/bin/codex-evil" })],
+    ["an opencode request with the program opencode2", hexOf({ ...OPENCODE, cliPath: "/opt/jarbas-test/bin/opencode2" })],
+    ["an opencode request with the program claude", hexOf({ ...OPENCODE, cliPath: "/opt/jarbas-test/bin/claude" })],
+    ["a claude request with the program opencode", hexOf({ ...CLAUDE, cliPath: "/opt/jarbas-test/bin/opencode" })],
+    ["a CLI whose name only starts with the program", hexOf({ ...CODEX, cliPath: "/opt/jarbas-test/bin/codex-evil" })],
     ["a __proto__ field", Buffer.from(`{"cwd":"/w","provider":"codex","id":"a","cliPath":"/b/codex","__proto__":{"x":1}}`).toString("hex")],
   ])("refuses %s", (_name, hex) => {
     expect(decodePayload(hex)).toBeUndefined();

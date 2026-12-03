@@ -44,14 +44,14 @@ async function purge(context: CliContext, command: Command, providers: readonly 
 }
 
 export function registerConfig(program: Command, context: CliContext): void {
-  const config = program.command("config").description("Show or change the setup (which CLIs and features Mirante may use) and the discovery settings in the config file.");
+  const config = program.command("config").description("Show or change the setup (which CLIs and features Jarbas may use) and the discovery settings in the config file.");
 
   config.command("show").description("Print the effective config as JSON. Does not create the file.")
     .action(context.action(async (_opts: unknown, command: Command) => {
       context.write(`${JSON.stringify(await context.config(command).read(), null, 2)}\n`);
     }));
 
-  config.command("sync-mode").description("Set whether `mirante list` syncs first (auto) or not (manual).")
+  config.command("sync-mode").description("Set whether `jarbas list` syncs first (auto) or not (manual).")
     .addArgument(new Argument("<mode>").choices(["auto", "manual"]))
     .action(context.action(async (mode: "auto" | "manual", _opts: unknown, command: Command) => {
       await context.config(command).update((discovery) => {
@@ -74,7 +74,7 @@ export function registerConfig(program: Command, context: CliContext): void {
   config.command("cli").description("Check (on) or uncheck (off) a CLI in the setup, the same choice as the Setup screen. The first such command saves the setup with only what it names. Nothing is started and nothing is written to the CLI's files.")
     .addArgument(new Argument("<name>").choices(providerSchema.options))
     .addArgument(new Argument("<state>").choices(["on", "off"]))
-    .option("--purge", "with off: also delete the catalog entries that discovery added for the CLI; entries added with `mirante add` are kept")
+    .option("--purge", "with off: also delete the catalog entries that discovery added for the CLI; entries added with `jarbas add` are kept")
     .action(context.action(async (name: Provider, state: "on" | "off", opts: { purge?: boolean }, command: Command) => {
       if (opts.purge && state !== "off") throw new Error("--purge only works with off");
       await context.config(command).updateConfig((current, now) => {

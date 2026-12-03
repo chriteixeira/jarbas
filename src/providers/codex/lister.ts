@@ -3,7 +3,7 @@ import { nativeIdSchema, projectPathSchema } from "../../catalog/catalog.js";
 import { detectCli } from "../cli-detect.js";
 import type { CliLookup } from "../cli-detect.js";
 import { cleanText, cleanTitle, isoFromMilliseconds } from "../text.js";
-import { MIRANTE_VERSION } from "../../version.js";
+import { JARBAS_VERSION } from "../../version.js";
 import { ProviderUnavailableError } from "../types.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../types.js";
 import { AppServerError, withAppServer } from "./app-server.js";
@@ -154,7 +154,7 @@ function toResult(active: Listing, archived: Listing): ListResult {
  * Lists Codex sessions by asking `codex app-server` for its thread index. One process serves
  * both passes (active, then archived) and one deadline covers them. The process is the exact
  * absolute path that detection found, looked up again at the start of every listing so that the
- * two always agree. Mirante never reads Codex's conversation files, and it never stores a
+ * two always agree. Jarbas never reads Codex's conversation files, and it never stores a
  * preview or prompt text.
  */
 export function createCodexLister(deps: CodexListerDeps = {}): SessionLister {
@@ -167,7 +167,7 @@ export function createCodexLister(deps: CodexListerDeps = {}): SessionLister {
       const detection = await detectCli("codex", cli);
       if (detection.cli !== "found" || detection.path === undefined) throw new ProviderUnavailableError();
       return withAppServer({ ...options, command: detection.path }, async (client) => {
-        await client.initialize(MIRANTE_VERSION);
+        await client.initialize(JARBAS_VERSION);
         const active = await listThreads(client, false);
         const archived = await listThreads(client, true);
         return toResult(active, archived);

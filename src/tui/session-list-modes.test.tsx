@@ -94,7 +94,7 @@ describe("SessionList with the Open in menu", () => {
   it("keeps the selected target on screen when only one menu line fits", async () => {
     const view = drawWithMenu({ height: 2 });
     expect(view.lines()).toHaveLength(2);
-    expect(view.lines()).toEqual(["> 1 Here, return to Mirante after", " enter open"].map((line, index) => (index === 1 ? MENU_KEYS : line)));
+    expect(view.lines()).toEqual(["> 1 Here, return to Jarbas after", " enter open"].map((line, index) => (index === 1 ? MENU_KEYS : line)));
   });
 });
 
@@ -131,7 +131,7 @@ describe("SessionList direct keys", () => {
 });
 
 describe("SessionList scope", () => {
-  const FOLDER = "/home/me/project/mirante";
+  const FOLDER = "/home/me/project/jarbas";
   const scoped = { folder: FOLDER, global: false };
   /** Two sessions in the folder (one in a subfolder), a sibling with a common name start, and two elsewhere. */
   function scopeEntries(): CatalogEntry[] {
@@ -150,7 +150,7 @@ describe("SessionList scope", () => {
 
   it("shows the folder with the home as ~ in the Sessions title, and the position within the scope", () => {
     const view = draw({ entries: scopeEntries(), scope: scoped });
-    expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/2 ─╮$/);
+    expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/jarbas ─+ 1\/2 ─╮$/);
     expect(titlesShown(view)).toEqual(["Root work", "Nested work"]);
   });
 
@@ -175,14 +175,14 @@ describe("SessionList scope", () => {
     });
     await press(view.stdin, "s");
     await vi.waitFor(() => {
-      expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/2 ─╮$/);
+      expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/jarbas ─+ 1\/2 ─╮$/);
     });
   });
 
   it("started global, s goes to the scope folder and back", async () => {
     const view = draw({ entries: scopeEntries(), scope: { ...scoped, global: true } });
     await press(view.stdin, "s");
-    await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/2 ─╮$/); });
+    await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/jarbas ─+ 1\/2 ─╮$/); });
     await press(view.stdin, "s");
     await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/^╭─ Sessions · all ─+ 1\/5 ─╮$/); });
   });
@@ -229,7 +229,7 @@ describe("SessionList scope", () => {
     await vi.waitFor(() => { expect(view.selected()).toContain("Api work"); });
     await press(view.stdin, "s");
     await vi.waitFor(() => {
-      expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/2 ─╮$/);
+      expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/jarbas ─+ 1\/2 ─╮$/);
       expect(view.selected()).toContain("Root work");
     });
   });
@@ -242,7 +242,7 @@ describe("SessionList scope", () => {
     view.stdin.write("s");
     await press(view.stdin, "j");
     await vi.waitFor(() => {
-      expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 2\/2 ─╮$/);
+      expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/jarbas ─+ 2\/2 ─╮$/);
       expect(view.selected()).toContain("Nested work");
     });
     // A third press, on its own, switches again, so the pair really cancelled.
@@ -252,7 +252,7 @@ describe("SessionList scope", () => {
 
   it.each([
     ["scoped to global", { folder: FOLDER, global: false }, "Sibling work", /Sessions · all/],
-    ["global to scoped", { folder: FOLDER, global: true }, "Nested work", /Sessions · ~\/project\/mirante/],
+    ["global to scoped", { folder: FOLDER, global: true }, "Nested work", /Sessions · ~\/project\/jarbas/],
   ])("opens the session shown as selected after s and a move, switching from %s", async (_name, start, title, header) => {
     const items = scopeEntries();
     const view = show({ entries: items, scope: start });
@@ -270,20 +270,20 @@ describe("SessionList scope", () => {
     const view = draw({ entries: [entry({ title: "Sessions page", projectPath: FOLDER }), entry({ title: "Other", projectPath: "/work/api" })], scope: scoped, status: "" });
     await press(view.stdin, "/", "s");
     await vi.waitFor(() => { expect(view.frame()).toContain("/s_"); });
-    expect(view.lines()[0]).toContain("~/project/mirante");
+    expect(view.lines()[0]).toContain("~/project/jarbas");
     expect(view.lines().at(-1)).toBe(SEARCH_KEYS);
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/search: s {2}1\/1 ─╮$/); });
-    expect(view.lines()[0]).toContain("~/project/mirante");
+    expect(view.lines()[0]).toContain("~/project/jarbas");
   });
 
   it("ignores s while the shell is busy and while the menu is open", async () => {
     const busy = draw({ entries: scopeEntries(), scope: scoped, active: false });
     await press(busy.stdin, "s");
-    expect(busy.lines()[0]).toContain("~/project/mirante");
+    expect(busy.lines()[0]).toContain("~/project/jarbas");
     const menu = draw({ entries: scopeEntries(), scope: scoped, height: 24, menu: { targets: openTargets({ available: false, reason: "not inside tmux" }, { available: false, reason: "not in iTerm2" }), onPick: vi.fn(), onClose: vi.fn() } });
     await press(menu.stdin, "s");
-    expect(menu.lines()[0]).toContain("~/project/mirante");
+    expect(menu.lines()[0]).toContain("~/project/jarbas");
   });
 
   it("shows the empty state with the scope in the title when the folder has no sessions", async () => {

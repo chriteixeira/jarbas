@@ -11,19 +11,19 @@ import { LockedError } from "../storage/lock-file.js";
 import type { CliContext } from "./context.js";
 import { terminalSafe } from "./context.js";
 
-/** What `mirante sync` says, and exits non-zero, when the setup was never saved. One fixed line. */
-export const NOT_SET_UP = "Mirante is not set up. Run `mirante` in a terminal to choose what it may do.";
-/** What `mirante sync` says, and exits non-zero, when the setup is saved but no CLI is checked together with Sync sessions. */
-export const NOTHING_TO_SYNC = "Nothing is set to sync. Check a CLI and Sync sessions: run `mirante`.";
-const LIST_HINT = "Mirante is not set up, so nothing was synced. Run `mirante` to set it up, or pass --no-sync to hide this hint.";
+/** What `jarbas sync` says, and exits non-zero, when the setup was never saved. One fixed line. */
+export const NOT_SET_UP = "Jarbas is not set up. Run `jarbas` in a terminal to choose what it may do.";
+/** What `jarbas sync` says, and exits non-zero, when the setup is saved but no CLI is checked together with Sync sessions. */
+export const NOTHING_TO_SYNC = "Nothing is set to sync. Check a CLI and Sync sessions: run `jarbas`.";
+const LIST_HINT = "Jarbas is not set up, so nothing was synced. Run `jarbas` to set it up, or pass --no-sync to hide this hint.";
 
 /**
  * What the TUI's status line says when the sync itself could not run (the config or the catalog). Fixed texts of at most 78
  * characters: the error's own message can carry a file path (the lock error does) and is only for stderr.
  */
 export const SYNC_ERROR_TEXTS = {
-  locked: "Sync skipped: the catalog or config is locked. Run mirante sync to see why.",
-  failed: "Sync skipped: the catalog or config could not be used. Run mirante sync.",
+  locked: "Sync skipped: the catalog or config is locked. Run jarbas sync to see why.",
+  failed: "Sync skipped: the catalog or config could not be used. Run jarbas sync.",
 } as const;
 
 /**
@@ -69,7 +69,7 @@ function reportDetail(report: ProviderReport): string {
     case "synced": return `${report.sessions ?? 0} session${report.sessions === 1 ? "" : "s"}`;
     case "not-installed": return "skipped";
     case "unsupported": return `skipped (${terminalSafe(report.detail ?? "this version is not supported")})`;
-    case "off": return `off in the setup, skipped (turn on with: mirante config cli ${report.provider} on)`;
+    case "off": return `off in the setup, skipped (turn on with: jarbas config cli ${report.provider} on)`;
     case "failed": return `listing failed (${terminalSafe(report.detail ?? "unknown error")})`;
   }
 }
@@ -139,7 +139,7 @@ function printReport(context: CliContext, reports: ProviderReport[], counts: Syn
   if (listedAny) context.write(`${formatCounts(counts)}\n`);
 }
 
-/** `mirante sync`: asks nothing. It needs a saved setup (the Setup screen, or `mirante config cli|feature`), and syncs the CLIs that are checked together with Sync sessions. With none to sync it prints the report (every CLI `off`), then fails. */
+/** `jarbas sync`: asks nothing. It needs a saved setup (the Setup screen, or `jarbas config cli|feature`), and syncs the CLIs that are checked together with Sync sessions. With none to sync it prints the report (every CLI `off`), then fails. */
 async function syncCommand(context: CliContext, command: Command, opts: { json?: boolean }): Promise<void> {
   const { setup, discovery } = await context.config(command).read();
   if (!setup.saved) throw new Error(NOT_SET_UP);
@@ -150,7 +150,7 @@ async function syncCommand(context: CliContext, command: Command, opts: { json?:
   if (outcome) applyOutcome(reports, detected, outcome);
   const warnings = (outcome?.warnings ?? []).map(formatWarning);
   printReport(context, inListerOrder(reports, context.listers), outcome?.counts ?? NO_COUNTS, warnings, (outcome?.listed.length ?? 0) > 0, opts.json);
-  for (const warning of warnings) context.writeError(`mirante: ${warning}\n`);
+  for (const warning of warnings) context.writeError(`jarbas: ${warning}\n`);
   if (nothing) throw new Error(NOTHING_TO_SYNC); // After the report, so a script that asked for --json still gets the JSON on stdout.
   if (outcome && outcome.failures.length > 0) throw new Error(outcome.failures.map(formatFailure).join("; "));
 }
@@ -222,14 +222,14 @@ async function syncNotices(context: CliContext, command: Command, hint: string, 
   return (await runSync(context, command, hint, options)).notices;
 }
 
-/** Runs before `list`: `syncNotices` with the `list` hint, each notice as one `mirante:` line on stderr. */
+/** Runs before `list`: `syncNotices` with the `list` hint, each notice as one `jarbas:` line on stderr. */
 export async function syncBeforeList(context: CliContext, command: Command): Promise<void> {
-  for (const notice of await syncNotices(context, command, LIST_HINT)) context.writeError(`mirante: ${notice}\n`);
+  for (const notice of await syncNotices(context, command, LIST_HINT)) context.writeError(`jarbas: ${notice}\n`);
 }
 
 export function registerSync(program: Command, context: CliContext): void {
   program.command("sync")
-    .description("Find native Claude Code, Codex, and OpenCode sessions and add them to the catalog. Reports each provider. Asks nothing: it needs a saved setup (run `mirante`, or use `mirante config cli` and `mirante config feature`) and syncs the CLIs that are checked together with Sync sessions.")
+    .description("Find native Claude Code, Codex, and OpenCode sessions and add them to the catalog. Reports each provider. Asks nothing: it needs a saved setup (run `jarbas`, or use `jarbas config cli` and `jarbas config feature`) and syncs the CLIs that are checked together with Sync sessions.")
     .option("--json", "print the provider report, counts, and warnings as one JSON object")
     .action(context.action(async (opts: { json?: boolean }, command: Command) => {
       await syncCommand(context, command, opts);

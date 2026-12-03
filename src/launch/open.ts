@@ -13,7 +13,7 @@ import type { ChildOutcome } from "./spawn.js";
 export const EXISTS_TIMEOUT_MS = 2000;
 /**
  * How long the no-op signal handlers stay after the child exits. A Ctrl+C (or Ctrl+\) that reached
- * Mirante while `spawnSync` blocked the event loop is dispatched only afterwards, and must still
+ * Jarbas while `spawnSync` blocked the event loop is dispatched only afterwards, and must still
  * find the handler.
  */
 const SIGINT_SETTLE_MS = 50;
@@ -131,7 +131,7 @@ const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 /**
  * Runs the child with no-op SIGINT and SIGQUIT handlers in place. Ctrl+C and Ctrl+\ while the child
- * runs reach the whole process group, and without the handlers Mirante would die with the child's
+ * runs reach the whole process group, and without the handlers Jarbas would die with the child's
  * signal (SIGQUIT would also dump core).
  */
 export async function runGuarded(command: ResumeCommand, deps: LauncherDeps): Promise<ChildOutcome> {

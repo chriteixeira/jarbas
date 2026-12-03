@@ -21,7 +21,7 @@ export function realProbe(reply: Reply, graceMs = 40) {
   const live = (): number => fake.children.filter((child) => child.exitCode === undefined).length;
   let peakLive = 0;
   const listers: SessionLister[] = providerSchema.options.map((provider) => ({
-    provider, detect: async () => ({ cli: "found" as const, path: `/opt/mirante-test/bin/${provider}` }), list: async () => ({ sessions: [], skipped: 0 }),
+    provider, detect: async () => ({ cli: "found" as const, path: `/opt/jarbas-test/bin/${provider}` }), list: async () => ({ sessions: [], skipped: 0 }),
   }));
   const probe = createVersionProbe({
     listers, detectTimeoutMs: 100, allowed: async () => new Set(providerSchema.options),

@@ -9,9 +9,9 @@ const SENTINEL = "SENTINEL fix my secret login flow";
 const CREATED = 1_763_000_000; // seconds
 const UPDATED = 1_763_086_400;
 const FAST = { deadlineMs: 1000, graceMs: 20 };
-const CODEX = "/opt/mirante-test/bin/codex";
+const CODEX = "/opt/jarbas-test/bin/codex";
 /** A PATH lookup that finds codex at the absolute path CODEX. */
-const FOUND = { env: { PATH: "/opt/mirante-test/bin" }, isExecutable: async (file: string) => file === CODEX };
+const FOUND = { env: { PATH: "/opt/jarbas-test/bin" }, isExecutable: async (file: string) => file === CODEX };
 
 function uuid(index: number): string {
   return `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
@@ -55,7 +55,7 @@ describe("createCodexLister protocol", () => {
   it("does the handshake, then lists with the required parameters, then archived with archived: true", async () => {
     const { child, requests } = await listAll([thread()]);
     expect(child.received.map((message) => message.method)).toEqual(["initialize", "initialized", "thread/list", "thread/list"]);
-    expect(child.received[0]).toEqual({ id: 1, method: "initialize", params: { clientInfo: { name: "mirante", version: "0.0.0" } } });
+    expect(child.received[0]).toEqual({ id: 1, method: "initialize", params: { clientInfo: { name: "jarbas", version: "0.0.0" } } });
     expect(requests).toEqual([
       { limit: 100, useStateDbOnly: true, modelProviders: [], sortKey: "recency_at" },
       { limit: 100, useStateDbOnly: true, modelProviders: [], sortKey: "recency_at", archived: true },

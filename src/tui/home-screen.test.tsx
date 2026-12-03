@@ -11,7 +11,7 @@ describe("HomeScreen", () => {
   it("draws, at 80 by 24, the art with the title and tagline, the CLI table, the sync line, the numbered areas, and the hint line last", () => {
     expect(draw().lines()).toEqual([
       "         /\\",
-      "        /  \\   /\\     Mirante 0.0.0",
+      "        /  \\   /\\     Jarbas 0.0.0",
       "       /    \\ /  \\    Find and open your coding agent sessions.",
       "      /      /    \\",
       "     /      /      \\",
@@ -46,13 +46,13 @@ describe("HomeScreen", () => {
   });
 
   it("shows the version it is given in the title", () => {
-    expect(draw({ version: "1.2.3" }).lines()[1]).toContain("Mirante 1.2.3");
+    expect(draw({ version: "1.2.3" }).lines()[1]).toContain("Jarbas 1.2.3");
   });
 
   it.each([
     ["running", { kind: "running" } as const, "Sync: running"],
     ["manual", { kind: "manual" } as const, "Sync: manual (press r)"],
-    ["skipped", { kind: "skipped", text: "Sync skipped: the catalog or config is locked. Run mirante sync to see why." } as const, "Sync skipped: the catalog or config is locked. Run mirante sync to see why."],
+    ["skipped", { kind: "skipped", text: "Sync skipped: the catalog or config is locked. Run jarbas sync to see why." } as const, "Sync skipped: the catalog or config is locked. Run jarbas sync to see why."],
   ])("draws the sync line for a sync that is %s", (_name, sync, text) => {
     expect(draw({ sync }).lines()[10]).toBe(` ${text}`);
   });
@@ -67,7 +67,7 @@ describe("HomeScreen", () => {
     expect(draw({ width: need }).lines()[0]).toContain("/\\");
     const narrow = draw({ width: need - 1 }).lines();
     expect(narrow.join("\n")).not.toContain("/\\");
-    expect(narrow[0]).toBe(" Mirante 0.0.0");
+    expect(narrow[0]).toBe(" Jarbas 0.0.0");
     expect(narrow[1]).toBe(" Find and open your coding agent sessions.");
   });
 
@@ -87,7 +87,7 @@ describe("HomeScreen", () => {
       " ──────────────────────────────────────────────────────────────────────────────",
     ]);
     await press(view.stdin, "j", "j", "j");
-    await vi.waitFor(() => { expect(view.lines().at(-3)).toBe(" Choose which CLIs and features Mirante may use."); });
+    await vi.waitFor(() => { expect(view.lines().at(-3)).toBe(" Choose which CLIs and features Jarbas may use."); });
     // 19 lines hold everything but the bar: the bar is the first thing to go, both dividers with it.
     const small = draw({ height: 19 }).lines();
     expect(small.join("\n")).not.toContain("─────");

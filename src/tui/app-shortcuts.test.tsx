@@ -19,9 +19,9 @@ import { isTuiResult } from "./result.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
 
-const CLAUDE = "/opt/mirante-test/bin/claude";
-const TMUX = "/opt/mirante-test/bin/tmux";
-const WORDS = ["/opt/mirante-test/node/bin/node", "/opt/mirante-test/repo/dist/bin/mirante.js"];
+const CLAUDE = "/opt/jarbas-test/bin/claude";
+const TMUX = "/opt/jarbas-test/bin/tmux";
+const WORDS = ["/opt/jarbas-test/node/bin/node", "/opt/jarbas-test/repo/dist/bin/jarbas.js"];
 const IN_TMUX: TmuxAvailability = tmuxAvailability({ TMUX: "/private/tmp/tmux-test/default,1,0", TMUX_PANE: "%7" }, { cli: "found", path: TMUX });
 const NO_TMUX: TmuxAvailability = { available: false, reason: "not inside tmux" };
 const ITERM: ItermAvailability = { available: true };
@@ -73,7 +73,7 @@ function expectNothingOpened(env: ReturnType<typeof setup>): void {
 }
 
 describe("Ctrl+Enter in the list", () => {
-  it("does what Here, quit Mirante after does: leaves Ink with the checked command of the selected session", async () => {
+  it("does what Here, quit Jarbas after does: leaves Ink with the checked command of the selected session", async () => {
     const env = setup(NO_TMUX, NO_ITERM);
     const tree = <App entries={items()} {...env.props} />;
     const view = renderUntilExit(tree);
@@ -94,7 +94,7 @@ describe("Shift+Enter in the list", () => {
     const view = await draw(env);
     await press(view.stdin, "j", KITTY.shiftEnter);
     await vi.waitFor(() => { expect(view.status()).toContain("Opened in a new tmux window."); });
-    expect(env.tmuxSpawn).toHaveBeenCalledExactlyOnceWith([TMUX, "new-window", "-n", "mirante", "-c", "/work/beta", "--", CLAUDE, "--resume", "beta-id"]);
+    expect(env.tmuxSpawn).toHaveBeenCalledExactlyOnceWith([TMUX, "new-window", "-n", "jarbas", "-c", "/work/beta", "--", CLAUDE, "--resume", "beta-id"]);
     expect(env.osascriptSpawn).not.toHaveBeenCalled();
     expect(env.open).not.toHaveBeenCalled();
     expect(view.running()).toBe(true);
@@ -164,7 +164,7 @@ describe("the shortcuts outside the list", () => {
     const env = setup(IN_TMUX, ITERM);
     const view = await draw(env);
     await press(view.stdin, "o", KITTY.ctrlEnter, KITTY.shiftEnter, "j");
-    await vi.waitFor(() => { expect(view.frame()).toMatch(/│ > 2 Here, quit Mirante after +ctrl\+enter │/); });
+    await vi.waitFor(() => { expect(view.frame()).toMatch(/│ > 2 Here, quit Jarbas after +ctrl\+enter │/); });
     expect(view.frame()).toContain("╭─ Open in");
     expectNothingOpened(env);
   });

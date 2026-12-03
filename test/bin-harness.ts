@@ -5,7 +5,7 @@ import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const TSX = path.join(ROOT, "node_modules", ".bin", "tsx");
-const ENTRY = path.join(ROOT, "bin", "mirante.ts");
+const ENTRY = path.join(ROOT, "bin", "jarbas.ts");
 
 interface Run {
   code: number | null;
@@ -28,7 +28,7 @@ export class BinHarness {
   config = "";
 
   async setup(): Promise<void> {
-    this.temporary = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "mirante-bin-test-")));
+    this.temporary = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-bin-test-")));
     this.home = path.join(this.temporary, "home");
     this.claude = path.join(this.temporary, "claude");
     this.decoyBin = path.join(this.temporary, "decoy-bin");

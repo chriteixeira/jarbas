@@ -11,7 +11,7 @@ vi.mock("../process/run-bounded.js", async (importOriginal) => {
   return { ...actual, runBounded: vi.fn(actual.runBounded) };
 });
 
-const PROGRAM = "/opt/mirante-test/bin/claude";
+const PROGRAM = "/opt/jarbas-test/bin/claude";
 
 /** A hook that records the guard's handlers. */
 function fakeHook() {

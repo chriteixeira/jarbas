@@ -9,9 +9,9 @@ const [sessions, mcp] = AREAS;
 if (!sessions || !mcp) throw new Error("the areas changed");
 
 describe("the title text", () => {
-  it("is Mirante and the version, then one fixed tagline", () => {
-    expect(titleText("1.2.3")).toBe("Mirante 1.2.3");
-    expect(titleLines("1.2.3")).toEqual(["Mirante 1.2.3", HOME_TAGLINE]);
+  it("is Jarbas and the version, then one fixed tagline", () => {
+    expect(titleText("1.2.3")).toBe("Jarbas 1.2.3");
+    expect(titleLines("1.2.3")).toEqual(["Jarbas 1.2.3", HOME_TAGLINE]);
   });
 
   it("is plain text with no path", () => {

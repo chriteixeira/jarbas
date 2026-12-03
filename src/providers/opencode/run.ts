@@ -17,7 +17,7 @@ const MESSAGES: Record<OpencodeErrorCode, string> = {
 };
 
 /**
- * Every message is fixed text chosen by Mirante. stdout, stderr, the program path, and session IDs can
+ * Every message is fixed text chosen by Jarbas. stdout, stderr, the program path, and session IDs can
  * quote input (an `api` error body repeats what was sent), so none of them is ever put into an error.
  * The name and the code reach the screen (`describeListingError`), so both stay as they are.
  */

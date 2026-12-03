@@ -12,7 +12,7 @@ import type { CliContext } from "./context.js";
 /** The one line `open-native` prints for any request it refuses. It never quotes the payload. */
 export const OPEN_NATIVE_REFUSAL = "Cannot open: the request is not valid.";
 
-/** The environment the native CLI starts with: Mirante's own, with only `PATH` replaced by the request's, when it has one. */
+/** The environment the native CLI starts with: Jarbas's own, with only `PATH` replaced by the request's, when it has one. */
 function childEnvironment(request: NativeRequest, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv | undefined {
   return request.pathEnv === undefined ? undefined : { ...env, PATH: request.pathEnv };
 }
@@ -55,15 +55,15 @@ function takeArgumentsUnparsed(program: Command, command: Command): void {
 }
 
 /**
- * `mirante open-native <payload>`, hidden from help. A new iTerm2 tab runs it: the payload is the
+ * `jarbas open-native <payload>`, hidden from help. A new iTerm2 tab runs it: the payload is the
  * lowercase hex of `{ cwd, provider, id, cliPath, pathEnv? }`, written by the iTerm2 opener. It accepts
  * exactly one argument, the payload: no help flag, no option, no root option, and nothing else
  * influences it. The payload is read as untrusted input (`decodePayload`, then the folder and the CLI
  * file are checked), the arguments come from `resumeCommand`, and the native CLI starts through the same
- * spawn and signal guard as an open in place. Its environment is Mirante's own with `PATH` replaced by
+ * spawn and signal guard as an open in place. Its environment is Jarbas's own with `PATH` replaced by
  * the payload's `pathEnv` (a CLI that is a `#!/usr/bin/env node` script needs `node` on it, and a new
  * tab does not have the parent's `PATH`): the one deliberate exception to an unchanged environment.
- * Mirante exits with the child's code. A refused request prints one fixed line and exits 1.
+ * Jarbas exits with the child's code. A refused request prints one fixed line and exits 1.
  */
 export function registerOpenNative(program: Command, context: CliContext): void {
   const command = program.command(OPEN_NATIVE_COMMAND, { hidden: true })

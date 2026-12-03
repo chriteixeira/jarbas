@@ -18,7 +18,7 @@ describe("SessionCatalog", () => {
   let now: string;
 
   beforeEach(async () => {
-    temporary = await fs.mkdtemp(path.join(os.tmpdir(), "mirante-catalog-test-"));
+    temporary = await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-catalog-test-"));
     project = await fs.realpath(temporary);
     file = path.join(project, "private", "catalog.json");
     now = INITIAL_TIME;
@@ -322,7 +322,7 @@ describe("SessionCatalog version 2", () => {
   });
 
   beforeEach(async () => {
-    temporary = await fs.mkdtemp(path.join(os.tmpdir(), "mirante-catalog-v2-test-"));
+    temporary = await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-catalog-v2-test-"));
     project = await fs.realpath(temporary);
     file = path.join(project, "private", "catalog.json");
     ids = 0;

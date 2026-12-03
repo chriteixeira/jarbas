@@ -22,7 +22,7 @@ describe("DetailsContent", () => {
 
   describe("Branch", () => {
     const claude = (gitBranch?: string) => entry({
-      title: "TUI layout", projectPath: "/home/me/project/mirante",
+      title: "TUI layout", projectPath: "/home/me/project/jarbas",
       native: { createdAt: "2026-11-20T10:12:00.000Z", updatedAt: "2026-11-23T18:45:00.000Z", gitBranch, sizeBytes: 1468006 },
     });
     const lines = (session: ReturnType<typeof entry>, width = 80): string[] => render(<DetailsContent entry={session} home="/home/me" width={width} timeZone="UTC" />).lastFrame()?.split("\n") ?? [];
@@ -31,7 +31,7 @@ describe("DetailsContent", () => {
       await vi.waitFor(() => {
         expect(lines(claude("main"))).toEqual([
           "Title    TUI layout",
-          "Folder   ~/project/mirante",
+          "Folder   ~/project/jarbas",
           "Created  20/11/26 10:12   Updated 23/11/26 18:45",
           "Size     1.4 MB           Agent   Claude         Branch  main",
         ]);

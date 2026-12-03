@@ -15,7 +15,7 @@ describe("sessions commands", () => {
   let program: Command;
 
   beforeEach(async () => {
-    temporary = await fs.mkdtemp(path.join(os.tmpdir(), "mirante-cli-test-"));
+    temporary = await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-cli-test-"));
     project = await fs.realpath(temporary);
     output = "";
     rootAction = vi.fn();
@@ -95,8 +95,8 @@ describe("sessions commands", () => {
     await expect(fs.stat(path.join(project, "fake-home"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("stores and lists entries at <home>/.mirante/catalog.json when --catalog is omitted", async () => {
-    const defaultFile = path.join(project, "fake-home", ".mirante", "catalog.json");
+  it("stores and lists entries at <home>/.jarbas/catalog.json when --catalog is omitted", async () => {
+    const defaultFile = path.join(project, "fake-home", ".jarbas", "catalog.json");
     output = "";
     program = makeProgram();
     await program.parseAsync(["add", "--provider", "codex", "--session-id", "default-session", "--project", ".", "--title", "Default home"], { from: "user" });

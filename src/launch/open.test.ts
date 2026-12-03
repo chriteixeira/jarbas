@@ -13,9 +13,9 @@ import { createOpener, createPreparer, describeOutcome, exitCodeFor, isLaunchReq
 import type { Handoff, LauncherDeps } from "./open.js";
 import type { ChildOutcome } from "./spawn.js";
 
-const CLAUDE = "/opt/mirante-test/bin/claude";
-const CODEX = "/opt/mirante-test/bin/codex";
-const OPENCODE = "/opt/mirante-test/bin/opencode";
+const CLAUDE = "/opt/jarbas-test/bin/claude";
+const CODEX = "/opt/jarbas-test/bin/codex";
+const OPENCODE = "/opt/jarbas-test/bin/opencode";
 
 function lister(provider: SessionLister["provider"], detection: CliDetection | (() => Promise<CliDetection>)): SessionLister {
   const detect = typeof detection === "function" ? detection : async () => detection;
@@ -143,7 +143,7 @@ describe("createOpener", () => {
 
   it("checks the real file system by default", async () => {
     const { spawn, open } = setup({ isDirectory: undefined });
-    expect(await open(entry({ projectPath: "/nonexistent-mirante-test-dir" }))).toBe(OPEN_TEXTS.noDirectory);
+    expect(await open(entry({ projectPath: "/nonexistent-jarbas-test-dir" }))).toBe(OPEN_TEXTS.noDirectory);
     expect(await open(entry({ projectPath: import.meta.filename }))).toBe(OPEN_TEXTS.noDirectory);
     expect(await open(entry({ projectPath: import.meta.dirname }))).toBe("claude exited with code 0.");
     expect(spawn).toHaveBeenCalledOnce();
@@ -433,7 +433,7 @@ describe("the session existence check", () => {
     });
 
     describe("with the real OpenCode lister over a scripted opencode", () => {
-      const CLI = { env: { PATH: "/opt/mirante-test/bin" }, isExecutable: async (file: string) => file === OPENCODE };
+      const CLI = { env: { PATH: "/opt/jarbas-test/bin" }, isExecutable: async (file: string) => file === OPENCODE };
       const open = (reply: (args: string[]) => Reply) => {
         const fake = scriptedOpencode(reply);
         const lister = createOpencodeLister({ cli: CLI, spawnProcess: fake.spawnProcess, graceMs: 5, existsBudgetMs: 400 });

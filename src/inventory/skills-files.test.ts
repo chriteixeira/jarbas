@@ -12,7 +12,7 @@ describe("realSkillFiles", () => {
   let folder: string;
   let files: SkillFiles;
   beforeEach(async () => {
-    folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "mirante-skill-files-test-")));
+    folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-skill-files-test-")));
     files = await load();
   });
   afterEach(async () => { await fs.rm(folder, { recursive: true, force: true }); });

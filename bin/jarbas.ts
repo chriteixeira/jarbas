@@ -19,7 +19,7 @@ function exitAfterFlush(): void {
 const program = createProgram();
 
 // Without a command, a terminal opens the TUI and anything else prints help and exits 0. The root
-// command has no action so that `mirante bogus` is reported as an unknown command.
+// command has no action so that `jarbas bogus` is reported as an unknown command.
 const args = entryArgs(process.argv.slice(2), stdioIsTerminal());
 if (args === undefined) program.help();
 

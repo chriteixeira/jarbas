@@ -26,7 +26,7 @@ export async function isExecutableFile(file: string): Promise<boolean> {
 
 /**
  * Only absolute PATH entries are searched. Empty and relative entries (including `.`) are skipped:
- * POSIX reads them as the current directory, which Mirante never searches, so a program planted in
+ * POSIX reads them as the current directory, which Jarbas never searches, so a program planted in
  * the working directory cannot be found or run.
  */
 function searchDirectories(pathValue: string | undefined): string[] {

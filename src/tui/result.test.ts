@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isTuiResult } from "./result.js";
 
-const launch = { command: { command: "/opt/mirante-test/bin/claude", args: ["--resume", "abc"], cwd: "/work/app" }, program: "claude" };
+const launch = { command: { command: "/opt/jarbas-test/bin/claude", args: ["--resume", "abc"], cwd: "/work/app" }, program: "claude" };
 
 describe("isTuiResult", () => {
   it("accepts a result that carries a launch request", () => {

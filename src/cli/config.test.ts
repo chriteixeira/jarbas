@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CliHarness, NOW } from "../../test/cli-harness.js";
 
-describe("mirante config", () => {
+describe("jarbas config", () => {
   const harness = new CliHarness();
   beforeEach(async () => { await harness.setup(); });
   afterEach(async () => { await harness.teardown(); });
@@ -13,7 +13,7 @@ describe("mirante config", () => {
 
   it("shows the defaults without creating the config file or the data directory", async () => {
     expect(await show()).toEqual({ version: 3, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: { saved: false, clis: [], features: [] } });
-    expect(await harness.exists(path.join(harness.home, ".mirante"))).toBe(false);
+    expect(await harness.exists(path.join(harness.home, ".jarbas"))).toBe(false);
   });
 
   it("sets the sync mode, and rejects an unknown mode", async () => {
@@ -122,7 +122,7 @@ describe("mirante config", () => {
     await harness.run(["--config", "custom/config.json", "config", "sync-mode", "manual"]);
     await harness.run(["config", "exclude", "add", "/x", "--config", "custom/config.json"]);
     expect(await harness.readJson(path.join(harness.project, "custom", "config.json"))).toMatchObject({ discovery: { syncMode: "manual", exclude: ["/x"] } });
-    expect(await harness.exists(path.join(harness.home, ".mirante"))).toBe(false);
+    expect(await harness.exists(path.join(harness.home, ".jarbas"))).toBe(false);
   });
 
   it("refuses to read an invalid config and leaves it unchanged", async () => {

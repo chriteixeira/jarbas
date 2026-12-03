@@ -4,7 +4,7 @@ import type { Reply } from "../../../test/fake-opencode.js";
 import { ProviderUnsupportedError } from "../types.js";
 import { UPGRADE_NOTICE, judgeVersion, requireVersionTwo } from "./version.js";
 
-const COMMAND = "/opt/mirante-test/bin/opencode";
+const COMMAND = "/opt/jarbas-test/bin/opencode";
 
 describe("judgeVersion", () => {
   it.each([

@@ -4,10 +4,10 @@ import { absoluteDirectory } from "../storage/paths.js";
 import { byCodeUnit, fit, printable } from "../text.js";
 import type { AreaResult } from "./probe.js";
 
-/** The providers whose skill folders Mirante can list. */
+/** The providers whose skill folders Jarbas can list. */
 export type SkillsProvider = Extract<Provider, "claude-code" | "codex">;
 
-/** The providers whose skill folders Mirante can list, in the order of the screen. */
+/** The providers whose skill folders Jarbas can list, in the order of the screen. */
 export const SKILLS_PROVIDERS: readonly SkillsProvider[] = ["claude-code", "codex"];
 
 /** The longest skill name that is kept, in terminal cells. A longer one is cut and ends in an ellipsis. */

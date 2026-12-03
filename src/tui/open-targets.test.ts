@@ -4,7 +4,7 @@ import type { TmuxAvailability } from "../launch/tmux.js";
 import { NEW_TAB_SHORTCUT, QUIT_SHORTCUT, newTabTarget, openTargets } from "./open-targets.js";
 import type { OpenTarget } from "./open-targets.js";
 
-const READY: TmuxAvailability = { available: true, tmuxPath: "/opt/mirante-test/bin/tmux", pane: "%7" };
+const READY: TmuxAvailability = { available: true, tmuxPath: "/opt/jarbas-test/bin/tmux", pane: "%7" };
 const OUTSIDE: TmuxAvailability = { available: false, reason: "not inside tmux" };
 const MISSING: TmuxAvailability = { available: false, reason: "tmux not found" };
 const ITERM: ItermAvailability = { available: true };
@@ -16,8 +16,8 @@ const ALL_CASES: [TmuxAvailability, ItermAvailability][] = TMUX_CASES.flatMap((t
 describe("openTargets", () => {
   it("lists the six ways of opening in menu order, all available inside tmux in iTerm2, with the direct keys on their rows", () => {
     expect(openTargets(READY, ITERM)).toEqual([
-      { id: "here", label: "Here, return to Mirante after", available: true },
-      { id: "here-quit", label: "Here, quit Mirante after", available: true, shortcut: "ctrl+enter" },
+      { id: "here", label: "Here, return to Jarbas after", available: true },
+      { id: "here-quit", label: "Here, quit Jarbas after", available: true, shortcut: "ctrl+enter" },
       { id: "tmux-window", label: "New tmux window", available: true, shortcut: "shift+enter" },
       { id: "tmux-split", label: "New tmux split", available: true },
       { id: "iterm-tab", label: "New iTerm2 tab", available: true },
@@ -27,8 +27,8 @@ describe("openTargets", () => {
 
   it("keeps the tmux and iTerm2 targets in the list, unavailable with their fixed reasons, outside both", () => {
     expect(openTargets(OUTSIDE, NO_ITERM)).toEqual([
-      { id: "here", label: "Here, return to Mirante after", available: true },
-      { id: "here-quit", label: "Here, quit Mirante after", available: true, shortcut: "ctrl+enter" },
+      { id: "here", label: "Here, return to Jarbas after", available: true },
+      { id: "here-quit", label: "Here, quit Jarbas after", available: true, shortcut: "ctrl+enter" },
       { id: "tmux-window", label: "New tmux window", available: false, reasonUnavailable: "not inside tmux" },
       { id: "tmux-split", label: "New tmux split", available: false, reasonUnavailable: "not inside tmux" },
       { id: "iterm-tab", label: "New iTerm2 tab", available: false, reasonUnavailable: "not in iTerm2" },
@@ -51,7 +51,7 @@ describe("openTargets", () => {
   });
 
   it("never lets the tmux path or the pane into a target", () => {
-    expect(JSON.stringify(openTargets(READY, ITERM))).not.toMatch(/mirante-test|%7/);
+    expect(JSON.stringify(openTargets(READY, ITERM))).not.toMatch(/jarbas-test|%7/);
   });
 
   it.each(ALL_CASES)("gives every target a distinct id and a fixed, printable label (%j, %j)", (tmux, iterm) => {

@@ -13,9 +13,9 @@ export const VERSION_MAX_BYTES = 4096;
 /** The longest one check takes: the deadline and the two grace periods. */
 export const VERSION_WORST_CASE_MS = VERSION_DEADLINE_MS + 2 * VERSION_GRACE_MS;
 /**
- * The most Mirante waits, before it hands the terminal over or exits with a command, for aborted checks to end: the two
+ * The most Jarbas waits, before it hands the terminal over or exits with a command, for aborted checks to end: the two
  * grace periods that stopping a child takes (SIGTERM, then SIGKILL) and a little time for the events to arrive.
- * Past it Mirante goes on anyway; a check that is still running was signalled and is guarded.
+ * Past it Jarbas goes on anyway; a check that is still running was signalled and is guarded.
  */
 export const PROBE_STOP_WAIT_MS = 2 * VERSION_GRACE_MS + 100;
 

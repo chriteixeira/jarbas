@@ -4,7 +4,7 @@ import { wholeLines } from "./layout.js";
  * The fixed texts that go with one item of a screen (a CLI, a feature, an area): one short line for the description bar, and a longer text for
  * the details popup that `?` opens. Plain data next to the item; a screen draws whatever it is given. The short text is one line of at most
  * `TEXT_MAX_WIDTH` characters. A details line is at most `DETAILS_MAX_WIDTH` characters, so it is whole inside the popup's frame at 80
- * columns. Neither carries a path, except the fixed names of the files Mirante reads or writes (`status-texts.test.ts` measures them all).
+ * columns. Neither carries a path, except the fixed names of the files Jarbas reads or writes (`status-texts.test.ts` measures them all).
  */
 export interface ItemTexts {
   /** What the description bar shows for the focused item: one line, never two. */

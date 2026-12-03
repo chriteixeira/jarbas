@@ -15,7 +15,7 @@ const nativeText = visibleText.min(1).max(200).refine((value) => value === value
 
 /** The catalog's native session ID rules, shared with discovery. */
 export const nativeIdSchema = nativeId;
-/** A Mirante catalog ID. */
+/** A Jarbas catalog ID. */
 export const catalogIdSchema = z.uuid();
 /** The catalog's project path rules, shared with discovery. */
 export const projectPathSchema = projectPath;
@@ -96,7 +96,7 @@ export interface CatalogDeps {
   newId?: () => string;
   /** Directory that relative project paths resolve against (default: process.cwd()). */
   cwd?: string;
-  /** Set only when the file is the default one: the data directory Mirante owns, which a write tightens to 0700. */
+  /** Set only when the file is the default one: the data directory Jarbas owns, which a write tightens to 0700. */
   managedDirectory?: string;
 }
 export interface AddSession {

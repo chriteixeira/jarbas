@@ -176,7 +176,7 @@ interface HeldLock {
  * by another process fails with the "locked" error.
  */
 export async function acquireLock(lock: string, label: string, clock: LockClock = REAL_CLOCK): Promise<HeldLock> {
-  const locked = new LockedError(`${label} is locked: ${lock}. Retry in a moment; if no Mirante is running, delete that file.`);
+  const locked = new LockedError(`${label} is locked: ${lock}. Retry in a moment; if no Jarbas is running, delete that file.`);
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const { handle, record } = await createLock(lock, clock);

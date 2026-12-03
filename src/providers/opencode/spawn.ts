@@ -10,9 +10,9 @@ import type { BoundedProcess } from "../../process/run-bounded.js";
  * It runs the command directly with an argument array. There is no shell. The command must be the
  * absolute path that detection found: a bare name would be resolved by the operating system in its own
  * way, which could differ from what detection saw. It starts in the user's home directory, never in the
- * directory Mirante runs from, so a project's `opencode.json` is never read and no project is registered
+ * directory Jarbas runs from, so a project's `opencode.json` is never read and no project is registered
  * by the start. stdin is closed (`ignore`): OpenCode's private server is tied to the command's own life,
- * not to anything Mirante holds. The environment is inherited unchanged.
+ * not to anything Jarbas holds. The environment is inherited unchanged.
  */
 export function spawnOpencode(command: string, args: string[]): BoundedProcess {
   if (!path.isAbsolute(command)) throw new Error("spawnOpencode needs the absolute path of the program");

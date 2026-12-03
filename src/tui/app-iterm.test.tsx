@@ -17,10 +17,10 @@ import type { TuiData, TuiProps } from "./app.js";
 
 afterEach(() => { cleanup(); });
 
-const CLAUDE = "/opt/mirante-test/bin/claude";
-const CODEX = "/opt/mirante-test/bin/codex";
-const OPENCODE = "/opt/mirante-test/bin/opencode";
-const WORDS = ["/opt/mirante-test/node/bin/node", "/opt/mirante-test/repo/dist/bin/mirante.js"];
+const CLAUDE = "/opt/jarbas-test/bin/claude";
+const CODEX = "/opt/jarbas-test/bin/codex";
+const OPENCODE = "/opt/jarbas-test/bin/opencode";
+const WORDS = ["/opt/jarbas-test/node/bin/node", "/opt/jarbas-test/repo/dist/bin/jarbas.js"];
 const ITERM: ItermAvailability = { available: true };
 const NO_ITERM: ItermAvailability = { available: false, reason: "not in iTerm2" };
 
@@ -81,7 +81,7 @@ describe("App iTerm2 targets", () => {
   it.each<[string, string[], "tab" | "window"]>([
     ["New iTerm2 tab by digit", ["5"], "tab"],
     ["New iTerm2 window by digit", ["6"], "window"],
-  ])("%s: gives osascript the exact array, closes the menu, keeps Mirante open on the list with a fixed status", async (_name, keys, mode) => {
+  ])("%s: gives osascript the exact array, closes the menu, keeps Jarbas open on the list with a fixed status", async (_name, keys, mode) => {
     const env = setup();
     const view = await draw([alpha()], env);
     await press(view.stdin, "o", ...keys);
@@ -118,16 +118,16 @@ describe("App iTerm2 targets", () => {
       await vi.waitFor(() => { expect(view.frame()).toContain(text.slice(0, 70)); });
       expect(env.osascriptCalls).not.toHaveBeenCalled();
       expect(env.nativeSpawn).not.toHaveBeenCalled();
-      expect(view.status()).not.toMatch(/-x|\/work\/alpha|alpha-id|mirante-test/);
+      expect(view.status()).not.toMatch(/-x|\/work\/alpha|alpha-id|jarbas-test/);
       view.unmount();
     }
   });
 
-  it("refuses with the install path text when Mirante cannot write a safe command text", async () => {
+  it("refuses with the install path text when Jarbas cannot write a safe command text", async () => {
     const env = setup({}, async () => "ok", ITERM, "unknown");
     const view = await draw([alpha()], env);
     await press(view.stdin, "o", "5");
-    await vi.waitFor(() => { expect(view.status()).toContain("Cannot open in iTerm2: Mirante's install path is not supported."); });
+    await vi.waitFor(() => { expect(view.status()).toContain("Cannot open in iTerm2: Jarbas's install path is not supported."); });
     expect(env.osascriptCalls).not.toHaveBeenCalled();
     expectListBack(view);
   });
@@ -142,7 +142,7 @@ describe("App iTerm2 targets", () => {
     await press(view.stdin, "o", digit);
     await vi.waitFor(() => { expect(view.frame()).toContain(text.slice(0, 60)); });
     expectListBack(view);
-    expect(view.status()).not.toMatch(/alpha-id|\/work\/alpha|mirante-test|-1743/);
+    expect(view.status()).not.toMatch(/alpha-id|\/work\/alpha|jarbas-test|-1743/);
   });
 
   it.each([["tab", "5"]] as const)("opens the %s once when Enter arrives twice in the same tick, because the menu closes at the first one", async (mode, digit) => {

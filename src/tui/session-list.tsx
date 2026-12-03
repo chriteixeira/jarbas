@@ -63,7 +63,7 @@ export interface SessionListProps {
   onOpen: (entry: CatalogEntry) => void;
   /** `o`: the user wants the menu for this session. */
   onOpenMenu: (entry: CatalogEntry) => void;
-  /** Ctrl+Enter, where the terminal reports it: open here and quit Mirante after. */
+  /** Ctrl+Enter, where the terminal reports it: open here and quit Jarbas after. */
   onOpenAndQuit: (entry: CatalogEntry) => void;
   /** Shift+Enter, where the terminal reports it: open in a new tab. */
   onOpenNewTab: (entry: CatalogEntry) => void;
@@ -74,7 +74,7 @@ export interface SessionListProps {
 }
 
 function emptyText(entries: CatalogEntry[], query: string, scopedFolder: string | undefined): string {
-  if (!entries.some((entry) => !entry.missing)) return "No sessions. Quit and run `mirante sync` to find them.";
+  if (!entries.some((entry) => !entry.missing)) return "No sessions. Quit and run `jarbas sync` to find them.";
   if (scopedFolder !== undefined && !hasSessionsIn(entries, scopedFolder)) return "No sessions in this folder. Press s to show all.";
   if (query !== "") return "No session matches the search.";
   return "No sessions to show. Press a to show archived ones.";

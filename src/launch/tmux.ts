@@ -6,7 +6,7 @@ import type { ResumeCommand } from "./command.js";
 /** Where a new tmux pane goes: a window of its own, or a split of the current pane. */
 type TmuxMode = "window" | "split";
 
-/** The two environment values that say Mirante runs inside tmux. Passed in, never read from `process.env` here. */
+/** The two environment values that say Jarbas runs inside tmux. Passed in, never read from `process.env` here. */
 export interface TmuxEnv {
   TMUX?: string;
   TMUX_PANE?: string;
@@ -40,7 +40,7 @@ export const TMUX_TEXTS = {
 /** The program name tmux is found under on PATH. */
 export const TMUX_PROGRAM = "tmux";
 /** The name of a new tmux window. */
-const TMUX_WINDOW_NAME = "mirante";
+const TMUX_WINDOW_NAME = "jarbas";
 
 const PANE_ID = /^%\d+$/;
 
@@ -63,7 +63,7 @@ export function tmuxAvailability(env: TmuxEnv, detection: CliDetection): TmuxAva
 }
 
 /**
- * The availability with the detection run for real: only when the environment says Mirante is inside
+ * The availability with the detection run for real: only when the environment says Jarbas is inside
  * tmux, and under the same timeout as every other detection (a throw or a timeout counts as not found).
  */
 export async function detectTmux(env: TmuxEnv, detect: () => Promise<CliDetection>, timeoutMs: number): Promise<TmuxAvailability> {
@@ -95,7 +95,7 @@ export function tmuxArgv(mode: TmuxMode, tmux: { tmuxPath: string; pane: string 
   const program = [command.command, ...command.args].map(escArg);
   if (program.length < 2) throw new Error("tmux needs the program and at least one argument to skip the shell");
   // new-window takes no pane as target (tmux 3.6a: "can't specify pane here"), and a window target needs -a
-  // ("index in use"). Without -t tmux finds the session from TMUX_PANE in its environment, which Mirante
+  // ("index in use"). Without -t tmux finds the session from TMUX_PANE in its environment, which Jarbas
   // passes on unchanged and which the availability check has validated.
   const where = mode === "window"
     ? ["new-window", "-n", TMUX_WINDOW_NAME]

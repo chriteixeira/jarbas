@@ -11,13 +11,13 @@ describe("SetupScreen", () => {
   it("draws, at 80 by 24 on the first start, the art header, the welcome line, the two lists with their labels, the description bar of the focused option, and the hints", () => {
     expect(draw().lines()).toEqual([
       "         /\\",
-      "        /  \\   /\\     Mirante 0.0.0",
+      "        /  \\   /\\     Jarbas 0.0.0",
       "       /    \\ /  \\    Find and open your coding agent sessions.",
       "      /      /    \\",
       "     /      /      \\",
       "",
-      " Welcome to Mirante.",
-      " Before you start, choose what Mirante may read.",
+      " Welcome to Jarbas.",
+      " Before you start, choose what Jarbas may read.",
       " It keeps only session metadata, and shows MCP and skill names, never contents.",
       " It never copies conversations, secrets, or tokens. Titles come from each CLI.",
       "",
@@ -39,8 +39,8 @@ describe("SetupScreen", () => {
 
   it("has the welcome block pinned, and no art, no welcome block, and the title Settings, when it is opened from Home", () => {
     expect(welcomeLines()).toEqual([
-      "Welcome to Mirante.",
-      "Before you start, choose what Mirante may read.",
+      "Welcome to Jarbas.",
+      "Before you start, choose what Jarbas may read.",
       "It keeps only session metadata, and shows MCP and skill names, never contents.",
       "It never copies conversations, secrets, or tokens. Titles come from each CLI.",
     ]);
@@ -56,11 +56,11 @@ describe("SetupScreen", () => {
     expect(draw({ height: 24 }).lines()[0]).toBe("         /\\"); // 80 by 24 shows everything, art included.
     const short = draw({ height: 23 }).lines(); // One line short of the art: the whole block stays.
     expect(noArt(short)).toBe(true);
-    expect(short[0]).toBe(" Set up Mirante");
+    expect(short[0]).toBe(" Set up Jarbas");
     expect(has(short, "never contents.")).toBe(true);
     const narrow = draw({ width: 60 }).lines(); // Less than the art and its text need.
     expect(noArt(narrow)).toBe(true);
-    expect(narrow[0]).toBe(" Set up Mirante");
+    expect(narrow[0]).toBe(" Set up Jarbas");
     expect(has(narrow, "Lists your Claude Code")).toBe(true);
     const small = draw({ height: 14 }).lines(); // The block, the blank line, and the title are gone: the bar and every option stay (`setup-layout.test.ts` has every height).
     expect(has(small, "Welcome")).toBe(false);

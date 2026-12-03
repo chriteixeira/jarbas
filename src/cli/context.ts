@@ -58,7 +58,7 @@ export interface CliDeps extends CatalogDeps {
   osascriptSpawn?: OsascriptSpawn;
   /** The operating system, for the iTerm2 targets (macOS only). Defaults to `process.platform`. */
   platform?: NodeJS.Platform;
-  /** How this Mirante was started, so a new iTerm2 tab can start it again. Defaults to `process.execPath`, `argv[1]`, and `execArgv`. */
+  /** How this Jarbas was started, so a new iTerm2 tab can start it again. Defaults to `process.execPath`, `argv[1]`, and `execArgv`. */
   self?: SelfInvocation;
   /** True when the path is an existing regular file (osascript, node, the entry script). Defaults to the real file system. */
   isFile?: (file: string) => Promise<boolean>;
@@ -84,7 +84,7 @@ export interface CliContext {
   action: <T extends unknown[]>(handler: (...args: T) => Promise<void>) => (...args: T) => Promise<void>;
 }
 
-/** The real terminal check behind `isTerminal`. Shared with the entry point, which decides what bare `mirante` does. */
+/** The real terminal check behind `isTerminal`. Shared with the entry point, which decides what bare `jarbas` does. */
 export function stdioIsTerminal(): boolean {
   return Boolean(process.stdin.isTTY && process.stdout.isTTY);
 }
@@ -129,10 +129,10 @@ export function errorMessage(error: unknown): string {
 /** Registers the global options and returns what every command needs, with the injected dependencies applied. */
 export function createContext(program: Command, deps: CliDeps): CliContext {
   const cwd = deps.cwd ?? process.cwd();
-  const dataDirectory = path.join(deps.home ?? homedir(), ".mirante");
+  const dataDirectory = path.join(deps.home ?? homedir(), ".jarbas");
   const dataFile = (name: string): string => path.join(dataDirectory, name);
-  program.option("--catalog <path>", "catalog file (default: ~/.mirante/catalog.json; relative to invocation directory)");
-  program.option("--config <path>", "config file (default: ~/.mirante/config.json; relative to invocation directory; does not follow --catalog)");
+  program.option("--catalog <path>", "catalog file (default: ~/.jarbas/catalog.json; relative to invocation directory)");
+  program.option("--config <path>", "config file (default: ~/.jarbas/config.json; relative to invocation directory; does not follow --catalog)");
 
   function resolveFile(override: string | undefined, name: string, label: string): string {
     if (override === "") throw new Error(`${label} path must not be empty`);

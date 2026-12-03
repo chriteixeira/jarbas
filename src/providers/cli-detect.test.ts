@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { detectCli, detectWithTimeout } from "./cli-detect.js";
 import type { CliDetection } from "./types.js";
 
-const CLAUDE = "/opt/mirante-test/bin/claude";
+const CLAUDE = "/opt/jarbas-test/bin/claude";
 
 describe("detectCli", () => {
   let temporary: string;
@@ -13,7 +13,7 @@ describe("detectCli", () => {
   let other: string;
 
   beforeEach(async () => {
-    temporary = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "mirante-detect-test-")));
+    temporary = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-detect-test-")));
     bin = path.join(temporary, "bin");
     other = path.join(temporary, "other");
     await Promise.all([fs.mkdir(bin), fs.mkdir(other)]);
@@ -95,7 +95,7 @@ describe("detectCli", () => {
   });
 
   it("uses process.env when no environment is injected, and a miss carries no path", async () => {
-    expect(await detectCli("mirante-no-such-program-4f2a")).toEqual({ cli: "not-found" });
+    expect(await detectCli("jarbas-no-such-program-4f2a")).toEqual({ cli: "not-found" });
   });
 });
 

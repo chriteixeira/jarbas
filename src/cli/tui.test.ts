@@ -30,13 +30,13 @@ beforeEach(async () => {
 });
 afterEach(() => { vi.useRealTimers(); return harness.teardown(); });
 
-const CLAUDE = "/opt/mirante-test/bin/claude";
+const CLAUDE = "/opt/jarbas-test/bin/claude";
 
 async function run(deps: Parameters<CliHarness["program"]>[0], ...args: string[]): Promise<void> {
-  await harness.program(deps).parseAsync(["node", "mirante", ...args]);
+  await harness.program(deps).parseAsync(["node", "jarbas", ...args]);
 }
 
-/** Runs `mirante tui` with a fake screen and returns the props the screen received. */
+/** Runs `jarbas tui` with a fake screen and returns the props the screen received. */
 async function openTui(deps: Parameters<CliHarness["program"]>[0] = {}, ...args: string[]): Promise<TuiProps> {
   const runTui = vi.fn<(props: TuiProps) => Promise<TuiResult | undefined>>(async () => undefined);
   await run({ runTui, isTerminal: () => true, ...deps }, ...args, "tui");
@@ -48,7 +48,7 @@ async function openTui(deps: Parameters<CliHarness["program"]>[0] = {}, ...args:
 /** The setup of a person who checked every CLI and Sync sessions. */
 const grant = (): Promise<void> => harness.enable(["claude-code", "codex", "opencode"]);
 
-describe("mirante tui", () => {
+describe("jarbas tui", () => {
   it("refuses to start without an interactive terminal, before syncing", async () => {
     await grant();
     const runTui = vi.fn(async () => undefined);
@@ -85,13 +85,13 @@ describe("mirante tui", () => {
     expect(list).not.toHaveBeenCalled();
     expect(props.notices).toEqual([]);
     expect(props.entries).toEqual([]);
-    expect(await harness.exists(path.join(harness.home, ".mirante"))).toBe(false);
+    expect(await harness.exists(path.join(harness.home, ".jarbas"))).toBe(false);
     expect(harness.stderr + harness.stdout).toBe("");
   });
 
   it("finds the CLIs on PATH for the Setup screen without starting anything: a missing, hung, or throwing detection, or one without an absolute path, is not found", async () => {
     const make = (provider: SessionLister["provider"], detect: SessionLister["detect"]): SessionLister => ({ provider, detect, list: async () => ({ sessions: [], skipped: 0 }) });
-    const at = (name: string) => async () => ({ cli: "found" as const, path: `/opt/mirante-test/bin/${name}` });
+    const at = (name: string) => async () => ({ cli: "found" as const, path: `/opt/jarbas-test/bin/${name}` });
     const props = await openTui({ listers: [make("claude-code", at("claude")), make("codex", () => new Promise(() => undefined)), make("opencode", async () => { throw new Error("secret"); })], detectTimeoutMs: 20 });
     expect([...props.installed]).toEqual(["claude-code"]);
     const other = await openTui({ listers: [make("claude-code", async () => ({ cli: "not-found" })), make("codex", at("codex")), make("opencode", async () => ({ cli: "found", path: "relative/opencode" }))] });
@@ -254,7 +254,7 @@ describe("mirante tui", () => {
   });
 });
 
-describe("mirante tui, Here quit Mirante after", () => {
+describe("jarbas tui, Here quit Jarbas after", () => {
   const launch = { command: { command: CLAUDE, args: ["--resume", "native-7"], cwd: "/work/app" }, program: "claude" };
   const lister: SessionLister = { provider: "claude-code", detect: async () => ({ cli: "found", path: CLAUDE }), list: async () => ({ sessions: [], skipped: 0 }) };
 
@@ -326,14 +326,14 @@ describe("mirante tui, Here quit Mirante after", () => {
     const item = props.entries[0];
     if (!item) throw new Error("no entry");
     expect(await props.prepare(item)).toEqual({ command: { command: CLAUDE, args: ["--resume", "native-7"], cwd: harness.project }, program: "claude" });
-    expect(await props.prepare({ ...item, missing: true })).toEqual({ refusal: "Cannot open: this session is marked missing. Run `mirante sync` again." });
+    expect(await props.prepare({ ...item, missing: true })).toEqual({ refusal: "Cannot open: this session is marked missing. Run `jarbas sync` again." });
     expect(await props.prepare({ ...item, nativeSessionId: "-x" })).toEqual({ refusal: "Cannot open: the session ID is not valid." });
     expect(await props.prepare({ ...item, projectPath: path.join(harness.project, "gone") })).toEqual({ refusal: "Cannot open: the project directory no longer exists or is not a directory." });
     expect(spawn).not.toHaveBeenCalled();
   });
 });
 
-describe("mirante tui, session existence check", () => {
+describe("jarbas tui, session existence check", () => {
   it("gives the screen's check the provider's exists, so every open target refuses a session that is gone, and starts nothing", async () => {
     const spawn = vi.fn((): ChildOutcome => ({ status: 0, signal: null, failed: false }));
     const exists = vi.fn(async () => false);
@@ -348,7 +348,7 @@ describe("mirante tui, session existence check", () => {
   });
 });
 
-describe("mirante tui, tmux targets", () => {
+describe("jarbas tui, tmux targets", () => {
   const INSIDE = { TMUX: "/private/tmp/tmux-test/default,1,0", TMUX_PANE: "%7" };
   const lister: SessionLister = { provider: "claude-code", detect: async () => ({ cli: "found", path: CLAUDE }), list: async () => ({ sessions: [], skipped: 0 }) };
 
@@ -390,7 +390,7 @@ describe("mirante tui, tmux targets", () => {
     expect(await props.openTmux(command, "window")).toBe("Opened in a new tmux window.");
     expect(await props.openTmux(command, "split")).toBe("Opened in a new tmux split.");
     expect(tmuxSpawn.mock.calls).toEqual([
-      [[tmux, "new-window", "-n", "mirante", "-c", "/work/app", "--", CLAUDE, "--resume", "native-7"]],
+      [[tmux, "new-window", "-n", "jarbas", "-c", "/work/app", "--", CLAUDE, "--resume", "native-7"]],
       [[tmux, "split-window", "-h", "-t", "%7", "-c", "/work/app", "--", CLAUDE, "--resume", "native-7"]],
     ]);
     expect(native).not.toHaveBeenCalled();
@@ -404,15 +404,15 @@ describe("mirante tui, tmux targets", () => {
   });
 });
 
-describe("mirante tui, iTerm2 targets", () => {
-  const NODE = "/opt/mirante-test/node/bin/node";
-  const ENTRY = "/opt/mirante-test/repo/dist/bin/mirante.js";
-  const DEV_ENTRY = "/opt/mirante-test/repo/bin/mirante.ts";
-  const TSX_LOADER = "/opt/mirante-test/repo/node_modules/tsx/dist/loader.mjs";
+describe("jarbas tui, iTerm2 targets", () => {
+  const NODE = "/opt/jarbas-test/node/bin/node";
+  const ENTRY = "/opt/jarbas-test/repo/dist/bin/jarbas.js";
+  const DEV_ENTRY = "/opt/jarbas-test/repo/bin/jarbas.ts";
+  const TSX_LOADER = "/opt/jarbas-test/repo/node_modules/tsx/dist/loader.mjs";
   const IN_ITERM = { LC_TERMINAL: "iTerm2" };
   const REQUEST = { cwd: "/work/app", provider: "claude-code" as const, id: "native-7", cliPath: CLAUDE };
   const built: SelfInvocation = { execPath: NODE, entry: ENTRY, execArgv: [] };
-  const dev: SelfInvocation = { execPath: NODE, entry: DEV_ENTRY, execArgv: ["--import", "file:///opt/mirante-test/repo/node_modules/.pnpm/tsx@4.23.15/node_modules/tsx/dist/loader.mjs"] };
+  const dev: SelfInvocation = { execPath: NODE, entry: DEV_ENTRY, execArgv: ["--import", "file:///opt/jarbas-test/repo/node_modules/.pnpm/tsx@4.23.15/node_modules/tsx/dist/loader.mjs"] };
 
   it("passes the iTerm2 targets as available on macOS in iTerm2 with osascript, and checks only osascript then the self files", async () => {
     const isFile = vi.fn<(file: string) => Promise<boolean>>(async () => true);
@@ -451,14 +451,14 @@ describe("mirante tui, iTerm2 targets", () => {
     expect(osascriptSpawn.mock.calls).toEqual([[osascriptArgv("tab", `${prefix} ${hex}`)], [osascriptArgv("window", `${prefix} ${hex}`)]]);
   });
 
-  it("refuses with the install path text when a file that starts Mirante again is missing or its path is unsafe", async () => {
+  it("refuses with the install path text when a file that starts Jarbas again is missing or its path is unsafe", async () => {
     for (const deps of [
       { self: dev, isFile: async (file: string) => file !== TSX_LOADER },
-      { self: { ...built, entry: "/Users/me/My Apps/mirante/dist/bin/mirante.js" }, isFile: async () => true },
+      { self: { ...built, entry: "/Users/me/My Apps/jarbas/dist/bin/jarbas.js" }, isFile: async () => true },
     ]) {
       const osascriptSpawn = vi.fn<OsascriptSpawn>(async () => "ok");
       const props = await openTui({ platform: "darwin", env: IN_ITERM, osascriptSpawn, ...deps });
-      expect(await props.openIterm(REQUEST, "tab")).toBe("Cannot open in iTerm2: Mirante's install path is not supported.");
+      expect(await props.openIterm(REQUEST, "tab")).toBe("Cannot open in iTerm2: Jarbas's install path is not supported.");
       expect(osascriptSpawn).not.toHaveBeenCalled();
     }
   });
@@ -471,7 +471,7 @@ describe("mirante tui, iTerm2 targets", () => {
   });
 });
 
-describe("mirante tui, scope", () => {
+describe("jarbas tui, scope", () => {
   /** Runs `tui` with its own options after the command and returns the props the screen received. */
   async function openScoped(deps: Parameters<CliHarness["program"]>[0], ...tuiArgs: string[]): Promise<TuiProps> {
     const runTui = vi.fn<(props: TuiProps) => Promise<TuiResult | undefined>>(async () => undefined);
@@ -558,7 +558,7 @@ describe("mirante tui, scope", () => {
     expect(again.entries).toHaveLength(2);
   });
 
-  it("works on bare mirante: the entry arguments run the same command", async () => {
+  it("works on bare jarbas: the entry arguments run the same command", async () => {
     const sub = await folder("sub");
     for (const [words, scope] of [
       [["--global"], { folder: harness.project, mode: "global" }],
@@ -579,8 +579,8 @@ describe("mirante tui, scope", () => {
   });
 });
 
-describe("mirante tui, version checks", () => {
-  const PATHS = { "claude-code": CLAUDE, codex: "/opt/mirante-test/bin/codex", opencode: "/opt/mirante-test/bin/opencode" } as const;
+describe("jarbas tui, version checks", () => {
+  const PATHS = { "claude-code": CLAUDE, codex: "/opt/jarbas-test/bin/codex", opencode: "/opt/jarbas-test/bin/opencode" } as const;
   const listers = (found: readonly (keyof typeof PATHS)[] = ["claude-code", "codex", "opencode"]): SessionLister[] =>
     (Object.keys(PATHS) as (keyof typeof PATHS)[]).map((provider) => ({
       provider, detect: async () => (found.includes(provider) ? { cli: "found" as const, path: PATHS[provider] } : { cli: "not-found" as const }),
@@ -620,7 +620,7 @@ describe("mirante tui, version checks", () => {
     expect(version("claude-code")).toEqual({ provider: "claude-code", version: { state: "version", version: "2.1.150" } });
     expect(version("codex")).toEqual({ provider: "codex", version: { state: "version", version: "0.167.2" } });
     expect(version("opencode")).toEqual({ provider: "opencode", version: { state: "version", version: "2.4.2" } });
-    expect(JSON.stringify(updates)).not.toContain("/opt/mirante-test");
+    expect(JSON.stringify(updates)).not.toContain("/opt/jarbas-test");
   });
 
   it("starts nothing for a provider that is not found", async () => {
@@ -653,7 +653,7 @@ describe("mirante tui, version checks", () => {
   });
 });
 
-describe("mirante tui, MCP servers read", () => {
+describe("jarbas tui, MCP servers read", () => {
   const CLAUDE_FILE = path.join("/", "fake", "claude-dir", ".claude.json");
   const CODEX_FILE = path.join("/", "fake", "codex-dir", "config.toml");
   const FILES: Record<string, FileRead> = {
@@ -733,7 +733,7 @@ describe("mirante tui, MCP servers read", () => {
   });
 });
 
-describe("mirante tui, Skills listing", () => {
+describe("jarbas tui, Skills listing", () => {
   /** The fake folders: Claude Code's and Codex's moved by their variables, and `~/.agents/skills` in the harness's fake home. */
   const folders = (): Record<string, "dir" | "file"> => {
     const agents = path.join(harness.home, ".agents", "skills");

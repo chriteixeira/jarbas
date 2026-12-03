@@ -46,7 +46,7 @@ const MESSAGES: Record<AppServerErrorCode, string> = {
 };
 
 /**
- * Every message is fixed text chosen by Mirante. Server error text, stderr, and line content
+ * Every message is fixed text chosen by Jarbas. Server error text, stderr, and line content
  * can quote conversation content, so they are never put into an error.
  */
 export class AppServerError extends Error {
@@ -101,7 +101,7 @@ export class AppServerClient {
   private readonly exitWaiters = new Set<() => void>();
   private readonly deadline: NodeJS.Timeout;
   private readonly graceMs: number;
-  /** Removes the handlers that kill the child when Mirante exits or is signalled. Synchronous, because "exit" handlers cannot wait. */
+  /** Removes the handlers that kill the child when Jarbas exits or is signalled. Synchronous, because "exit" handlers cannot wait. */
   private readonly releaseGuard: () => void;
 
   private constructor(private readonly child: AppServerProcess, options: AppServerOptions) {
@@ -148,7 +148,7 @@ export class AppServerClient {
 
   /** The handshake: `initialize`, then (after its result) the `initialized` notification. */
   async initialize(version: string): Promise<void> {
-    await this.request("initialize", { clientInfo: { name: "mirante", version } });
+    await this.request("initialize", { clientInfo: { name: "jarbas", version } });
     this.notify("initialized");
   }
 

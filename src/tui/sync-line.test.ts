@@ -7,7 +7,7 @@ describe("syncState", () => {
   });
 
   it("is the one fixed notice text after a sync that could not run", () => {
-    expect(syncState({ kind: "skipped" }, ["Sync skipped: the catalog or config is locked. Run mirante sync to see why."])).toEqual({ kind: "skipped", text: "Sync skipped: the catalog or config is locked. Run mirante sync to see why." });
+    expect(syncState({ kind: "skipped" }, ["Sync skipped: the catalog or config is locked. Run jarbas sync to see why."])).toEqual({ kind: "skipped", text: "Sync skipped: the catalog or config is locked. Run jarbas sync to see why." });
     expect(syncState({ kind: "skipped" }, [])).toEqual({ kind: "skipped", text: SYNC_TEXTS.skipped });
   });
 
@@ -27,7 +27,7 @@ describe("syncLine", () => {
     ["finished, one notice", { kind: "finished", at: "2026-12-01T10:05:00.000Z", notices: 1 } as const, "Sync: finished at 10:05 (1 notice)"],
     ["finished, notices", { kind: "finished", at: "2026-12-01T10:05:00.000Z", notices: 3 } as const, "Sync: finished at 10:05 (3 notices)"],
     ["finished, a time that cannot be read", { kind: "finished", at: "garbage", notices: 0 } as const, "Sync: finished"],
-    ["skipped", { kind: "skipped", text: "Sync skipped: the catalog or config could not be used. Run mirante sync." } as const, "Sync skipped: the catalog or config could not be used. Run mirante sync."],
+    ["skipped", { kind: "skipped", text: "Sync skipped: the catalog or config could not be used. Run jarbas sync." } as const, "Sync skipped: the catalog or config could not be used. Run jarbas sync."],
   ])("says %s", (_name, state, text) => {
     expect(syncLine(state, "UTC")).toBe(text);
   });

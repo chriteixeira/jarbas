@@ -6,7 +6,7 @@ import { CLI_NAMES } from "./command.js";
 
 /**
  * What a new terminal tab needs to resume one session: the folder, the provider, the native session ID,
- * and the absolute path of its CLI (the tab does not inherit Mirante's PATH, so the parent finds it), and
+ * and the absolute path of its CLI (the tab does not inherit Jarbas's PATH, so the parent finds it), and
  * the parent's own `PATH` value. A CLI that is a `#!/usr/bin/env node` script (Codex installed through npm
  * or nvm) needs `node` on the PATH, which a new tab does not have. It travels as lowercase hex of its JSON,
  * so the command text stays inside its safe alphabet.

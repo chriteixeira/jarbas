@@ -50,13 +50,13 @@ export interface TuiProps extends TuiData {
    * (no version check, no sync, no config read) until the user saves it.
    */
   setup: SetupChoice | undefined;
-  /** The CLIs found on PATH when Mirante started (nothing was started to find out). The Setup screen shows `(not found)` for the others and pre-checks the found stable ones. */
+  /** The CLIs found on PATH when Jarbas started (nothing was started to find out). The Setup screen shows `(not found)` for the others and pre-checks the found stable ones. */
   installed: ReadonlySet<Provider>;
   /** Saves the setup, which the user confirmed, to the config. Rejects when it cannot be written. */
   saveSetup: (choice: SetupChoice) => Promise<void>;
   /** Opens one session in its native CLI and returns one status line. */
   open: OpenSession;
-  /** Runs the checks of an open without starting anything: for "Here, quit Mirante after", which opens after the screen is gone. */
+  /** Runs the checks of an open without starting anything: for "Here, quit Jarbas after", which opens after the screen is gone. */
   prepare: PrepareOpen;
   /** Whether the tmux targets can be used, decided once at start from the environment and tmux detection. */
   tmux: TmuxAvailability;
@@ -115,7 +115,7 @@ interface MenuState {
  * in" menu is open (the list's keys are then off and the menu's are on), owns the global keys
  * (Ctrl+C quits from anywhere), the status line text, and the slow work (sync, open) that the
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
- * when the user opens a session in a way that leaves Mirante.
+ * when the user opens a session in a way that leaves Jarbas.
  */
 export function App({ entries: initialEntries, notices, sync, reload, setup, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
@@ -127,7 +127,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
   const [busy, setBusy] = useState<string | undefined>(undefined);
   // Keys that arrive in the same tick as `o` still reach the list's handlers, which would act on a list that the menu has taken over: they read `getMenu`.
   const [menu, getMenu, showMenu] = useLatest<MenuState | undefined>(undefined);
-  // The screen shown. Mirante starts on Home. The list and Home stay mounted while another screen is shown (hidden), so the list's search,
+  // The screen shown. Jarbas starts on Home. The list and Home stay mounted while another screen is shown (hidden), so the list's search,
   // selection, scope, and archived toggle, and Home's selection, are as they were when the user comes back.
   // The first start, with no saved setup, is on the Setup screen: Home and the list are mounted and hidden, and nothing has run.
   // A key that arrives in the same tick as the one that switched screens still reaches the handler of the screen that is leaving, and `getScreen` is what tells it to do nothing.
@@ -187,9 +187,9 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
   });
 
   const handoff: Handoff = async (run) => {
-    if (quitting.current) throw new Error("Mirante is quitting");
+    if (quitting.current) throw new Error("Jarbas is quitting");
     await probe.stop(); // No version check may be alive when the terminal is handed over.
-    if (quitting.current) throw new Error("Mirante is quitting");
+    if (quitting.current) throw new Error("Jarbas is quitting");
     await suspendTerminal(run);
   };
 
@@ -197,7 +197,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
    * The one open flow, for every target. Busy guard first (`working` is set in the same tick, so a second key that
    * arrives before a render opens nothing). "Here" checks and opens inside `open`; every other target runs the same checks
    * (`prepare`) and then its own last step (`launch`). A refusal is the status as it is. Nothing starts after a quit.
-   * Leaving Mirante keeps the shell busy: nothing may draw after `exit`.
+   * Leaving Jarbas keeps the shell busy: nothing may draw after `exit`.
    */
   async function openTarget(id: OpenTargetId, entry: CatalogEntry): Promise<void> {
     // Defence in depth, not reachable today: the list's `blocked`, the menu closing before `pick`, and `openNewTab` already cover it, and no test fails without it.
@@ -223,7 +223,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
     }
   }
 
-  /** What each target does once its checks passed. True when Mirante is leaving, so the shell stays busy. */
+  /** What each target does once its checks passed. True when Jarbas is leaving, so the shell stays busy. */
   async function launch(id: Exclude<OpenTargetId, "here">, entry: CatalogEntry, prepared: LaunchRequest): Promise<boolean> {
     if (id === "here-quit") {
       // Leaves Ink with the command; the CLI starts it once the terminal is free.
@@ -234,7 +234,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
       exit({ launch: prepared } satisfies TuiResult);
       return true;
     }
-    // The tmux and iTerm2 targets keep the terminal with Mirante and the list on screen: no handoff, nothing to wait for but the other program.
+    // The tmux and iTerm2 targets keep the terminal with Jarbas and the list on screen: no handoff, nothing to wait for but the other program.
     if (quitting.current) return false;
     const { command } = prepared;
     switch (id) {
@@ -278,7 +278,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
       reloading.current = undefined;
       setBusy(undefined);
     }
-    // Only now, after the sync has ended (whatever it came to) and never when Mirante is quitting: no version check runs next to the sync.
+    // Only now, after the sync has ended (whatever it came to) and never when Jarbas is quitting: no version check runs next to the sync.
     if (rerunVersions && !quitting.current) probe.restartVersions();
   }
 

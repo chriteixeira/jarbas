@@ -4,7 +4,7 @@ import { INDENT } from "./indent.js";
 import { HOME_ART } from "./terminal-art.js";
 
 /**
- * The header of Home, and of the Setup screen on the first start: the mountain art with `Mirante <version>` and the tagline drawn beside it
+ * The header of Home, and of the Setup screen on the first start: the mountain art with `Jarbas <version>` and the tagline drawn beside it
  * (`ART_HEIGHT` lines). One component, so the two screens never drift apart. The caller has checked that the width fits it (`artLineWidth`).
  */
 export function ArtHeader({ version }: { version: string }) {

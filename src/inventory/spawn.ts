@@ -9,7 +9,7 @@ import type { BoundedProcess } from "../process/run-bounded.js";
  * real `claude`, `codex`, or `opencode` start in a test fail loudly. The command must be the absolute
  * path that detection found (a bare name would be resolved by the operating system in its own way). There
  * is no shell and the argument array is fixed. It starts in the user's home directory, never in the
- * directory Mirante runs from. stdin is closed, stdout and stderr are pipes (the caller caps stdout and
+ * directory Jarbas runs from. stdin is closed, stdout and stderr are pipes (the caller caps stdout and
  * discards stderr), and the environment is inherited unchanged.
  */
 export function spawnVersion(command: string): BoundedProcess {

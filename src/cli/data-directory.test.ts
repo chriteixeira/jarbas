@@ -9,14 +9,14 @@ describe("the default data directory mode", () => {
   afterEach(async () => { await harness.teardown(); });
 
   const modeOf = async (target: string): Promise<number> => (await fs.stat(target)).mode & 0o777;
-  const dataDirectory = (): string => path.join(harness.home, ".mirante");
+  const dataDirectory = (): string => path.join(harness.home, ".jarbas");
 
   async function existingDirectory(mode: number, directory = dataDirectory()): Promise<void> {
     await fs.mkdir(directory, { recursive: true });
     await fs.chmod(directory, mode);
   }
 
-  it("tightens an existing ~/.mirante to 0700 on a config write", async () => {
+  it("tightens an existing ~/.jarbas to 0700 on a config write", async () => {
     await existingDirectory(0o755);
     await harness.run(["config", "sync-mode", "manual"]);
     expect(await modeOf(dataDirectory())).toBe(0o700);
@@ -48,7 +48,7 @@ describe("the default data directory mode", () => {
     expect(await modeOf(dataDirectory())).toBe(0o755);
   });
 
-  it("creates a missing ~/.mirante with 0700", async () => {
+  it("creates a missing ~/.jarbas with 0700", async () => {
     await harness.run(["config", "sync-mode", "manual"]);
     expect(await modeOf(dataDirectory())).toBe(0o700);
   });

@@ -54,7 +54,7 @@ function areaSlot<K extends AreaKey>(area: K, reads: AreaReads, setState: SetSta
  * - an area that reads (the MCP servers, the Skills) starts its read when the area opens (`enter`) and aborts it when it closes (`leave`), the same way for each:
  *   nothing reads a config file or lists a skill folder on Home. The screens with no read (Home, Sessions, Settings) do nothing on `enter` and `leave`.
  *
- * A sync and every open abort the version checks first (`abortVersions`, no wait), so no version check runs next to the programs they start. `stop` aborts every runner and waits, bounded, for them to end: no `--version` child started by Mirante may be alive when the terminal is handed
+ * A sync and every open abort the version checks first (`abortVersions`, no wait), so no version check runs next to the programs they start. `stop` aborts every runner and waits, bounded, for them to end: no `--version` child started by Jarbas may be alive when the terminal is handed
  * over. A version that was still being checked then shows `unknown` (see `failVersions`), so no cell stays on `checking` for good.
  */
 export function useInventoryProbe(versionProbe: VersionProbe, reads: AreaReads, startVersions: boolean) {

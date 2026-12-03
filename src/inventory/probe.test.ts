@@ -6,9 +6,9 @@ import { READ_TIMEOUT_MS, createAreaRead, createVersionProbe } from "./probe.js"
 import type { AreaDeps, VersionUpdate, VersionDeps } from "./probe.js";
 
 const PATHS: Record<Provider, string> = {
-  "claude-code": "/opt/mirante-test/bin/claude",
-  codex: "/opt/mirante-test/bin/codex",
-  opencode: "/opt/mirante-test/bin/opencode",
+  "claude-code": "/opt/jarbas-test/bin/claude",
+  codex: "/opt/jarbas-test/bin/codex",
+  opencode: "/opt/jarbas-test/bin/opencode",
 };
 const FOUND = (provider: Provider): CliDetection => ({ cli: "found", path: PATHS[provider] });
 const NOT_FOUND: CliDetection = { cli: "not-found" };
@@ -104,7 +104,7 @@ describe("createVersionProbe", () => {
 
   it.each([
     ["no CLI checked", async () => new Set<Provider>()],
-    ["a config that cannot be read", async (): Promise<ReadonlySet<Provider>> => { throw new Error("Cannot read config /Users/someone/.mirante/config.json"); }],
+    ["a config that cannot be read", async (): Promise<ReadonlySet<Provider>> => { throw new Error("Cannot read config /Users/someone/.jarbas/config.json"); }],
   ])("starts no program for %s", async (_name, allowed) => {
     const { run, updates, checkVersion } = setup({ allowed });
     await run();
@@ -195,7 +195,7 @@ describe("createVersionProbe", () => {
   it("puts the program path into no update", async () => {
     const { run, updates } = setup();
     await run();
-    expect(JSON.stringify(updates)).not.toContain("/opt/mirante-test");
+    expect(JSON.stringify(updates)).not.toContain("/opt/jarbas-test");
   });
 });
 
@@ -229,7 +229,7 @@ describe("createAreaRead (the MCP servers and the Skills areas share it)", () =>
 
   it.each([
     ["no CLI is allowed (the feature or every CLI is unchecked)", async (): Promise<ReadonlySet<Provider>> => new Set<Provider>()],
-    ["a config that cannot be read", async (): Promise<ReadonlySet<Provider>> => { throw new Error("Cannot read config /Users/someone/.mirante/config.json"); }],
+    ["a config that cannot be read", async (): Promise<ReadonlySet<Provider>> => { throw new Error("Cannot read config /Users/someone/.jarbas/config.json"); }],
     ["a config read that never answers", () => NEVER<ReadonlySet<Provider>>()],
   ])("reads nothing, and says `not-checked`, for %s", async (_name, allowed) => {
     const { run, readSpy } = areaSetup({ allowed, readTimeoutMs: 20 });

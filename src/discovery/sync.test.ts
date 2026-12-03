@@ -34,7 +34,7 @@ describe("syncCatalog", () => {
   let catalog: SessionCatalog;
 
   beforeEach(async () => {
-    temporary = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "mirante-sync-test-")));
+    temporary = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-sync-test-")));
     file = path.join(temporary, "data", "catalog.json");
     counter = 0;
     now = NOW;
@@ -101,7 +101,7 @@ describe("syncCatalog", () => {
     });
 
     it("always excludes temporary directories, including the real one the tests run in", async () => {
-      const real = await fs.mkdtemp(path.join(os.tmpdir(), "mirante-sync-project-"));
+      const real = await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-sync-project-"));
       try {
         const outcome = await syncCatalog(catalog, [lister([
           session("real-tmp", { projectPath: real }), session("tmp", { projectPath: "/tmp/x" }), session("ptmp", { projectPath: "/private/tmp/x" }),
@@ -275,7 +275,7 @@ describe("syncCatalog", () => {
   });
 
   describe("incomplete listings", () => {
-    const WARNING = { provider: "codex", kind: "incomplete", message: "codex returned more sessions than Mirante reads; missing sessions were not checked" };
+    const WARNING = { provider: "codex", kind: "incomplete", message: "codex returned more sessions than Jarbas reads; missing sessions were not checked" };
     const codex = (id: string, overrides: Partial<DiscoveredSession> = {}): DiscoveredSession => session(id, { provider: "codex", ...overrides });
 
     it("adds and refreshes entries, marks nothing missing, and warns with fixed text", async () => {
@@ -319,7 +319,7 @@ describe("syncCatalog", () => {
       const hook = new EventEmitter();
       const codex = createCodexLister({
         spawnProcess: fakeSpawn(child).spawnProcess, processHook: hook,
-        cli: { env: { PATH: "/opt/mirante-test/bin" }, isExecutable: async (file) => file === "/opt/mirante-test/bin/codex" },
+        cli: { env: { PATH: "/opt/jarbas-test/bin" }, isExecutable: async (file) => file === "/opt/jarbas-test/bin/codex" },
       });
       const pending = sync([codex], { timeoutMs: undefined });
       await vi.advanceTimersByTimeAsync(DEADLINE_MS + GRACE_MS);

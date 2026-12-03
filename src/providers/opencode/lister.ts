@@ -204,7 +204,7 @@ function toResult(listing: Listing): ListResult {
  * Lists OpenCode sessions with `opencode api session.list --standalone`. The version is checked first,
  * because version 1 reads `api` as a project folder, and the listing arguments are never sent to a
  * program that failed the check. `--standalone` makes OpenCode use a private, password-protected server on
- * a loopback port that lives only for the one command. Mirante talks no HTTP and reads no conversation
+ * a loopback port that lives only for the one command. Jarbas talks no HTTP and reads no conversation
  * files. The program is the exact absolute path that detection found, looked up again at the start of
  * every listing. Only metadata fields are read, and stdout, stderr, and error bodies are never stored or printed.
  */

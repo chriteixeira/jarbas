@@ -177,9 +177,9 @@ describe("fixed status texts", () => {
       }
     });
 
-    it("never carries a path other than the fixed names of the files Mirante reads or writes, and never a user name", () => {
+    it("never carries a path other than the fixed names of the files Jarbas reads or writes, and never a user name", () => {
       const allowed = new Set([
-        "~/.codex", "~/.claude.json", "~/.codex/config.toml", "~/.mirante/catalog.json", "~/.mirante/config.json",
+        "~/.codex", "~/.claude.json", "~/.codex/config.toml", "~/.jarbas/catalog.json", "~/.jarbas/config.json",
         "~/.claude/skills", "~/.claude/skills/synced", "~/.agents/skills", "~/.codex/skills", "~/.codex/skills/.system",
       ]);
       for (const { name, texts } of items) {

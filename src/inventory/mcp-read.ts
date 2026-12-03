@@ -12,7 +12,7 @@ export const CLAUDE_MAX_BYTES = 32 * 1024 * 1024;
 /** The most bytes of Codex's `config.toml` that are read. A larger file is `unreadable`. */
 export const CODEX_MAX_BYTES = 1024 * 1024;
 
-/** The providers whose MCP config file Mirante can read, in the order of the block. */
+/** The providers whose MCP config file Jarbas can read, in the order of the block. */
 export const MCP_PROVIDERS: readonly McpProvider[] = ["claude-code", "codex"];
 
 /** What one config file came to: its servers (maybe none), no file, a file that could not be used, or `off`: not opened, because its CLI is not checked in the setup. Never an error text. */

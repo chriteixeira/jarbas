@@ -20,7 +20,7 @@ describe("App on its first start (no saved setup)", () => {
   it("starts on the Setup screen with the defaults for what was found: found and stable CLIs and Sync sessions checked, the rest unchecked", () => {
     const view = firstStart();
     expect(view.lines()[0]).toBe("         /\\"); // The art header of the first start.
-    expect(view.frame()).toContain("Welcome to Mirante.");
+    expect(view.frame()).toContain("Welcome to Jarbas.");
     expect(option(view, "Claude Code")).toBe(" > [x] Claude Code");
     expect(option(view, "Codex")).toBe("   [ ] Codex  (not found)");
     expect(option(view, "OpenCode")).toBe("   [ ] OpenCode  experimental");
@@ -68,7 +68,7 @@ describe("App on its first start (no saved setup)", () => {
 
   it("stays on the screen with a fixed failure text, starts nothing, and saves on a second try, when the save fails", async () => {
     let fail = true;
-    const view = firstStart({ saveSetup: vi.fn(async () => { if (fail) throw new Error("Config is locked: /Users/someone/.mirante/config.json"); }) });
+    const view = firstStart({ saveSetup: vi.fn(async () => { if (fail) throw new Error("Config is locked: /Users/someone/.jarbas/config.json"); }) });
     await setupLive(view);
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(view.lines().at(-3)).toBe(" The setup could not be saved: the config file could not be used."); });

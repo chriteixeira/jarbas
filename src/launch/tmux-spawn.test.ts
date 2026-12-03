@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
 
-const TMUX = "/opt/mirante-test/bin/tmux";
-const ARGV = [TMUX, "new-window", "-n", "mirante", "-c", "/work/app", "--", "/opt/mirante-test/bin/claude", "--resume", "abc"];
+const TMUX = "/opt/jarbas-test/bin/tmux";
+const ARGV = [TMUX, "new-window", "-n", "jarbas", "-c", "/work/app", "--", "/opt/jarbas-test/bin/claude", "--resume", "abc"];
 
 class FakeChild extends EventEmitter {
   kill = vi.fn(() => true);

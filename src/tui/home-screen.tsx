@@ -1,5 +1,5 @@
 import { Box, Text, useInput } from "ink";
-import { MIRANTE_VERSION } from "../version.js";
+import { JARBAS_VERSION } from "../version.js";
 import type { InventoryRow } from "../inventory/rows.js";
 import { AREAS, areaForDigit } from "./areas.js";
 import type { Area, AreaId } from "./areas.js";
@@ -32,7 +32,7 @@ export interface HomeScreenProps {
   width: number;
   /** Time zone of the Last used column and of the sync time. Defaults to the system zone; tests pass one. */
   timeZone?: string;
-  /** Mirante's version. Defaults to `MIRANTE_VERSION`. */
+  /** Jarbas's version. Defaults to `JARBAS_VERSION`. */
   version?: string;
   /** False while the shell is busy (a sync runs): the screen then ignores keys. */
   active: boolean;
@@ -56,11 +56,11 @@ function detailOf(area: Area, sessionCount: number): string {
 }
 
 /**
- * The Home screen, where Mirante starts: the art and the title, what is installed (the CLI table), the sync line, and the areas to
+ * The Home screen, where Jarbas starts: the art and the title, what is installed (the CLI table), the sync line, and the areas to
  * open. It owns its selection and its keys, and stays mounted (hidden) while an area is open, so the selection is kept. Every line is
  * one line of the width, cut and never wrapped. The art is the first thing dropped when the screen is small (see `homeLayout`).
  */
-export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, version = MIRANTE_VERSION, active, hidden = false, blocked, onOpenArea, onReload, onQuit }: HomeScreenProps) {
+export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, version = JARBAS_VERSION, active, hidden = false, blocked, onOpenArea, onReload, onQuit }: HomeScreenProps) {
   const [selected, getSelected, setSelected] = useLatest(0);
   const focused = AREAS[selected];
   // `?` opens the details of the focused area in place of Home.

@@ -14,11 +14,11 @@ const OSASCRIPT_TIMEOUT_MS = 10_000;
  * it, which makes an accidental real Apple Event in a test fail loudly. `argv[0]` must be an absolute
  * path. It runs with an argument array, no shell, and every stream ignored, so nothing osascript prints
  * (AppleScript error text included) is read or kept. It is asynchronous because the terminal stays with
- * Mirante: iTerm2 starts the new session, not Mirante. It resolves "ok" for exit code 0, "timeout" when
+ * Jarbas: iTerm2 starts the new session, not Jarbas. It resolves "ok" for exit code 0, "timeout" when
  * it had to be killed after `OSASCRIPT_TIMEOUT_MS`, and "failed" for any other end (a non-zero code, a
  * signal, a start error). The supervision is `runDetached`: while the child lives `guardChild` kills it on
  * exit, SIGHUP, and SIGTERM, so a call still waiting on a permission prompt does not open a tab after
- * Mirante is gone (only SIGKILL of Mirante can leave it running), and the timeout goes straight to SIGKILL.
+ * Jarbas is gone (only SIGKILL of Jarbas can leave it running), and the timeout goes straight to SIGKILL.
  * It never rejects. It throws only for a non-absolute program.
  */
 export function spawnOsascript(argv: string[]): Promise<OsascriptOutcome> {

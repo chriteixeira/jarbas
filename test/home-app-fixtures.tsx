@@ -11,7 +11,7 @@ import { App } from "../src/tui/app.js";
 import type { TuiData, TuiProps } from "../src/tui/app.js";
 import { SAVED_SETUP, enterArea, entry, pressUntil } from "./tui-fixtures.js";
 
-export const FOLDER = "/home/me/project/mirante";
+export const FOLDER = "/home/me/project/jarbas";
 
 /** A probe that does nothing by itself: the test calls `emit` for the run it wants, as the real checks would. */
 function fakeProbe() {

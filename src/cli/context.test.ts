@@ -8,7 +8,7 @@ import { createContext } from "./context.js";
 describe("createContext default listers", () => {
   let directory: string;
 
-  beforeEach(async () => { directory = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "mirante-context-test-"))); });
+  beforeEach(async () => { directory = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-context-test-"))); });
   afterEach(async () => { await fs.rm(directory, { recursive: true, force: true }); });
 
   it("look for their programs on the injected PATH, not on the real one", async () => {

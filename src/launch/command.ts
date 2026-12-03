@@ -9,7 +9,7 @@ export interface ResumeCommand {
   args: string[];
   cwd: string;
   /**
-   * The whole environment to start the program with, only when it must differ from Mirante's own. Only
+   * The whole environment to start the program with, only when it must differ from Jarbas's own. Only
    * `open-native` sets it, to its own environment with `PATH` replaced (see `NativeRequest.pathEnv`).
    * Left out, the child inherits the environment untouched.
    */
@@ -24,14 +24,14 @@ export const CLI_NAMES: Record<Provider, string> = { "claude-code": "claude", co
 
 /** Refusal texts. Fixed, and never carry a path or a session ID. */
 export const REFUSALS = {
-  missing: "Cannot open: this session is marked missing. Run `mirante sync` again.",
+  missing: "Cannot open: this session is marked missing. Run `jarbas sync` again.",
   invalidId: "Cannot open: the session ID is not valid.",
   notAbsolute: "Cannot open: the program path is not absolute.",
 } as const;
 
 /**
  * The arguments that resume a session, per provider. OpenCode gets `--standalone` so that its screen uses a
- * private server of its own instead of starting OpenCode's background service, which would outlive Mirante.
+ * private server of its own instead of starting OpenCode's background service, which would outlive Jarbas.
  */
 const RESUME_ARGS: Record<Provider, (id: string) => string[]> = {
   "claude-code": (id) => ["--resume", id],

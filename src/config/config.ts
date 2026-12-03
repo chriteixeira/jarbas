@@ -39,11 +39,11 @@ interface ConfigDeps {
   now?: () => Date;
   /** Directory that a relative config path resolves against (default: process.cwd()). */
   cwd?: string;
-  /** Set only when the file is the default one: the data directory Mirante owns, which a write tightens to 0700. */
+  /** Set only when the file is the default one: the data directory Jarbas owns, which a write tightens to 0700. */
   managedDirectory?: string;
 }
 
-/** Local settings: the setup (what Mirante may do) and the discovery filters. Reading never creates the file. */
+/** Local settings: the setup (what Jarbas may do) and the discovery filters. Reading never creates the file. */
 export class ConfigStore {
   readonly file: string;
   constructor(file: string, private readonly deps: ConfigDeps = {}) {

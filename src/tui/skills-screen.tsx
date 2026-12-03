@@ -29,7 +29,7 @@ export interface SkillsScreenProps {
   blocked?: () => boolean;
   /** Escape, when no popup is open: back to Home. */
   onClose: () => void;
-  /** `q`: quit Mirante. Ctrl+C is the shell's, in App. */
+  /** `q`: quit Jarbas. Ctrl+C is the shell's, in App. */
   onQuit: () => void;
 }
 

@@ -26,7 +26,7 @@ export const SOURCE_TEXTS: Record<SkillSource, ItemTexts> = {
     short: "A skill that comes bundled with Codex.",
     details: [
       "A skill that Codex bundles with itself, in ~/.codex/skills/.system. Codex",
-      "rewrites that folder, so Mirante only lists it. CODEX_HOME can move it.",
+      "rewrites that folder, so Jarbas only lists it. CODEX_HOME can move it.",
     ],
   },
 };
@@ -37,9 +37,9 @@ const CLI_NAMES: Record<Provider, string> = { "claude-code": "Claude Code", code
 /** The description bar's line of a row whose CLIs have it from different places. */
 export const MIXED_SHORT = "Different sources in each CLI. Press ? to see which.";
 
-/** The closing paragraph of every popup: what Mirante did and did not do. */
+/** The closing paragraph of every popup: what Jarbas did and did not do. */
 const CLOSING: readonly string[] = [
-  "Mirante lists the folder name only and checks that a SKILL.md is there. It",
+  "Jarbas lists the folder name only and checks that a SKILL.md is there. It",
   "never opens a skill file, so it shows no description, and it never changes a",
   "skill.",
 ];

@@ -13,9 +13,9 @@ export const TITLE_ART_ROW = 1;
 /** Lines of the title text: the title and the tagline. */
 export const TITLE_LINES = 2;
 
-/** The title: the name and Mirante's version. */
+/** The title: the name and Jarbas's version. */
 export function titleText(version: string): string {
-  return `Mirante ${version}`;
+  return `Jarbas ${version}`;
 }
 
 /** The text beside the art, whole: the title line and the tagline. */

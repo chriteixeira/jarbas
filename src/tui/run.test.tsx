@@ -11,7 +11,7 @@ const props: TuiProps = {
   tmux: { available: false, reason: "not inside tmux" }, openTmux: async () => "",
   iterm: { available: false, reason: "not in iTerm2" }, openIterm: async () => "", ...NO_PROBES,
 };
-const launch = { command: { command: "/opt/mirante-test/bin/claude", args: ["--resume", "abc"], cwd: "/work/app" }, program: "claude" };
+const launch = { command: { command: "/opt/jarbas-test/bin/claude", args: ["--resume", "abc"], cwd: "/work/app" }, program: "claude" };
 
 /** Makes Ink's `waitUntilExit()` settle with `value`, as it does for `exit(value)`. */
 function exitsWith(value: unknown): void {

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
 
 const OSASCRIPT = "/usr/bin/osascript";
-const ARGV = [OSASCRIPT, "-e", "on run argv", "-e", "end run", "tab", "/opt/mirante-test/node /opt/mirante-test/mirante.js open-native 7b7d"];
+const ARGV = [OSASCRIPT, "-e", "on run argv", "-e", "end run", "tab", "/opt/jarbas-test/node /opt/jarbas-test/jarbas.js open-native 7b7d"];
 
 class FakeChild extends EventEmitter {
   kill = vi.fn(() => true);
@@ -72,7 +72,7 @@ describe("spawnOsascript", () => {
     expect(await result).toBe("timeout");
   });
 
-  it("guards the child on the real process while it runs (an osascript waiting on a permission prompt must not outlive Mirante), and lets go when it ends", async () => {
+  it("guards the child on the real process while it runs (an osascript waiting on a permission prompt must not outlive Jarbas), and lets go when it ends", async () => {
     const child = start();
     const before = process.listeners("exit");
     const spawnOsascript = await realSpawnOsascript();

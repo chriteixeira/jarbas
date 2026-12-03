@@ -43,7 +43,7 @@ interface SyncUnsupported {
 /** A provider that listed successfully but whose result was not applied in full. */
 export interface SyncWarning {
   provider: Provider;
-  /** `empty`: the provider listed nothing while the catalog holds its entries. `incomplete`: it has more sessions than Mirante reads, or its listing stopped early. */
+  /** `empty`: the provider listed nothing while the catalog holds its entries. `incomplete`: it has more sessions than Jarbas reads, or its listing stopped early. */
   kind: "empty" | "incomplete";
   message: string;
 }
@@ -98,7 +98,7 @@ export function passesFilters(projectPath: string, rules: FilterRules): boolean 
   return rules.include.length === 0 || inside(rules.include);
 }
 
-/** Mirante's own timeout. Its message is fixed text, so it is safe to print. */
+/** Jarbas's own timeout. Its message is fixed text, so it is safe to print. */
 class TimeoutError extends Error {}
 
 async function withTimeout<T>(task: () => Promise<T>, milliseconds: number, message: string): Promise<T> {
@@ -219,7 +219,7 @@ function dedupe(sessions: DiscoveredSession[]): Map<string, DiscoveredSession> {
 }
 
 const EMPTY_LISTING = "reported no sessions; existing entries were left unchanged";
-const INCOMPLETE_LISTING = "returned more sessions than Mirante reads; missing sessions were not checked";
+const INCOMPLETE_LISTING = "returned more sessions than Jarbas reads; missing sessions were not checked";
 
 /**
  * Providers that listed nothing at all (no sessions, none skipped, no skipped IDs) while the

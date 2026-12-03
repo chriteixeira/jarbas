@@ -1,6 +1,6 @@
 import type { ItemTexts } from "./description.js";
 
-/** The ids of the areas Home opens. `settings` is also the screen Mirante starts on, the first time, before anything is saved. */
+/** The ids of the areas Home opens. `settings` is also the screen Jarbas starts on, the first time, before anything is saved. */
 export type AreaId = "sessions" | "mcp" | "skills" | "settings";
 
 /** The screen the app shows: Home, or the screen of one area. */
@@ -32,7 +32,7 @@ export const AREAS: readonly Area[] = [
         "the title, the folder, the branch, and the agent. a shows or hides archived",
         "sessions. r syncs again.",
         "",
-        "Opening a session only starts the CLI that owns it. Mirante keeps metadata",
+        "Opening a session only starts the CLI that owns it. Jarbas keeps metadata",
         "only and never copies a conversation.",
       ],
     },
@@ -45,7 +45,7 @@ export const AREAS: readonly Area[] = [
         "The user-level MCP servers of Claude Code and Codex, merged by name, with",
         "their type and the CLIs that have them.",
         "",
-        "Mirante reads ~/.claude.json and ~/.codex/config.toml each time this screen",
+        "Jarbas reads ~/.claude.json and ~/.codex/config.toml each time this screen",
         "opens, only for a CLI that is checked in Settings, and only when Read MCP",
         "servers is checked. It never shows or stores commands, URLs, or secrets, and",
         "never changes those files.",
@@ -61,7 +61,7 @@ export const AREAS: readonly Area[] = [
         "CLIs that have them and where each one comes from: your own skills folder,",
         "the skills that claude.ai syncs, or the ones Codex bundles.",
         "",
-        "Mirante lists skill folders each time this screen opens, only for a CLI",
+        "Jarbas lists skill folders each time this screen opens, only for a CLI",
         "that is checked in Settings, and only when Read skills is checked. It",
         "checks that a SKILL.md is there and never opens it, so it shows no",
         "description. It never changes a skill.",
@@ -73,9 +73,9 @@ export const AREAS: readonly Area[] = [
   {
     id: "settings", label: "Settings", number: 4,
     texts: {
-      short: "Choose which CLIs and features Mirante may use.",
+      short: "Choose which CLIs and features Jarbas may use.",
       details: [
-        "The CLIs Mirante may start and the features it may use. Nothing runs for a",
+        "The CLIs Jarbas may start and the features it may use. Nothing runs for a",
         "CLI or a feature that is not checked, except that opening a session always",
         "starts its CLI.",
         "",

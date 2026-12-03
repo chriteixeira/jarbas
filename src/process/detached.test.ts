@@ -106,7 +106,7 @@ describe("runDetached timeout", () => {
   });
 });
 
-describe("runDetached and Mirante quitting while the child runs", () => {
+describe("runDetached and Jarbas quitting while the child runs", () => {
   it("registers one synchronous exit handler while the child runs, and it sends SIGKILL", async () => {
     const before = process.listeners("exit");
     const { child, result } = run();
@@ -139,7 +139,7 @@ describe("runDetached and Mirante quitting while the child runs", () => {
     expect(added("SIGTERM", beforeTerm)).toHaveLength(0);
   });
 
-  it.each(["SIGHUP", "SIGTERM"] as const)("on %s kills the child, removes its handlers, and sends the same signal to Mirante", async (signal) => {
+  it.each(["SIGHUP", "SIGTERM"] as const)("on %s kills the child, removes its handlers, and sends the same signal to Jarbas", async (signal) => {
     const raised = vi.spyOn(process, "kill").mockImplementation(() => true);
     const beforeSignal = process.listeners(signal);
     const beforeExit = process.listeners("exit");

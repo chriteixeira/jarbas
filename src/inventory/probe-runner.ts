@@ -17,7 +17,7 @@ export interface ProbeRunner {
   abort(): void;
   /**
    * Aborts and waits, for at most `stopWaitMs`, until the runs have ended. Called before the terminal is handed over or
-   * Mirante exits with a command: no `--version` child started by Mirante may be alive then. It never rejects.
+   * Jarbas exits with a command: no `--version` child started by Jarbas may be alive then. It never rejects.
    */
   stop(): Promise<void>;
 }

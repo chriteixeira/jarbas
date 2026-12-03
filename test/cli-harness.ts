@@ -53,7 +53,7 @@ export class CliHarness {
   private counter = 0;
 
   async setup(): Promise<void> {
-    this.temporary = await fs.mkdtemp(path.join(os.tmpdir(), "mirante-cli-harness-"));
+    this.temporary = await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-cli-harness-"));
     this.project = await fs.realpath(this.temporary);
     this.home = path.join(this.project, "fake-home");
     this.counter = 0;
@@ -63,8 +63,8 @@ export class CliHarness {
     await fs.rm(this.temporary, { recursive: true, force: true });
   }
 
-  get catalogFile(): string { return path.join(this.home, ".mirante", "catalog.json"); }
-  get configFile(): string { return path.join(this.home, ".mirante", "config.json"); }
+  get catalogFile(): string { return path.join(this.home, ".jarbas", "catalog.json"); }
+  get configFile(): string { return path.join(this.home, ".jarbas", "config.json"); }
 
   program(deps: CliDeps = {}): Command {
     const command = new Command().exitOverride().configureOutput({ writeOut: () => undefined, writeErr: () => undefined });
@@ -86,7 +86,7 @@ export class CliHarness {
   }
 
   /**
-   * Saves a setup the way a script does: `mirante config cli <name> on` for each CLI and `mirante config feature <name> on` for each
+   * Saves a setup the way a script does: `jarbas config cli <name> on` for each CLI and `jarbas config feature <name> on` for each
    * feature (Sync sessions by default). The first command saves the setup with only what it names.
    */
   async enable(clis: Provider[], features: Feature[] = ["sync"]): Promise<void> {

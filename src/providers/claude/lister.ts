@@ -6,16 +6,16 @@ import type { CliLookup } from "../cli-detect.js";
 import { cleanText, cleanTitle, isoFromMilliseconds } from "../text.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../types.js";
 
-/** The part of the SDK's listing function that Mirante uses. */
+/** The part of the SDK's listing function that Jarbas uses. */
 type ListSessionsFn = (options?: { includeProgrammatic?: boolean }) => Promise<SDKSessionInfo[]>;
 
-/** The part of the SDK's single-session lookup that Mirante uses. Only whether it found something matters. */
+/** The part of the SDK's single-session lookup that Jarbas uses. Only whether it found something matters. */
 type GetSessionInfoFn = (sessionId: string, options?: { dir?: string }) => Promise<SDKSessionInfo | undefined>;
 
 /**
  * The SDK's `customTitle` is the user's /rename title, or else Claude's own generated title.
  * Its `summary` is not used: when neither exists the SDK fills `summary` with the last user
- * prompt, then an old summary entry, then the first prompt (checked in SDK 0.3.328). Mirante
+ * prompt, then an old summary entry, then the first prompt (checked in SDK 0.3.328). Jarbas
  * cannot tell those apart and must never store conversation content, so it stores no title then.
  * A title that echoes the first prompt is dropped as well.
  */

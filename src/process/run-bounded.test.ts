@@ -4,7 +4,7 @@ import type { Reply } from "../../test/fake-opencode.js";
 import { DRAIN_MS, GRACE_MS, MAX_OUTPUT_BYTES, ProcessError, runBounded } from "./run-bounded.js";
 import type { RunOptions } from "./run-bounded.js";
 
-const COMMAND = "/opt/mirante-test/bin/program";
+const COMMAND = "/opt/jarbas-test/bin/program";
 const ARGS = ["api", "session.list", "--standalone"];
 
 /** Waits on the real event loop (only setTimeout is faked) until `done` holds. */

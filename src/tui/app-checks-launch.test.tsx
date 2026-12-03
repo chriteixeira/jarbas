@@ -35,7 +35,7 @@ describe("App version checks that outlive Home, leaving with a command", () => {
 
   /** The real app (`renderUntilExit`), whose `prepare` hands back a command, taken from Home to the list over three hanging checks. */
   async function leavingWithChecksRunning(real: ReturnType<typeof realProbe>) {
-    const command: ResumeCommand = { command: "/opt/mirante-test/bin/claude", args: ["--resume", "abc"], cwd: FOLDER };
+    const command: ResumeCommand = { command: "/opt/jarbas-test/bin/claude", args: ["--resume", "abc"], cwd: FOLDER };
     const prepare = vi.fn<PrepareOpen>(async () => ({ command, program: "claude" }));
     const items = TWO();
     let ended = false;
@@ -62,7 +62,7 @@ describe("App version checks that outlive Home, leaving with a command", () => {
     await press(view.stdin, KITTY.ctrlEnter); // Once: it is not a key to repeat.
     expect(await view.waitUntilExit()).toEqual({ launch: { command, program: "claude" } });
     expect(prepare).toHaveBeenCalledOnce();
-    // At the moment Mirante exits with its command, every check has been stopped for good, SIGKILL included: an exit that only
+    // At the moment Jarbas exits with its command, every check has been stopped for good, SIGKILL included: an exit that only
     // signalled them (SIGTERM, which they ignore) would leave them alive for the terminal's new owner.
     expect(real.state()).toEqual(FULL_STOP);
   });
@@ -78,7 +78,7 @@ describe("App version checks that outlive Home, leaving with a command", () => {
     expect(inkExits.calls).toEqual([{ launch: { command, program: "claude" } }]);
   });
 
-  it("does not leave with a command when Mirante is quit during the wait for the checks to stop", async () => {
+  it("does not leave with a command when Jarbas is quit during the wait for the checks to stop", async () => {
     const real = realProbe(HANG, SLOW_GRACE_MS);
     const { view, prepare, checksEnded } = await leavingWithChecksRunning(real);
     await press(view.stdin, KITTY.ctrlEnter);
@@ -91,8 +91,8 @@ describe("App version checks that outlive Home, leaving with a command", () => {
     expect(inkExits.calls).toEqual([undefined]);
   });
 
-  it("does not leave with a command when Mirante is quit while the check of Ctrl+Enter is still running", async () => {
-    const command: ResumeCommand = { command: "/opt/mirante-test/bin/claude", args: ["--resume", "abc"], cwd: FOLDER };
+  it("does not leave with a command when Jarbas is quit while the check of Ctrl+Enter is still running", async () => {
+    const command: ResumeCommand = { command: "/opt/jarbas-test/bin/claude", args: ["--resume", "abc"], cwd: FOLDER };
     let finish: (prepared: Awaited<ReturnType<PrepareOpen>>) => void = () => undefined;
     const prepare = vi.fn<PrepareOpen>(() => new Promise((resolve) => { finish = resolve; }));
     const view = drawApp({ prepare, entries: TWO() });

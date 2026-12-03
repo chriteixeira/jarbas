@@ -19,8 +19,8 @@ describe("Panel", () => {
   it("draws the detail after the title, and cuts it first when the line is narrow", () => {
     const wide = render(<Panel title="Sessions" detail="~/work" right="2/9" width={30} rows={1} framed><Text>one</Text></Panel>);
     expect(wide.lastFrame()?.split("\n")[0]).toBe("╭─ Sessions · ~/work ── 2/9 ─╮");
-    const narrow = render(<Panel title="Sessions" detail="~/project/mirante" right="2/9" width={30} rows={1} framed><Text>one</Text></Panel>);
-    expect(narrow.lastFrame()?.split("\n")[0]).toBe("╭─ Sessions · …irante ─ 2/9 ─╮");
+    const narrow = render(<Panel title="Sessions" detail="~/project/jarbas" right="2/9" width={30} rows={1} framed><Text>one</Text></Panel>);
+    expect(narrow.lastFrame()?.split("\n")[0]).toBe("╭─ Sessions · …jarbas ─ 2/9 ─╮");
   });
 
   it("keeps its height whatever the content", () => {

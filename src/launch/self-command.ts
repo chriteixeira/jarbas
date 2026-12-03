@@ -1,10 +1,10 @@
 import path from "node:path";
 
-/** How the running Mirante was started: the values `process` holds. Passed in, never read from `process` here. */
+/** How the running Jarbas was started: the values `process` holds. Passed in, never read from `process` here. */
 export interface SelfInvocation {
   /** `process.execPath`: the node binary. */
   execPath: string;
-  /** `process.argv[1]`: the entry script (`dist/bin/mirante.js` when built, `bin/mirante.ts` under tsx). */
+  /** `process.argv[1]`: the entry script (`dist/bin/jarbas.js` when built, `bin/jarbas.ts` under tsx). */
   entry: string | undefined;
   /** `process.execArgv`: under tsx it holds `--import <url of tsx/dist/loader.mjs>`. */
   execArgv: readonly string[];
@@ -23,7 +23,7 @@ export const COMMAND_TEXT = /^[A-Za-z0-9/._-]+( [A-Za-z0-9/._-]+)*$/;
 export const OPEN_NATIVE_COMMAND = "open-native";
 
 /** The dev entry, relative to the repository root. */
-const DEV_ENTRY = path.join("bin", "mirante.ts");
+const DEV_ENTRY = path.join("bin", "jarbas.ts");
 /** tsx's loader, relative to the repository root (through the `node_modules/tsx` link, whose target holds `@`). */
 const TSX_LOADER_FILE = path.join("node_modules", "tsx", "dist", "loader.mjs");
 const TSX_LOADER = /\/tsx\/dist\/loader\.mjs$/;
@@ -33,13 +33,13 @@ function underTsx(execArgv: readonly string[]): boolean {
 }
 
 /**
- * The words that start this Mirante again, before the subcommand: `[node, entry]` when built
- * (`node dist/bin/mirante.js`, or a link to it), and `[node, --import, <repo>/node_modules/tsx/dist/loader.mjs,
- * <repo>/bin/mirante.ts]` in dev mode, where plain node cannot run the `.ts` entry. The loader runs in
- * the same process: tsx's own command line would keep a parent that SIGKILLs Mirante on Ctrl+C when it
+ * The words that start this Jarbas again, before the subcommand: `[node, entry]` when built
+ * (`node dist/bin/jarbas.js`, or a link to it), and `[node, --import, <repo>/node_modules/tsx/dist/loader.mjs,
+ * <repo>/bin/jarbas.ts]` in dev mode, where plain node cannot run the `.ts` entry. The loader runs in
+ * the same process: tsx's own command line would keep a parent that SIGKILLs Jarbas on Ctrl+C when it
  * does not answer within 30 ms, which it cannot while `spawnSync` blocks, so the session would end. The
  * loader is taken through the repository's `node_modules/tsx` link, found from the entry's folder.
- * Undefined for any other shape (a `.ts` entry not under tsx, or not at `bin/mirante.ts`, a relative path).
+ * Undefined for any other shape (a `.ts` entry not under tsx, or not at `bin/jarbas.ts`, a relative path).
  * Pure: the caller checks that the files exist.
  */
 export function selfWords(self: SelfInvocation): string[] | undefined {

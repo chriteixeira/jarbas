@@ -2,25 +2,25 @@ import fs from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BinHarness } from "../../test/bin-harness.js";
 
-/** Runs the real entry point as a subprocess (bare mirante and the tui options). */
-describe("bin/mirante entry point, bare mirante and the tui options", () => {
+/** Runs the real entry point as a subprocess (bare jarbas and the tui options). */
+describe("bin/jarbas entry point, bare jarbas and the tui options", () => {
   const bin = new BinHarness();
   beforeEach(() => bin.setup());
   afterEach(() => bin.teardown());
 
-  it("prints help and exits 0 for bare mirante (with only global options) when not on a terminal", async () => {
+  it("prints help and exits 0 for bare jarbas (with only global options) when not on a terminal", async () => {
     const result = await bin.run([]);
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain("Usage: mirante");
+    expect(result.stdout).toContain("Usage: jarbas");
     expect(result.stdout).toContain("tui");
     expect(await fs.readdir(bin.home)).toEqual([]);
   }, 30_000);
 
-  it("prints help for bare mirante with only the tui options when not on a terminal", async () => {
+  it("prints help for bare jarbas with only the tui options when not on a terminal", async () => {
     for (const args of [["--global"], ["--path", "."]]) {
       const result = await bin.run(args);
       expect(result.code).toBe(0);
-      expect(result.stdout).toContain("Usage: mirante");
+      expect(result.stdout).toContain("Usage: jarbas");
       expect(await fs.readdir(bin.home)).toEqual([]);
     }
   }, 30_000);
@@ -39,10 +39,10 @@ describe("bin/mirante entry point, bare mirante and the tui options", () => {
     expect(await fs.readdir(bin.home)).toEqual([]);
   }, 30_000);
 
-  it("refuses mirante tui when not on a terminal, before syncing or starting anything", async () => {
+  it("refuses jarbas tui when not on a terminal, before syncing or starting anything", async () => {
     const result = await bin.run(["tui"]);
     expect(result.code).toBe(1);
-    expect(result.stderr).toBe("ERROR: mirante tui needs an interactive terminal\n");
+    expect(result.stderr).toBe("ERROR: jarbas tui needs an interactive terminal\n");
     expect(result.stdout).toBe("");
     expect(await fs.readdir(bin.home)).toEqual([]);
     expect(await bin.decoyStarted()).toBe(false);

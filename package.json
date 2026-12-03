@@ -1,5 +1,5 @@
 {
-  "name": "mirante",
+  "name": "jarbas",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,11 +10,11 @@
     "node": ">=22.13"
   },
   "bin": {
-    "mirante": "./dist/bin/mirante.js"
+    "jarbas": "./dist/bin/jarbas.js"
   },
   "scripts": {
-    "mirante": "tsx bin/mirante.ts",
-    "mirante:fresh": "d=$(mktemp -d) && echo \"Clean state in $d\" && tsx bin/mirante.ts --config \"$d/config.json\" --catalog \"$d/catalog.json\"",
+    "jarbas": "tsx bin/jarbas.ts",
+    "jarbas:fresh": "d=$(mktemp -d) && echo \"Clean state in $d\" && tsx bin/jarbas.ts --config \"$d/config.json\" --catalog \"$d/catalog.json\"",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

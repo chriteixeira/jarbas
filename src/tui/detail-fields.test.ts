@@ -27,16 +27,16 @@ describe("homeRelative", () => {
 
 describe("folderText", () => {
   it("shows the whole folder when it fits, with no branch", () => {
-    expect(folderText("~/project/mirante", 40)).toBe("~/project/mirante");
+    expect(folderText("~/project/jarbas", 40)).toBe("~/project/jarbas");
   });
 
   it("cuts the folder from its start, keeping the last folder names", () => {
-    expect(folderText("~/project/chriteixeira/mirante", 20)).toBe("…hriteixeira/mirante");
+    expect(folderText("~/project/chriteixeira/jarbas", 20)).toBe("…chriteixeira/jarbas");
   });
 
   it("never goes over the width", () => {
     for (let width = 0; width <= 60; width += 1) {
-      for (const folder of ["~/project/chriteixeira/mirante", "/work/日本語/プロジェクト", "~"]) {
+      for (const folder of ["~/project/chriteixeira/jarbas", "/work/日本語/プロジェクト", "~"]) {
         expect(cellWidth(folderText(folder, width))).toBeLessThanOrEqual(width);
       }
     }
@@ -46,11 +46,11 @@ describe("folderText", () => {
 describe("detailFields", () => {
   it("shows every field of a Claude Code session", () => {
     const fields = detailFields(entry({
-      title: "TUI layout", projectPath: "/home/me/project/mirante",
+      title: "TUI layout", projectPath: "/home/me/project/jarbas",
       native: { createdAt: "2026-11-20T10:12:00.000Z", updatedAt: "2026-11-23T18:45:00.000Z", gitBranch: "main", sizeBytes: 1468006 },
     }), "/home/me", "UTC");
     expect(fields).toEqual({
-      title: "TUI layout", folder: "~/project/mirante", branch: "main", created: "20/11/26 10:12", updated: "23/11/26 18:45", size: "1.4 MB", agent: "Claude", provider: "claude-code",
+      title: "TUI layout", folder: "~/project/jarbas", branch: "main", created: "20/11/26 10:12", updated: "23/11/26 18:45", size: "1.4 MB", agent: "Claude", provider: "claude-code",
     });
   });
 
@@ -86,13 +86,13 @@ describe("detailFields", () => {
 
 describe("detailLines", () => {
   const fields: DetailFields = {
-    title: "TUI layout", folder: "~/project/chriteixeira/mirante", branch: "main", created: "20/11/26 10:12", updated: "23/11/26 18:45", size: "1.4 MB", agent: "Claude", provider: "claude-code",
+    title: "TUI layout", folder: "~/project/chriteixeira/jarbas", branch: "main", created: "20/11/26 10:12", updated: "23/11/26 18:45", size: "1.4 MB", agent: "Claude", provider: "claude-code",
   };
 
   it("lays out four lines with labels and values, Branch last on the fourth for Claude Code", () => {
     expect(detailLines(fields, 80).map(join)).toEqual([
       "Title    TUI layout",
-      "Folder   ~/project/chriteixeira/mirante",
+      "Folder   ~/project/chriteixeira/jarbas",
       "Created  20/11/26 10:12   Updated 23/11/26 18:45",
       "Size     1.4 MB           Agent   Claude         Branch  main",
     ]);
@@ -154,7 +154,7 @@ describe("detailLines", () => {
   it("cuts the title and the folder to one line", () => {
     const lines = detailLines({ ...fields, title: "t".repeat(100) }, 30).map(join);
     expect(lines[0]).toBe(`Title    ${"t".repeat(20)}…`);
-    expect(lines[1]).toBe("Folder   …chriteixeira/mirante");
+    expect(lines[1]).toBe("Folder   …/chriteixeira/jarbas");
     expect(cellWidth(lines[0] ?? "")).toBe(30);
     expect(cellWidth(lines[1] ?? "")).toBe(30);
   });

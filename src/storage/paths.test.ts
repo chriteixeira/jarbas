@@ -20,7 +20,7 @@ describe("isInside", () => {
 
 describe("canonicalIfExists", () => {
   it("returns the real path of an existing directory and the input otherwise", async () => {
-    const temporary = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "mirante-paths-test-")));
+    const temporary = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-paths-test-")));
     try {
       await fs.mkdir(path.join(temporary, "real"));
       await fs.symlink(path.join(temporary, "real"), path.join(temporary, "alias"));

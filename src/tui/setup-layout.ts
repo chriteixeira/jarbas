@@ -30,7 +30,7 @@ interface SetupHeader {
   version: string;
 }
 
-/** Text lines of the welcome block: the title line, and three lines about what Mirante keeps. */
+/** Text lines of the welcome block: the title line, and three lines about what Jarbas keeps. */
 export const WELCOME_TEXT_LINES = 4;
 
 /**

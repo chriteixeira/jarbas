@@ -15,10 +15,10 @@ import type { TuiData, TuiProps } from "./app.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
 
-const CLAUDE = "/opt/mirante-test/bin/claude";
-const CODEX = "/opt/mirante-test/bin/codex";
-const OPENCODE = "/opt/mirante-test/bin/opencode";
-const TMUX = "/opt/mirante-test/bin/tmux";
+const CLAUDE = "/opt/jarbas-test/bin/claude";
+const CODEX = "/opt/jarbas-test/bin/codex";
+const OPENCODE = "/opt/jarbas-test/bin/opencode";
+const TMUX = "/opt/jarbas-test/bin/tmux";
 const INSIDE: TmuxAvailability = tmuxAvailability({ TMUX: "/private/tmp/tmux-test/default,1,0", TMUX_PANE: "%7" }, { cli: "found", path: TMUX });
 const OUTSIDE: TmuxAvailability = { available: false, reason: "not inside tmux" };
 
@@ -55,10 +55,10 @@ async function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
 }
 
 const alpha = (overrides: Partial<CatalogEntry> = {}): CatalogEntry => entry({ title: "Alpha", nativeSessionId: "alpha-id", projectPath: "/work/alpha", ...overrides });
-const WINDOW = [TMUX, "new-window", "-n", "mirante", "-c", "/work/alpha", "--", CLAUDE, "--resume", "alpha-id"];
+const WINDOW = [TMUX, "new-window", "-n", "jarbas", "-c", "/work/alpha", "--", CLAUDE, "--resume", "alpha-id"];
 const SPLIT = [TMUX, "split-window", "-h", "-t", "%7", "-c", "/work/alpha", "--", CLAUDE, "--resume", "alpha-id"];
 
-/** The menu is closed, the list is back with its Details box, and Mirante still takes keys. */
+/** The menu is closed, the list is back with its Details box, and Jarbas still takes keys. */
 function expectListBack(view: Awaited<ReturnType<typeof draw>>): void {
   expect(view.frame()).toContain("╭─ Details");
   expect(view.frame()).not.toContain("Open in");
@@ -69,7 +69,7 @@ describe("App tmux targets", () => {
   it.each<[string, string[], string[], string]>([
     ["New tmux window", ["j", "j", ENTER], WINDOW, "Opened in a new tmux window."],
     ["New tmux split", ["j", "j", "j", ENTER], SPLIT, "Opened in a new tmux split."],
-  ])("%s: gives tmux the exact array, closes the menu, keeps Mirante open on the list with a fixed status", async (_name, keys, argv, text) => {
+  ])("%s: gives tmux the exact array, closes the menu, keeps Jarbas open on the list with a fixed status", async (_name, keys, argv, text) => {
     const env = setup();
     const view = await draw([alpha()], env);
     await press(view.stdin, "o", ...keys);
@@ -108,7 +108,7 @@ describe("App tmux targets", () => {
       expect(env.tmuxCalls).not.toHaveBeenCalled();
       expect(env.nativeSpawn).not.toHaveBeenCalled();
       expectListBack(view);
-      expect(view.status()).not.toMatch(/-x|\/work\/alpha|alpha-id|mirante-test/);
+      expect(view.status()).not.toMatch(/-x|\/work\/alpha|alpha-id|jarbas-test/);
       view.unmount();
     }
   });
@@ -147,7 +147,7 @@ describe("App tmux targets", () => {
       await press(view.stdin, "o", digit);
       await vi.waitFor(() => { expect(view.frame()).toContain(`Cannot open in tmux: the new ${mode} could not be created.`); });
       expectListBack(view);
-      expect(view.status()).not.toMatch(/alpha-id|\/work\/alpha|mirante-test/);
+      expect(view.status()).not.toMatch(/alpha-id|\/work\/alpha|jarbas-test/);
       view.unmount();
     }
   });

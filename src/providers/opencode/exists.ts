@@ -10,7 +10,7 @@ import { requireVersionTwo } from "./version.js";
  * The processes of one check (the version check and the lookup) share one deadline, then a wait after
  * SIGTERM and one after SIGKILL. The whole check, detection of the program included, must end before
  * `EXISTS_TIMEOUT_MS` in `launch/open.ts` (2000 ms), after which the open goes on: no `opencode` started
- * by Mirante may still be alive when the terminal is handed to the real one.
+ * by Jarbas may still be alive when the terminal is handed to the real one.
  */
 export const EXISTS_DEADLINE_MS = 1200;
 export const EXISTS_GRACE_MS = 300;

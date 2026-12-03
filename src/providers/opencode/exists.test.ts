@@ -3,7 +3,7 @@ import { V1, V2, errnoError, isVersion, scriptedOpencode } from "../../../test/f
 import type { Reply } from "../../../test/fake-opencode.js";
 import { EXISTS_DEADLINE_MS, EXISTS_GRACE_MS, EXISTS_WORST_CASE_MS, checkOpencodeSession, checkOpencodeSessionWithin } from "./exists.js";
 
-const COMMAND = "/opt/mirante-test/bin/opencode";
+const COMMAND = "/opt/jarbas-test/bin/opencode";
 const ID = "ses_de637c6f4ffehpeMi4sI54ZC4O";
 const GET = ["api", "session.get", "--param", `sessionID=${ID}`, "--standalone"];
 

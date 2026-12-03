@@ -17,11 +17,11 @@ export interface OpenTarget {
   shortcut?: string;
 }
 
-/** The direct key of "Here, quit Mirante after". */
+/** The direct key of "Here, quit Jarbas after". */
 export const QUIT_SHORTCUT = "ctrl+enter";
 /** The direct key of a new tab: the first available target of `NEW_TAB_ORDER`. */
 export const NEW_TAB_SHORTCUT = "shift+enter";
-/** Which targets Shift+Enter tries, in order: a tmux window first (Mirante runs inside tmux), else an iTerm2 tab. */
+/** Which targets Shift+Enter tries, in order: a tmux window first (Jarbas runs inside tmux), else an iTerm2 tab. */
 const NEW_TAB_ORDER: readonly OpenTargetId[] = ["tmux-window", "iterm-tab"];
 
 function gated(id: OpenTargetId, label: string, availability: TmuxAvailability | ItermAvailability): OpenTarget {
@@ -44,8 +44,8 @@ export function newTabTarget(targets: readonly OpenTarget[]): OpenTarget | undef
  */
 export function openTargets(tmux: TmuxAvailability, iterm: ItermAvailability): OpenTarget[] {
   const targets: OpenTarget[] = [
-    { id: "here", label: "Here, return to Mirante after", available: true },
-    { id: "here-quit", label: "Here, quit Mirante after", available: true, shortcut: QUIT_SHORTCUT },
+    { id: "here", label: "Here, return to Jarbas after", available: true },
+    { id: "here-quit", label: "Here, quit Jarbas after", available: true, shortcut: QUIT_SHORTCUT },
     gated("tmux-window", "New tmux window", tmux),
     gated("tmux-split", "New tmux split", tmux),
     gated("iterm-tab", "New iTerm2 tab", iterm),

@@ -15,7 +15,7 @@ afterEach(() => { cleanup(); cleanupUntilExit(); });
 
 const MENU_HINTS = " enter open · 1-9 pick · esc close · ↑↓ jk move";
 
-/** The selected line of the "Open in" menu, such as `> 1 Here, return to Mirante after`, or "". */
+/** The selected line of the "Open in" menu, such as `> 1 Here, return to Jarbas after`, or "". */
 const menuSelected = (frame: string): string => /^│ (> [1-9] .*?)(?: {2,}(?:ctrl|shift)\+enter)? *│$/m.exec(frame)?.[1] ?? "";
 
 function drawMenu(props: Partial<TuiProps> = {}) {
@@ -30,8 +30,8 @@ describe("App Open in menu", () => {
     await vi.waitFor(() => {
       expect(view.frame()).toContain("╭─ Open in ");
       expect(view.frame()).not.toContain("Details");
-      expect(menuSelected(view.frame())).toBe("> 1 Here, return to Mirante after");
-      expect(view.frame()).toContain("  2 Here, quit Mirante after");
+      expect(menuSelected(view.frame())).toBe("> 1 Here, return to Jarbas after");
+      expect(view.frame()).toContain("  2 Here, quit Jarbas after");
       expect(view.frame()).toContain("  3 New tmux window (not inside tmux)");
       expect(view.frame()).toContain("  4 New tmux split (not inside tmux)");
       expect(view.frame()).toContain("  5 New iTerm2 tab (not in iTerm2)");
@@ -52,8 +52,8 @@ describe("App Open in menu", () => {
       const at = lines.findIndex((line) => line.startsWith("╭─ Open in"));
       expect(lines.slice(at, at + 8)).toEqual([
         `╭─ Open in ${"─".repeat(68)}╮`,
-        menuLine(true, "1 Here, return to Mirante after"),
-        menuLine(false, "2 Here, quit Mirante after", "ctrl+enter"),
+        menuLine(true, "1 Here, return to Jarbas after"),
+        menuLine(false, "2 Here, quit Jarbas after", "ctrl+enter"),
         menuLine(false, "3 New tmux window (not inside tmux)"),
         menuLine(false, "4 New tmux split (not inside tmux)"),
         menuLine(false, "5 New iTerm2 tab (not in iTerm2)"),
@@ -73,8 +73,8 @@ describe("App Open in menu", () => {
       const at = lines.findIndex((line) => line.startsWith("╭─ Open in"));
       expect(lines.slice(at, at + 8)).toEqual([
         `╭─ Open in ${"─".repeat(68)}╮`,
-        menuLine(true, "1 Here, return to Mirante after"),
-        menuLine(false, "2 Here, quit Mirante after", "ctrl+enter"),
+        menuLine(true, "1 Here, return to Jarbas after"),
+        menuLine(false, "2 Here, quit Jarbas after", "ctrl+enter"),
         menuLine(false, "3 New tmux window", "shift+enter"),
         menuLine(false, "4 New tmux split"),
         menuLine(false, "5 New iTerm2 tab (not in iTerm2)"),
@@ -114,7 +114,7 @@ describe("App Open in menu", () => {
   it.each([
     ["Escape", ESCAPE],
     ["q", "q"],
-  ])("closes on %s without opening anything or quitting Mirante", async (_name, key) => {
+  ])("closes on %s without opening anything or quitting Jarbas", async (_name, key) => {
     const real = opener();
     const open = vi.fn(real.open);
     const view = await drawMenu({ open, prepare: real.prepare });
@@ -145,12 +145,12 @@ describe("App Open in menu", () => {
     await vi.waitFor(() => { expect(view.stdin.listenerCount("readable")).toBe(0); });
   });
 
-  it("ignores o and q arriving in the same tick: the menu opens and Mirante is still running", async () => {
+  it("ignores o and q arriving in the same tick: the menu opens and Jarbas is still running", async () => {
     const view = await drawMenu();
     view.stdin.write("o");
     view.stdin.write("q");
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
-    // Escape closing the menu is the positive marker that Mirante is still taking keys (a quit by the `q` would have left nobody to close it).
+    // Escape closing the menu is the positive marker that Jarbas is still taking keys (a quit by the `q` would have left nobody to close it).
     await pressUntil(view.stdin, ESCAPE, () => { expect(view.frame()).not.toContain("Open in"); });
     expect(view.stdin.listenerCount("readable")).toBeGreaterThan(0);
   });
@@ -181,7 +181,7 @@ describe("App Open in menu", () => {
     expect(real.spawn).not.toHaveBeenCalled();
   });
 
-  it("confirms Here, return to Mirante after like Enter in the list: the same opener, the list back with its status", async () => {
+  it("confirms Here, return to Jarbas after like Enter in the list: the same opener, the list back with its status", async () => {
     const real = opener();
     const open = vi.fn(real.open);
     const view = await drawMenu({ open, prepare: real.prepare });
@@ -210,7 +210,7 @@ describe("App Open in menu", () => {
   });
 
   it.each<[string, string, "open" | "quit"]>([
-    ["1", "Here, return to Mirante after", "open"],
+    ["1", "Here, return to Jarbas after", "open"],
   ])("picks the item directly with the digit %s", async (digit, _label, expected) => {
     const open = vi.fn<OpenSession>(async () => "claude exited with code 0.");
     const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "no" }));
@@ -228,7 +228,7 @@ describe("App Open in menu", () => {
     const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "no" }));
     const view = await drawMenu({ open, prepare });
     await press(view.stdin, "o", "7", "0", "9");
-    await vi.waitFor(() => { expect(menuSelected(view.frame())).toBe("> 1 Here, return to Mirante after"); });
+    await vi.waitFor(() => { expect(menuSelected(view.frame())).toBe("> 1 Here, return to Jarbas after"); });
     expect(open).not.toHaveBeenCalled();
     expect(prepare).not.toHaveBeenCalled();
   });
@@ -241,7 +241,7 @@ describe("App Open in menu", () => {
       expect(lines).toHaveLength(8);
       expect(lines[0]).toContain("Alpha");
       expect(lines.slice(1)).toEqual([
-        "> 1 Here, return to Mirante after", `  2 Here, quit Mirante after${" ".repeat(80 - 28 - 10)}ctrl+enter`, "  3 New tmux window (not inside tmux)",
+        "> 1 Here, return to Jarbas after", `  2 Here, quit Jarbas after${" ".repeat(80 - 27 - 10)}ctrl+enter`, "  3 New tmux window (not inside tmux)",
         "  4 New tmux split (not inside tmux)", "  5 New iTerm2 tab (not in iTerm2)", "  6 New iTerm2 window (not in iTerm2)", MENU_HINTS,
       ]);
     });
@@ -262,7 +262,7 @@ async function drawExiting(props: Partial<TuiProps> = {}) {
   return { ...view, done, exited: () => exited, running: () => view.stdin.listenerCount("readable") > 0 };
 }
 
-describe("App Here, quit Mirante after", () => {
+describe("App Here, quit Jarbas after", () => {
   it("leaves Ink with the checked command, and starts nothing itself", async () => {
     const real = opener();
     const prepare = vi.fn(real.prepare);
@@ -305,7 +305,7 @@ describe("App Here, quit Mirante after", () => {
 
   it.each<[string, Partial<LauncherDeps>, Partial<CatalogEntry>, string]>([
     ["the session ID reads as an option", {}, { nativeSessionId: "-x" }, "Cannot open: the session ID is not valid."],
-  ])("refuses on the status line when %s, and Mirante stays open", async (_label, deps, fields, text) => {
+  ])("refuses on the status line when %s, and Jarbas stays open", async (_label, deps, fields, text) => {
     const real = opener(deps);
     const view = await drawExiting({ prepare: real.prepare, entries: [entry({ title: "Alpha", ...fields })] });
     await press(view.stdin, "o", "2");
@@ -327,7 +327,7 @@ describe("App Here, quit Mirante after", () => {
     const prepare = vi.fn(real.prepare);
     const view = await drawExiting({ prepare });
     await press(view.stdin, "o", "j");
-    await vi.waitFor(() => { expect(menuSelected(view.lastFrame())).toBe("> 2 Here, quit Mirante after"); });
+    await vi.waitFor(() => { expect(menuSelected(view.lastFrame())).toBe("> 2 Here, quit Jarbas after"); });
     view.stdin.write(ENTER);
     view.stdin.write(ENTER);
     await view.done;

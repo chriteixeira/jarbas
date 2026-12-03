@@ -101,11 +101,11 @@ describe("rowCells", () => {
   });
 
   it("measures the folder name alone, never a branch", () => {
-    const row = parts({ projectPath: "/work/mirante", native: { updatedAt: "2026-11-17T10:00:00.000Z", gitBranch: "feature/tui-folder" } });
-    expect(row.project).toBe("mirante");
-    expect(longestProject([row])).toBe(7);
-    expect(columnWidths(76, longestProject([row])).project).toBe(7);
-    expect(columnWidths(136, longestProject([row])).project).toBe(7);
+    const row = parts({ projectPath: "/work/jarbas", native: { updatedAt: "2026-11-17T10:00:00.000Z", gitBranch: "feature/tui-folder" } });
+    expect(row.project).toBe("jarbas");
+    expect(longestProject([row])).toBe(6);
+    expect(columnWidths(76, longestProject([row])).project).toBe(6);
+    expect(columnWidths(136, longestProject([row])).project).toBe(6);
   });
 
   it("splits a narrow line without letting either column go negative", () => {

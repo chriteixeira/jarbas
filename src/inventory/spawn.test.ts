@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("node:child_process", () => ({ spawn: vi.fn(() => ({ marker: "child" })) }));
 
-const PROGRAM = "/opt/mirante-test/bin/claude";
-const HOME = "/opt/mirante-test/home";
+const PROGRAM = "/opt/jarbas-test/bin/claude";
+const HOME = "/opt/jarbas-test/home";
 
 describe("spawnVersion", () => {
   beforeEach(() => { vi.mocked(spawn).mockClear(); vi.stubEnv("HOME", HOME); });
@@ -16,7 +16,7 @@ describe("spawnVersion", () => {
     expect(child).toEqual({ marker: "child" });
     expect(vi.mocked(spawn)).toHaveBeenCalledExactlyOnceWith(PROGRAM, ["--version"], { stdio: ["ignore", "pipe", "pipe"], cwd: HOME });
     expect(JSON.stringify(vi.mocked(spawn).mock.calls)).not.toContain("shell");
-    // Home directory, not the directory Mirante runs from, and the environment is left alone.
+    // Home directory, not the directory Jarbas runs from, and the environment is left alone.
     const options = vi.mocked(spawn).mock.calls[0]?.[2];
     expect(options?.cwd).not.toBe(process.cwd());
     expect(options).not.toHaveProperty("env");

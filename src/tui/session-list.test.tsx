@@ -44,7 +44,7 @@ describe("SessionList layout", () => {
   });
 
   it("says so when there are no sessions at all", () => {
-    expect(draw({ entries: [entry({ missing: true })] }).frame()).toContain("No sessions. Quit and run `mirante sync` to find them.");
+    expect(draw({ entries: [entry({ missing: true })] }).frame()).toContain("No sessions. Quit and run `jarbas sync` to find them.");
   });
 
   it("points to the archived toggle when every session is archived", () => {
@@ -58,7 +58,7 @@ function sketch(): CatalogEntry[] {
     entry({ title: "Fix login", projectPath: "/home/me/shop", native: { updatedAt: "2026-11-24T14:30:00.000Z", gitBranch: "main" } }),
     entry({ provider: "codex", title: "Docs cleanup", projectPath: "/home/me/site", native: { updatedAt: "2026-11-24T11:02:00.000Z" } }),
     entry({
-      title: "TUI layout", projectPath: "/home/me/project/chriteixeira/mirante",
+      title: "TUI layout", projectPath: "/home/me/project/chriteixeira/jarbas",
       native: { createdAt: "2026-11-20T10:12:00.000Z", updatedAt: "2026-11-23T18:45:00.000Z", gitBranch: "main", sizeBytes: 1468006 },
     }),
     entry({ provider: "codex", projectPath: "/work/api", native: { updatedAt: "2026-11-23T09:10:00.000Z" } }),
@@ -77,17 +77,17 @@ describe("SessionList boxes", () => {
     await vi.waitFor(() => {
       expect(view.lines()).toEqual([
         `╭─ Sessions · all ${"─".repeat(55)} 3/4 ─╮`,
-        boxed("  Date            Agent     Title                                    Folder", 80),
+        boxed("  Date            Agent     Title                                     Folder", 80),
         boxed("─".repeat(76), 80),
-        boxed("  24/11/26 14:30  Claude    Fix login                                shop", 80),
-        boxed("  24/11/26 11:02  Codex     Docs cleanup                             site", 80),
-        boxed("> 23/11/26 18:45  Claude    TUI layout                               mirante", 80),
-        boxed("  23/11/26 09:10  Codex     Untitled                                 api", 80),
+        boxed("  24/11/26 14:30  Claude    Fix login                                 shop", 80),
+        boxed("  24/11/26 11:02  Codex     Docs cleanup                              site", 80),
+        boxed("> 23/11/26 18:45  Claude    TUI layout                                jarbas", 80),
+        boxed("  23/11/26 09:10  Codex     Untitled                                  api", 80),
         ...blank,
         `╰${"─".repeat(78)}╯`,
         `╭─ Details ${"─".repeat(68)}╮`,
         boxed("Title    TUI layout", 80),
-        boxed("Folder   ~/project/chriteixeira/mirante", 80),
+        boxed("Folder   ~/project/chriteixeira/jarbas", 80),
         boxed("Created  20/11/26 10:12   Updated 23/11/26 18:45", 80),
         boxed("Size     1.4 MB           Agent   Claude         Branch  main", 80),
         `╰${"─".repeat(78)}╯`,

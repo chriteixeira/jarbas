@@ -9,10 +9,10 @@ import type { TmuxAvailability } from "../src/launch/tmux.js";
 import type { ItermAvailability } from "../src/launch/iterm.js";
 import type { CliDetection, SessionLister } from "../src/providers/types.js";
 
-export const CLAUDE = "/opt/mirante-test/bin/claude";
-const CODEX = "/opt/mirante-test/bin/codex";
-const OPENCODE = "/opt/mirante-test/bin/opencode";
-const TMUX = "/opt/mirante-test/bin/tmux";
+export const CLAUDE = "/opt/jarbas-test/bin/claude";
+const CODEX = "/opt/jarbas-test/bin/codex";
+const OPENCODE = "/opt/jarbas-test/bin/opencode";
+const TMUX = "/opt/jarbas-test/bin/tmux";
 export const OUTSIDE: TmuxAvailability = { available: false, reason: "not inside tmux" };
 export const NOT_ITERM: ItermAvailability = { available: false, reason: "not in iTerm2" };
 export const INSIDE: TmuxAvailability = tmuxAvailability({ TMUX: "/private/tmp/tmux-test/default,1,0", TMUX_PANE: "%7" }, { cli: "found", path: TMUX });

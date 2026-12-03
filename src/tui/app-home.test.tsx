@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { ARROW_DOWN, CTRL_C, ENTER, ESCAPE, KITTY, enterArea, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import { areaLine, drawApp, drawSessions, here, listLive, onHome, onMcp, selectedRow } from "../../test/home-app-fixtures.js";
-import { MIRANTE_VERSION } from "../version.js";
+import { JARBAS_VERSION } from "../version.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
 
@@ -13,7 +13,7 @@ describe("App on Home", () => {
   it("starts on Home, not on the session list: the title with the version, the CLI table, the sync line, the numbered areas, and the hints", () => {
     const view = drawApp({ entries: [here("A", { provider: "claude-code" }), here("B", { provider: "codex", archived: true }), here("C", { provider: "codex", missing: true })] });
     expect(view.lines()).toHaveLength(24);
-    expect(view.frame()).toContain(`Mirante ${MIRANTE_VERSION}`);
+    expect(view.frame()).toContain(`Jarbas ${JARBAS_VERSION}`);
     expect(view.lines().find((line) => line.includes("Claude"))).toMatch(/Claude\s+checking\s+1 /);
     expect(view.lines().find((line) => line.includes("Codex"))).toMatch(/Codex\s+checking\s+1 /); // Archived counts, missing does not.
     expect(areaLine(view, "Sessions")).toMatch(/^ > 1 Sessions\s+2 sessions$/);
@@ -64,7 +64,7 @@ describe("App on Home", () => {
     ["the sync that ran, with its time and no notices", { notices: [], sync: { kind: "finished", at: "2026-12-01T10:05:00.000Z" } as const }, "Sync: finished at 10:05"],
     ["the notices it returned, as a count", { notices: ["a", "b"], sync: { kind: "finished", at: "2026-12-01T10:05:00.000Z" } as const }, "Sync: finished at 10:05 (2 notices)"],
     ["manual mode", { notices: [], sync: { kind: "manual" } as const }, "Sync: manual (press r)"],
-    ["a sync that could not run, with its fixed text", { notices: ["Sync skipped: the catalog or config is locked. Run mirante sync to see why."], sync: { kind: "skipped" } as const }, "Sync skipped: the catalog or config is locked. Run mirante sync to see why."],
+    ["a sync that could not run, with its fixed text", { notices: ["Sync skipped: the catalog or config is locked. Run jarbas sync to see why."], sync: { kind: "skipped" } as const }, "Sync skipped: the catalog or config is locked. Run jarbas sync to see why."],
   ])("draws the sync line for %s", (_name, props, text) => {
     expect(drawApp(props).lines()).toContain(` ${text}`);
   });
@@ -78,7 +78,7 @@ describe("App on Home", () => {
     it.each([["Enter", ENTER], ["Enter in the kitty form", KITTY.enter], ["the digit 1", "1"]])("opens Sessions on %s, with the list as it always was", async (_name, key) => {
       const view = drawApp({ entries: TWO() });
       await pressUntil(view.stdin, key, () => { expect(onHome(view)).toBe(false); });
-      expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/mirante ─+ 1\/2 ─╮$/);
+      expect(view.lines()[0]).toMatch(/^╭─ Sessions · ~\/project\/jarbas ─+ 1\/2 ─╮$/);
       expect(selectedRow(view)).toContain("Alpha");
       expect(view.open).not.toHaveBeenCalled();
     });

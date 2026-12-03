@@ -46,12 +46,12 @@ describe("borderTop", () => {
   });
 
   describe("with a detail after the title", () => {
-    const folder = "~/project/chriteixeira/mirante";
+    const folder = "~/project/chriteixeira/jarbas";
     const right = "search: log  archived shown  3/102";
 
     it("puts the detail after the title, before the dashes", () => {
-      expect(line(58, "Sessions", "3/102", "~/project/mirante")).toBe("╭─ Sessions · ~/project/mirante ───────────────── 3/102 ─╮");
-      expect(line(60, "Sessions", "3/102", folder)).toBe("╭─ Sessions · ~/project/chriteixeira/mirante ────── 3/102 ─╮");
+      expect(line(58, "Sessions", "3/102", "~/project/jarbas")).toBe("╭─ Sessions · ~/project/jarbas ────────────────── 3/102 ─╮");
+      expect(line(60, "Sessions", "3/102", folder)).toBe("╭─ Sessions · ~/project/chriteixeira/jarbas ─────── 3/102 ─╮");
       expect(line(30, "Sessions", "3/102", "all")).toBe("╭─ Sessions · all ─── 3/102 ─╮");
     });
 
@@ -60,9 +60,9 @@ describe("borderTop", () => {
     });
 
     it("cuts the detail from its start before it touches the right-hand text", () => {
-      expect(line(80, "Sessions", right, folder)).toBe(`╭─ Sessions · …ject/chriteixeira/mirante ─ ${right} ─╮`);
-      expect(line(68, "Sessions", right, folder)).toBe(`╭─ Sessions · …xeira/mirante ─ ${right} ─╮`);
-      expect(line(60, "Sessions", right, folder)).toBe(`╭─ Sessions · …rante ─ ${right} ─╮`);
+      expect(line(80, "Sessions", right, folder)).toBe(`╭─ Sessions · …oject/chriteixeira/jarbas ─ ${right} ─╮`);
+      expect(line(68, "Sessions", right, folder)).toBe(`╭─ Sessions · …ixeira/jarbas ─ ${right} ─╮`);
+      expect(line(60, "Sessions", right, folder)).toBe(`╭─ Sessions · …arbas ─ ${right} ─╮`);
     });
 
     it("drops the detail when it would keep fewer than 4 cells, and then cuts the right-hand text as before", () => {
@@ -73,8 +73,8 @@ describe("borderTop", () => {
     });
 
     it("keeps the cut mark and at least 3 characters of the end of the detail", () => {
-      expect(line(29, "Sessions", "3/102", folder)).toBe("╭─ Sessions · …nte ─ 3/102 ─╮");
-      expect(line(30, "Sessions", "3/102", folder)).toBe("╭─ Sessions · …ante ─ 3/102 ─╮");
+      expect(line(29, "Sessions", "3/102", folder)).toBe("╭─ Sessions · …bas ─ 3/102 ─╮");
+      expect(line(30, "Sessions", "3/102", folder)).toBe("╭─ Sessions · …rbas ─ 3/102 ─╮");
     });
 
     it("leaves the line alone when the detail is empty", () => {

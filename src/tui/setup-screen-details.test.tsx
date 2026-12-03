@@ -18,7 +18,7 @@ describe("the details popup", () => {
     expect(opt(view, "Codex")).toBe(" > [x] Codex");
     expect(opt(view, "Read MCP servers")).toBe("   [ ] Read MCP servers");
     const text = lines.join("\n");
-    expect(text).toContain("│ Mirante starts the local codex program in its app-server mode with plugins");
+    expect(text).toContain("│ Jarbas starts the local codex program in its app-server mode with plugins");
     expect(text).toContain("may update its own housekeeping files in ~/.codex when it is started.");
     expect(text).not.toContain("Lists Codex sessions"); // The popup took the bar's place.
     expect(lines.at(-2)).toMatch(/^╰─+╯$/);

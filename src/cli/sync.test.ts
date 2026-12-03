@@ -9,7 +9,7 @@ import type { ListResult, SessionLister } from "../providers/types.js";
 
 const SENTINEL = "SENTINEL fix my secret login flow";
 
-describe("mirante sync", () => {
+describe("jarbas sync", () => {
   const harness = new CliHarness();
   beforeEach(async () => { await harness.setup(); });
   afterEach(async () => {
@@ -23,10 +23,10 @@ describe("mirante sync", () => {
   it("says one fixed line and fails when the setup was never saved, before listing or writing anything", async () => {
     const { lister, list } = fakeLister([discovered("s1")]);
     await expect(harness.run(["sync"], { listers: [lister] })).rejects.toThrow(NOT_SET_UP);
-    expect(NOT_SET_UP).toContain("mirante");
+    expect(NOT_SET_UP).toContain("jarbas");
     expect(list).not.toHaveBeenCalled();
     expect(harness.stdout + harness.stderr).toBe("");
-    expect(await harness.exists(path.join(harness.home, ".mirante"))).toBe(false);
+    expect(await harness.exists(path.join(harness.home, ".jarbas"))).toBe(false);
   });
 
   it("asks nothing, syncs the checked CLI, and prints counts only", async () => {
@@ -48,7 +48,7 @@ describe("mirante sync", () => {
     const { lister, list } = fakeLister([discovered("s1")]);
     await expect(harness.run(["sync"], { listers: [lister] })).rejects.toThrow(NOTHING_TO_SYNC);
     expect(list).not.toHaveBeenCalled();
-    expect(harness.stdout).toBe("claude-code: CLI found, off in the setup, skipped (turn on with: mirante config cli claude-code on)\n");
+    expect(harness.stdout).toBe("claude-code: CLI found, off in the setup, skipped (turn on with: jarbas config cli claude-code on)\n");
   });
 
   it("prints the JSON report first, every CLI `off`, and then fails, when there is nothing to sync", async () => {
@@ -93,14 +93,14 @@ describe("mirante sync", () => {
     harness.stderr = "";
     const output = await harness.run(["sync"], { listers: [fakeLister([]).lister] });
     expect(output).toBe("claude-code: CLI found, 0 sessions\nSynced: 0 added, 0 updated, 0 marked missing, 0 skipped, 0 filtered out.\n");
-    expect(harness.stderr).toBe("mirante: claude-code reported no sessions; existing entries were left unchanged\n");
+    expect(harness.stderr).toBe("jarbas: claude-code reported no sessions; existing entries were left unchanged\n");
     expect(await fs.readFile(harness.catalogFile, "utf8")).toBe(before);
   });
 
   it("rejects a config path with a terminal control character before anything is shown or written", async () => {
     await expect(harness.run(["--config", "bad\u001b[31m.json", "sync"], { listers: [fakeLister([]).lister] })).rejects.toThrow("control characters are not allowed");
     expect(harness.stderr).not.toContain("\u001b");
-    expect(await harness.exists(path.join(harness.home, ".mirante"))).toBe(false);
+    expect(await harness.exists(path.join(harness.home, ".jarbas"))).toBe(false);
   });
 
   it("fails when the catalog is locked and changes would be written", async () => {
@@ -117,15 +117,15 @@ describe("mirante sync", () => {
     await harness.run(["--catalog", "elsewhere/catalog.json", "--config", "cfg/config.json", "sync"], { listers: [lister] });
     expect(await harness.exists(path.join(harness.project, "elsewhere", "catalog.json"))).toBe(true);
     expect(await harness.exists(path.join(harness.project, "cfg", "config.json"))).toBe(true);
-    expect(await harness.exists(path.join(harness.home, ".mirante"))).toBe(false);
+    expect(await harness.exists(path.join(harness.home, ".jarbas"))).toBe(false);
     await harness.enable(["claude-code"]);
     await harness.run(["--catalog", "third/catalog.json", "sync"], { listers: [lister] });
     expect(await harness.exists(path.join(harness.project, "third", "catalog.json"))).toBe(true);
-    expect(await harness.exists(path.join(harness.home, ".mirante", "catalog.json"))).toBe(false);
+    expect(await harness.exists(path.join(harness.home, ".jarbas", "catalog.json"))).toBe(false);
   });
 });
 
-describe("mirante list with discovery", () => {
+describe("jarbas list with discovery", () => {
   const harness = new CliHarness();
   beforeEach(async () => { await harness.setup(); });
   afterEach(async () => {
@@ -142,13 +142,13 @@ describe("mirante list with discovery", () => {
     expect(await json([], { listers: [lister] })).toEqual([]);
     expect(list).not.toHaveBeenCalled();
     expect(harness.stderr.trim().split("\n")).toHaveLength(1);
-    expect(harness.stderr).toContain("Run `mirante` to set it up");
-    expect(await harness.exists(path.join(harness.home, ".mirante"))).toBe(false);
+    expect(harness.stderr).toContain("Run `jarbas` to set it up");
+    expect(await harness.exists(path.join(harness.home, ".jarbas"))).toBe(false);
   });
 
   it("keeps the list hint, which names --no-sync, unchanged", async () => {
     await json([], { listers: [] });
-    expect(harness.stderr).toBe("mirante: Mirante is not set up, so nothing was synced. Run `mirante` to set it up, or pass --no-sync to hide this hint.\n");
+    expect(harness.stderr).toBe("jarbas: Jarbas is not set up, so nothing was synced. Run `jarbas` to set it up, or pass --no-sync to hide this hint.\n");
   });
 
   it("stays quiet once the setup is saved even with nothing to sync, with --no-sync, and in manual mode", async () => {
@@ -189,7 +189,7 @@ describe("mirante list with discovery", () => {
     const broken = { provider: "claude-code" as const, detect: async () => ({ cli: "found" as const }), list: async (): Promise<ListResult> => { throw Object.assign(new Error(`${SENTINEL}\u001b[31m\nsecond line`), { code: "E_LISTING" }); } };
     const output = await harness.run(["list", "--json"], { listers: [broken] });
     expect(JSON.parse(output).map((entry: { nativeSessionId: string }) => entry.nativeSessionId)).toEqual(["s1"]);
-    expect(harness.stderr).toBe("mirante: sync skipped, claude-code listing failed (Error, code E_LISTING)\n");
+    expect(harness.stderr).toBe("jarbas: sync skipped, claude-code listing failed (Error, code E_LISTING)\n");
     expect(output + harness.stderr).not.toContain(SENTINEL);
   });
 
@@ -198,7 +198,7 @@ describe("mirante list with discovery", () => {
     await harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister] });
     const output = await harness.run(["list", "--json"], { listers: [fakeLister([]).lister] });
     expect(JSON.parse(output)).toEqual([expect.objectContaining({ nativeSessionId: "s1", missing: false })]);
-    expect(harness.stderr).toBe("mirante: sync warning, claude-code reported no sessions; existing entries were left unchanged\n");
+    expect(harness.stderr).toBe("jarbas: sync warning, claude-code reported no sessions; existing entries were left unchanged\n");
   });
 
   it("falls back to the cached list when the lister times out", async () => {
@@ -284,7 +284,7 @@ describe("mirante list with discovery", () => {
   });
 });
 
-describe("mirante sync with several providers", () => {
+describe("jarbas sync with several providers", () => {
   const harness = new CliHarness();
   beforeEach(async () => { await harness.setup(); });
   afterEach(async () => {
@@ -327,7 +327,7 @@ describe("mirante sync with several providers", () => {
     await harness.enable(["claude-code"]);
     const codex = fakeCodexLister([codexSession("c1")]);
     const output = await harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister, codex.lister] });
-    expect(output).toBe(`claude-code: CLI found, 1 session\ncodex: CLI found, off in the setup, skipped (turn on with: mirante config cli codex on)\n${COUNTS}`);
+    expect(output).toBe(`claude-code: CLI found, 1 session\ncodex: CLI found, off in the setup, skipped (turn on with: jarbas config cli codex on)\n${COUNTS}`);
     expect(codex.list).not.toHaveBeenCalled();
   });
 
@@ -410,9 +410,9 @@ describe("mirante sync with several providers", () => {
       await harness.enable(["claude-code", "codex", "opencode"]);
       const partial: SessionLister = { ...fakeCodexLister([]).lister, list: async () => ({ sessions: [codexSession("c1")], skipped: 0, complete: false }) };
       await harness.run(["sync", "--json"], { listers: [fakeLister([]).lister, partial] });
-      const warning = "codex returned more sessions than Mirante reads; missing sessions were not checked";
+      const warning = "codex returned more sessions than Jarbas reads; missing sessions were not checked";
       expect(parse().warnings).toEqual([warning]);
-      expect(harness.stderr).toBe(`mirante: ${warning}\n`);
+      expect(harness.stderr).toBe(`jarbas: ${warning}\n`);
     });
   });
 
@@ -447,7 +447,7 @@ describe("mirante sync with several providers", () => {
   });
 });
 
-describe("mirante list with several providers", () => {
+describe("jarbas list with several providers", () => {
   const harness = new CliHarness();
   beforeEach(async () => { await harness.setup(); });
   afterEach(async () => {
@@ -515,7 +515,7 @@ describe("mirante list with several providers", () => {
   it("shows the hint only while the setup was never saved", async () => {
     const listers = [fakeLister([]).lister];
     await harness.run(["list", "--json"], { listers });
-    expect(harness.stderr).toContain("Run `mirante` to set it up");
+    expect(harness.stderr).toContain("Run `jarbas` to set it up");
     harness.stderr = "";
     await harness.enable(["codex"]);
     await harness.run(["list", "--json"], { listers });
@@ -523,7 +523,7 @@ describe("mirante list with several providers", () => {
   });
 });
 
-describe("mirante sync and list with OpenCode", () => {
+describe("jarbas sync and list with OpenCode", () => {
   const harness = new CliHarness();
   beforeEach(async () => { await harness.setup(); });
   afterEach(async () => {
@@ -538,7 +538,7 @@ describe("mirante sync and list with OpenCode", () => {
     const opencode = fakeOpencodeLister([opencodeSession("ses_1")]);
     await harness.enable(["claude-code"]);
     const off = await harness.run(["sync"], { listers: [fakeLister([]).lister, opencode.lister] });
-    expect(off).toContain("opencode: CLI found, off in the setup, skipped (turn on with: mirante config cli opencode on)\n");
+    expect(off).toContain("opencode: CLI found, off in the setup, skipped (turn on with: jarbas config cli opencode on)\n");
     expect(opencode.list).not.toHaveBeenCalled();
     await harness.run(["config", "cli", "opencode", "on"]);
     const output = await harness.run(["sync"], { listers: [opencode.lister] });
@@ -596,7 +596,7 @@ describe("mirante sync and list with OpenCode", () => {
   it("says the same fixed notice once before list, on stderr, and never as a failure", async () => {
     await harness.enable(["opencode"]);
     await harness.run(["list", "--json"], { listers: [oldOpencodeLister().lister] });
-    expect(harness.stderr).toBe("mirante: OpenCode 2.0 or newer is needed\n");
+    expect(harness.stderr).toBe("jarbas: OpenCode 2.0 or newer is needed\n");
   });
 
   it("reports a failing OpenCode listing with the error name and code only", async () => {

@@ -45,7 +45,7 @@ describe("App version checks that outlive Home", () => {
     expect(real.state().handlers).toBe(0);
   });
 
-  it("stops the checks when Mirante quits, with SIGTERM and then SIGKILL", async () => {
+  it("stops the checks when Jarbas quits, with SIGTERM and then SIGKILL", async () => {
     const real = realProbe(HANG);
     const view = drawApp({ versions: real.probe, entries: TWO() });
     await vi.waitFor(() => { expect(real.fake.children).toHaveLength(3); });
@@ -185,7 +185,7 @@ describe("App version checks that outlive Home", () => {
     expect(openHere).toHaveBeenCalledOnce();
   });
 
-  it("never hands the terminal over when Mirante is quit during the wait for the checks to stop", async () => {
+  it("never hands the terminal over when Jarbas is quit during the wait for the checks to stop", async () => {
     const real = realProbe(HANG, SLOW_GRACE_MS);
     let handedOver = false;
     const openHere = vi.fn<OpenSession>(async (_entry, handoff) => {

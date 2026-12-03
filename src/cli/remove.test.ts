@@ -7,7 +7,7 @@ const ID_1 = "00000000-0000-4000-8000-000000000001";
 const ID_2 = "00000000-0000-4000-8000-000000000002";
 const ID_3 = "00000000-0000-4000-8000-000000000003";
 
-describe("mirante remove and config cli off --purge", () => {
+describe("jarbas remove and config cli off --purge", () => {
   const harness = new CliHarness();
   beforeEach(async () => { await harness.setup(); });
   afterEach(async () => { await harness.teardown(); });
@@ -28,7 +28,7 @@ describe("mirante remove and config cli off --purge", () => {
   }
 
   describe("remove", () => {
-    it("deletes exactly one entry by its Mirante ID and prints one fixed line", async () => {
+    it("deletes exactly one entry by its Jarbas ID and prints one fixed line", async () => {
       await seed();
       expect(await harness.run(["remove", ID_2])).toBe(`${REMOVED}\n`);
       expect(await ids()).toEqual([ID_1, ID_3]);

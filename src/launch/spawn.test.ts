@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("node:child_process", () => ({ spawnSync: vi.fn() }));
 
-const CLAUDE = "/opt/mirante-test/bin/claude";
+const CLAUDE = "/opt/jarbas-test/bin/claude";
 const COMMAND = { command: CLAUDE, args: ["--resume", "abc"], cwd: "/work/app" };
 
 type SpawnResult = ReturnType<typeof spawnSync>;
@@ -32,7 +32,7 @@ describe("spawnNative", () => {
   it("passes the command's own environment to the child when it has one, and only then", async () => {
     vi.mocked(spawnSync).mockReturnValue(result({ status: 0 }));
     const spawnNative = await realSpawnNative();
-    const env = { HOME: "/home/me", PATH: "/opt/mirante-test/node/bin:/usr/bin" };
+    const env = { HOME: "/home/me", PATH: "/opt/jarbas-test/node/bin:/usr/bin" };
     spawnNative({ ...COMMAND, env });
     expect(vi.mocked(spawnSync)).toHaveBeenCalledExactlyOnceWith(CLAUDE, ["--resume", "abc"], { cwd: "/work/app", stdio: "inherit", env });
     vi.mocked(spawnSync).mockClear();

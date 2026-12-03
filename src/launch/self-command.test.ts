@@ -2,25 +2,25 @@ import { describe, expect, it, vi } from "vitest";
 import { COMMAND_TEXT, checkedSelfWords, commandText, openNativeText, selfWords } from "./self-command.js";
 import type { SelfInvocation } from "./self-command.js";
 
-const NODE = "/opt/mirante-test/node/bin/node";
-const REPO = "/opt/mirante-test/repo";
+const NODE = "/opt/jarbas-test/node/bin/node";
+const REPO = "/opt/jarbas-test/repo";
 const LOADER = `file://${REPO}/node_modules/.pnpm/tsx@4.23.15/node_modules/tsx/dist/loader.mjs`;
 const TSX_ARGV = ["--require", `${REPO}/node_modules/.pnpm/tsx@4.23.15/node_modules/tsx/dist/preflight.cjs`, "--import", LOADER];
 
-const built: SelfInvocation = { execPath: NODE, entry: `${REPO}/dist/bin/mirante.js`, execArgv: [] };
-const dev: SelfInvocation = { execPath: NODE, entry: `${REPO}/bin/mirante.ts`, execArgv: TSX_ARGV };
+const built: SelfInvocation = { execPath: NODE, entry: `${REPO}/dist/bin/jarbas.js`, execArgv: [] };
+const dev: SelfInvocation = { execPath: NODE, entry: `${REPO}/bin/jarbas.ts`, execArgv: TSX_ARGV };
 
 describe("selfWords", () => {
   it("starts the built CLI as node and its entry script", () => {
-    expect(selfWords(built)).toEqual([NODE, `${REPO}/dist/bin/mirante.js`]);
+    expect(selfWords(built)).toEqual([NODE, `${REPO}/dist/bin/jarbas.js`]);
   });
 
   it("starts an entry reached through a link (a global install) the same way, since node follows the link", () => {
-    expect(selfWords({ execPath: NODE, entry: "/opt/mirante-test/bin/mirante", execArgv: [] })).toEqual([NODE, "/opt/mirante-test/bin/mirante"]);
+    expect(selfWords({ execPath: NODE, entry: "/opt/jarbas-test/bin/jarbas", execArgv: [] })).toEqual([NODE, "/opt/jarbas-test/bin/jarbas"]);
   });
 
   it("starts dev mode in one process with the tsx loader through the repository's link, not the store path that holds @", () => {
-    expect(selfWords(dev)).toEqual([NODE, "--import", `${REPO}/node_modules/tsx/dist/loader.mjs`, `${REPO}/bin/mirante.ts`]);
+    expect(selfWords(dev)).toEqual([NODE, "--import", `${REPO}/node_modules/tsx/dist/loader.mjs`, `${REPO}/bin/jarbas.ts`]);
   });
 
   it("finds tsx from the --import loader wherever it sits in execArgv", () => {
@@ -31,11 +31,11 @@ describe("selfWords", () => {
     ["a .ts entry without the tsx loader", { ...dev, execArgv: [] }],
     ["the loader not given to --import", { ...dev, execArgv: ["--require", LOADER] }],
     ["the loader of another package", { ...dev, execArgv: ["--import", "file:///x/node_modules/other/dist/loader.mjs"] }],
-    ["a .ts entry that is not bin/mirante.ts", { ...dev, entry: `${REPO}/src/cli/program.ts` }],
-    ["a .tsx entry", { ...dev, entry: `${REPO}/bin/mirante.tsx` }],
-    ["a .mts entry", { ...dev, entry: `${REPO}/bin/mirante.mts` }],
+    ["a .ts entry that is not bin/jarbas.ts", { ...dev, entry: `${REPO}/src/cli/program.ts` }],
+    ["a .tsx entry", { ...dev, entry: `${REPO}/bin/jarbas.tsx` }],
+    ["a .mts entry", { ...dev, entry: `${REPO}/bin/jarbas.mts` }],
     ["no entry", { ...built, entry: undefined }],
-    ["a relative entry", { ...built, entry: "dist/bin/mirante.js" }],
+    ["a relative entry", { ...built, entry: "dist/bin/jarbas.js" }],
     ["a relative node", { ...built, execPath: "node" }],
   ])("refuses %s", (_name, self) => {
     expect(selfWords(self)).toBeUndefined();
@@ -44,7 +44,7 @@ describe("selfWords", () => {
 
 describe("commandText", () => {
   it("joins safe words with single spaces", () => {
-    expect(commandText(["/a/b/node", "/x/dist/bin/mirante.js", "open-native", "00ff"])).toBe("/a/b/node /x/dist/bin/mirante.js open-native 00ff");
+    expect(commandText(["/a/b/node", "/x/dist/bin/jarbas.js", "open-native", "00ff"])).toBe("/a/b/node /x/dist/bin/jarbas.js open-native 00ff");
   });
 
   it("accepts every character of the alphabet", () => {
@@ -58,7 +58,7 @@ describe("commandText", () => {
 
   const outside = [" ", "\t", "\n", "\r", "'", "\"", "\\", "$", "`", "(", ")", "{", "}", "[", "]", "<", ">", "|", "&", ";", "*", "?", "!", "#", "~", "%", "@", ":", "=", "+", ",", "^", "é", "\u0000", "\u001b", "\u00a0", "\u202e", "日"];
   it.each(outside)("refuses a word with %j in it", (character) => {
-    expect(commandText(["/opt/node", `/opt/my${character}app/mirante.js`])).toBeUndefined();
+    expect(commandText(["/opt/node", `/opt/my${character}app/jarbas.js`])).toBeUndefined();
     expect(commandText([`${character}`])).toBeUndefined();
   });
 
@@ -93,13 +93,13 @@ describe("commandText", () => {
 
 describe("openNativeText", () => {
   it("writes the built and the dev command texts", () => {
-    expect(openNativeText(selfWords(built), "7b7d")).toBe(`${NODE} ${REPO}/dist/bin/mirante.js open-native 7b7d`);
-    expect(openNativeText(selfWords(dev), "7b7d")).toBe(`${NODE} --import ${REPO}/node_modules/tsx/dist/loader.mjs ${REPO}/bin/mirante.ts open-native 7b7d`);
+    expect(openNativeText(selfWords(built), "7b7d")).toBe(`${NODE} ${REPO}/dist/bin/jarbas.js open-native 7b7d`);
+    expect(openNativeText(selfWords(dev), "7b7d")).toBe(`${NODE} --import ${REPO}/node_modules/tsx/dist/loader.mjs ${REPO}/bin/jarbas.ts open-native 7b7d`);
   });
 
   it("refuses when the words are unknown or an install path has a space", () => {
     expect(openNativeText(undefined, "7b7d")).toBeUndefined();
-    expect(openNativeText(selfWords({ ...built, entry: "/Users/me/My Apps/mirante/dist/bin/mirante.js" }), "7b7d")).toBeUndefined();
+    expect(openNativeText(selfWords({ ...built, entry: "/Users/me/My Apps/jarbas/dist/bin/jarbas.js" }), "7b7d")).toBeUndefined();
     expect(openNativeText(selfWords({ ...built, execPath: "/Users/me/node@24/bin/node" }), "7b7d")).toBeUndefined();
   });
 });
@@ -108,7 +108,7 @@ describe("checkedSelfWords", () => {
   it("returns the words when every file among them exists, checking only the paths", async () => {
     const isFile = vi.fn<(file: string) => Promise<boolean>>(async () => true);
     expect(await checkedSelfWords(dev, isFile)).toEqual(selfWords(dev));
-    expect(isFile.mock.calls.map(([file]) => file)).toEqual([NODE, `${REPO}/node_modules/tsx/dist/loader.mjs`, `${REPO}/bin/mirante.ts`]);
+    expect(isFile.mock.calls.map(([file]) => file)).toEqual([NODE, `${REPO}/node_modules/tsx/dist/loader.mjs`, `${REPO}/bin/jarbas.ts`]);
   });
 
   it("returns nothing when one file is missing, the check throws, or the shape is unknown", async () => {

@@ -60,7 +60,7 @@ function Row({ target, index, selected, width }: { target: OpenTarget; index: nu
 
 /**
  * The "Open in" menu: its own keys, its own selection. Up and Down or `j` and `k` move, Enter confirms,
- * a digit picks that item directly, and Escape, `o`, or `q` closes it (it never quits Mirante).
+ * a digit picks that item directly, and Escape, `o`, or `q` closes it (it never quits Jarbas).
  * Ctrl+C is left to the shell. An unavailable target is shown dim with its reason and is never confirmed.
  * A target with a direct key in the list shows it dim at the right of its row when there is room.
  */

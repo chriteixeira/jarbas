@@ -13,7 +13,7 @@ describe("ConfigStore", () => {
   let store: ConfigStore;
 
   beforeEach(async () => {
-    temporary = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "mirante-config-test-")));
+    temporary = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-config-test-")));
     file = path.join(temporary, "private", "config.json");
     store = new ConfigStore(file, { now: () => new Date(NOW) });
   });

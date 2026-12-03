@@ -10,7 +10,7 @@ import type { AppServerProcess } from "./app-server.js";
  * It runs the command directly with an argument array. There is no shell. The command must be
  * the absolute path that detection found: a bare name would be resolved by the operating system
  * in its own way, which could differ from what detection saw. It starts in the user's home directory,
- * never in the directory Mirante was run from, so a project that Mirante happens to be run inside
+ * never in the directory Jarbas was run from, so a project that Jarbas happens to be run inside
  * cannot influence the app-server through project-level files.
  */
 export function spawnCodex(command: string, args: string[]): AppServerProcess {

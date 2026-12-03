@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { entry } from "../../test/tui-fixtures.js";
 import { REFUSALS, resumeCommand } from "./command.js";
 
-const CLAUDE = "/opt/mirante-test/bin/claude";
-const CODEX = "/opt/mirante-test/bin/codex";
-const OPENCODE = "/opt/mirante-test/bin/opencode";
+const CLAUDE = "/opt/jarbas-test/bin/claude";
+const CODEX = "/opt/jarbas-test/bin/codex";
+const OPENCODE = "/opt/jarbas-test/bin/opencode";
 
 describe("resumeCommand", () => {
   it("builds `--resume <id>` for a Claude Code session", () => {

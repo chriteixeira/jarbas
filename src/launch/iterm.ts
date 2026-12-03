@@ -33,7 +33,7 @@ export const ITERM_TEXTS = {
   opened: (mode: ItermMode): string => `Opened in a new iTerm2 ${mode}.`,
   permission: "Cannot open in iTerm2: allow Automation for iTerm2 in Privacy & Security.",
   failed: (mode: ItermMode): string => `Cannot open in iTerm2: the new ${mode} could not be created.`,
-  unsupportedPath: "Cannot open in iTerm2: Mirante's install path is not supported.",
+  unsupportedPath: "Cannot open in iTerm2: Jarbas's install path is not supported.",
 } as const;
 
 /**
@@ -80,10 +80,10 @@ export function osascriptArgv(mode: ItermMode, text: string): string[] {
 }
 
 /**
- * Builds the opener for the iTerm2 targets. `selfWords` are the checked words that start Mirante again
+ * Builds the opener for the iTerm2 targets. `selfWords` are the checked words that start Jarbas again
  * (`checkedSelfWords`), undefined when they could not be found. It writes the command text that makes the new tab run
- * `mirante open-native <payload>` (refusing with a fixed text when an install path does not fit the
- * safe alphabet), puts `searchPath` (the injected `PATH` of Mirante's own environment, left out when it is
+ * `jarbas open-native <payload>` (refusing with a fixed text when an install path does not fit the
+ * safe alphabet), puts `searchPath` (the injected `PATH` of Jarbas's own environment, left out when it is
  * empty or missing) into the payload so the new tab can find `node` for a CLI that is a `#!/usr/bin/env node`
  * script (a `PATH` that is too long or holds a control character fails the open), passes the argument array to the injected spawn, and maps how it ended to a fixed
  * text: a zero exit is success, a timeout is most likely the macOS Automation permission waiting for

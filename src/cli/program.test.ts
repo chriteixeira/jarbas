@@ -3,21 +3,21 @@ import path from "node:path";
 import os from "node:os";
 import { Command, CommanderError } from "commander";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MIRANTE_VERSION } from "../version.js";
+import { JARBAS_VERSION } from "../version.js";
 import { createProgram, entryArgs } from "./program.js";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 
 describe("createProgram", () => {
-  it("reports the Mirante version", () => {
-    expect(createProgram().version()).toBe(MIRANTE_VERSION);
+  it("reports the Jarbas version", () => {
+    expect(createProgram().version()).toBe(JARBAS_VERSION);
   });
 
   let temporary: string;
   let errors: string;
 
   beforeEach(async () => {
-    temporary = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "mirante-program-test-")));
+    temporary = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-program-test-")));
     errors = "";
   });
 
@@ -59,11 +59,11 @@ describe("createProgram", () => {
 });
 
 describe("entryArgs", () => {
-  it("opens the TUI for bare mirante on a terminal", () => {
+  it("opens the TUI for bare jarbas on a terminal", () => {
     expect(entryArgs([], true)).toEqual(["tui"]);
   });
 
-  it("prints help for bare mirante without a terminal", () => {
+  it("prints help for bare jarbas without a terminal", () => {
     expect(entryArgs([], false)).toBeUndefined();
   });
 
@@ -123,7 +123,7 @@ describe("entryArgs", () => {
       expect(entryArgs(["--catalog", "c.json", "--path"], true)).toEqual(["--catalog", "c.json", "tui", "--path"]);
     });
 
-    it("prints help without a terminal, as for bare mirante", () => {
+    it("prints help without a terminal, as for bare jarbas", () => {
       expect(entryArgs(["--global"], false)).toBeUndefined();
       expect(entryArgs(["--path", "x"], false)).toBeUndefined();
       expect(entryArgs(["--path=x", "--catalog", "c.json"], false)).toBeUndefined();

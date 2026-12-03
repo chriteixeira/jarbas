@@ -1,11 +1,11 @@
 import { Command } from "commander";
-import { MIRANTE_VERSION } from "../version.js";
+import { JARBAS_VERSION } from "../version.js";
 import { registerSessions } from "./sessions.js";
 import type { SessionsDeps } from "./sessions.js";
 
-/** Global options that take a value. They may come before the command, so bare `mirante --catalog x` has no command. */
+/** Global options that take a value. They may come before the command, so bare `jarbas --catalog x` has no command. */
 const GLOBAL_VALUE_OPTIONS = ["--catalog", "--config"];
-/** `tui` options that take a value, and its flags. Bare `mirante --global` and `mirante --path x` mean `tui` with them. */
+/** `tui` options that take a value, and its flags. Bare `jarbas --global` and `jarbas --path x` mean `tui` with them. */
 const TUI_VALUE_OPTIONS = ["--path"];
 const TUI_FLAGS = ["--global"];
 
@@ -60,10 +60,10 @@ function splitEntryWords(args: string[]): SplitWords | undefined {
 /**
  * What the entry point parses, given the user's arguments. Without a command, a terminal opens the
  * TUI and anything else gets the help text (undefined), except that a `tui` option without its value
- * (`mirante --path`) always reaches Commander, so the missing-argument error is reported on or off a terminal. `tui` is put after the global options
+ * (`jarbas --path`) always reaches Commander, so the missing-argument error is reported on or off a terminal. `tui` is put after the global options
  * (`--catalog`, `--config`) and before the `tui` options (`--global`, `--path`), because Commander does
- * not accept an option of a command in front of the command: `mirante --global` runs `mirante tui --global`.
- * Arguments with a command or any other flag are returned unchanged, so `mirante bogus` is still
+ * not accept an option of a command in front of the command: `jarbas --global` runs `jarbas tui --global`.
+ * Arguments with a command or any other flag are returned unchanged, so `jarbas bogus` is still
  * reported as an unknown command.
  */
 export function entryArgs(args: string[], terminal: boolean): string[] | undefined {
@@ -79,9 +79,9 @@ export function entryArgs(args: string[], terminal: boolean): string[] | undefin
  */
 export function createProgram(deps: SessionsDeps = {}, root: Command = new Command()): Command {
   root
-    .name("mirante")
+    .name("jarbas")
     .description("Session workspace for native coding-agent CLIs: a metadata catalog with Claude Code, Codex, and OpenCode discovery, and a TUI that opens sessions in their native CLI. Run without a command on a terminal to open the TUI.")
-    .version(MIRANTE_VERSION);
+    .version(JARBAS_VERSION);
   registerSessions(root, deps);
   return root;
 }

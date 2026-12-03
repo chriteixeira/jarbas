@@ -92,20 +92,20 @@ export function registerSessions(program: Command, deps: SessionsDeps = {}): voi
       write(opts.json ? `${JSON.stringify(entries.map(withDisplayTitle), null, 2)}\n` : `${entries.length ? entries.map(formatEntry).join("\n\n") : "No matching catalog entries."}\n`);
     }));
 
-  program.command("show").argument("<id>", "Mirante catalog UUID")
+  program.command("show").argument("<id>", "Jarbas catalog UUID")
     .option("--json", "print a JSON object")
     .action(action(async (id: string, opts: { json?: boolean }, command: Command) => {
       const entry = await catalog(command).show(parseValue("<id>", catalogIdSchema, id));
       write(opts.json ? `${JSON.stringify(withDisplayTitle(entry), null, 2)}\n` : `${formatEntry(entry)}\n`);
     }));
 
-  program.command("rename").argument("<id>", "Mirante catalog UUID").argument("<title>", "new local title")
+  program.command("rename").argument("<id>", "Jarbas catalog UUID").argument("<title>", "new local title")
     .action(action(async (id: string, title: string, _opts: unknown, command: Command) => {
       write(`${formatEntry(await catalog(command).rename(parseValue("<id>", catalogIdSchema, id), title))}\n`);
     }));
 
   program.command("remove").description("Delete one catalog entry. Local metadata only; the native session is not touched. A later sync adds a discovered session again.")
-    .argument("<id>", "Mirante catalog UUID")
+    .argument("<id>", "Jarbas catalog UUID")
     .action(action(async (id: string, _opts: unknown, command: Command) => {
       await catalog(command).remove(parseValue("<id>", catalogIdSchema, id));
       write(`${REMOVED}\n`);
@@ -113,7 +113,7 @@ export function registerSessions(program: Command, deps: SessionsDeps = {}): voi
 
   for (const [name, archived] of [["archive", true], ["unarchive", false]] as const) {
     program.command(name).description(`${name} local metadata only; never modifies the native session.`)
-      .argument("<id>", "Mirante catalog UUID")
+      .argument("<id>", "Jarbas catalog UUID")
       .action(action(async (id: string, _opts: unknown, command: Command) => {
         write(`${formatEntry(await catalog(command).setArchived(parseValue("<id>", catalogIdSchema, id), archived))}\n`);
       }));
