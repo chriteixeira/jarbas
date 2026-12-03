@@ -3,8 +3,8 @@ import { cleanup } from "ink-testing-library";
 import { CTRL_C, ENTER, ESCAPE, enterArea, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import { drawApp, here, onHome, onMcp, selectedRow, listLive } from "../../test/home-app-fixtures.js";
 import type { Provider } from "../catalog/catalog.js";
-import { MCP_UNREADABLE, readMcpServers } from "../inventory/mcp-read.js";
-import type { McpRead, McpResult } from "../inventory/mcp-read.js";
+import { MCP_UNREADABLE, readMcpServers } from "../inventory/mcp/mcp-read.js";
+import type { McpRead, McpResult } from "../inventory/mcp/mcp-read.js";
 import { createAreaRead, createVersionProbe } from "../inventory/probe.js";
 import type { AreaRead } from "../inventory/probe.js";
 

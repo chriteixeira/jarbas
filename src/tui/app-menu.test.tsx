@@ -9,7 +9,7 @@ import { CLAUDE, OUTSIDE, NOT_ITERM, INSIDE, opener } from "../../test/app-fixtu
 import { drawSessions } from "../../test/home-app-fixtures.js";
 import { App } from "./app.js";
 import type { TuiProps } from "./app.js";
-import { isTuiResult } from "./result.js";
+import { isTuiResult } from "./screens/sessions/result.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
 

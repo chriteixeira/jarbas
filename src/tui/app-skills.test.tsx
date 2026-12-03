@@ -5,8 +5,8 @@ import { drawApp, here, listLive, onHome, onSkills, selectedRow } from "../../te
 import type { Provider } from "../catalog/catalog.js";
 import { createAreaRead } from "../inventory/probe.js";
 import type { AreaRead } from "../inventory/probe.js";
-import { readSkillFolders, skillsFailed } from "../inventory/skills-read.js";
-import type { PathKind, SkillFiles, SkillsRead, SkillsResult } from "../inventory/skills-read.js";
+import { readSkillFolders, skillsFailed } from "../inventory/skills/skills-read.js";
+import type { PathKind, SkillFiles, SkillsRead, SkillsResult } from "../inventory/skills/skills-read.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
 

@@ -7,28 +7,28 @@ import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch
 import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
 import type { OpenInTmux, TmuxAvailability } from "../launch/tmux.js";
 import { within } from "../process/within.js";
-import type { McpResult } from "../inventory/mcp-read.js";
-import { mcpView } from "../inventory/mcp-view.js";
-import type { SkillsResult } from "../inventory/skills-read.js";
-import { skillsView } from "../inventory/skills-view.js";
+import type { McpResult } from "../inventory/mcp/mcp-read.js";
+import { mcpView } from "../inventory/mcp/mcp-view.js";
+import type { SkillsResult } from "../inventory/skills/skills-read.js";
+import { skillsView } from "../inventory/skills/skills-view.js";
 import { inventoryRows } from "../inventory/rows.js";
 import type { AreaRead, VersionProbe } from "../inventory/probe.js";
-import type { AreaId, Screen } from "./areas.js";
-import { HomeScreen } from "./home-screen.js";
-import { McpScreen } from "./mcp-screen.js";
-import { newTabTarget, openTargets } from "./open-targets.js";
-import type { OpenTarget, OpenTargetId } from "./open-targets.js";
-import type { TuiResult } from "./result.js";
-import { startingView } from "./scope.js";
-import type { ScopeStart } from "./scope.js";
-import { SessionList } from "./session-list.js";
-import { SkillsScreen } from "./skills-screen.js";
-import { SETUP_TEXTS } from "./setup-items.js";
-import { SetupScreen } from "./setup-screen.js";
-import { syncState } from "./sync-line.js";
-import type { SyncOutcome, SyncState } from "./sync-line.js";
-import { useInventoryProbe } from "./use-inventory-probe.js";
-import { useLatest } from "./use-latest.js";
+import type { AreaId, Screen } from "./lib/areas.js";
+import { HomeScreen } from "./screens/home/home-screen.js";
+import { McpScreen } from "./screens/areas/mcp/mcp-screen.js";
+import { newTabTarget, openTargets } from "./screens/sessions/open-targets.js";
+import type { OpenTarget, OpenTargetId } from "./screens/sessions/open-targets.js";
+import type { TuiResult } from "./screens/sessions/result.js";
+import { startingView } from "./screens/sessions/scope.js";
+import type { ScopeStart } from "./screens/sessions/scope.js";
+import { SessionList } from "./screens/sessions/session-list.js";
+import { SkillsScreen } from "./screens/areas/skills/skills-screen.js";
+import { SETUP_TEXTS } from "./screens/setup/setup-items.js";
+import { SetupScreen } from "./screens/setup/setup-screen.js";
+import { syncState } from "./screens/home/sync-line.js";
+import type { SyncOutcome, SyncState } from "./screens/home/sync-line.js";
+import { useInventoryProbe } from "./hooks/use-inventory-probe.js";
+import { useLatest } from "./hooks/use-latest.js";
 
 /** What the screen shows: the catalog entries and the notices from the sync that loaded them. */
 export interface TuiData {

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { nativeIdSchema, projectPathSchema } from "../../catalog/catalog.js";
 import { detectCli } from "../cli-detect.js";
 import type { CliLookup } from "../cli-detect.js";
-import { cleanText, cleanTitle, isoFromMilliseconds } from "../text.js";
+import { cleanText, cleanTitle, isoFromMilliseconds } from "../title.js";
 import { JARBAS_VERSION } from "../../version.js";
 import { ProviderUnavailableError } from "../types.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../types.js";

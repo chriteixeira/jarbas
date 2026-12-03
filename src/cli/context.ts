@@ -13,14 +13,14 @@ import { createOpencodeLister } from "../providers/opencode/lister.js";
 import type { ResumeCommand } from "../launch/command.js";
 import type { ChildOutcome } from "../launch/spawn.js";
 import type { VersionSpawn } from "../inventory/check.js";
-import type { ReadConfigFile } from "../inventory/config-file.js";
-import type { SkillFiles } from "../inventory/skills-read.js";
+import type { ReadConfigFile } from "../inventory/mcp/config-file.js";
+import type { SkillFiles } from "../inventory/skills/skills-read.js";
 import type { OsascriptSpawn } from "../launch/iterm.js";
 import type { SelfInvocation } from "../launch/self-command.js";
 import type { TmuxSpawn } from "../launch/tmux.js";
 import type { SessionLister } from "../providers/types.js";
 import type { TuiProps } from "../tui/app.js";
-import type { TuiResult } from "../tui/result.js";
+import type { TuiResult } from "../tui/screens/sessions/result.js";
 
 export interface CliDeps extends CatalogDeps {
   home?: string;

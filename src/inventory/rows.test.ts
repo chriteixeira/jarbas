@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { entry } from "../../test/tui-fixtures.js";
-import { MCP_UNREADABLE } from "./mcp-read.js";
-import { skillsFailed } from "./skills-read.js";
+import { MCP_UNREADABLE } from "./mcp/mcp-read.js";
+import { skillsFailed } from "./skills/skills-read.js";
 import { NO_PROBE, applyUpdate, failArea, failVersions, inventoryRows, restartVersions, withArea } from "./rows.js";
 import type { ProbeState } from "./rows.js";
 

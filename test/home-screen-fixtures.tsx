@@ -1,8 +1,8 @@
 import { vi } from "vitest";
 import { render } from "ink-testing-library";
 import type { InventoryRow } from "../src/inventory/rows.js";
-import { HomeScreen } from "../src/tui/home-screen.js";
-import type { HomeScreenProps } from "../src/tui/home-screen.js";
+import { HomeScreen } from "../src/tui/screens/home/home-screen.js";
+import type { HomeScreenProps } from "../src/tui/screens/home/home-screen.js";
 
 export const ROWS: InventoryRow[] = [
   { provider: "claude-code", installed: "yes", version: "2.1.150", sessions: 12, lastUsed: "2026-11-20T08:30:00.000Z" },

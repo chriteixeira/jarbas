@@ -4,9 +4,9 @@ import { render as inkRender } from "ink";
 import type { ReactElement } from "react";
 import type { CatalogEntry } from "../src/catalog/catalog.js";
 import type { TuiProps } from "../src/tui/app.js";
-import { DETAILS_HEIGHT, MENU_FRAME_LINES } from "../src/tui/layout.js";
-import type { Layout } from "../src/tui/layout.js";
-import type { ScopeStart } from "../src/tui/scope.js";
+import { DETAILS_HEIGHT, MENU_FRAME_LINES } from "../src/tui/lib/layout.js";
+import type { Layout } from "../src/tui/lib/layout.js";
+import type { ScopeStart } from "../src/tui/screens/sessions/scope.js";
 
 let counter = 0;
 

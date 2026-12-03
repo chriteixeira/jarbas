@@ -1,8 +1,8 @@
 import { vi } from "vitest";
 import { render } from "ink-testing-library";
 import type { Provider } from "../src/catalog/catalog.js";
-import { SetupScreen } from "../src/tui/setup-screen.js";
-import type { SetupScreenProps } from "../src/tui/setup-screen.js";
+import { SetupScreen } from "../src/tui/screens/setup/setup-screen.js";
+import type { SetupScreenProps } from "../src/tui/screens/setup/setup-screen.js";
 
 export const DEFAULTS = { clis: ["claude-code", "codex"] as Provider[], features: ["sync" as const] };
 const FOUND = new Set<Provider>(["claude-code", "codex"]);

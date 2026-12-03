@@ -1,9 +1,9 @@
 import { providerSchema } from "../catalog/catalog.js";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
-import { MCP_UNREADABLE } from "./mcp-read.js";
-import type { McpResult } from "./mcp-read.js";
-import { SKILLS_PROVIDERS, skillsFailed } from "./skills-read.js";
-import type { SkillsResult } from "./skills-read.js";
+import { MCP_UNREADABLE } from "./mcp/mcp-read.js";
+import type { McpResult } from "./mcp/mcp-read.js";
+import { SKILLS_PROVIDERS, skillsFailed } from "./skills/skills-read.js";
+import type { SkillsResult } from "./skills/skills-read.js";
 import type { VersionUpdate, VersionResult } from "./probe.js";
 
 /** What the probe has reported for one provider so far. A field that is not set yet is still being checked. */

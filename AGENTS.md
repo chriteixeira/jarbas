@@ -26,7 +26,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
   - how `listSessions` computes `customTitle` and `summary` (Jarbas stores only `customTitle`; `summary` can fall back to prompt text);
   - `ListSessionsOptions` and the `archived` field;
   - the `getSessionInfo` signature.
-- `smol-toml` is pinned exactly; only `src/inventory/mcp-codex.ts` imports it. Recheck its changelog and the audit before bumping: it parses a file with secrets.
+- `smol-toml` is pinned exactly; only `src/inventory/mcp/mcp-codex.ts` imports it. Recheck its changelog and the audit before bumping: it parses a file with secrets.
 - Before upgrading Ink, recheck the kitty keyboard push/pop order pinned in `src/tui/run-keyboard.test.tsx`.
 
 ## Safety and privacy rules
@@ -173,7 +173,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 
 MCP servers:
 
-- `src/inventory/config-file.ts` is the only module that opens a native CLI config file: read-only, `O_NONBLOCK`, regular file only (links followed), size-capped, UTF-8 only.
+- `src/inventory/mcp/config-file.ts` is the only module that opens a native CLI config file: read-only, `O_NONBLOCK`, regular file only (links followed), size-capped, UTF-8 only.
 - Only these two files: Claude `<CLAUDE_CONFIG_DIR or ~>/.claude.json`, Codex `<CODEX_HOME or ~/.codex>/config.toml`. A location variable counts only when it is an absolute path (`absoluteDirectory`). No other variable is read.
 - Claude: only top-level `mcpServers`, never `projects`, `oauthAccount`, or ID keys. Codex: only the `mcp_servers` table. The parsed document stays local to the parser.
 - Only name, type, and the Codex `enabled = false` flag leave the parsers. `serversOf` builds each `McpServer` from scratch; never spread, copy, or return an entry.
@@ -183,7 +183,7 @@ MCP servers:
 
 Skills:
 
-- `src/inventory/skills-files.ts` is the only module that touches the file system for skills. Its interface (`SkillFiles`) has `list` and `kind` only. Never add a read: no `SKILL.md`, frontmatter, or any file in a skill folder is opened.
+- `src/inventory/skills/skills-files.ts` is the only module that touches the file system for skills. Its interface (`SkillFiles`) has `list` and `kind` only. Never add a read: no `SKILL.md`, frontmatter, or any file in a skill folder is opened.
 - Only folder name, CLI, and source label (`own`, `synced`, `built-in`) leave the reader. Name by folder name only, never a relative path.
 - Folders listed, and nothing else: Claude `<claude dir>/skills` and `skills/synced/<any>/`; Codex `~/.agents/skills`, `<codex dir>/skills`, `<codex dir>/skills/.system`. Same absolute-only rule for `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. Never plugin, marketplace, project, `/etc/codex`, settings, or `manifest.json`.
 - Links:
@@ -196,7 +196,7 @@ Skills:
 
 ### TUI open flow
 
-- Open targets are data (`src/tui/open-targets.ts`). A new way to open is one more item plus its step in `App`'s `openTarget`, the one open flow; the menu does not change.
+- Open targets are data (`src/tui/screens/sessions/open-targets.ts`). A new way to open is one more item plus its step in `App`'s `openTarget`, the one open flow; the menu does not change.
 - An unavailable item shows a fixed reason and is never confirmed.
 
 ## Testing rules
@@ -232,7 +232,7 @@ Skills:
 
 ## UI rules that are not obvious
 
-- Same-tick rule: key handlers read getters from `useLatest` (`src/tui/use-latest.ts`), never render state. A screen's `blocked` reads `getScreen()` (and `working` where relevant). A hidden screen is not subscribed to keys. Why: a key written in the same tick as a switch reached the old screen; a double Enter must never open a session.
+- Same-tick rule: key handlers read getters from `useLatest` (`src/tui/hooks/use-latest.ts`), never render state. A screen's `blocked` reads `getScreen()` (and `working` where relevant). A hidden screen is not subscribed to keys. Why: a key written in the same tick as a switch reached the old screen; a double Enter must never open a session.
 - Add one regression test per new screen switch (`app-home-switch.test.tsx`, `app-setup-switch.test.tsx`).
 - Same for details: `useDetails().key` reads the getter; a screen ignores a key it returns true for.
 - The list's selection (kept as a `Selection` of ID and row, resolved against the rows shown), scroll window, and archived toggle are `useLatest` values too, and its handlers work from `latest()`, so every move key written in one tick counts.
@@ -251,9 +251,11 @@ Skills:
 - `src/providers/` - one folder per CLI, the lister interface, detection, title cleaning, provider status.
 - `src/launch/` - open checks (`open.ts`), resume args, spawns, tmux and iTerm2 openers, `open-native` payload.
 - `src/process/` - `runBounded`, `runDetached`, `guardChild`, `within`.
-- `src/inventory/` - Home's CLI table data, version checks, MCP and skills readers. `probe.ts` builds the probes; `probe-runner.ts` owns a run.
+- `src/inventory/` - Home's CLI table data, version checks, MCP readers (`mcp/`) and skills readers (`skills/`). `probe.ts` builds the probes; `probe-runner.ts` owns a run.
 - `src/storage/` - private files, atomic writes, lock, path helpers.
-- `src/tui/` - Ink screens. `app.tsx` is the shell and holds `openTarget`; `use-inventory-probe.ts` holds the runners.
+- `src/tui/` - Ink screens. `app.tsx` is the shell and holds `openTarget`; `hooks/use-inventory-probe.ts` holds the runners.
+  - Folders: `screens/` (`home`, `setup`, `sessions`, `areas` with `mcp` and `skills`), `components/` (shared drawing), `hooks/` (React hooks), `lib/` (shared pure helpers).
+  - Import rule: a screen never imports another screen's folder (`areas/mcp` and `areas/skills` may import `areas/`); `components/`, `hooks/`, and `lib/` never import from `screens/`.
 - `src/text.ts`, `src/version.ts` - shared text helpers; `JARBAS_VERSION`.
 - `test/` - `setup.ts` (global fakes), harnesses, fake children, TUI fixtures.
 - Tests live next to their source (`foo.ts`, `foo.test.ts`).

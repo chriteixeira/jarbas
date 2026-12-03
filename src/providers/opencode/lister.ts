@@ -2,7 +2,7 @@ import { z } from "zod";
 import { projectPathSchema } from "../../catalog/catalog.js";
 import { detectCli } from "../cli-detect.js";
 import type { CliLookup } from "../cli-detect.js";
-import { cleanTitle, isoFromMilliseconds } from "../text.js";
+import { cleanTitle, isoFromMilliseconds } from "../title.js";
 import { ProviderUnavailableError, ProviderUnsupportedError } from "../types.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../types.js";
 import { checkOpencodeSessionWithin } from "./exists.js";

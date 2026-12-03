@@ -1,10 +1,10 @@
 import { vi } from "vitest";
 import { render } from "ink-testing-library";
 import type { Provider } from "../src/catalog/catalog.js";
-import type { SkillSource } from "../src/inventory/skills-read.js";
-import type { SkillAgent, SkillRow, SkillsView } from "../src/inventory/skills-view.js";
-import { SkillsScreen } from "../src/tui/skills-screen.js";
-import type { SkillsScreenProps } from "../src/tui/skills-screen.js";
+import type { SkillSource } from "../src/inventory/skills/skills-read.js";
+import type { SkillAgent, SkillRow, SkillsView } from "../src/inventory/skills/skills-view.js";
+import { SkillsScreen } from "../src/tui/screens/areas/skills/skills-screen.js";
+import type { SkillsScreenProps } from "../src/tui/screens/areas/skills/skills-screen.js";
 
 /** A row of a skill: every CLI in `providers` has it from `sources`, or `agents` says each CLI's own sources (a mixed row). */
 export const skill = (name: string, options: { providers?: Provider[]; sources?: SkillSource[]; agents?: SkillAgent[] } = {}): SkillRow => ({

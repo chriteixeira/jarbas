@@ -15,7 +15,7 @@ import type { CliDetection, SessionLister } from "../providers/types.js";
 import { ALT_Q, ARROW_DOWN, BACKSPACE, CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, KITTY, PAGE_DOWN, PAGE_UP, cleanupUntilExit, entry, press, renderUntilExit } from "../../test/tui-fixtures.js";
 import { App, STATUS } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
-import { isTuiResult } from "./result.js";
+import { isTuiResult } from "./screens/sessions/result.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
 

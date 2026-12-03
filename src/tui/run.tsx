@@ -2,8 +2,8 @@ import { render } from "ink";
 import type { RenderOptions } from "ink";
 import { App } from "./app.js";
 import type { TuiProps } from "./app.js";
-import { isTuiResult } from "./result.js";
-import type { TuiResult } from "./result.js";
+import { isTuiResult } from "./screens/sessions/result.js";
+import type { TuiResult } from "./screens/sessions/result.js";
 
 /**
  * How the real screen is rendered. `kittyKeyboard` in `auto` mode asks the terminal whether it speaks

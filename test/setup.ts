@@ -1,6 +1,6 @@
 import { afterEach, expect, vi } from "vitest";
-import { readConfigFile } from "../src/inventory/config-file.js";
-import { realSkillFiles } from "../src/inventory/skills-files.js";
+import { readConfigFile } from "../src/inventory/mcp/config-file.js";
+import { realSkillFiles } from "../src/inventory/skills/skills-files.js";
 import { spawnVersion } from "../src/inventory/spawn.js";
 import { spawnOsascript } from "../src/launch/osascript-spawn.js";
 import { spawnNative } from "../src/launch/spawn.js";
@@ -92,7 +92,7 @@ vi.mock("../src/inventory/spawn.js", () => ({
 
 // And for the MCP servers screen: the one module that opens the native CLIs' config files (`~/.claude.json`, `~/.codex/config.toml`,
 // which hold secrets and account data) is replaced, so a test that forgets to inject a fake read fails before any real file is opened.
-vi.mock("../src/inventory/config-file.js", () => ({
+vi.mock("../src/inventory/mcp/config-file.js", () => ({
   readConfigFile: vi.fn(() => {
     throw new Error("Tests must inject a fake config read: a real config file is never opened.");
   }),
@@ -100,7 +100,7 @@ vi.mock("../src/inventory/config-file.js", () => ({
 
 // And for the Skills area: the one module that lists the native CLIs' skill folders (`~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills`) is
 // replaced, so a test that forgets to inject a fake file access fails before any real folder is listed or looked at.
-vi.mock("../src/inventory/skills-files.js", () => ({
+vi.mock("../src/inventory/skills/skills-files.js", () => ({
   realSkillFiles: {
     list: vi.fn(() => {
       throw new Error("Tests must inject a fake skill file access: a real skill folder is never listed.");

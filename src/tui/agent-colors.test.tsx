@@ -5,18 +5,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => { process.env.FORCE_COLOR = "3"; });
 
 import { cleanup, render } from "ink-testing-library";
-import type { McpView } from "../inventory/mcp-view.js";
-import type { SkillsView } from "../inventory/skills-view.js";
+import type { McpView } from "../inventory/mcp/mcp-view.js";
+import type { SkillsView } from "../inventory/skills/skills-view.js";
 import type { InventoryRow } from "../inventory/rows.js";
 import { entry, press } from "../../test/tui-fixtures.js";
-import { DetailsContent } from "./details-box.js";
-import { HomeScreen } from "./home-screen.js";
-import { McpScreen } from "./mcp-screen.js";
-import { SessionList } from "./session-list.js";
-import { SetupScreen } from "./setup-screen.js";
-import { SkillsScreen } from "./skills-screen.js";
-import { WORDMARK_COLOR } from "./terminal-art.js";
-import type { SessionListProps } from "./session-list.js";
+import { DetailsContent } from "./screens/sessions/details-box.js";
+import { HomeScreen } from "./screens/home/home-screen.js";
+import { McpScreen } from "./screens/areas/mcp/mcp-screen.js";
+import { SessionList } from "./screens/sessions/session-list.js";
+import { SetupScreen } from "./screens/setup/setup-screen.js";
+import { SkillsScreen } from "./screens/areas/skills/skills-screen.js";
+import { WORDMARK_COLOR } from "./components/terminal-art.js";
+import type { SessionListProps } from "./screens/sessions/session-list.js";
 import { cellWidth } from "../text.js";
 
 afterEach(() => { cleanup(); });

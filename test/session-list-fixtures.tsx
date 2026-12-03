@@ -1,8 +1,8 @@
 import { render } from "ink-testing-library";
 import { vi } from "vitest";
 import type { CatalogEntry } from "../src/catalog/catalog.js";
-import { SessionList } from "../src/tui/session-list.js";
-import type { SessionListProps } from "../src/tui/session-list.js";
+import { SessionList } from "../src/tui/screens/sessions/session-list.js";
+import type { SessionListProps } from "../src/tui/screens/sessions/session-list.js";
 import { GLOBAL_SCOPE, entry } from "./tui-fixtures.js";
 
 // The session list tests draw the whole machine unless they say otherwise, so the hint for `s` is "scoped".

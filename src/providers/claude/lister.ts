@@ -3,7 +3,7 @@ import type { SDKSessionInfo } from "@anthropic-ai/claude-agent-sdk";
 import { nativeIdSchema, projectPathSchema } from "../../catalog/catalog.js";
 import { detectCli } from "../cli-detect.js";
 import type { CliLookup } from "../cli-detect.js";
-import { cleanText, cleanTitle, isoFromMilliseconds } from "../text.js";
+import { cleanText, cleanTitle, isoFromMilliseconds } from "../title.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../types.js";
 
 /** The part of the SDK's listing function that Jarbas uses. */
