@@ -13,8 +13,8 @@ import { terminalSafe } from "./context.js";
 
 /** What `jarbas sync` says, and exits non-zero, when the setup was never saved. One fixed line. */
 export const NOT_SET_UP = "Jarbas is not set up. Run `jarbas` in a terminal to choose what it may do.";
-/** What `jarbas sync` says, and exits non-zero, when the setup is saved but no CLI is checked together with Sync sessions. */
-export const NOTHING_TO_SYNC = "Nothing is set to sync. Check a CLI and Sync sessions: run `jarbas`.";
+/** What `jarbas sync` says, and exits non-zero, when the setup is saved but no CLI is checked together with Read sessions. */
+export const NOTHING_TO_SYNC = "Nothing is set to sync. Check a CLI and Read sessions: run `jarbas`.";
 const LIST_HINT = "Jarbas is not set up, so nothing was synced. Run `jarbas` to set it up, or pass --no-sync to hide this hint.";
 
 /**
@@ -96,7 +96,7 @@ async function runDiscovery(context: CliContext, command: Command, discovery: Di
   });
 }
 
-/** A provider that is not checked, or whose Sync sessions is off, is skipped. One that needs its CLI and has none is skipped too. */
+/** A provider that is not checked, or whose Read sessions is off, is skipped. One that needs its CLI and has none is skipped too. */
 function decide(setup: Setup, found: Detected): Decision {
   const { provider, needsCli } = found.lister;
   if (!allows(setup, "sync", provider)) return { status: "off" };
@@ -139,7 +139,7 @@ function printReport(context: CliContext, reports: ProviderReport[], counts: Syn
   if (listedAny) context.write(`${formatCounts(counts)}\n`);
 }
 
-/** `jarbas sync`: asks nothing. It needs a saved setup (the Setup screen, or `jarbas config cli|feature`), and syncs the CLIs that are checked together with Sync sessions. With none to sync it prints the report (every CLI `off`), then fails. */
+/** `jarbas sync`: asks nothing. It needs a saved setup (the Setup screen, or `jarbas config cli|feature`), and syncs the CLIs that are checked together with Read sessions. With none to sync it prints the report (every CLI `off`), then fails. */
 async function syncCommand(context: CliContext, command: Command, opts: { json?: boolean }): Promise<void> {
   const { setup, discovery } = await context.config(command).read();
   if (!setup.saved) throw new Error(NOT_SET_UP);
@@ -156,7 +156,7 @@ async function syncCommand(context: CliContext, command: Command, opts: { json?:
 }
 
 /**
- * The providers that can be listed: checked, with Sync sessions checked. Only a provider that needs its CLI is checked for it, and
+ * The providers that can be listed: checked, with Read sessions checked. Only a provider that needs its CLI is checked for it, and
  * one without the CLI is left out silently. The others are not detected at all.
  */
 async function listable(context: CliContext, setup: Setup): Promise<SessionLister[]> {
@@ -193,7 +193,7 @@ interface SyncRun {
  * the cached catalog can still be shown. It says nothing about detection, and detection runs only for
  * providers that need their CLI. The TUI shows these lines on its status line (`statusLine`). Sync mode `manual` makes
  * it do nothing, unless `explicit` is set: the user asked for this sync (`r` in the TUI). An explicit
- * sync still lists only the providers that are checked with Sync sessions.
+ * sync still lists only the providers that are checked with Read sessions.
  */
 export async function runSync(context: CliContext, command: Command, hint: string, options: SyncNoticeOptions = {}): Promise<SyncRun> {
   const store = context.config(command); // A bad --config is a usage error, not a sync problem.
@@ -229,7 +229,7 @@ export async function syncBeforeList(context: CliContext, command: Command): Pro
 
 export function registerSync(program: Command, context: CliContext): void {
   program.command("sync")
-    .description("Find native Claude Code, Codex, and OpenCode sessions and add them to the catalog. Reports each provider. Asks nothing: it needs a saved setup (run `jarbas`, or use `jarbas config cli` and `jarbas config feature`) and syncs the CLIs that are checked together with Sync sessions.")
+    .description("Find native Claude Code, Codex, and OpenCode sessions and add them to the catalog. Reports each provider. Asks nothing: it needs a saved setup (run `jarbas`, or use `jarbas config cli` and `jarbas config feature`) and syncs the CLIs that are checked together with Read sessions.")
     .option("--json", "print the provider report, counts, and warnings as one JSON object")
     .action(context.action(async (opts: { json?: boolean }, command: Command) => {
       await syncCommand(context, command, opts);

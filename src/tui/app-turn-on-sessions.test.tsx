@@ -17,11 +17,11 @@ describe("App, turning on Sessions", () => {
   it("saves the exact choice once, then syncs as `r` does (explicit, no version check) and shows the list when it ends, with no jump to Home", async () => {
     let finish: (data: TuiData) => void = () => undefined;
     const reload = vi.fn(() => new Promise<TuiData>((resolve) => { finish = resolve; }));
-    const view = await openPrompt(page, { reload });
+    const view = await openPrompt(page, { reload, syncOnStart: false });
     expect(reload).not.toHaveBeenCalled();
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(view.frame()).toContain("Syncing..."); });
-    expect(view.saveSetup).toHaveBeenCalledExactlyOnceWith(page.turnedOn);
+    expect(view.saveSetup).toHaveBeenCalledExactlyOnceWith(page.turnedOn); // One argument: Sync on start (off here) is not saved, so the sync mode is left as it is.
     expect(reload).toHaveBeenCalledExactlyOnceWith(true);
     expect(view.frame()).not.toContain(page.heading);
     expect(view.lines()[0]).toContain("Sessions"); // The list: its box, not Home.
@@ -65,17 +65,17 @@ describe("App, turning on Sessions", () => {
     await vi.waitFor(() => { expect(view.frame()).toContain("0 sessions"); });
     await enterArea(view, view.tree, "4"); // Home takes the key once the sync has ended.
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });
-    await setupLive(view); // The focus is on the last option, Read skills.
-    await press(view.stdin, "k", "k", " "); // Sync sessions off.
-    await vi.waitFor(() => { expect(view.lines().find((line) => line.includes("Sync sessions"))).toContain("[ ]"); });
+    await setupLive(view); // The focus is on the last option, Sync on start.
+    await press(view.stdin, "k", "k", "k", " "); // Read sessions off.
+    await vi.waitFor(() => { expect(view.lines().find((line) => line.includes("Read sessions"))).toContain("[ ]"); });
     await press(view.stdin, ENTER);
-    await vi.waitFor(() => { expect(saveSetup).toHaveBeenCalledExactlyOnceWith({ clis: CLIS, features: [] }); });
+    await vi.waitFor(() => { expect(saveSetup).toHaveBeenCalledExactlyOnceWith({ clis: CLIS, features: [] }, true); });
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
     await view.homeLive();
     await enterArea(view, view.tree);
     await vi.waitFor(() => { expect(promptShown(page, view)).toBe(true); });
     await press(view.stdin, ENTER);
-    await vi.waitFor(() => { expect(saveSetup).toHaveBeenLastCalledWith({ clis: CLIS, features: ["sync"] }); });
+    await vi.waitFor(() => { expect(saveSetup).toHaveBeenLastCalledWith({ clis: CLIS, features: ["sync"] }); }); // No second argument: the sync mode is not touched.
     await vi.waitFor(() => { expect(view.lines()[0]).toContain("archived shown"); });
     expect(view.frame()).toContain("No sessions");
   });

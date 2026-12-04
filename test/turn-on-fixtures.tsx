@@ -75,12 +75,12 @@ export const PAGES: Page[] = [
   },
   {
     name: "Sessions", key: "1", feature: "sync", off: { clis: CLIS, features: ["mcp", "skills"] }, turnedOn: { clis: CLIS, features: ["mcp", "skills", "sync"] },
-    heading: "Syncing sessions is off",
+    heading: "Reading sessions is off",
     frame: [
       " Sessions",
       "",
       TOP,
-      " │  Syncing sessions is off                                             │",
+      " │  Reading sessions is off                                             │",
       EMPTY,
       " │  To see your sessions, Jarbas needs to ask your checked CLIs for     │",
       " │  their session lists. It keeps metadata only (titles included),      │",

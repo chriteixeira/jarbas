@@ -1,7 +1,7 @@
 import { Box, Text, useInput } from "ink";
 import type { Provider } from "../../../catalog/catalog.js";
 import { FEATURES } from "../../../config/setup.js";
-import type { Feature, SetupChoice } from "../../../config/setup.js";
+import type { Feature, SetupDraft } from "../../../config/setup.js";
 import { statusLabel } from "../../../providers/status.js";
 import { JARBAS_VERSION } from "../../../version.js";
 import { ArtHeader } from "../../components/art-header.js";
@@ -22,8 +22,8 @@ import { useLatest } from "../../hooks/use-latest.js";
 import { scrollTop } from "../../lib/window.js";
 
 export interface SetupScreenProps {
-  /** The boxes that are checked when the screen opens: the saved choice, or the defaults on the first start. */
-  initial: SetupChoice;
+  /** The boxes that are checked when the screen opens: the saved choice and sync mode, or the defaults on the first start. */
+  initial: SetupDraft;
   /** The CLIs found on PATH when Jarbas started. One that is not found shows `(not found)` and can still be checked. */
   installed: ReadonlySet<Provider>;
   /** True on the first start, before anything was saved: the title says so, Escape has nowhere to go, and `q` quits without saving. From Home's Settings (false) `q` does nothing. */
@@ -41,15 +41,19 @@ export interface SetupScreenProps {
   /** A failure text (a save that did not work), shown in red in the place of the description, or of the hint row when the description bar does not fit. */
   notice?: string;
   /** Enter: save these choices. */
-  onSave: (choice: SetupChoice) => void;
+  onSave: (draft: SetupDraft) => void;
   /** Escape, from Home's Settings: back without saving. Never called on the first start. */
   onLeave: () => void;
   /** `q`, on the first start only: quit Jarbas, saving nothing. Ctrl+C is the shell's, in App. */
   onQuit: () => void;
 }
 
-function isChecked(item: SetupItem, choice: SetupChoice): boolean {
-  return item.kind === "cli" ? choice.clis.includes(item.provider) : choice.features.includes(item.feature);
+function isChecked(item: SetupItem, draft: SetupDraft): boolean {
+  switch (item.kind) {
+    case "cli": return draft.clis.includes(item.provider);
+    case "feature": return draft.features.includes(item.feature);
+    case "sync-on-start": return draft.syncOnStart;
+  }
 }
 
 function flip<T>(list: readonly T[], item: T, order: readonly T[]): T[] {
@@ -57,11 +61,13 @@ function flip<T>(list: readonly T[], item: T, order: readonly T[]): T[] {
   return order.filter((candidate) => next.includes(candidate));
 }
 
-/** The choice after the box of `item` was toggled. The lists keep the order of the screen. */
-function toggled(item: SetupItem, choice: SetupChoice, order: readonly Provider[]): SetupChoice {
-  return item.kind === "cli"
-    ? { clis: flip(choice.clis, item.provider, order), features: choice.features }
-    : { clis: choice.clis, features: flip<Feature>(choice.features, item.feature, FEATURES) };
+/** The draft after the box of `item` was toggled. The lists keep the order of the screen. */
+function toggled(item: SetupItem, draft: SetupDraft, order: readonly Provider[]): SetupDraft {
+  switch (item.kind) {
+    case "cli": return { ...draft, clis: flip(draft.clis, item.provider, order) };
+    case "feature": return { ...draft, features: flip<Feature>(draft.features, item.feature, FEATURES) };
+    case "sync-on-start": return { ...draft, syncOnStart: !draft.syncOnStart };
+  }
 }
 
 const CLI_ORDER: readonly Provider[] = SETUP_ITEMS.flatMap((item) => (item.kind === "cli" ? [item.provider] : []));
@@ -81,15 +87,15 @@ function OptionLine({ item, checked, selected, found, margin }: { item: SetupIte
 }
 
 /**
- * The Setup screen: what Jarbas may do. Two lists, the CLIs to use and the features to turn on, each in a green panel titled with its name (`CLIs`,
- * `Features`) when there is room for both, else under two headings (see `setupLayout`), as one list for the keys (up, down, `j`, `k`),
+ * The Setup screen: what Jarbas may do. Two lists, the CLIs to use and the options (the features to turn on, and Sync on start), each in a green panel titled with its name (`CLIs`,
+ * `Options`) when there is room for both, else under two headings (see `setupLayout`), as one list for the keys (up, down, `j`, `k`),
  * with checkboxes (space toggles; a checked box is green). Enter saves, `?` opens the details of the focused option, and Escape (from Home) or `q` (first start) leave (see the props). Nothing is
  * written until Enter. It is mounted fresh every time it opens, so an Escape without saving shows the saved choice again next time. Every line is one
  * line of the width, cut and never wrapped; on the first start it has the art header and a welcome block above the lists, and the art goes first when the
  * screen is short. The description bar is dropped before an option line is, and the details open as a popup in its place (see `setupLayout`).
  */
 export function SetupScreen({ initial, installed, first, height, width, version = JARBAS_VERSION, active, blocked, notice, onSave, onLeave, onQuit }: SetupScreenProps) {
-  const [choice, getChoice, setChoice] = useLatest(initial);
+  const [draft, getDraft, setDraft] = useLatest(initial);
   const [selected, getSelected, setSelected] = useLatest(0);
   const focused = SETUP_ITEMS[selected];
   const details = useDetails({ item: focused, height, keep: SETUP_ITEMS.length, now: () => SETUP_ITEMS[getSelected()] });
@@ -100,7 +106,7 @@ export function SetupScreen({ initial, installed, first, height, width, version 
 
   function toggle(): void {
     const item = SETUP_ITEMS[getSelected()];
-    if (item) setChoice(toggled(item, getChoice(), CLI_ORDER));
+    if (item) setDraft(toggled(item, getDraft(), CLI_ORDER));
   }
 
   useInput((input, key) => {
@@ -111,7 +117,7 @@ export function SetupScreen({ initial, installed, first, height, width, version 
     if (key.upArrow || input === "k") move(-1);
     else if (key.downArrow || input === "j") move(1);
     else if (input === " ") toggle();
-    else if (key.return && !key.shift) onSave(getChoice());
+    else if (key.return && !key.shift) onSave(getDraft());
     else if (key.escape) { if (!first) onLeave(); }
     else if (input === "q") { if (first) onQuit(); }
   }, { isActive: active });
@@ -120,7 +126,7 @@ export function SetupScreen({ initial, installed, first, height, width, version 
   // With the popup open it takes the place of the description bar, and what is left of the height is laid out as usual: the art goes first.
   const layout = setupLayout(height - details.popupRows, width, SETUP_ITEMS.length, details.bar, first && details.popupRows === 0 ? { version } : undefined);
   const line = (item: SetupItem, index: number) => (
-    <OptionLine key={index} item={item} checked={isChecked(item, choice)} selected={index === selected} found={item.kind === "feature" || installed.has(item.provider)} margin={layout.framed ? "" : INDENT} />
+    <OptionLine key={index} item={item} checked={isChecked(item, draft)} selected={index === selected} found={item.kind !== "cli" || installed.has(item.provider)} margin={layout.framed ? "" : INDENT} />
   );
   const clis = SETUP_ITEMS.filter((item) => item.kind === "cli");
   const top = scrollTop(0, selected, layout.itemRows, SETUP_ITEMS.length);
@@ -139,7 +145,7 @@ export function SetupScreen({ initial, installed, first, height, width, version 
             <Panel title={SETUP_TEXTS.clis} width={width} rows={clis.length} framed color={ACCENT_COLOR}>
               {SETUP_ITEMS.slice(0, clis.length).map((item, index) => line(item, index))}
             </Panel>
-            <Panel title={SETUP_TEXTS.features} width={width} rows={SETUP_ITEMS.length - clis.length} framed color={ACCENT_COLOR}>
+            <Panel title={SETUP_TEXTS.options} width={width} rows={SETUP_ITEMS.length - clis.length} framed color={ACCENT_COLOR}>
               {SETUP_ITEMS.slice(clis.length).map((item, index) => line(item, clis.length + index))}
             </Panel>
           </>
@@ -150,7 +156,7 @@ export function SetupScreen({ initial, installed, first, height, width, version 
             <Text bold wrap="truncate">{INDENT}{SETUP_TEXTS.clis}</Text>
             {SETUP_ITEMS.slice(0, clis.length).map((item, index) => line(item, index))}
             <Text> </Text>
-            <Text bold wrap="truncate">{INDENT}{SETUP_TEXTS.features}</Text>
+            <Text bold wrap="truncate">{INDENT}{SETUP_TEXTS.options}</Text>
             {SETUP_ITEMS.slice(clis.length).map((item, index) => line(item, clis.length + index))}
           </>
         )

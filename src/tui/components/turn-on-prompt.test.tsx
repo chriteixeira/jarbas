@@ -65,7 +65,7 @@ describe("TurnOnPrompt", () => {
       " Sessions",
       "",
       " ╭──────────────────────────────────────────────────────────────────────╮",
-      " │  Syncing sessions is off                                             │",
+      " │  Reading sessions is off                                             │",
       " │                                                                      │",
       " │  To see your sessions, Jarbas needs to ask your checked CLIs for     │",
       " │  their session lists. It keeps metadata only (titles included),      │",

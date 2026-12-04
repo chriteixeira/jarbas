@@ -6,7 +6,7 @@ This page says exactly what Jarbas reads, where it reads it, what it keeps, and 
 
 - Jarbas starts or reads nothing for a CLI until you save the Setup screen.
 - After that, an action runs only when its CLI and its feature are both checked.
-  - Sync needs the CLI and Sync sessions.
+  - Sync needs the CLI and Read sessions.
   - The MCP servers screen needs the CLI and Read MCP servers.
   - The Skills screen needs the CLI and Read skills.
   - The version check on Home needs only the CLI.
@@ -17,7 +17,7 @@ This page says exactly what Jarbas reads, where it reads it, what it keeps, and 
 
 ## Session listing
 
-Sync runs for each CLI that is checked together with Sync sessions. It runs at start-up in `auto` sync mode, on `r`, and with `jarbas sync`. Sync always covers the whole machine. The folder you start in only filters what the screen shows.
+Sync runs for each CLI that is checked together with Read sessions. It runs at start-up when Sync on start is checked (`auto` sync mode), on `r`, and with `jarbas sync`. Sync always covers the whole machine. The folder you start in only filters what the screen shows.
 
 Jarbas skips sessions in projects inside temporary folders.
 

@@ -14,8 +14,9 @@ let counter = 0;
  * The setup props of an app that was set up before: every CLI and every feature checked, every CLI found, and a save that works. An app
  * with these starts on Home, as most tests want. A test of the first start passes `setup: undefined` over them.
  */
-export const SAVED_SETUP: Pick<TuiProps, "setup" | "installed" | "saveSetup"> = {
+export const SAVED_SETUP: Pick<TuiProps, "setup" | "syncOnStart" | "installed" | "saveSetup"> = {
   setup: { clis: ["claude-code", "codex", "opencode"], features: ["sync", "mcp", "skills"] },
+  syncOnStart: true,
   installed: new Set(["claude-code", "codex", "opencode"]),
   saveSetup: async () => undefined,
 };

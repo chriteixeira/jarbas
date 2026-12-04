@@ -40,8 +40,8 @@ describe("jarbas sync", () => {
   });
 
   it.each([
-    ["a CLI but not Sync sessions", ["claude-code"], []],
-    ["Sync sessions but no CLI", [], ["sync"]],
+    ["a CLI but not Read sessions", ["claude-code"], []],
+    ["Read sessions but no CLI", [], ["sync"]],
     ["nothing", [], []],
   ] as const)("fails with one fixed line, listing nothing, when the setup has %s checked", async (_name, clis, features) => {
     await harness.enable([...clis], [...features]);
@@ -166,7 +166,7 @@ describe("jarbas list with discovery", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
-  it("syncs first when the CLI and Sync sessions are checked and the mode is auto, then lists discovered sessions", async () => {
+  it("syncs first when the CLI and Read sessions are checked and the mode is auto, then lists discovered sessions", async () => {
     await grant();
     const { lister, list } = fakeLister([discovered("s1", { nativeTitle: "Fix login" }), discovered("s2")]);
     const entries = await json([], { listers: [lister] });
@@ -331,7 +331,7 @@ describe("jarbas sync with several providers", () => {
     expect(codex.list).not.toHaveBeenCalled();
   });
 
-  it("lists nothing when Sync sessions is off, even for a checked CLI: the two checks are both needed", async () => {
+  it("lists nothing when Read sessions is off, even for a checked CLI: the two checks are both needed", async () => {
     await harness.enable(["claude-code", "codex"], ["mcp"]);
     const claude = fakeLister([discovered("s1")]);
     await expect(harness.run(["sync"], { listers: [claude.lister] })).rejects.toThrow(NOTHING_TO_SYNC);
@@ -534,7 +534,7 @@ describe("jarbas sync and list with OpenCode", () => {
   const COUNTS = "Synced: 1 added, 0 updated, 0 marked missing, 0 skipped, 0 filtered out.\n";
   const opencodeSession = (id: string) => discovered(id, { provider: "opencode", projectPath: harness.project, nativeTitle: "From OpenCode", nativeCreatedAt: "2026-11-17T09:00:00.000Z" });
 
-  it("lists OpenCode only when it is checked with Sync sessions, and reports it off otherwise", async () => {
+  it("lists OpenCode only when it is checked with Read sessions, and reports it off otherwise", async () => {
     const opencode = fakeOpencodeLister([opencodeSession("ses_1")]);
     await harness.enable(["claude-code"]);
     const off = await harness.run(["sync"], { listers: [fakeLister([]).lister, opencode.lister] });

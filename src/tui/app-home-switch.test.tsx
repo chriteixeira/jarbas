@@ -117,7 +117,7 @@ describe("App Home, a key in the same tick as a switch to or from a turn-on prom
     const view = drawApp({ setup: { clis: CLIS, features: ["mcp", "skills"] }, saveSetup });
     await view.homeLive();
     await enterArea(view, view.tree);
-    await vi.waitFor(() => { expect(view.lines().some((line) => line.includes("Syncing sessions is off"))).toBe(true); });
+    await vi.waitFor(() => { expect(view.lines().some((line) => line.includes("Reading sessions is off"))).toBe(true); });
     for (const key of [KITTY.escape, ENTER, "2"]) view.stdin.write(key); // The kitty form: a lone legacy Escape is held back by Ink for 20 ms.
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
     await view.homeLive();

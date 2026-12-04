@@ -20,7 +20,7 @@ export interface SetupLayout {
   /** The art header of the first start, in place of the plain title line, with a blank line under it. */
   art: boolean;
   /**
-   * The two panels, CLIs and Features, in place of the two headings and the blank line between the lists: both or neither, never one. Their four border
+   * The two panels, CLIs and Options, in place of the two headings and the blank line between the lists: both or neither, never one. Their four border
    * lines are one more than those three lines, so they cost one more.
    */
   framed: boolean;

@@ -29,6 +29,14 @@ export interface SetupChoice {
   features: Feature[];
 }
 
+/**
+ * What the Setup screen edits: the choice plus "Sync on start", which is the sync mode of the discovery settings (`auto` is checked), not a
+ * feature. Only the screen and the TUI's save carry it; the saved setup block and `allows` never see it.
+ */
+export interface SetupDraft extends SetupChoice {
+  syncOnStart: boolean;
+}
+
 export function defaultSetup(): Setup {
   return { saved: false, clis: [], features: [] };
 }
@@ -80,7 +88,7 @@ export function withFeature(setup: Setup, feature: Feature, on: boolean, now: st
 }
 
 /**
- * What the Setup screen starts with when nothing was saved: the CLIs that were found and are stable, and Sync sessions. An experimental
+ * What the Setup screen starts with when nothing was saved: the CLIs that were found and are stable, and Read sessions. An experimental
  * CLI and the Read features start unchecked: reading files and starting an unproven program are things the user turns on.
  */
 export function defaultChoice(found: ReadonlySet<Provider>): SetupChoice {

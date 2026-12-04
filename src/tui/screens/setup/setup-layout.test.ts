@@ -4,7 +4,7 @@ import type { SetupLayout } from "./setup-layout.js";
 import { ART_HEIGHT, artLineWidth } from "../../components/terminal-art.js";
 import { MIN_FRAMED_WIDTH } from "../../components/confirm-layout.js";
 
-const ITEMS = 6;
+const ITEMS = 7;
 const BAR = 1;
 const VERSION = "0.0.0";
 const FIRST = { version: VERSION };
@@ -20,39 +20,39 @@ describe("setupLayout", () => {
     expect(at(0)).toEqual({ hints: false, itemRows: 0, headings: false, title: false, bar: false, gap: false, welcome: 0, art: false, framed: false });
     expect(at(1)).toMatchObject({ hints: true, itemRows: 0 });
     expect(at(2)).toMatchObject({ itemRows: 1 });
-    expect(at(7)).toMatchObject({ itemRows: 6, headings: false });
-    expect(at(9)).toMatchObject({ headings: false });
-    expect(at(10)).toMatchObject({ headings: true, title: false });
-    expect(at(11)).toMatchObject({ title: true, bar: false });
-    expect(at(12)).toMatchObject({ bar: true, gap: false });
-    expect(at(13)).toMatchObject({ gap: true, welcome: 0 });
-    expect(at(14)).toMatchObject({ welcome: 1, art: false });
-    expect(at(15)).toMatchObject({ welcome: 2 });
-    expect(at(16)).toMatchObject({ welcome: 3 });
-    expect(at(17)).toMatchObject({ welcome: 4, art: false });
-    expect(at(19)).toMatchObject({ welcome: 4, art: false, framed: false });
-    expect(at(20)).toMatchObject({ welcome: 4, art: true, framed: false });
-    expect(at(20 + FRAME_EXTRA_LINES)).toMatchObject({ welcome: 4, art: true, framed: true });
-    expect(at(24)).toEqual({ hints: true, itemRows: 6, headings: true, title: true, bar: true, gap: true, welcome: 4, art: true, framed: true }); // 80 by 24 shows everything, framed.
+    expect(at(8)).toMatchObject({ itemRows: 7, headings: false });
+    expect(at(10)).toMatchObject({ headings: false });
+    expect(at(11)).toMatchObject({ headings: true, title: false });
+    expect(at(12)).toMatchObject({ title: true, bar: false });
+    expect(at(13)).toMatchObject({ bar: true, gap: false });
+    expect(at(14)).toMatchObject({ gap: true, welcome: 0 });
+    expect(at(15)).toMatchObject({ welcome: 1, art: false });
+    expect(at(16)).toMatchObject({ welcome: 2 });
+    expect(at(17)).toMatchObject({ welcome: 3 });
+    expect(at(18)).toMatchObject({ welcome: 4, art: false });
+    expect(at(20)).toMatchObject({ welcome: 4, art: false, framed: false });
+    expect(at(21)).toMatchObject({ welcome: 4, art: true, framed: false });
+    expect(at(21 + FRAME_EXTRA_LINES)).toMatchObject({ welcome: 4, art: true, framed: true });
+    expect(at(24)).toEqual({ hints: true, itemRows: 7, headings: true, title: true, bar: true, gap: true, welcome: 4, art: true, framed: true }); // 80 by 24 shows everything, framed.
   });
 
   it("frames Settings (no welcome block, no art) as soon as the lists, the title, the bar, and the blank line are there and one more line is", () => {
-    expect(setupLayout(13, 80, ITEMS, BAR)).toEqual({ hints: true, itemRows: 6, headings: true, title: true, bar: true, gap: true, welcome: 0, art: false, framed: false });
-    expect(setupLayout(14, 80, ITEMS, BAR)).toEqual({ hints: true, itemRows: 6, headings: true, title: true, bar: true, gap: true, welcome: 0, art: false, framed: true });
+    expect(setupLayout(14, 80, ITEMS, BAR)).toEqual({ hints: true, itemRows: 7, headings: true, title: true, bar: true, gap: true, welcome: 0, art: false, framed: false });
+    expect(setupLayout(15, 80, ITEMS, BAR)).toEqual({ hints: true, itemRows: 7, headings: true, title: true, bar: true, gap: true, welcome: 0, art: false, framed: true });
     expect(setupLayout(40, 80, ITEMS, BAR)).toMatchObject({ welcome: 0, art: false, framed: true });
   });
 
   it("frames the first start without the art as soon as the welcome block is whole and one more line is, when the width is short of what the art needs", () => {
     const narrow = artLineWidth(VERSION) - 1;
     expect(narrow).toBeGreaterThanOrEqual(MIN_FRAMED_WIDTH);
-    expect(setupLayout(17, narrow, ITEMS, BAR, FIRST)).toMatchObject({ welcome: 4, art: false, framed: false });
-    expect(setupLayout(18, narrow, ITEMS, BAR, FIRST)).toMatchObject({ welcome: 4, art: false, framed: true });
+    expect(setupLayout(18, narrow, ITEMS, BAR, FIRST)).toMatchObject({ welcome: 4, art: false, framed: false });
+    expect(setupLayout(19, narrow, ITEMS, BAR, FIRST)).toMatchObject({ welcome: 4, art: false, framed: true });
   });
 
   it("never frames below the border's minimum width, at every height, and keeps the unframed lists there", () => {
     for (let height = 0; height <= 40; height += 1) {
       expect(setupLayout(height, MIN_FRAMED_WIDTH - 1, ITEMS, BAR).framed, `at ${String(height)}`).toBe(false);
-      expect(setupLayout(height, MIN_FRAMED_WIDTH, ITEMS, BAR).framed, `at ${String(height)}`).toBe(height >= 14);
+      expect(setupLayout(height, MIN_FRAMED_WIDTH, ITEMS, BAR).framed, `at ${String(height)}`).toBe(height >= 15);
     }
   });
 
@@ -75,18 +75,18 @@ describe("setupLayout", () => {
 
   it("lets the header follow the title when there is no bar to draw (the popup has its place): the blank line, the welcome block, the art, and the panels are added in the same order", () => {
     const at = (height: number): SetupLayout => setupLayout(height, 80, ITEMS, 0, FIRST);
-    expect(at(11)).toMatchObject({ title: true, gap: false });
-    expect(at(12)).toMatchObject({ gap: true, welcome: 0 });
-    expect(at(13)).toMatchObject({ welcome: 1, art: false });
-    expect(at(16)).toMatchObject({ welcome: 4, art: false, framed: false });
-    expect(at(18)).toMatchObject({ welcome: 4, art: false, framed: false });
-    expect(at(19)).toMatchObject({ welcome: 4, art: true, framed: false });
-    expect(at(19 + FRAME_EXTRA_LINES)).toMatchObject({ welcome: 4, art: true, framed: true });
+    expect(at(12)).toMatchObject({ title: true, gap: false });
+    expect(at(13)).toMatchObject({ gap: true, welcome: 0 });
+    expect(at(14)).toMatchObject({ welcome: 1, art: false });
+    expect(at(17)).toMatchObject({ welcome: 4, art: false, framed: false });
+    expect(at(19)).toMatchObject({ welcome: 4, art: false, framed: false });
+    expect(at(20)).toMatchObject({ welcome: 4, art: true, framed: false });
+    expect(at(20 + FRAME_EXTRA_LINES)).toMatchObject({ welcome: 4, art: true, framed: true });
     expect(at(30).bar).toBe(false);
   });
 
-  it("shows the welcome block one line a height from the top, so that at 17 down to 13 rows it has 4, 3, 2, 1, and 0 lines (the title line is the last to go)", () => {
-    expect([17, 16, 15, 14, 13].map((height) => setupLayout(height, 80, ITEMS, BAR, FIRST).welcome)).toEqual([4, 3, 2, 1, 0]);
+  it("shows the welcome block one line a height from the top, so that at 18 down to 14 rows it has 4, 3, 2, 1, and 0 lines (the title line is the last to go)", () => {
+    expect([18, 17, 16, 15, 14].map((height) => setupLayout(height, 80, ITEMS, BAR, FIRST).welcome)).toEqual([4, 3, 2, 1, 0]);
   });
 
   it("never takes more lines than there are, and never hides at a greater height what is shown at a smaller one, at every height from 0 to 40 and width from 20 to 120", () => {

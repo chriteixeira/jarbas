@@ -9,7 +9,7 @@ import { cellWidth } from "../../../text.js";
 afterEach(() => { cleanup(); });
 
 describe("SetupScreen", () => {
-  it("draws, at 80 by 24 on the first start, the art header, the welcome block, the CLIs and Features panels, the description bar of the focused option, and the hints", () => {
+  it("draws, at 80 by 24 on the first start, the art header, the welcome block, the CLIs and Options panels, the description bar of the focused option, and the hints", () => {
     expect(draw().lines()).toEqual([
       "   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀",
       " █▄█ █▀█ █▀▄ █▄█ █▀█ ▄█  0.0.0",
@@ -25,19 +25,20 @@ describe("SetupScreen", () => {
       "│   [x] Codex                                                                  │",
       "│   [ ] OpenCode  experimental  (not found)                                    │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
-      "╭─ Features ───────────────────────────────────────────────────────────────────╮",
-      "│   [x] Sync sessions                                                          │",
+      "╭─ Options ────────────────────────────────────────────────────────────────────╮",
+      "│   [x] Read sessions                                                          │",
       "│   [ ] Read MCP servers                                                       │",
       "│   [ ] Read skills                                                            │",
+      "│   [x] Sync on start                                                          │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
-      "", "", "",
+      "", "",
       " Lists your Claude Code sessions and runs claude --version at start.",
       " space toggle · ? details · enter save · ↑↓ jk move · q quit",
     ]);
   });
 
-  it("draws the first start unframed, with the headings, the new mark, and the art still there, one line short of the panels (20), and one column short of them (39)", () => {
-    expect(draw({ height: 20 }).lines()).toEqual([
+  it("draws the first start unframed, with the headings, the new mark, and the art still there, one line short of the panels (21), and one column short of them (39)", () => {
+    expect(draw({ height: 21 }).lines()).toEqual([
       "   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀",
       " █▄█ █▀█ █▀▄ █▄█ █▀█ ▄█  0.0.0",
       " Find your sessions and keep an eye on your coding agents.",
@@ -52,18 +53,19 @@ describe("SetupScreen", () => {
       "   [x] Codex",
       "   [ ] OpenCode  experimental  (not found)",
       "",
-      " Features",
-      "   [x] Sync sessions",
+      " Options",
+      "   [x] Read sessions",
       "   [ ] Read MCP servers",
       "   [ ] Read skills",
+      "   [x] Sync on start",
       " Lists your Claude Code sessions and runs claude --version at start.",
       " space toggle · ? details · enter save · ↑↓ jk move · q quit",
     ]);
-    expect(draw({ height: 21 }).lines()[9]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
+    expect(draw({ height: 22 }).lines()[9]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
     expect(draw({ width: 39, height: 24 }).lines().filter((line) => /[╭│╰]/.test(line))).toEqual([]);
   });
 
-  it("draws Settings, at 80 by 24, with the title, the CLIs and Features panels, the one description line of the focused option directly above the hints, and the freed lines left empty", () => {
+  it("draws Settings, at 80 by 24, with the title, the CLIs and Options panels, the one description line of the focused option directly above the hints, and the freed lines left empty", () => {
     expect(draw({ first: false }).lines()).toEqual([
       " Settings",
       "",
@@ -72,18 +74,19 @@ describe("SetupScreen", () => {
       "│   [x] Codex                                                                  │",
       "│   [ ] OpenCode  experimental  (not found)                                    │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
-      "╭─ Features ───────────────────────────────────────────────────────────────────╮",
-      "│   [x] Sync sessions                                                          │",
+      "╭─ Options ────────────────────────────────────────────────────────────────────╮",
+      "│   [x] Read sessions                                                          │",
       "│   [ ] Read MCP servers                                                       │",
       "│   [ ] Read skills                                                            │",
+      "│   [x] Sync on start                                                          │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
-      "", "", "", "", "", "", "", "", "", "",
+      "", "", "", "", "", "", "", "", "",
       " Lists your Claude Code sessions and runs claude --version at start.",
       " space toggle · ? details · enter save · ↑↓ jk move · esc back",
     ]);
   });
 
-  it("draws Settings unframed, with the headings and the new mark, one line short of the panels (13), and below 40 columns", () => {
+  it("draws Settings unframed, with the headings and the new mark, one line short of the panels (14), and below 40 columns", () => {
     const unframed = [
       " Settings",
       "",
@@ -92,14 +95,15 @@ describe("SetupScreen", () => {
       "   [x] Codex",
       "   [ ] OpenCode  experimental  (not found)",
       "",
-      " Features",
-      "   [x] Sync sessions",
+      " Options",
+      "   [x] Read sessions",
       "   [ ] Read MCP servers",
       "   [ ] Read skills",
+      "   [x] Sync on start",
     ];
-    expect(draw({ first: false, height: 13 }).lines().slice(0, 11)).toEqual(unframed);
-    expect(draw({ first: false, height: 24, width: 39 }).lines().slice(0, 11)).toEqual(unframed.map((line) => (line.includes("OpenCode") ? "   [ ] OpenCode  experimental  (not fo…" : line)));
-    expect(draw({ first: false, height: 14 }).lines()[2]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
+    expect(draw({ first: false, height: 14 }).lines().slice(0, 12)).toEqual(unframed);
+    expect(draw({ first: false, height: 24, width: 39 }).lines().slice(0, 12)).toEqual(unframed.map((line) => (line.includes("OpenCode") ? "   [ ] OpenCode  experimental  (not fo…" : line)));
+    expect(draw({ first: false, height: 15 }).lines()[2]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
   });
 
   it("has the welcome block pinned, and no art, no welcome block, and the title Settings, when it is opened from Home", () => {
@@ -118,8 +122,8 @@ describe("SetupScreen", () => {
   it("drops the art first when the height or the width is short, before the welcome block and the description bar", () => {
     const noArt = (lines: string[]): boolean => !lines.join("\n").includes("█");
     const has = (lines: string[], text: string): boolean => lines.join("\n").includes(text);
-    expect(draw({ height: 20 }).lines()[0]).toBe("   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀"); // 20 lines show everything, art included.
-    const short = draw({ height: 19 }).lines(); // One line short of the art: the whole block stays.
+    expect(draw({ height: 21 }).lines()[0]).toBe("   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀"); // 21 lines show everything, art included.
+    const short = draw({ height: 20 }).lines(); // One line short of the art: the whole block stays.
     expect(noArt(short)).toBe(true);
     expect(short[0]).toBe(" Set up Jarbas");
     expect(has(short, "never contents.")).toBe(true);
@@ -127,10 +131,10 @@ describe("SetupScreen", () => {
     expect(noArt(narrow)).toBe(true);
     expect(narrow[0]).toBe(" Set up Jarbas");
     expect(has(narrow, "Lists your Claude Code")).toBe(true);
-    const small = draw({ height: 12 }).lines(); // The block, the blank line, and the title are gone: the bar and every option stay (`setup-layout.test.ts` has every height).
+    const small = draw({ height: 13 }).lines(); // The block, the blank line, and the title are gone: the bar and every option stay (`setup-layout.test.ts` has every height).
     expect(has(small, "Welcome")).toBe(false);
     expect(has(small, "Lists your Claude Code")).toBe(true);
-    expect(small.filter((line) => /\[[x ]\]/.test(line))).toHaveLength(6);
+    expect(small.filter((line) => /\[[x ]\]/.test(line))).toHaveLength(7);
   });
 
   it("is called Settings, with esc back in the hints, when it is opened from Home", () => {
@@ -140,11 +144,12 @@ describe("SetupScreen", () => {
   });
 
   it("shows `(not found)` on a CLI that is not installed, whatever its box says, and never on a feature", () => {
-    const lines = draw({ initial: { clis: ["opencode"], features: [] }, installed: new Set() }).lines();
+    const lines = draw({ initial: { clis: ["opencode"], features: [], syncOnStart: false }, installed: new Set() }).lines();
     expect(lines.filter((line) => line.includes("(not found)"))).toEqual([
       "│ ❯ [ ] Claude Code  (not found)                                               │", "│   [ ] Codex  (not found)                                                     │", "│   [x] OpenCode  experimental  (not found)                                    │",
     ]);
-    expect(lines.find((line) => line.includes("Sync sessions"))).toBe("│   [ ] Sync sessions                                                          │");
+    expect(lines.find((line) => line.includes("Read sessions"))).toBe("│   [ ] Read sessions                                                          │");
+    expect(lines.find((line) => line.includes("Sync on start"))).toBe("│   [ ] Sync on start                                                          │");
   });
 
   it("moves through both lists as one on the arrows, j and k, and the description follows the focus", async () => {
@@ -152,10 +157,11 @@ describe("SetupScreen", () => {
     await press(view.stdin, "j");
     await vi.waitFor(() => { expect(opt(view, "Codex")).toBe("❯ [x] Codex"); });
     expect(view.lines().at(-2)).toBe(" Lists Codex sessions. Starting Codex may update its own files in ~/.codex.");
-    await press(view.stdin, "j", ARROW_DOWN, "j", "j");
-    await vi.waitFor(() => { expect(opt(view, "Read skills")).toBe("❯ [ ] Read skills"); }); // The last option: the next down clamps.
+    await press(view.stdin, "j", ARROW_DOWN, "j", "j", "j");
+    await vi.waitFor(() => { expect(opt(view, "Sync on start")).toBe("❯ [x] Sync on start"); }); // The last option: the next down clamps.
+    expect(view.lines().at(-2)).toBe(" Syncs your sessions every time Jarbas starts. Off: sync only when you press r.");
     await press(view.stdin, "j", "k");
-    await vi.waitFor(() => { expect(opt(view, "Read MCP servers")).toBe("❯ [ ] Read MCP servers"); });
+    await vi.waitFor(() => { expect(opt(view, "Read skills")).toBe("❯ [ ] Read skills"); });
   });
 
   it("checks and unchecks with space, a not-found CLI included, and Enter saves exactly what is checked, in the order of the screen", async () => {
@@ -166,9 +172,27 @@ describe("SetupScreen", () => {
     await vi.waitFor(() => { expect(opt(view, "OpenCode")).toBe("❯ [x] OpenCode  experimental  (not found)"); });
     await press(view.stdin, "j", "j", " "); // Read MCP servers on.
     await vi.waitFor(() => { expect(opt(view, "Read MCP servers")).toBe("❯ [x] Read MCP servers"); });
+    await press(view.stdin, "j", "j", " "); // Sync on start off.
+    await vi.waitFor(() => { expect(opt(view, "Sync on start")).toBe("❯ [ ] Sync on start"); });
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(view.onSave).toHaveBeenCalledOnce(); });
-    expect(view.onSave).toHaveBeenCalledWith({ clis: ["codex", "opencode"], features: ["sync", "mcp"] });
+    expect(view.onSave).toHaveBeenCalledWith({ clis: ["codex", "opencode"], features: ["sync", "mcp"], syncOnStart: false });
+  });
+
+  it("toggles Sync on start with space on its own, also while Read sessions is unchecked, and no other box moves it", async () => {
+    const view = draw({ first: false });
+    await press(view.stdin, "j", "j", "j", " "); // Read sessions off.
+    await vi.waitFor(() => { expect(opt(view, "Read sessions")).toBe("❯ [ ] Read sessions"); });
+    expect(opt(view, "Sync on start")).toBe("  [x] Sync on start");
+    await press(view.stdin, "j", "j", "j", " "); // Sync on start off, with Read sessions off.
+    await vi.waitFor(() => { expect(opt(view, "Sync on start")).toBe("❯ [ ] Sync on start"); });
+    expect(opt(view, "Read sessions")).toBe("  [ ] Read sessions");
+    await press(view.stdin, ENTER);
+    await vi.waitFor(() => { expect(view.onSave).toHaveBeenLastCalledWith({ clis: ["claude-code", "codex"], features: [], syncOnStart: false }); });
+    await press(view.stdin, " "); // Back on.
+    await vi.waitFor(() => { expect(opt(view, "Sync on start")).toBe("❯ [x] Sync on start"); });
+    await press(view.stdin, ENTER);
+    await vi.waitFor(() => { expect(view.onSave).toHaveBeenLastCalledWith({ clis: ["claude-code", "codex"], features: [], syncOnStart: true }); });
   });
 
   it("saves the defaults it was given when nothing is changed, in the kitty Enter form too", async () => {
@@ -187,7 +211,7 @@ describe("SetupScreen", () => {
     view.stdin.write(" ");
     view.stdin.write(ENTER);
     await vi.waitFor(() => { expect(view.onSave).toHaveBeenCalledOnce(); });
-    expect(view.onSave).toHaveBeenCalledWith({ clis: ["claude-code"], features: ["sync"] }); // Codex toggled three times: off.
+    expect(view.onSave).toHaveBeenCalledWith({ clis: ["claude-code"], features: ["sync"], syncOnStart: true }); // Codex toggled three times: off.
   });
 
   it("does nothing on Escape the first time (there is nowhere to go back to), leaves on Escape from Home's Settings, and quits on q only the first time", async () => {
@@ -250,11 +274,11 @@ describe("SetupScreen", () => {
     });
 
     it("drops the description bar, then the title and headings, before an option line: at 5 lines only the five options and the hints are left, and with fewer the window follows the focus", async () => {
-      expect(draw({ height: 6 }).lines().slice(0, 5)).toEqual([" ❯ [x] Claude Code", "   [x] Codex", "   [ ] OpenCode  experimental  (not found)", "   [x] Sync sessions", "   [ ] Read MCP servers"]);
+      expect(draw({ height: 6 }).lines().slice(0, 5)).toEqual([" ❯ [x] Claude Code", "   [x] Codex", "   [ ] OpenCode  experimental  (not found)", "   [x] Read sessions", "   [ ] Read MCP servers"]);
       const view = draw({ height: 3 });
       expect(view.lines().slice(0, 2)).toEqual([" ❯ [x] Claude Code", "   [x] Codex"]);
       await press(view.stdin, "j", "j", "j");
-      await vi.waitFor(() => { expect(view.lines().slice(0, 2)).toEqual(["   [ ] OpenCode  experimental  (not found)", " ❯ [x] Sync sessions"]); });
+      await vi.waitFor(() => { expect(view.lines().slice(0, 2)).toEqual(["   [ ] OpenCode  experimental  (not found)", " ❯ [x] Read sessions"]); });
     });
   });
 });

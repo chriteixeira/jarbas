@@ -20,9 +20,9 @@ const lineWith = (lines: string[], text: string): string => lines.find((line) =>
 describe("the framed Settings page colours", () => {
   const lines = draw({ first: false }).lines();
 
-  it("draws the CLIs and Features panels' borders and titles in the Jarbas green, the titles bold, and the page title bold in no colour", () => {
+  it("draws the CLIs and Options panels' borders and titles in the Jarbas green, the titles bold, and the page title bold in no colour", () => {
     expect(lineWith(lines, "╭─ CLIs")).toBe(`${GREEN}╭─ ${BOLD}CLIs${ESC}[22m ${"─".repeat(71)}╮${ESC}[39m`);
-    expect(lineWith(lines, "╭─ Features")).toBe(`${GREEN}╭─ ${BOLD}Features${ESC}[22m ${"─".repeat(67)}╮${ESC}[39m`);
+    expect(lineWith(lines, "╭─ Options")).toBe(`${GREEN}╭─ ${BOLD}Options${ESC}[22m ${"─".repeat(68)}╮${ESC}[39m`);
     expect(lines.filter((line) => strip(line).startsWith("╰") && line.startsWith(GREEN))).toHaveLength(2);
     expect(lines[0]).toBe(`${BOLD} Settings${ESC}[22m`);
   });
@@ -30,9 +30,10 @@ describe("the framed Settings page colours", () => {
   it("draws a checked box whole in the green, an unchecked box plain, and the selected row's ❯ in the green with its label bold", () => {
     expect(lineWith(lines, "Claude Code")).toContain(`${GREEN}❯${ESC}[39m ${GREEN}[x]${ESC}[39m${BOLD} Claude Code${ESC}[22m`);
     expect(lineWith(lines, "Codex")).toContain(`${GREEN}[x]${ESC}[39m Codex`);
-    expect(lineWith(lines, "Sync sessions")).toContain(`${GREEN}[x]${ESC}[39m Sync sessions`);
+    expect(lineWith(lines, "Read sessions")).toContain(`${GREEN}[x]${ESC}[39m Read sessions`);
+    expect(lineWith(lines, "Sync on start")).toContain(`${GREEN}[x]${ESC}[39m Sync on start`);
     expect(lineWith(lines, "Read skills")).not.toContain(`${GREEN}[`);
-    expect(lines.filter((line) => line.includes(`${GREEN}[x]`))).toHaveLength(3); // Claude Code, Codex, Sync sessions.
+    expect(lines.filter((line) => line.includes(`${GREEN}[x]`))).toHaveLength(4); // Claude Code, Codex, Read sessions, Sync on start.
     expect(lines.filter((line) => line.includes(`${GREEN}❯`))).toHaveLength(1);
   });
 
@@ -44,11 +45,11 @@ describe("the framed Settings page colours", () => {
 
 describe("the unframed Settings and first-start page colours", () => {
   it("keeps the green checked boxes and mark and the plain headings with no border, one line short of the panels and below 40 columns", () => {
-    for (const lines of [draw({ first: false, height: 13 }).lines(), draw({ first: false, width: 39 }).lines()]) {
+    for (const lines of [draw({ first: false, height: 14 }).lines(), draw({ first: false, width: 39 }).lines()]) {
       expect(lines.map(strip).join("\n")).not.toMatch(/[╭│╰]/);
       expect(lineWith(lines, "Claude Code")).toContain(`${GREEN}❯${ESC}[39m ${GREEN}[x]${ESC}[39m`);
       expect(lineWith(lines, "CLIs")).toBe(`${BOLD} CLIs${ESC}[22m`);
-      expect(lineWith(lines, "Features")).toBe(`${BOLD} Features${ESC}[22m`);
+      expect(lineWith(lines, "Options")).toBe(`${BOLD} Options${ESC}[22m`);
     }
   });
 

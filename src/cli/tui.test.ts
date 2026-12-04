@@ -45,7 +45,7 @@ async function openTui(deps: Parameters<CliHarness["program"]>[0] = {}, ...args:
   return props;
 }
 
-/** The setup of a person who checked every CLI and Sync sessions. */
+/** The setup of a person who checked every CLI and Read sessions. */
 const grant = (): Promise<void> => harness.enable(["claude-code", "codex", "opencode"]);
 
 describe("jarbas tui", () => {
@@ -107,10 +107,90 @@ describe("jarbas tui", () => {
     expect((await openTui({ listers: [] })).setup).toEqual({ clis: ["claude-code", "codex"], features: ["sync"] });
   });
 
+  describe("Sync on start, the sync mode of the Setup screen", () => {
+    const config = (): Promise<unknown> => harness.readJson(harness.configFile);
+    const written = (mode: "auto" | "manual", features: string[] = ["sync"]) => ({
+      version: 3, discovery: { syncMode: mode, include: [], exclude: [] }, setup: { saved: true, clis: ["claude-code"], features, savedAt: NOW },
+    });
+
+    it("starts checked when nothing is stored, and shows the stored mode otherwise, saved or not", async () => {
+      expect((await openTui({ listers: [] })).syncOnStart).toBe(true);
+      await run({}, "config", "sync-mode", "manual");
+      expect((await openTui({ listers: [] })).syncOnStart).toBe(false); // No setup saved yet: the stored mode is what the screen shows.
+      await harness.enable(["codex"], ["mcp"]);
+      expect((await openTui({ listers: [] })).syncOnStart).toBe(false);
+      await run({}, "config", "sync-mode", "auto");
+      expect((await openTui({ listers: [] })).syncOnStart).toBe(true);
+    });
+
+    it("writes the setup and the mode in one config write, exactly, for on and for off", async () => {
+      const props = await openTui({ listers: [] });
+      await props.saveSetup({ clis: ["claude-code"], features: ["sync"] }, true);
+      expect(await config()).toEqual(written("auto"));
+      await props.saveSetup({ clis: ["claude-code"], features: ["sync"] }, false);
+      expect(await config()).toEqual(written("manual"));
+      await props.saveSetup({ clis: ["claude-code"], features: [] }, false);
+      expect(await config()).toEqual(written("manual", []));
+    });
+
+    it("leaves the mode and the filters as they are when the save names no mode (a turn-on from a page), and keeps the filters when it does", async () => {
+      await run({}, "config", "sync-mode", "manual");
+      await run({}, "config", "include", "add", harness.project);
+      const include = [await fs.realpath(harness.project)];
+      const props = await openTui({ listers: [] });
+      await props.saveSetup({ clis: ["claude-code"], features: ["sync"] });
+      expect(await config()).toEqual({ ...written("manual"), discovery: { syncMode: "manual", include, exclude: [] } });
+      await props.saveSetup({ clis: ["claude-code"], features: ["sync"] }, true);
+      expect(await config()).toEqual({ ...written("auto"), discovery: { syncMode: "auto", include, exclude: [] } });
+    });
+
+    it("agrees with `jarbas config sync-mode` both ways: the command shows on the next start, and a save from the screen shows in the config", async () => {
+      await run({}, "config", "sync-mode", "manual");
+      expect((await openTui({ listers: [] })).syncOnStart).toBe(false);
+      const props = await openTui({ listers: [] });
+      await props.saveSetup({ clis: ["claude-code"], features: ["sync"] }, true);
+      harness.stdout = "";
+      await run({}, "config", "show");
+      expect((JSON.parse(harness.stdout) as { discovery: { syncMode: string } }).discovery.syncMode).toBe("auto");
+      await props.saveSetup({ clis: ["claude-code"], features: ["sync"] }, false);
+      harness.stdout = "";
+      await run({}, "config", "show");
+      expect((JSON.parse(harness.stdout) as { discovery: { syncMode: string } }).discovery.syncMode).toBe("manual");
+      expect((await openTui({ listers: [] })).syncOnStart).toBe(false);
+    });
+
+    it("refreshes after a save with it off without syncing, `r` still syncs, and the next start starts without a sync and shows it unchecked", async () => {
+      const { lister, list } = fakeLister([discovered("s1", { projectPath: harness.project })]);
+      const props = await openTui({ listers: [lister] });
+      await props.saveSetup({ clis: ["claude-code"], features: ["sync"] }, false);
+      expect((await props.reload(false)).sync).toEqual({ kind: "manual" });
+      expect(list).not.toHaveBeenCalled();
+      expect((await props.reload(true)).sync).toEqual({ kind: "finished", at: NOW });
+      expect(list).toHaveBeenCalledOnce();
+      const restarted = await openTui({ listers: [lister] });
+      expect(restarted.syncOnStart).toBe(false);
+      expect(restarted.sync).toEqual({ kind: "manual" });
+      expect(list).toHaveBeenCalledOnce();
+    });
+
+    it("refreshes after a save with it on by syncing, and the next start syncs too and shows it checked", async () => {
+      await run({}, "config", "sync-mode", "manual");
+      const { lister, list } = fakeLister([discovered("s1", { projectPath: harness.project })]);
+      const props = await openTui({ listers: [lister] });
+      await props.saveSetup({ clis: ["claude-code"], features: ["sync"] }, true);
+      expect((await props.reload(false)).sync).toEqual({ kind: "finished", at: NOW });
+      expect(list).toHaveBeenCalledOnce();
+      const restarted = await openTui({ listers: [lister] });
+      expect(restarted.syncOnStart).toBe(true);
+      expect(restarted.sync).toEqual({ kind: "finished", at: NOW });
+      expect(list).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("saves the first choice from the screen, and the refresh after it obeys the sync mode: it syncs in auto mode, and not in manual mode", async () => {
     const { lister, list } = fakeLister([discovered("s1", { projectPath: harness.project })]);
     const props = await openTui({ listers: [lister] });
-    await props.saveSetup({ clis: ["claude-code"], features: ["sync"] });
+    await props.saveSetup({ clis: ["claude-code"], features: ["sync"] }, true);
     expect((await props.reload(false)).sync).toEqual({ kind: "finished", at: NOW });
     expect(list).toHaveBeenCalledOnce();
     await run({}, "config", "sync-mode", "manual");

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useApp, useInput, useWindowSize } from "ink";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 import { defaultChoice } from "../config/setup.js";
-import type { Feature, SetupChoice } from "../config/setup.js";
+import type { Feature, SetupChoice, SetupDraft } from "../config/setup.js";
 import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch/open.js";
 import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
 import type { OpenInTmux, TmuxAvailability } from "../launch/tmux.js";
@@ -54,10 +54,15 @@ export interface TuiProps extends TuiData {
    * (no version check, no sync, no config read) until the user saves it.
    */
   setup: SetupChoice | undefined;
+  /** The stored "Sync on start" (the sync mode `auto`), which the Setup screen shows. True when nothing is stored: the default mode is `auto`. It is not part of `setup`. */
+  syncOnStart: boolean;
   /** The CLIs found on PATH when Jarbas started (nothing was started to find out). The Setup screen shows `(not found)` for the others and pre-checks the found stable ones. */
   installed: ReadonlySet<Provider>;
-  /** Saves the setup, which the user confirmed, to the config. Rejects when it cannot be written. */
-  saveSetup: (choice: SetupChoice) => Promise<void>;
+  /**
+   * Saves the setup, which the user confirmed, to the config. Rejects when it cannot be written. With `syncOnStart` the sync mode is written in the same
+   * update (`auto` when true); without it the mode is left as it is, which is what a turn-on from a page does.
+   */
+  saveSetup: (choice: SetupChoice, syncOnStart?: boolean) => Promise<void>;
   /** Opens one session in its native CLI and returns one status line. */
   open: OpenSession;
   /** Runs the checks of an open without starting anything: for "Here, quit Jarbas after", which opens after the screen is gone. */
@@ -121,7 +126,7 @@ interface MenuState {
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Jarbas.
  */
-export function App({ entries: initialEntries, notices, sync, reload, setup, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnStart: storedSyncOnStart, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
@@ -139,6 +144,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
   // The saved choice. Undefined until the first save: the Setup screen then says so, and starts from the defaults. A page whose feature is off (or with no CLI checked) shows a prompt in
   // place of its content (`promptKind`); the prompt's key handler reads the getter, so a key written in the same tick as a save sees the choice that save made.
   const [saved, getSaved, setSaved] = useLatest(setup);
+  // The sync mode as the Setup screen shows it (`auto` is checked): the stored one, then the one the last save wrote. A turn-on from a page never changes it.
+  const [syncOnStart, , setSyncOnStart] = useLatest(storedSyncOnStart);
   // The failure text of a save that did not work, shown on the Setup screen.
   const [setupNotice, setSetupNotice] = useState<string | undefined>(undefined);
   // The failure text of a save from a page's turn-on prompt, shown on that prompt.
@@ -309,17 +316,17 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
    * Busy from the first moment (`working` is set in the same tick, so a second Enter does nothing, and Home takes no key until the refresh has
    * ended). A save that fails leaves the screen as it is with a fixed failure text. Quit waits for it like it waits for a reload.
    */
-  function save(choice: SetupChoice): void {
+  function save(draft: SetupDraft): void {
     if (working.current) return;
     working.current = true;
     setBusy(STATUS.saving);
     setSetupNotice(undefined);
-    reloading.current = saveAndShow(choice);
+    reloading.current = saveAndShow(draft);
   }
 
-  async function saveAndShow(choice: SetupChoice): Promise<void> {
+  async function saveAndShow({ syncOnStart: mode, ...choice }: SetupDraft): Promise<void> {
     try {
-      await saveSetup(choice);
+      await saveSetup(choice, mode);
     } catch {
       working.current = false;
       reloading.current = undefined;
@@ -329,6 +336,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
     }
     if (quitting.current) return;
     setSaved(choice);
+    setSyncOnStart(mode);
     setSyncing({ kind: "running" });
     probe.abortVersions("checking");
     goTo("home");
@@ -444,7 +452,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
       />
       {screen === "settings" && (
         <SetupScreen
-          initial={saved ?? defaultChoice(installed)} installed={installed} first={saved === undefined}
+          initial={{ ...(saved ?? defaultChoice(installed)), syncOnStart }} installed={installed} first={saved === undefined}
           height={height ?? rows} width={width ?? columns} active={busy === undefined} notice={setupNotice}
           blocked={() => getScreen() !== "settings" || working.current}
           onSave={save} onLeave={() => { goTo("home"); }} onQuit={quit}

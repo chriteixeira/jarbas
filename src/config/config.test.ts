@@ -2,10 +2,20 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ConfigStore, defaultConfig } from "./config.js";
+import { ConfigStore, defaultConfig, syncModeFor, syncsOnStart } from "./config.js";
 import { savedSetup } from "./setup.js";
 
 const NOW = "2026-11-18T12:00:00.000Z";
+
+describe("Sync on start", () => {
+  it("is the sync mode: checked is auto, unchecked is manual, both ways, and the default config is checked", () => {
+    expect(syncModeFor(true)).toBe("auto");
+    expect(syncModeFor(false)).toBe("manual");
+    expect(syncsOnStart("auto")).toBe(true);
+    expect(syncsOnStart("manual")).toBe(false);
+    expect(syncsOnStart(defaultConfig().discovery.syncMode)).toBe(true);
+  });
+});
 
 describe("ConfigStore", () => {
   let temporary: string;

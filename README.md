@@ -22,7 +22,7 @@ alias jarbas='node /path/to/jarbas/dist/bin/jarbas.js'   # use the real path of 
 jarbas
 ```
 
-The first time, Jarbas asks what it may read. Choose, then press Enter. Nothing runs before you save.
+The first time, Jarbas asks what it may read: the CLIs, and the options Read sessions, Read MCP servers, and Read skills. A fourth option, Sync on start, is checked by default: Jarbas then syncs your sessions each time it starts, and with it unchecked only when you press `r`. Choose, then press Enter. Nothing runs before you save.
 
 Jarbas starts on Home, where you pick an area: Sessions, MCP servers, Skills, or Settings. The keys of each screen are shown on its last line, and `?` explains the selected item.
 
@@ -43,10 +43,10 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 | `jarbas archive <id>`, `unarchive <id>` | Hide or restore an entry. |
 | `jarbas remove <id>` | Delete one entry. The native session is not touched. |
 | `jarbas config show` | Print the config as JSON. |
-| `jarbas config sync-mode <auto\|manual>` | Choose whether `list` and the UI start-up sync first. |
+| `jarbas config sync-mode <auto\|manual>` | Choose whether `list` and the UI start-up sync first. Settings shows it as Sync on start. |
 | `jarbas config include\|exclude <add\|remove> <path>` | Import only some projects, or leave some out. Exclude wins. |
 | `jarbas config cli <name> <on\|off>` | Check or uncheck `claude-code`, `codex`, or `opencode`. |
-| `jarbas config feature <name> <on\|off>` | Check or uncheck `sync`, `mcp`, or `skills`. |
+| `jarbas config feature <name> <on\|off>` | Check or uncheck `sync` (Read sessions), `mcp`, or `skills`. |
 
 ## Options
 

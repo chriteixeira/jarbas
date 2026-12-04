@@ -26,6 +26,16 @@ const oldFormatSchema = z.object({ version: z.union([z.literal(1), z.literal(2)]
 
 type Config = z.infer<typeof configSchema>;
 export type DiscoveryConfig = z.infer<typeof discoveryConfigSchema>;
+export type SyncMode = DiscoveryConfig["syncMode"];
+
+/** The Setup screen's "Sync on start" box is `discovery.syncMode`: checked is `auto`, unchecked is `manual`. It is not a feature and not part of the setup block. */
+export function syncModeFor(syncOnStart: boolean): SyncMode {
+  return syncOnStart ? "auto" : "manual";
+}
+
+export function syncsOnStart(mode: SyncMode): boolean {
+  return mode === "auto";
+}
 
 export function defaultConfig(): Config {
   return { version: 3, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: defaultSetup() };

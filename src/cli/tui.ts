@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import type { Command } from "commander";
 import { canonicalProject, providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
+import { syncModeFor, syncsOnStart } from "../config/config.js";
 import { allowedProviders, savedSetup } from "../config/setup.js";
 import type { SetupChoice } from "../config/setup.js";
 import { readConfigFile } from "../inventory/mcp/config-file.js";
@@ -116,15 +117,19 @@ async function detectInstalled(context: CliContext): Promise<Set<Provider>> {
   return new Set(found.filter((provider): provider is Provider => provider !== undefined));
 }
 
-/** What the config says about the setup: a saved choice, none saved yet, or a config that cannot be read. */
-type SavedSetup = { state: "saved"; choice: SetupChoice } | { state: "none" } | { state: "unreadable" };
+/**
+ * What the config says about the setup: a saved choice, none saved yet, or a config that cannot be read. Each also carries "Sync on start" (the
+ * sync mode `auto`), which the Setup screen shows beside the choice: true when the config cannot be read, as in the default config.
+ */
+type SavedSetup = { state: "saved"; choice: SetupChoice; syncOnStart: boolean } | { state: "none"; syncOnStart: boolean } | { state: "unreadable"; syncOnStart: boolean };
 
 async function readSavedSetup(context: CliContext, command: Command): Promise<SavedSetup> {
   try {
-    const { setup } = await context.config(command).read();
-    return setup.saved ? { state: "saved", choice: { clis: setup.clis, features: setup.features } } : { state: "none" };
+    const { setup, discovery } = await context.config(command).read();
+    const syncOnStart = syncsOnStart(discovery.syncMode);
+    return setup.saved ? { state: "saved", choice: { clis: setup.clis, features: setup.features }, syncOnStart } : { state: "none", syncOnStart };
   } catch {
-    return { state: "unreadable" };
+    return { state: "unreadable", syncOnStart: true };
   }
 }
 
@@ -163,11 +168,16 @@ export function registerTui(program: Command, context: CliContext): void {
       const setup = saved.state === "saved" ? saved.choice : undefined;
       const initial: TuiData = saved.state === "none" ? { notices: [], sync: { kind: "nothing" }, entries: await context.catalog(command).list({ includeArchived: true }) } : await load(false);
       const installed = await detectInstalled(context);
-      const saveSetup = async (choice: SetupChoice): Promise<void> => {
-        await context.config(command).updateConfig((current, now) => { current.setup = savedSetup(choice, now); return true; });
+      // One write for the setup and, when the Setup screen asks, the sync mode. The setup always changes (its time moves), so the update always writes.
+      const saveSetup = async (choice: SetupChoice, syncOnStart?: boolean): Promise<void> => {
+        await context.config(command).updateConfig((current, now) => {
+          current.setup = savedSetup(choice, now);
+          if (syncOnStart !== undefined) current.discovery.syncMode = syncModeFor(syncOnStart);
+          return true;
+        });
       };
       const result = await (context.deps.runTui ?? runTui)({
-        ...initial, setup, installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
+        ...initial, setup, syncOnStart: saved.syncOnStart, installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
         versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home),
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),

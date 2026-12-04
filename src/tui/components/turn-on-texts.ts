@@ -41,7 +41,7 @@ export const TURN_ON_TEXTS: Record<Feature, TurnOnText> = {
   },
   sync: {
     title: "Sessions",
-    heading: "Syncing sessions is off",
+    heading: "Reading sessions is off",
     lines: [
       "To see your sessions, Jarbas needs to ask your checked CLIs for",
       "their session lists. It keeps metadata only (titles included),",

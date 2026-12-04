@@ -33,7 +33,7 @@ describe("allows: an action runs only when its CLI and its feature are both chec
 });
 
 describe("defaultChoice", () => {
-  it("checks the found stable CLIs and Sync sessions, and leaves an experimental CLI and the Read features unchecked", () => {
+  it("checks the found stable CLIs and Read sessions, and leaves an experimental CLI and the Read features unchecked", () => {
     expect(defaultChoice(new Set(["claude-code", "codex", "opencode"]))).toEqual({ clis: ["claude-code", "codex"], features: ["sync"] });
   });
 

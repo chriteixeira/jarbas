@@ -87,7 +87,7 @@ export class CliHarness {
 
   /**
    * Saves a setup the way a script does: `jarbas config cli <name> on` for each CLI and `jarbas config feature <name> on` for each
-   * feature (Sync sessions by default). The first command saves the setup with only what it names.
+   * feature (Read sessions by default). The first command saves the setup with only what it names.
    */
   async enable(clis: Provider[], features: Feature[] = ["sync"]): Promise<void> {
     for (const cli of clis) await this.run(["config", "cli", cli, "on"]);

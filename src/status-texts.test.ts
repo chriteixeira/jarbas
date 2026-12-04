@@ -156,15 +156,15 @@ describe("fixed status texts", () => {
 
     /** Every item with a text: its name, and its short and details lines. */
     const items = [
-      ...SETUP_ITEMS.map((item) => ({ name: `${item.kind} ${item.kind === "cli" ? item.provider : item.feature}`, texts: item.texts })),
+      ...SETUP_ITEMS.map((item) => ({ name: item.kind === "cli" ? `cli ${item.provider}` : item.kind === "feature" ? `feature ${item.feature}` : item.kind, texts: item.texts })),
       ...AREAS.map((area) => ({ name: `area ${area.id}`, texts: area.texts })),
       ...rows.map(({ name, row }) => ({ name, texts: skillTexts(row) })),
       ...mcpRows,
     ];
 
-    it("has a text for every CLI of the catalog, the three features, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
+    it("has a text for every CLI of the catalog, the three features, Sync on start, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
       expect(items.map((item) => item.name)).toEqual([
-        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "area sessions", "area mcp", "area skills", "area settings",
+        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "sync-on-start", "area sessions", "area mcp", "area skills", "area settings",
         ...rows.map(({ name }) => name),
         ...mcpRows.map(({ name }) => name),
       ]);
@@ -232,6 +232,12 @@ describe("fixed status texts", () => {
       const skills = SETUP_ITEMS.find((item) => item.kind === "feature" && item.feature === "skills")?.texts;
       has(skills, ["~/.claude/skills", "~/.claude/skills/synced", "~/.agents/skills", "~/.codex/skills", "~/.codex/skills/.system", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "only lists folders", "SKILL.md", "never opens a skill file", "never changes anything"]);
       expect(skills?.short).toContain("opens no skill file");
+      const syncOnStart = SETUP_ITEMS.find((item) => item.kind === "sync-on-start")?.texts;
+      expect(syncOnStart?.short).toBe("Syncs your sessions every time Jarbas starts. Off: sync only when you press r.");
+      has(syncOnStart, [
+        "asks every CLI that is checked for its session list each time it starts", "starts with the sessions it has stored", "syncs only when you press r",
+        "no effect while Read sessions is unchecked", "MCP servers and skills are not part of it", "read each time their page opens", "`jarbas config sync-mode auto|manual`", "`jarbas list` syncs first",
+      ]);
     });
   });
 });

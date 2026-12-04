@@ -234,13 +234,14 @@ describe("the Setup screen's colours", () => {
   const YELLOW = `${ESC}[33m`;
   const MAGENTA = `${ESC}[35m`;
   const RED = `${ESC}[31m`;
-  const draw = (notice?: string) => render(<SetupScreen initial={{ clis: ["claude-code"], features: ["sync"] }} installed={new Set(["claude-code", "codex"])} first height={24} width={80} active notice={notice} onSave={vi.fn()} onLeave={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "";
+  const draw = (notice?: string) => render(<SetupScreen initial={{ clis: ["claude-code"], features: ["sync"], syncOnStart: true }} installed={new Set(["claude-code", "codex"])} first height={24} width={80} active notice={notice} onSave={vi.fn()} onLeave={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "";
 
   it("colours a checked box green, `(not found)` yellow, and `experimental` magenta, each only where it belongs, and leaves an unchecked box plain", () => {
     const frame = draw();
     expect(lineWith(frame, "Claude Code")).toContain(`${GREEN}[x]${ESC}[39m`);
-    expect(lineWith(frame, "Sync sessions")).toContain(`${GREEN}[x]${ESC}[39m`);
-    expect(frame.split("\n").filter((line) => line.includes(`${GREEN}[`))).toHaveLength(2); // Only the two checked boxes: an unchecked one is plain.
+    expect(lineWith(frame, "Read sessions")).toContain(`${GREEN}[x]${ESC}[39m`);
+    expect(lineWith(frame, "Sync on start")).toContain(`${GREEN}[x]${ESC}[39m`);
+    expect(frame.split("\n").filter((line) => line.includes(`${GREEN}[`))).toHaveLength(3); // Only the three checked boxes: an unchecked one is plain.
     expect(lineWith(frame, "Codex")).not.toContain(`${GREEN}[ ]`); // Unchecked: plain.
     expect(coloured(lineWith(frame, "OpenCode"), YELLOW)?.trim()).toBe("(not found)");
     // A colour ends at the first reset in the escape codes, and the next colour starts without one, so the magenta run is read up to there.
@@ -252,14 +253,16 @@ describe("the Setup screen's colours", () => {
   it("reads the same without colour: every box, label, and word is text", () => {
     const lines = strip(draw()).split("\n");
     const top = lines.findIndex((line) => line.startsWith("╭─ CLIs "));
-    expect(lines.slice(top + 1, top + 8)).toEqual([
+    expect(lines.slice(top + 1, top + 10)).toEqual([
       "│ ❯ [x] Claude Code                                                            │",
       "│   [ ] Codex                                                                  │",
       "│   [ ] OpenCode  experimental  (not found)                                    │",
       `╰${"─".repeat(78)}╯`,
-      `╭─ Features ${"─".repeat(67)}╮`,
-      "│   [x] Sync sessions                                                          │",
+      `╭─ Options ${"─".repeat(68)}╮`,
+      "│   [x] Read sessions                                                          │",
       "│   [ ] Read MCP servers                                                       │",
+      "│   [ ] Read skills                                                            │",
+      "│   [x] Sync on start                                                          │",
     ]);
   });
 
@@ -272,7 +275,7 @@ describe("the Setup screen's colours", () => {
 
 describe("code spans in the fixed texts", () => {
   const CYAN = `${ESC}[36m`;
-  const setup = (height = 24, width = 80) => render(<SetupScreen initial={{ clis: ["claude-code"], features: ["sync"] }} installed={new Set(["claude-code", "codex"])} first={false} height={height} width={width} active onSave={vi.fn()} onLeave={vi.fn()} onQuit={vi.fn()} />);
+  const setup = (height = 24, width = 80) => render(<SetupScreen initial={{ clis: ["claude-code"], features: ["sync"], syncOnStart: true }} installed={new Set(["claude-code", "codex"])} first={false} height={height} width={width} active onSave={vi.fn()} onLeave={vi.fn()} onQuit={vi.fn()} />);
 
   it("draws a span between backticks in cyan, without the backticks, in the description bar", () => {
     const line = lineWith(setup().lastFrame() ?? "", "Claude Code sessions");

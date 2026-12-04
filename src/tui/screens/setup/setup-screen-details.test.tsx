@@ -7,7 +7,7 @@ import { SETUP_ITEMS } from "./setup-items.js";
 afterEach(() => { cleanup(); });
 
 describe("the details popup", () => {
-  const popupTitle = (view: { lines: () => string[] }): string => view.lines().find((line) => line.startsWith("╭─ ") && !/^╭─ (CLIs|Features) /.test(line)) ?? "";
+  const popupTitle = (view: { lines: () => string[] }): string => view.lines().find((line) => line.startsWith("╭─ ") && !/^╭─ (CLIs|Options) /.test(line)) ?? "";
 
   it("opens on ? as a framed box at the bottom, titled with the focused option, with the lists still above it and the description bar gone", async () => {
     const view = draw({ first: false });
@@ -23,6 +23,17 @@ describe("the details popup", () => {
     expect(text).not.toContain("Lists Codex sessions"); // The popup took the bar's place.
     expect(lines.at(-2)).toMatch(/^╰─+╯$/);
     expect(lines.at(-1)).toBe(" ↑↓ jk scroll · ? back");
+  });
+
+  it("opens the details of Sync on start, which say what the box does and name the command that is the same setting", async () => {
+    const view = draw({ first: false, height: 30 });
+    await press(view.stdin, "j", "j", "j", "j", "j", "j", "?");
+    await vi.waitFor(() => { expect(popupTitle(view)).toMatch(/^╭─ Sync on start ─+╮$/); });
+    const text = view.lines().join("\n");
+    expect(text).toContain("When this is checked, Jarbas asks every CLI that is checked for its session");
+    expect(text).toContain("It has no effect while Read sessions is unchecked");
+    expect(text).toContain("It is the same setting as jarbas config sync-mode auto|manual, which also");
+    expect(text).toContain("decides whether jarbas list syncs first.");
   });
 
   it("closes on ? or Escape, once each, without leaving or saving, and the bar is back", async () => {
@@ -64,8 +75,8 @@ describe("the details popup", () => {
   });
 
   it("scrolls when the text does not fit, says how many lines are hidden, and keeps the last page full", async () => {
-    const view = draw({ height: 15, first: false, initial: { clis: [], features: [] } });
-    await press(view.stdin, "j", "j", "?"); // OpenCode: the longest text. 15 lines hold six options, the hint line, and 8 rows of popup.
+    const view = draw({ height: 16, first: false, initial: { clis: [], features: [], syncOnStart: true } });
+    await press(view.stdin, "j", "j", "?"); // OpenCode: the longest text. 16 lines hold seven options, the hint line, and 8 rows of popup.
     await vi.waitFor(() => { expect(popupTitle(view)).toMatch(/^╭─ OpenCode ─+╮$/); });
     const all = SETUP_ITEMS[2]?.texts.details ?? [];
     const body = (): string[] => view.lines().filter((line) => line.startsWith("│ ")).map((line) => line.slice(2, -2).trimEnd());
@@ -82,10 +93,10 @@ describe("the details popup", () => {
 
   it("keeps the focused option on screen when the height is tight, and covers the whole screen only when even that leaves too few lines", async () => {
     const tight = draw({ height: 9, first: false });
-    await press(tight.stdin, "j", "j", "j", "j", "?"); // Focus on the last option.
-    await vi.waitFor(() => { expect(popupTitle(tight)).toMatch(/^╭─ Read MCP servers ─+╮$/); });
+    await press(tight.stdin, "j", "j", "j", "j", "j", "j", "?"); // Focus on the last option.
+    await vi.waitFor(() => { expect(popupTitle(tight)).toMatch(/^╭─ Sync on start ─+╮$/); });
     expect(tight.lines()).toHaveLength(9);
-    expect(opt(tight, "Read MCP servers")).toBe("❯ [ ] Read MCP servers");
+    expect(opt(tight, "Sync on start")).toBe("❯ [x] Sync on start");
     const full = draw({ height: 6, first: false });
     await press(full.stdin, "j", "?");
     await vi.waitFor(() => { expect(full.lines()[0]).toBe(" Codex"); });

@@ -84,10 +84,10 @@ describe("App, a key in the same tick as a switch to or from the Setup screen", 
     await view.homeLive();
     await press(view.stdin, "4");
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });
-    await setupLive(view); // The focus is on Read skills, the last option.
+    await setupLive(view); // The focus is on Sync on start, the last option.
     for (const key of ["?", KITTY.escape, "k"]) view.stdin.write(key); // The kitty Escape: a lone legacy one is held back by Ink for 20 ms.
     // Only Settings with its details closed can move the focus up: with the details open `k` scrolls them, and had the Escape left the screen there would be no focus at all.
-    await vi.waitFor(() => { expect(view.lines().find((line) => /^(?:│ | )❯ /.test(line))).toContain("Read MCP servers"); });
+    await vi.waitFor(() => { expect(view.lines().find((line) => /^(?:│ | )❯ /.test(line))).toContain("Read skills"); });
     expect(onSetup(view)).toBe(true);
     expect(onHome(view)).toBe(false);
     expect(saveSetup).not.toHaveBeenCalled();

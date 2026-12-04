@@ -4,10 +4,14 @@ import { FEATURES } from "../../../config/setup.js";
 import type { Feature } from "../../../config/setup.js";
 import type { ItemTexts } from "../../components/description.js";
 
-/** One line of the Setup screen's two lists: a CLI to use, or a feature to turn on. The texts are data next to the item. */
+/**
+ * One line of the Setup screen's two lists: a CLI to use, a feature to turn on, or the one option that is not a feature (`sync-on-start`, the
+ * sync mode of the discovery settings). The texts are data next to the item.
+ */
 export type SetupItem =
   | { kind: "cli"; provider: Provider; label: string; texts: ItemTexts }
-  | { kind: "feature"; feature: Feature; label: string; texts: ItemTexts };
+  | { kind: "feature"; feature: Feature; label: string; texts: ItemTexts }
+  | { kind: "sync-on-start"; label: string; texts: ItemTexts };
 
 /**
  * The welcome block of the first start: the title line, then three lines about what Jarbas keeps. Each claim is true to the code: the catalog keeps
@@ -28,7 +32,7 @@ export const SETUP_TEXTS = {
   welcomeKeeps: "It keeps only session metadata, and shows MCP and skill names, never contents.",
   welcomeNever: "It never copies conversations, secrets, or tokens. Titles come from each CLI.",
   clis: "CLIs",
-  features: "Features",
+  options: "Options",
   notFound: "(not found)",
   saveFailed: "The setup could not be saved: the config file could not be used.",
 } as const;
@@ -104,17 +108,17 @@ const CLI_TEXTS: Record<Provider, ItemTexts> = {
   },
 };
 
-const FEATURE_LABELS: Record<Feature, string> = { sync: "Sync sessions", mcp: "Read MCP servers", skills: "Read skills" };
+const FEATURE_LABELS: Record<Feature, string> = { sync: "Read sessions", mcp: "Read MCP servers", skills: "Read skills" };
 
 const FEATURE_TEXTS: Record<Feature, ItemTexts> = {
   sync: {
     short: "Finds the sessions of the checked CLIs and saves their metadata only.",
     details: [
       "Jarbas finds your existing sessions so that you do not have to add them by",
-      "hand. It lists the sessions of every checked CLI at start (in automatic sync",
-      "mode) and when you press r, and adds them to its catalog. A CLI that is not",
-      "checked is never started or read for this. A CLI that is not found is",
-      "skipped until you install it.",
+      "hand. It lists the sessions of every checked CLI at start (when Sync on",
+      "start is checked) and when you press r, and adds them to its catalog. A CLI",
+      "that is not checked is never started or read for this. A CLI that is not",
+      "found is skipped until you install it.",
       "",
       "Jarbas saves metadata only (see each CLI for the fields). It never copies",
       "transcripts or other conversation content. Unchecking this stops future",
@@ -155,8 +159,29 @@ const FEATURE_TEXTS: Record<Feature, ItemTexts> = {
   },
 };
 
-/** The Setup screen's items: first the CLIs in the order of the CLI table, then the features. Focus moves through both as one list. */
+const SYNC_ON_START_TEXTS: ItemTexts = {
+  short: "Syncs your sessions every time Jarbas starts. Off: sync only when you press r.",
+  details: [
+    "When this is checked, Jarbas asks every CLI that is checked for its session",
+    "list each time it starts, and adds the sessions to its catalog.",
+    "",
+    "When it is not checked, Jarbas starts with the sessions it has stored, and",
+    "syncs only when you press r.",
+    "",
+    "It has no effect while Read sessions is unchecked, because then no CLI is",
+    "asked for its sessions.",
+    "",
+    "MCP servers and skills are not part of it: they are read each time their",
+    "page opens.",
+    "",
+    "It is the same setting as `jarbas config sync-mode auto|manual`, which also",
+    "decides whether `jarbas list` syncs first.",
+  ],
+};
+
+/** The Setup screen's items: first the CLIs in the order of the CLI table, then the features, then Sync on start. Focus moves through all of them as one list. */
 export const SETUP_ITEMS: readonly SetupItem[] = [
   ...providerSchema.options.map((provider): SetupItem => ({ kind: "cli", provider, label: CLI_LABELS[provider], texts: CLI_TEXTS[provider] })),
   ...FEATURES.map((feature): SetupItem => ({ kind: "feature", feature, label: FEATURE_LABELS[feature], texts: FEATURE_TEXTS[feature] })),
+  { kind: "sync-on-start", label: "Sync on start", texts: SYNC_ON_START_TEXTS },
 ];
