@@ -68,6 +68,8 @@ export function entry(overrides: Partial<CatalogEntry> = {}): CatalogEntry {
 const tick = (ms = 20): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 export const ARROW_DOWN = "\u001B[B";
 export const ARROW_UP = "\u001B[A";
+export const RIGHT_ARROW = "\u001B[C";
+export const LEFT_ARROW = "\u001B[D";
 export const PAGE_DOWN = "\u001B[6~";
 export const PAGE_UP = "\u001B[5~";
 export const ESCAPE = "\u001B";

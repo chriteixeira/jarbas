@@ -105,7 +105,7 @@ describe("App Home, a key in the same tick as a switch to or from a turn-on prom
     await view.homeLive();
     view.stdin.write("2");
     view.stdin.write(ENTER);
-    await vi.waitFor(() => { expect(view.lines()[2]).toBe(" Reading MCP servers is off."); });
+    await vi.waitFor(() => { expect(view.lines().some((line) => line.includes("Reading MCP servers is off"))).toBe(true); });
     view.rerender(view.tree); // The prompt takes keys.
     await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); }); // The marker: the prompt took keys, and the Enter before it did nothing.
     expect(saveSetup).not.toHaveBeenCalled();
@@ -117,7 +117,7 @@ describe("App Home, a key in the same tick as a switch to or from a turn-on prom
     const view = drawApp({ setup: { clis: CLIS, features: ["mcp", "skills"] }, saveSetup });
     await view.homeLive();
     await enterArea(view, view.tree);
-    await vi.waitFor(() => { expect(view.lines()[2]).toBe(" Syncing sessions is off."); });
+    await vi.waitFor(() => { expect(view.lines().some((line) => line.includes("Syncing sessions is off"))).toBe(true); });
     for (const key of [KITTY.escape, ENTER, "2"]) view.stdin.write(key); // The kitty form: a lone legacy Escape is held back by Ink for 20 ms.
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
     await view.homeLive();
@@ -131,7 +131,7 @@ describe("App Home, a key in the same tick as a switch to or from a turn-on prom
     const view = drawApp({ setup: { clis: [], features: ["sync", "mcp", "skills"] }, saveSetup });
     await view.homeLive();
     await enterArea(view, view.tree, "2");
-    await vi.waitFor(() => { expect(view.lines()[2]).toBe(" No CLI is checked."); });
+    await vi.waitFor(() => { expect(view.lines().some((line) => line.includes("No CLI is checked"))).toBe(true); });
     view.stdin.write(ENTER);
     view.stdin.write(" "); // The Setup screen has not been drawn yet: if it reached it, it would check the first CLI.
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });

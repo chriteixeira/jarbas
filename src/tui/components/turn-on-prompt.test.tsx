@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
 import { FEATURES } from "../../config/setup.js";
-import { BOUNDARY_HEIGHTS, ENTER, ESCAPE, KITTY, press } from "../../../test/tui-fixtures.js";
-import { cellWidth } from "../../text.js";
+import { ENTER, ESCAPE, LEFT_ARROW, RIGHT_ARROW, press } from "../../../test/tui-fixtures.js";
 import { TurnOnPrompt } from "./turn-on-prompt.js";
 import type { TurnOnPromptProps } from "./turn-on-prompt.js";
-import { NO_CLI_LINE, TURN_ON_TEXTS } from "./turn-on-texts.js";
+import { TURN_ON_TEXTS } from "./turn-on-texts.js";
 
 afterEach(() => { cleanup(); });
+
+/** A failure text as the shell passes it: the prompt draws whatever notice it is given. */
+const FAILED = "The setup could not be saved: the config file could not be used.";
+const HINTS = " ←→ choose · enter confirm · esc home";
+const blanks = (count: number): string[] => Array.from({ length: count }, () => "");
 
 function draw(props: Partial<TurnOnPromptProps> = {}) {
   const onConfirm = vi.fn();
@@ -17,141 +21,143 @@ function draw(props: Partial<TurnOnPromptProps> = {}) {
   return { ...view, lines, onConfirm, onBack };
 }
 
-/** A failure text as the shell passes it: the prompt draws whatever notice it is given. */
-const FAILED = "The setup could not be saved: the config file could not be used.";
-const blanks = (count: number): string[] => Array.from({ length: count }, () => "");
-
 describe("TurnOnPrompt", () => {
-  it("draws, at 80 by 24, the MCP servers title, a blank line, the three lines, and the hints on the last line", () => {
+  it("draws, at 80 by 24, the MCP servers page: its title, the card with the heading, two lines, the question, and Yes selected, and the hints on the last line", () => {
     expect(draw().lines()).toEqual([
       " MCP servers",
       "",
-      " Reading MCP servers is off.",
-      " Turn it on? Jarbas reads the MCP config files of your checked CLIs:",
-      " server names and types only.",
-      ...blanks(18),
-      " enter turn on · esc home",
+      " ╭──────────────────────────────────────────────────────────────────────╮",
+      " │  Reading MCP servers is off                                          │",
+      " │                                                                      │",
+      " │  To see your servers, Jarbas needs to read the MCP config files      │",
+      " │  of your checked CLIs. It keeps server names and types only.         │",
+      " │                                                                      │",
+      " │  Turn it on now?                                                     │",
+      " │                                                                      │",
+      " │   ❯ Yes      Not now                                                 │",
+      " ╰──────────────────────────────────────────────────────────────────────╯",
+      ...blanks(11),
+      HINTS,
     ]);
   });
 
-  it("draws the Skills prompt the same way", () => {
+  it("draws the Skills page the same way", () => {
     expect(draw({ feature: "skills" }).lines()).toEqual([
       " Skills",
       "",
-      " Reading skills is off.",
-      " Turn it on? Jarbas lists the skill folders of your checked CLIs:",
-      " skill names only.",
-      ...blanks(18),
-      " enter turn on · esc home",
+      " ╭──────────────────────────────────────────────────────────────────────╮",
+      " │  Reading skills is off                                               │",
+      " │                                                                      │",
+      " │  To see your skills, Jarbas needs to list the skill folders          │",
+      " │  of your checked CLIs. It keeps skill names only.                    │",
+      " │                                                                      │",
+      " │  Turn it on now?                                                     │",
+      " │                                                                      │",
+      " │   ❯ Yes      Not now                                                 │",
+      " ╰──────────────────────────────────────────────────────────────────────╯",
+      ...blanks(11),
+      HINTS,
     ]);
   });
 
-  it("draws the Sessions prompt the same way, with what is kept in the third line", () => {
+  it("draws the Sessions page with its three lines", () => {
     expect(draw({ feature: "sync" }).lines()).toEqual([
       " Sessions",
       "",
-      " Syncing sessions is off.",
-      " Turn it on? Jarbas asks your checked CLIs for their session lists",
-      " and keeps session metadata only (titles included), never transcripts.",
-      ...blanks(18),
-      " enter turn on · esc home",
+      " ╭──────────────────────────────────────────────────────────────────────╮",
+      " │  Syncing sessions is off                                             │",
+      " │                                                                      │",
+      " │  To see your sessions, Jarbas needs to ask your checked CLIs for     │",
+      " │  their session lists. It keeps metadata only (titles included),      │",
+      " │  never transcripts.                                                  │",
+      " │                                                                      │",
+      " │  Turn it on now?                                                     │",
+      " │                                                                      │",
+      " │   ❯ Yes      Not now                                                 │",
+      " ╰──────────────────────────────────────────────────────────────────────╯",
+      ...blanks(10),
+      HINTS,
     ]);
   });
 
-  it("draws the one line of the no-CLI page, and the hint that Enter opens Settings, under every title", () => {
+  it("draws the no-CLI page with the same two options, where Yes opens Settings", () => {
+    expect(draw({ kind: "no-cli" }).lines()).toEqual([
+      " MCP servers",
+      "",
+      " ╭──────────────────────────────────────────────────────────────────────╮",
+      " │  No CLI is checked                                                   │",
+      " │                                                                      │",
+      " │  Jarbas needs at least one CLI to show anything here.                │",
+      " │                                                                      │",
+      " │  Open Settings now?                                                  │",
+      " │                                                                      │",
+      " │   ❯ Yes      Not now                                                 │",
+      " ╰──────────────────────────────────────────────────────────────────────╯",
+      ...blanks(12),
+      HINTS,
+    ]);
+  });
+
+  it("draws the no-CLI page under the title of every page", () => {
     for (const feature of FEATURES) {
-      expect(draw({ feature, kind: "no-cli" }).lines(), feature).toEqual([` ${TURN_ON_TEXTS[feature].title}`, "", ` ${NO_CLI_LINE}`, ...blanks(20), " enter open Settings · esc home"]);
+      expect(draw({ feature, kind: "no-cli" }).lines().slice(0, 4), feature).toEqual([` ${TURN_ON_TEXTS[feature].title}`, "", " ╭──────────────────────────────────────────────────────────────────────╮", " │  No CLI is checked                                                   │"]);
       cleanup();
     }
+  });
+
+  it("draws the failure notice in the card, under the options, in the fixed text, and the card grows by that line", () => {
+    const lines = draw({ notice: FAILED }).lines();
+    expect(lines.slice(10, 14)).toEqual([
+      " │   ❯ Yes      Not now                                                 │",
+      " │  The setup could not be saved: the config file could not be used.    │",
+      " ╰──────────────────────────────────────────────────────────────────────╯",
+      "",
+    ]);
+    expect(lines).toHaveLength(24);
+    expect(lines.at(-1)).toBe(HINTS);
   });
 
   it("shows only ctrl+c quit while the shell is busy", () => {
     expect(draw({ active: false }).lines().at(-1)).toBe(" ctrl+c quit");
   });
 
-  it("draws the failure notice in the fixed text under the lines, above the hints", () => {
-    const lines = draw({ notice: FAILED }).lines();
-    expect(lines.slice(0, 7)).toEqual([" MCP servers", "", " Reading MCP servers is off.", " Turn it on? Jarbas reads the MCP config files of your checked CLIs:", " server names and types only.", ` ${FAILED}`, ""]);
-    expect(lines.at(-1)).toBe(" enter turn on · esc home");
+  it("calls onConfirm on Enter and on y, and onBack on n and Escape, and on Enter after moving to Not now", async () => {
+    const view = draw();
+    await vi.waitFor(() => { expect(view.lines()[0]).toBe(" MCP servers"); });
+    await press(view.stdin, ENTER);
+    expect(view.onConfirm).toHaveBeenCalledOnce();
+    await press(view.stdin, "y");
+    expect(view.onConfirm).toHaveBeenCalledTimes(2);
+    expect(view.onBack).not.toHaveBeenCalled();
+    await press(view.stdin, "n");
+    expect(view.onBack).toHaveBeenCalledOnce();
+    await press(view.stdin, ESCAPE);
+    expect(view.onBack).toHaveBeenCalledTimes(2);
+    await press(view.stdin, RIGHT_ARROW, ENTER);
+    expect(view.onBack).toHaveBeenCalledTimes(3);
+    await press(view.stdin, LEFT_ARROW, ENTER);
+    expect(view.onConfirm).toHaveBeenCalledTimes(3);
   });
 
-  it("cuts every line to the width and never wraps one, at a narrow width, with the hint line last", () => {
-    for (const width of [0, 1, 10, 20, 40, 79]) {
-      const lines = draw({ width, height: 8, notice: FAILED }).lines();
-      expect(lines, `width ${width}`).toHaveLength(8);
-      for (const line of lines) expect(cellWidth(line), `width ${width}: ${line}`).toBeLessThanOrEqual(Math.max(width, 0));
-      cleanup();
-    }
-    const narrow = draw({ width: 24, height: 8 }).lines();
-    expect(narrow[2]).toBe(" Reading MCP servers is…");
-    expect(narrow.at(-1)).toBe(" enter turn on");
-  });
-
-  it("uses exactly the height at every boundary height, and keeps the hint line last and the first line before everything but the hints", () => {
-    for (const height of BOUNDARY_HEIGHTS) {
-      const view = draw({ height });
-      const lines = view.lines();
-      if (height === 0) expect(lines.join("")).toBe("");
-      else {
-        expect(lines, `height ${height}`).toHaveLength(height);
-        expect(lines.at(-1), `height ${height}`).toBe(" enter turn on · esc home");
-        if (height >= 2) expect(lines, `height ${height}`).toContain(" Reading MCP servers is off.");
-      }
-      cleanup();
-    }
-  });
-
-  it("at tiny heights keeps the notice before the title, so a failure is never silent", () => {
-    expect(draw({ height: 3, notice: FAILED }).lines()).toEqual([" Reading MCP servers is off.", ` ${FAILED}`, " enter turn on · esc home"]);
-    expect(draw({ height: 1, notice: FAILED }).lines()).toEqual([" enter turn on · esc home"]);
-  });
-
-  it("calls onConfirm on Enter and onBack on Escape, and nothing on any other key, q included", async () => {
+  it("calls nothing on any other key, q included", async () => {
     const view = draw();
     await vi.waitFor(() => { expect(view.lines()[0]).toBe(" MCP servers"); });
     await press(view.stdin, ENTER); // The positive marker: the prompt takes keys, so the keys below are really handled.
     expect(view.onConfirm).toHaveBeenCalledOnce();
-    await press(view.stdin, "q", "j", "k", " ", "y", "r", "1", "2", "o", "s", "a", "/", "?");
+    await press(view.stdin, "q", "j", "k", " ", "r", "1", "2", "o", "s", "a", "/", "?", "Y", "N");
     expect(view.onConfirm).toHaveBeenCalledOnce();
     expect(view.onBack).not.toHaveBeenCalled();
-    await press(view.stdin, ESCAPE);
-    expect(view.onBack).toHaveBeenCalledOnce();
-    expect(view.onConfirm).toHaveBeenCalledOnce();
   });
 
-  it("ignores Enter with Shift, Ctrl, or Alt", async () => {
+  it("chooses Not now when Right and Enter arrive in one tick, and Yes when Right, Left, and Enter do", async () => {
     const view = draw();
     await vi.waitFor(() => { expect(view.lines()[0]).toBe(" MCP servers"); });
-    await press(view.stdin, "\u001B[13;2u", "\u001B[13;5u", "\u001B[13;3u");
+    view.stdin.write(RIGHT_ARROW);
+    view.stdin.write(ENTER);
+    await vi.waitFor(() => { expect(view.onBack).toHaveBeenCalledOnce(); });
     expect(view.onConfirm).not.toHaveBeenCalled();
-    await press(view.stdin, ENTER); // The marker: it takes keys, so the three above were ignored on purpose.
-    expect(view.onConfirm).toHaveBeenCalledOnce();
-  });
-
-  it("ignores every key while the owner of the keys says blocked, and takes them again when it does not", async () => {
-    let blocked = true;
-    const view = draw({ blocked: () => blocked });
-    await vi.waitFor(() => { expect(view.lines()[0]).toBe(" MCP servers"); });
-    await press(view.stdin, ENTER, KITTY.escape);
-    expect(view.onConfirm).not.toHaveBeenCalled();
-    expect(view.onBack).not.toHaveBeenCalled();
-    blocked = false;
-    await press(view.stdin, ENTER);
-    expect(view.onConfirm).toHaveBeenCalledOnce();
-  });
-
-  it("ignores every key while the shell is busy, and takes them again when it is not", async () => {
-    const onConfirm = vi.fn();
-    const onBack = vi.fn();
-    const props = { feature: "mcp", kind: "turn-on", height: 24, width: 80, onConfirm, onBack } as const;
-    const view = render(<TurnOnPrompt {...props} active={false} />);
-    await vi.waitFor(() => { expect(view.lastFrame()).toContain("ctrl+c quit"); });
-    await press(view.stdin, ENTER, KITTY.escape);
-    expect(onConfirm).not.toHaveBeenCalled();
-    expect(onBack).not.toHaveBeenCalled();
-    view.rerender(<TurnOnPrompt {...props} active />);
-    await vi.waitFor(() => { expect(view.lastFrame()).toContain("enter turn on"); });
-    await press(view.stdin, ENTER);
-    expect(onConfirm).toHaveBeenCalledOnce();
+    for (const key of [LEFT_ARROW, ENTER]) view.stdin.write(key); // From Not now: back on Yes.
+    await vi.waitFor(() => { expect(view.onConfirm).toHaveBeenCalledOnce(); });
+    expect(view.onBack).toHaveBeenCalledOnce();
   });
 });

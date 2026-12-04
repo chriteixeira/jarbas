@@ -6,7 +6,7 @@ import { App } from "./app.js";
 import type { McpResult } from "../inventory/mcp/mcp-read.js";
 import { CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, cleanupUntilExit, enterArea, press, pressUntil, renderUntilExit } from "../../test/tui-fixtures.js";
 import { drawApp, drawSessions, here, onHome, onSetup, setupLive } from "../../test/home-app-fixtures.js";
-import { CLIS, PAGES, openPrompt, pendingSave } from "../../test/turn-on-fixtures.js";
+import { CLIS, PAGES, openPrompt, pendingSave, promptShown } from "../../test/turn-on-fixtures.js";
 import type { Page } from "../../test/turn-on-fixtures.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
@@ -23,7 +23,7 @@ describe("App, turning on Sessions", () => {
     await vi.waitFor(() => { expect(view.frame()).toContain("Syncing..."); });
     expect(view.saveSetup).toHaveBeenCalledExactlyOnceWith(page.turnedOn);
     expect(reload).toHaveBeenCalledExactlyOnceWith(true);
-    expect(view.frame()).not.toContain("is off.");
+    expect(view.frame()).not.toContain(page.heading);
     expect(view.lines()[0]).toContain("Sessions"); // The list: its box, not Home.
     finish({ entries: [here("Alpha")], notices: [], sync: { kind: "finished", at: "2026-12-01T10:05:00.000Z" } });
     await vi.waitFor(() => { expect(view.frame()).toContain("Alpha"); });
@@ -37,7 +37,7 @@ describe("App, turning on Sessions", () => {
     for (const off of [page.off, { clis: [], features: [] }]) {
       const view = await drawSessions({ setup: off, entries: [here("Alpha")] });
       await vi.waitFor(() => { expect(view.frame()).toContain("Alpha"); });
-      expect(view.frame()).not.toContain("is off.");
+      expect(view.frame()).not.toContain(page.heading);
       expect(view.frame()).not.toContain("No CLI is checked.");
       await press(view.stdin, ENTER);
       await vi.waitFor(() => { expect(view.open).toHaveBeenCalledOnce(); });
@@ -47,7 +47,7 @@ describe("App, turning on Sessions", () => {
 
   it("shows the prompt when every stored session is missing, because the list would have nothing to show", async () => {
     const view = await drawSessions({ setup: page.off, entries: [here("Gone", { missing: true })] });
-    await vi.waitFor(() => { expect(view.lines()[2]).toBe(page.prompt[2]); });
+    await vi.waitFor(() => { expect(promptShown(page, view)).toBe(true); });
     expect(view.frame()).not.toContain("Gone");
   });
 
@@ -73,7 +73,7 @@ describe("App, turning on Sessions", () => {
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
     await view.homeLive();
     await enterArea(view, view.tree);
-    await vi.waitFor(() => { expect(view.lines()[2]).toBe(page.prompt[2]); });
+    await vi.waitFor(() => { expect(promptShown(page, view)).toBe(true); });
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(saveSetup).toHaveBeenLastCalledWith({ clis: CLIS, features: ["sync"] }); });
     await vi.waitFor(() => { expect(view.lines()[0]).toContain("archived shown"); });
@@ -94,7 +94,7 @@ describe("App, Ctrl+C while a turn-on save is writing", () => {
     );
     const view = renderUntilExit(tree);
     await enterArea(view, tree, "2");
-    await vi.waitFor(() => { expect(view.frame()).toContain("Reading MCP servers is off."); });
+    await vi.waitFor(() => { expect(view.frame()).toContain("Reading MCP servers is off"); });
     const events: string[] = [];
     void view.waitUntilExit().then(() => { events.push("exited"); });
     await press(view.stdin, ENTER);

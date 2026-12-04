@@ -28,7 +28,7 @@ describe.each(PAGES.filter((page) => page.feature !== "sync"))("App, turning on 
     expect(page.isShown(view)).toBe(true);
     read(view).emit(1, result() as never);
     await vi.waitFor(() => { expect(view.frame()).toMatch(page.feature === "mcp" ? /> files\s+stdio\s+Claude\s/ : /> review\s+Claude\s+own/); });
-    expect(view.frame()).not.toContain("is off.");
+    expect(view.frame()).not.toContain(page.heading);
     expect(view.lines().at(-1)).toBe(" ↑↓ jk move · ? details · esc home");
     expect(view.versions.probe).toHaveBeenCalledOnce();
     expect(view.reload).not.toHaveBeenCalled();
@@ -44,7 +44,7 @@ describe.each(PAGES.filter((page) => page.feature !== "sync"))("App, turning on 
     await view.homeLive();
     await press(view.stdin, page.key);
     await vi.waitFor(() => { expect(read(view).runs).toHaveLength(3); });
-    expect(view.frame()).not.toContain("is off.");
+    expect(view.frame()).not.toContain(page.heading);
     expect(view.saveSetup).toHaveBeenCalledOnce();
   });
 });
