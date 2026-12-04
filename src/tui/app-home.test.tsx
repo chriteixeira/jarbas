@@ -16,11 +16,11 @@ describe("App on Home", () => {
     expect(view.lines()[1]).toBe(` █▄█ █▀█ █▀▄ █▄█ █▀█ ▄█  ${JARBAS_VERSION}`);
     expect(view.lines().find((line) => line.includes("Claude"))).toMatch(/Claude\s+checking\s+1 /);
     expect(view.lines().find((line) => line.includes("Codex"))).toMatch(/Codex\s+checking\s+1 /); // Archived counts, missing does not.
-    expect(areaLine(view, "Sessions")).toMatch(/^❯ 1 Sessions\s+2 sessions$/);
-    expect(areaLine(view, "MCP servers")).toBe("  2 MCP servers");
+    expect(areaLine(view, "Sessions")).toMatch(/^❯ 1 · Sessions\s+2 sessions$/);
+    expect(areaLine(view, "MCP servers")).toBe("  2 · MCP servers");
     expect(view.lines().at(-1)).toBe(" enter open · r sync · ? details · ↑↓ jk move · q quit");
-    expect(areaLine(view, "Skills")).toBe("  3 Skills");
-    expect(areaLine(view, "Settings")).toBe("  4 Settings");
+    expect(areaLine(view, "Skills")).toBe("  3 · Skills");
+    expect(areaLine(view, "Settings")).toBe("  4 · Settings");
     expect(view.frame()).not.toContain("Sessions ·"); // The list's title.
     expect(view.frame()).not.toContain("Details");
   });
@@ -90,7 +90,7 @@ describe("App on Home", () => {
       await press(view.stdin, ...keys);
       await vi.waitFor(() => { expect(onMcp(view)).toBe(true); });
       expect(view.mcp.probe).toHaveBeenCalledOnce();
-      expect(view.frame()).not.toContain("1 Sessions");
+      expect(view.frame()).not.toContain("1 · Sessions");
     });
 
     it("ignores a digit with no area and a paste of digits", async () => {

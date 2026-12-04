@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AREAS } from "../../lib/areas.js";
-import { areaLine, sessionsDetail, titleLines, titleText } from "./home-lines.js";
+import { AREA_DIVIDER, areaLine, sessionsDetail, titleLines, titleText } from "./home-lines.js";
 import { INDENT } from "../../lib/indent.js";
 import { ART_GAP, ART_WIDTH, HOME_TAGLINE, artLineWidth } from "../../components/terminal-art.js";
 import { cellWidth } from "../../../text.js";
@@ -40,9 +40,22 @@ describe("sessionsDetail", () => {
 });
 
 describe("areaLine", () => {
-  it("is the number and the label, with no mark: the screen draws the mark before it", () => {
-    expect(areaLine(sessions, "", 40).lead).toBe("1 Sessions");
-    expect(areaLine(mcp, "", 40).lead).toBe("2 MCP servers");
+  it("is the number, a divider dot, and the label, with no mark: the screen draws the mark before it", () => {
+    expect(areaLine(sessions, "", 40).lead).toBe("1 · Sessions");
+    expect(areaLine(mcp, "", 40).lead).toBe("2 · MCP servers");
+    expect(AREA_DIVIDER).toBe("·");
+  });
+
+  it("splits the lead at the divider, so the screen can colour it alone, and the runs joined are the lead", () => {
+    const line = areaLine(mcp, "", 40);
+    expect([line.head, line.divider, line.tail]).toEqual(["2 ", "·", " MCP servers"]);
+    for (const width of [0, 1, 2, 3, 4, 5, 6, 8, 15, 40]) {
+      const cut = areaLine(mcp, "12 sessions", width);
+      expect(cut.head + cut.divider + cut.tail, `width ${String(width)}`).toBe(cut.lead);
+    }
+    expect(areaLine(mcp, "", 4)).toMatchObject({ lead: "2 ·…", head: "2 ", divider: "·", tail: "…" });
+    expect(areaLine(mcp, "", 3)).toMatchObject({ lead: "2 …", head: "2 ", divider: "…", tail: "" }); // Cut at the divider: the ellipsis takes its place, uncoloured by the screen only if it is not the divider.
+    expect(areaLine(mcp, "", 2)).toMatchObject({ lead: "2…", head: "2…", divider: "", tail: "" });
   });
 
   it("puts the detail at the right edge, the line exactly as wide as the room", () => {
@@ -52,8 +65,8 @@ describe("areaLine", () => {
   });
 
   it("drops the detail, and not the label, when they do not fit together with a gap of two", () => {
-    expect(areaLine(sessions, "12 sessions", 10 + 11 + 2)).toMatchObject({ detail: "12 sessions" });
-    expect(areaLine(sessions, "12 sessions", 10 + 11 + 1)).toEqual({ lead: "1 Sessions", gap: "", detail: "" });
+    expect(areaLine(sessions, "12 sessions", 12 + 11 + 2)).toMatchObject({ detail: "12 sessions" });
+    expect(areaLine(sessions, "12 sessions", 12 + 11 + 1)).toEqual({ lead: "1 · Sessions", head: "1 ", divider: "·", tail: " Sessions", gap: "", detail: "" });
   });
 
   it("cuts the label with an ellipsis when even that does not fit, and never wraps", () => {

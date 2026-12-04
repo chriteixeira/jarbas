@@ -19,7 +19,7 @@ describe("App Home, a key in the same tick as a screen switch", () => {
     expect(selectedRow(view)).toContain("Alpha");
     await listLive(view); // The list takes keys: Beta.
     await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
-    expect(areaLine(view, "Sessions")).toMatch(/^❯ 1 Sessions/);
+    expect(areaLine(view, "Sessions")).toMatch(/^❯ 1 · Sessions/);
   });
 
   it("does not reach the list after a digit on Home: an Enter right behind it opens no session", async () => {

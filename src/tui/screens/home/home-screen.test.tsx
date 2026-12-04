@@ -21,11 +21,11 @@ describe("HomeScreen", () => {
       "│ OpenCode experimental  not found                           0                 │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       " Sync: finished at 10:05",
-      "╭─ Areas ──────────────────────────────────────────────────────────────────────╮",
-      "│ ❯ 1 Sessions                                                     15 sessions │",
-      "│   2 MCP servers                                                              │",
-      "│   3 Skills                                                                   │",
-      "│   4 Settings                                                                 │",
+      "╭──────────────────────────────────────────────────────────────────────────────╮",
+      "│ ❯ 1 · Sessions                                                   15 sessions │",
+      "│   2 · MCP servers                                                            │",
+      "│   3 · Skills                                                                 │",
+      "│   4 · Settings                                                               │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       "", "", "", "", "",
       " Browse your catalog's sessions and open one in its native CLI.",
@@ -45,10 +45,10 @@ describe("HomeScreen", () => {
       " OpenCode experimental  not found                             0",
       " Sync: finished at 10:05",
       "",
-      " ❯ 1 Sessions                                                       15 sessions",
-      "   2 MCP servers",
-      "   3 Skills",
-      "   4 Settings",
+      " ❯ 1 · Sessions                                                     15 sessions",
+      "   2 · MCP servers",
+      "   3 · Skills",
+      "   4 · Settings",
       "", "",
       " Browse your catalog's sessions and open one in its native CLI.",
       " enter open · r sync · ? details · ↑↓ jk move · q quit",
@@ -64,19 +64,19 @@ describe("HomeScreen", () => {
       " OpenCode experimental  not found    …",
       " Sync: finished at 10:05",
       "",
-      " ❯ 1 Sessions              15 sessions",
-      "   2 MCP servers",
-      "   3 Skills",
+      " ❯ 1 · Sessions            15 sessions",
+      "   2 · MCP servers",
+      "   3 · Skills",
     ]);
   });
 
   it("draws, at 30 by 6, only what is most important: the areas, the CLI rows that are left, and a shortened hint line, with the art, the title, and the description bar gone", () => {
     expect(draw({ width: 30, height: 6 }).lines()).toEqual([
       " Claude                 yes …",
-      " ❯ 1 Sessions     15 sessions",
-      "   2 MCP servers",
-      "   3 Skills",
-      "   4 Settings",
+      " ❯ 1 · Sessions   15 sessions",
+      "   2 · MCP servers",
+      "   3 · Skills",
+      "   4 · Settings",
       " enter open · q quit",
     ]);
   });
@@ -95,8 +95,8 @@ describe("HomeScreen", () => {
   });
 
   it("drops the detail of the Sessions area before it cuts the label, and counts one session in the singular", () => {
-    expect(draw({ sessionCount: 1 }).lines()[12]).toMatch(/^│ ❯ 1 Sessions\s+1 session │$/);
-    expect(draw({ width: 20, height: 24 }).lines().find((line) => line.includes("Sessions") && line.includes("❯"))).toBe(" ❯ 1 Sessions");
+    expect(draw({ sessionCount: 1 }).lines()[12]).toMatch(/^│ ❯ 1 · Sessions\s+1 session │$/);
+    expect(draw({ width: 20, height: 24 }).lines().find((line) => line.includes("Sessions") && line.includes("❯"))).toBe(" ❯ 1 · Sessions");
   });
 
   it("drops the art before it cuts the title: one column short of what the art header needs, the two title lines are whole and the art is gone", () => {
@@ -150,7 +150,7 @@ describe("HomeScreen", () => {
       const lines = view.lines();
       expect(lines).toHaveLength(24);
       expect(lines.join("\n")).not.toContain("█"); // The art went first.
-      expect(lines.find((line) => /^ [❯ ] 1 /.test(line))).toMatch(/^ ❯ 1 Sessions/);
+      expect(lines.find((line) => /^ [❯ ] 1 /.test(line))).toMatch(/^ ❯ 1 · Sessions/);
       expect(lines.find((line) => line.startsWith(" Claude"))).toBeDefined(); // The table is still there.
       expect(lines.join("\n")).toContain("│ Enter opens the session in its native CLI in this terminal. o picks another");
       expect(lines.join("\n")).not.toContain("Browse your catalog's sessions"); // The popup took the bar's place.
@@ -165,7 +165,7 @@ describe("HomeScreen", () => {
       await press(view.stdin, "1", ENTER, "r", "q"); // None of Home's keys reaches Home while its details are open.
       await press(view.stdin, "?");
       await vi.waitFor(() => { expect(popupTitle(view)).toBe(""); });
-      expect(view.lines().find((line) => /^│ ❯ 2 /.test(line))).toMatch(/^│ ❯ 2 MCP servers +│$/); // The panels are back with the popup.
+      expect(view.lines().find((line) => /^│ ❯ 2 /.test(line))).toMatch(/^│ ❯ 2 · MCP servers +│$/); // The panels are back with the popup.
       await press(view.stdin, "?");
       await vi.waitFor(() => { expect(popupTitle(view)).not.toBe(""); });
       await press(view.stdin, KITTY.escape); // Written once.
@@ -195,8 +195,8 @@ describe("HomeScreen", () => {
 
   it("keeps the selected area on screen when only one line of areas fits", async () => {
     const view = draw({ height: 2, width: 40 });
-    expect(view.lines()[0]).toContain("1 Sessions");
+    expect(view.lines()[0]).toContain("1 · Sessions");
     await press(view.stdin, "j", "j", "j");
-    await vi.waitFor(() => { expect(view.lines()[0]).toContain("4 Settings"); });
+    await vi.waitFor(() => { expect(view.lines()[0]).toContain("4 · Settings"); });
   });
 });

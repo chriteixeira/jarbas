@@ -16,6 +16,13 @@ describe("Panel", () => {
     ]);
   });
 
+  it("draws a plain top border when it has no title, with the right-hand text at its end when it has one", () => {
+    const plain = render(<Panel width={20} rows={1} framed><Text>one</Text></Panel>);
+    expect(plain.lastFrame()?.split("\n")).toEqual([`╭${"─".repeat(18)}╮`, `│ one${" ".repeat(14)}│`, `╰${"─".repeat(18)}╯`]);
+    const counted = render(<Panel width={20} right="2/9" rows={1} framed><Text>one</Text></Panel>);
+    expect(counted.lastFrame()?.split("\n")[0]).toBe("╭──────────── 2/9 ─╮");
+  });
+
   it("draws the detail after the title, and cuts it first when the line is narrow", () => {
     const wide = render(<Panel title="Sessions" detail="~/work" right="2/9" width={30} rows={1} framed><Text>one</Text></Panel>);
     expect(wide.lastFrame()?.split("\n")[0]).toBe("╭─ Sessions · ~/work ── 2/9 ─╮");

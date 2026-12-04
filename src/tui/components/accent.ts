@@ -4,3 +4,9 @@
  * Colour is never the only signal: every use has a word or a mark next to it.
  */
 export const ACCENT_COLOR = "#6FA86A";
+
+/**
+ * The second accent, an amber: the divider dot after an area's number on Home. It marks structure only (the number and the label carry the meaning),
+ * is never used for a border or a selection, and is not the Claude orange of the agent colours.
+ */
+export const DIVIDER_COLOR = "#E5C07B";

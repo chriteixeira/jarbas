@@ -63,7 +63,7 @@ describe("App on its first start (no saved setup)", () => {
     await vi.waitFor(() => { expect(view.reload).toHaveBeenCalledExactlyOnceWith(false); }); // Not explicit: a manual sync mode stays manual.
     await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledOnce(); });
     expect(view.mcp.probe).not.toHaveBeenCalled();
-    expect(view.lines().find((line) => /^(?:│ | )❯ 1 Sessions/.test(line))).toBeDefined();
+    expect(view.lines().find((line) => /^(?:│ | )❯ 1 · Sessions/.test(line))).toBeDefined();
   });
 
   it("stays on the screen with a fixed failure text, starts nothing, and saves on a second try, when the save fails", async () => {

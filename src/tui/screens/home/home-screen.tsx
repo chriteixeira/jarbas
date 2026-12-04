@@ -11,7 +11,7 @@ import { areaLine, sessionsDetail, titleLines } from "./home-lines.js";
 import { INDENT } from "../../lib/indent.js";
 import { homeLayout } from "./home-layout.js";
 import { PANEL_HEADER_STYLE, EXPERIMENTAL_COLOR, agentColor } from "../../lib/row.js";
-import { ACCENT_COLOR } from "../../components/accent.js";
+import { ACCENT_COLOR, DIVIDER_COLOR } from "../../components/accent.js";
 import { PANEL_FRAME_WIDTH, Panel } from "../../components/panel.js";
 import { ROW_MARK_WIDTH, RowMark } from "../../components/row-mark.js";
 import { syncLine } from "./sync-line.js";
@@ -119,10 +119,11 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
   );
   const areaLines = AREAS.slice(top, top + layout.areaRows).map((area, offset) => {
     const isSelected = top + offset === selected;
+    // The divider dot is amber, but not on the selected row: under its inverse an amber dot would be an amber block, so it stays plain there.
     const line = areaLine(area, detailOf(area, sessionCount), Math.max(0, inner - ROW_MARK_WIDTH));
     return (
       <Text key={area.id} wrap="truncate">
-        {margin}<Text inverse={isSelected}><RowMark selected={isSelected} />{line.lead}</Text>{line.gap}<Text dimColor>{line.detail}</Text>
+        {margin}<Text inverse={isSelected}><RowMark selected={isSelected} />{line.head}<Text color={isSelected ? undefined : DIVIDER_COLOR}>{line.divider}</Text>{line.tail}</Text>{line.gap}<Text dimColor>{line.detail}</Text>
       </Text>
     );
   });
@@ -141,7 +142,7 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
       {layout.sync && <Text dimColor wrap="truncate">{INDENT}{syncLine(sync, timeZone)}</Text>}
       {layout.gaps && !layout.framed && <Text> </Text>}
       {layout.framed
-        ? <Panel title="Areas" width={width} rows={layout.areaRows} framed color={ACCENT_COLOR}>{areaLines}</Panel>
+        ? <Panel width={width} rows={layout.areaRows} framed color={ACCENT_COLOR}>{areaLines}</Panel>
         : areaLines}
       <Box flexGrow={1} />
       <ScreenFooter details={details} item={focused} width={width} bar={layout.bar} hints={layout.hints} items={homeHintItems(active)} />

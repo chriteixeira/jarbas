@@ -3,7 +3,8 @@ import { Box, Text } from "ink";
 import { borderTop } from "./border.js";
 
 interface PanelProps {
-  title: string;
+  /** The title in the top border. Empty or left out draws a plain top border, `╭────╮`, with the right-hand text (if any) at its end. */
+  title?: string;
   /** Text at the right of the top border, such as the position counter. Must be printable. */
   right?: string;
   /** Text after the title, such as the scope of the list. Must be printable. It is the first thing cut when the line is narrow. */
@@ -26,11 +27,11 @@ interface PanelProps {
 export const PANEL_FRAME_WIDTH = 4;
 
 /**
- * A rounded box with its title (and an optional detail after it and right-hand text) in the top border. Ink has no
+ * A rounded box with its title, if it has one (and an optional detail after it and right-hand text) in the top border. Ink has no
  * title in a border, so the top line is drawn as text and the box under it has no top border.
  * Borders are dim, the texts are not; with a `color` the borders and the title are in it instead. The panel takes exactly `rows + 2` lines, or `rows` unframed.
  */
-export function Panel({ title, right = "", detail = "", width, rows, framed, color, children }: PanelProps) {
+export function Panel({ title = "", right = "", detail = "", width, rows, framed, color, children }: PanelProps) {
   const height = Math.max(0, rows);
   if (!framed) return <Box flexDirection="column" width={width} height={height} flexShrink={0} overflow="hidden">{children}</Box>;
   const top = borderTop(width, title, right, detail);

@@ -111,12 +111,12 @@ async function liveBy(view: { frame: () => string }, update: () => void, shows: 
 
 export const here = (title: string, overrides: Partial<CatalogEntry> = {}): CatalogEntry => entry({ title, projectPath: FOLDER, ...overrides });
 /** Home is the screen: its first area line is drawn. */
-export const onHome = (view: { frame: () => string }): boolean => /1 Sessions/.test(view.frame());
+export const onHome = (view: { frame: () => string }): boolean => /1 · Sessions/.test(view.frame());
 /** The MCP servers area is the screen: its title line is drawn. */
 export const onMcp = (view: { lines: () => string[] }): boolean => view.lines().some((line) => line.trimEnd() === " MCP servers");
 /** The Skills area is the screen: its title line is drawn. */
 export const onSkills = (view: { lines: () => string[] }): boolean => view.lines().some((line) => line.trimEnd() === " Skills");
-/** The Home line of an area (`❯ 1 Sessions  2 sessions`, `  2 MCP servers`), selected or not, with the panel's border (or the page's indent) and the padding taken off, or "". */
+/** The Home line of an area (`❯ 1 · Sessions  2 sessions`, `  2 · MCP servers`), selected or not, with the panel's border (or the page's indent) and the padding taken off, or "". */
 export const areaLine = (view: { lines: () => string[] }, label: string): string => {
   const line = view.lines().find((candidate) => candidate.includes(label) && /^(?:│ | )[❯ ] \d /.test(candidate));
   return line === undefined ? "" : line.replace(/^(?:│ | )/, "").replace(/ *│?$/, "");
