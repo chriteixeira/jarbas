@@ -1,19 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { AREAS } from "../../lib/areas.js";
-import { homeLayout } from "./home-layout.js";
+import { FRAME_EXTRA_LINES, homeLayout } from "./home-layout.js";
 import type { HomeLayout } from "./home-layout.js";
 import { ART_HEIGHT, artLineWidth } from "../../components/terminal-art.js";
+import { MIN_FRAMED_WIDTH } from "../../components/confirm-layout.js";
 
 const VERSION = "0.0.0";
-/** The lines a layout takes: the art header (`ART_HEIGHT`) stands in for the two title lines. */
+/** The lines a layout takes: the art header (`ART_HEIGHT`) stands in for the two title lines, and the panels' four border lines replace the second blank line. */
 const BAR = 1;
 const used = (layout: HomeLayout): number =>
-  Number(layout.hints) + layout.areaRows + layout.cliRows + Number(layout.cliHeader) + Number(layout.sync) + (layout.art ? ART_HEIGHT : layout.title) + (layout.gaps ? 2 : 0) + (layout.bar ? BAR : 0);
+  Number(layout.hints) + layout.areaRows + layout.cliRows + Number(layout.cliHeader) + Number(layout.sync) + (layout.art ? ART_HEIGHT : layout.title) + (layout.gaps ? 2 : 0) + (layout.bar ? BAR : 0)
+  + (layout.framed ? FRAME_EXTRA_LINES : 0);
 
 describe("homeLayout", () => {
   it("adds the parts in order as the height grows: hints, areas, CLI rows, column header, sync line, title, tagline, art, the blank lines, and the description bar last", () => {
     const at = (height: number, bar = 0): HomeLayout => homeLayout(height, 80, VERSION, AREAS.length, bar);
-    expect(at(0)).toEqual({ hints: false, areaRows: 0, cliRows: 0, cliHeader: false, sync: false, title: 0, art: false, gaps: false, bar: false });
+    expect(at(0)).toEqual({ hints: false, areaRows: 0, cliRows: 0, cliHeader: false, sync: false, title: 0, art: false, gaps: false, bar: false, framed: false });
     expect(at(1)).toMatchObject({ hints: true, areaRows: 0 });
     expect(at(2)).toMatchObject({ areaRows: 1, cliRows: 0 });
     expect(at(3)).toMatchObject({ areaRows: 2, cliRows: 0 });
@@ -30,18 +32,27 @@ describe("homeLayout", () => {
     expect(at(15)).toMatchObject({ art: true, gaps: true, bar: false });
     expect(at(15, BAR)).toMatchObject({ gaps: true, bar: false });
     expect(at(16, BAR)).toMatchObject({ gaps: true, bar: true }); // The bar is the one line, with no divider and no blank line of its own.
-    expect(at(24)).toEqual({ hints: true, areaRows: 4, cliRows: 3, cliHeader: true, sync: true, title: 2, art: true, gaps: true, bar: false });
-    expect(at(24, BAR)).toMatchObject({ gaps: true, bar: true });
+    expect(at(18)).toEqual({ hints: true, areaRows: 4, cliRows: 3, cliHeader: true, sync: true, title: 2, art: true, gaps: true, bar: false, framed: true }); // With no bar to draw, 15 lines hold everything and the panels need three more.
+    expect(at(17)).toMatchObject({ gaps: true, framed: false });
+    expect(at(16, BAR)).toMatchObject({ gaps: true, bar: true, framed: false });
+    expect(at(18, BAR)).toMatchObject({ bar: true, framed: false });
+    expect(at(19, BAR)).toMatchObject({ bar: true, framed: true }); // The panels are last: 16 lines hold everything with the bar, and they need three more.
+    expect(at(24, BAR)).toEqual({ hints: true, areaRows: 4, cliRows: 3, cliHeader: true, sync: true, title: 2, art: true, gaps: true, bar: true, framed: true });
   });
 
-  it("never hides at a greater height what is shown at a smaller one, and never takes more lines than there are, at every height", () => {
-    const flags = (layout: HomeLayout): number[] => [layout.hints, layout.cliHeader, layout.sync, layout.art, layout.gaps, layout.bar].map(Number);
-    for (let width = 20; width <= 120; width += 1) {
-      let before = homeLayout(0, width, VERSION, AREAS.length, BAR);
+  it("never hides at a greater height what is shown at a smaller one, never frames below the border's minimum width or before everything else shows, and never takes more lines than there are, at every height from 0 to 40 and width from 20 to 120", () => {
+    const flags = (layout: HomeLayout): number[] => [layout.hints, layout.cliHeader, layout.sync, layout.art, layout.gaps, layout.bar, layout.framed].map(Number);
+    const sizes = [BAR, 0].flatMap((barRows) => Array.from({ length: 101 }, (_, index) => ({ width: 20 + index, barRows })));
+    for (const { width, barRows } of sizes) {
+      let before = homeLayout(0, width, VERSION, AREAS.length, barRows);
       for (let height = 1; height <= 40; height += 1) {
-        const layout = homeLayout(height, width, VERSION, AREAS.length, BAR);
-        const at = `${String(height)}x${String(width)}`;
+        const layout = homeLayout(height, width, VERSION, AREAS.length, barRows);
+        const at = `${String(height)}x${String(width)} with bar ${String(barRows)}`;
         expect(used(layout), `lines used at ${at}`).toBeLessThanOrEqual(height);
+        if (layout.framed) {
+          expect(width, `panels width at ${at}`).toBeGreaterThanOrEqual(MIN_FRAMED_WIDTH);
+          expect([layout.areaRows, layout.cliRows, layout.sync, layout.gaps, layout.bar === (barRows > 0)], `everything else at ${at}`).toEqual([AREAS.length, 3, true, true, true]);
+        }
         expect(layout.areaRows, `areas at ${at}`).toBeGreaterThanOrEqual(before.areaRows);
         expect(layout.cliRows, `CLI rows at ${at}`).toBeGreaterThanOrEqual(before.cliRows);
         expect(layout.title, `title at ${at}`).toBeGreaterThanOrEqual(before.title);
@@ -59,6 +70,11 @@ describe("homeLayout", () => {
     expect(homeLayout(13, need - 1, VERSION, AREAS.length, 0)).toMatchObject({ art: false, gaps: false });
     expect(homeLayout(14, need - 1, VERSION, AREAS.length, 0)).toMatchObject({ art: false, gaps: true });
     expect(homeLayout(24, 20, VERSION, AREAS.length, 0)).toMatchObject({ art: false, title: 2 });
+  });
+
+  it("frames from the border's minimum width, and draws the unframed page below it, at a height with room for the panels", () => {
+    expect(homeLayout(24, MIN_FRAMED_WIDTH, VERSION, AREAS.length, BAR).framed).toBe(true);
+    expect(homeLayout(24, MIN_FRAMED_WIDTH - 1, VERSION, AREAS.length, BAR)).toMatchObject({ framed: false, bar: true, gaps: true });
   });
 
   it("is not thrown by a height or width that is not a whole number", () => {

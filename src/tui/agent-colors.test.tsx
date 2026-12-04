@@ -25,6 +25,8 @@ const ESC = "\u001B";
 /** The start of a true colour foreground, as chalk writes it, for the three agents. */
 const START = { claude: `${ESC}[38;2;217;119;87m`, codex: `${ESC}[38;2;16;163;127m`, opencode: `${ESC}[38;2;138;138;138m` } as const;
 const COLOUR_START = /\u001B\[38;2;\d+;\d+;\d+m/;
+/** The start of the Jarbas green, the colour of the panels' borders and of the checked boxes. */
+const ACCENT_START = `${ESC}[38;2;111;168;106m`;
 /** Any true colour but the Jarbas green: the frame's border and the selected mark are green, so a line in a panel is checked for every other colour. */
 const COLOUR_BUT_GREEN = /\u001B\[38;2;(?!111;168;106)\d+;\d+;\d+m/;
 const DIM = `${ESC}[2m`;
@@ -127,9 +129,10 @@ describe("agent colours on screen", () => {
       const frame = draw();
       for (const start of Object.values(START)) expect(lineWith(frame, "Installed")).not.toContain(start);
       for (const line of frame.split("\n")) {
-        if (!/^ (Claude|Codex|OpenCode)/.test(strip(line))) continue;
-        // After the Agent cell is closed, no further colour starts.
-        expect(line.slice(line.search(/\u001B\[39m/))).not.toMatch(COLOUR_START);
+        if (!/^│ (Claude|Codex|OpenCode)/.test(strip(line))) continue;
+        // After the Agent cell is closed, no further colour starts, up to the panel's own right border (in the Jarbas green).
+        const agentAt = line.search(/\u001B\[38;2;(?:217;119;87|16;163;127|138;138;138)m/);
+        expect(line.slice(line.indexOf(`${ESC}[39m`, agentAt), line.lastIndexOf(ACCENT_START))).not.toMatch(COLOUR_START);
       }
     });
 
@@ -147,7 +150,7 @@ describe("agent colours on screen", () => {
       for (const width of [10, 30, 60, 80]) {
         for (const line of draw(width, 12).split("\n")) expect(cellWidth(strip(line)), `width ${String(width)}`).toBeLessThanOrEqual(width);
       }
-      expect(strip(draw(80)).split("\n")[5]).toBe(" Claude                 yes        2.1.150                   12  20/11/26 08:30");
+      expect(strip(draw(80)).split("\n")[6]).toBe("│ Claude                 yes        2.1.150                 12  20/11/26 08:30 │");
     });
 
     it("colours only the part of the Agent cell that was left after cutting", () => {
@@ -227,7 +230,7 @@ describe("agent colours on screen", () => {
 });
 
 describe("the Setup screen's colours", () => {
-  const GREEN = `${ESC}[32m`;
+  const GREEN = ACCENT_START; // A checked box is in the Jarbas green, the same as the panels.
   const YELLOW = `${ESC}[33m`;
   const MAGENTA = `${ESC}[35m`;
   const RED = `${ESC}[31m`;
@@ -235,9 +238,10 @@ describe("the Setup screen's colours", () => {
 
   it("colours a checked box green, `(not found)` yellow, and `experimental` magenta, each only where it belongs, and leaves an unchecked box plain", () => {
     const frame = draw();
-    expect(coloured(lineWith(frame, "Claude Code"), GREEN)).toBe("[x]");
-    expect(coloured(lineWith(frame, "Sync sessions"), GREEN)).toBe("[x]");
-    expect(lineWith(frame, "Codex")).not.toContain(GREEN); // Unchecked: plain.
+    expect(lineWith(frame, "Claude Code")).toContain(`${GREEN}[x]${ESC}[39m`);
+    expect(lineWith(frame, "Sync sessions")).toContain(`${GREEN}[x]${ESC}[39m`);
+    expect(frame.split("\n").filter((line) => line.includes(`${GREEN}[`))).toHaveLength(2); // Only the two checked boxes: an unchecked one is plain.
+    expect(lineWith(frame, "Codex")).not.toContain(`${GREEN}[ ]`); // Unchecked: plain.
     expect(coloured(lineWith(frame, "OpenCode"), YELLOW)?.trim()).toBe("(not found)");
     // A colour ends at the first reset in the escape codes, and the next colour starts without one, so the magenta run is read up to there.
     expect(coloured(lineWith(frame, "OpenCode"), MAGENTA)?.trim()).toMatch(/^experimental/);
@@ -247,8 +251,15 @@ describe("the Setup screen's colours", () => {
 
   it("reads the same without colour: every box, label, and word is text", () => {
     const lines = strip(draw()).split("\n");
-    expect(lines.slice(lines.indexOf(" CLIs") + 1, lines.indexOf(" CLIs") + 8)).toEqual([
-      " > [x] Claude Code", "   [ ] Codex", "   [ ] OpenCode  experimental  (not found)", "", " Features", "   [x] Sync sessions", "   [ ] Read MCP servers",
+    const top = lines.findIndex((line) => line.startsWith("╭─ CLIs "));
+    expect(lines.slice(top + 1, top + 8)).toEqual([
+      "│ ❯ [x] Claude Code                                                            │",
+      "│   [ ] Codex                                                                  │",
+      "│   [ ] OpenCode  experimental  (not found)                                    │",
+      `╰${"─".repeat(78)}╯`,
+      `╭─ Features ${"─".repeat(67)}╮`,
+      "│   [x] Sync sessions                                                          │",
+      "│   [ ] Read MCP servers                                                       │",
     ]);
   });
 

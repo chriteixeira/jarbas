@@ -119,24 +119,20 @@ export function agentColor(provider: Provider): string {
   return AGENT_COLORS[provider];
 }
 
-/** The cyan of the screen: the keys in the hint line, and the column header of Home's CLI table. Cyan reads on light and dark themes. */
+/** The cyan of the screen: the keys in the hint line. Cyan reads on light and dark themes. */
 export const CYAN = "cyan";
 
 /**
  * What the colours mean, in the Setup screen and Home's CLI table. Every one is also a word or a mark on screen, so nothing needs colour to read:
- * `(not found)` is yellow, `experimental` magenta, a checked box green, and red is only for a failure.
+ * `(not found)` is yellow, `experimental` magenta, and red is only for a failure. A checked box is in the Jarbas green (`ACCENT_COLOR`).
  */
 export const NOT_FOUND_COLOR = "yellow";
 export const EXPERIMENTAL_COLOR = "magenta";
-export const CHECKED_COLOR = "green";
 export const FAILURE_COLOR = "red";
 /** A span written between backticks in a fixed text (a program or a command) is drawn in this colour, without the backticks. A terminal cannot change the font. */
 export const CODE_COLOR = "cyan";
 
-/** How the column header is drawn: bold cyan. Home's CLI table still uses it; the pages with a framed panel use `PANEL_HEADER_STYLE`. */
-export const HEADER_STYLE = { bold: true, color: CYAN } as const;
-
-/** How the column header inside a framed panel is drawn: dim, so the rows come first. */
+/** How a column header is drawn, in a framed panel and in its unframed fallback: dim, so the rows come first. */
 export const PANEL_HEADER_STYLE = { dimColor: true } as const;
 
 interface RowStyle {

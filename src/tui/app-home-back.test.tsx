@@ -52,7 +52,7 @@ describe("App, coming back to Home with Escape", () => {
     await vi.waitFor(() => { expect(onMcp(view)).toBe(true); });
     await view.mcpLive();
     await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
-    expect(areaLine(view, "MCP servers")).toBe(" > 2 MCP servers");
+    expect(areaLine(view, "MCP servers")).toBe("❯ 2 MCP servers");
   });
 
   it("closes the Open in menu on Escape and stays on the list: the menu is the narrower thing to cancel", async () => {

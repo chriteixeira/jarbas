@@ -7,7 +7,7 @@ import { SETUP_ITEMS } from "./setup-items.js";
 afterEach(() => { cleanup(); });
 
 describe("the details popup", () => {
-  const popupTitle = (view: { lines: () => string[] }): string => view.lines().find((line) => line.startsWith("╭─ ")) ?? "";
+  const popupTitle = (view: { lines: () => string[] }): string => view.lines().find((line) => line.startsWith("╭─ ") && !/^╭─ (CLIs|Features) /.test(line)) ?? "";
 
   it("opens on ? as a framed box at the bottom, titled with the focused option, with the lists still above it and the description bar gone", async () => {
     const view = draw({ first: false });
@@ -15,8 +15,8 @@ describe("the details popup", () => {
     await vi.waitFor(() => { expect(popupTitle(view)).toMatch(/^╭─ Codex ─+╮$/); });
     const lines = view.lines();
     expect(lines).toHaveLength(24);
-    expect(opt(view, "Codex")).toBe(" > [x] Codex");
-    expect(opt(view, "Read MCP servers")).toBe("   [ ] Read MCP servers");
+    expect(opt(view, "Codex")).toBe("❯ [x] Codex");
+    expect(opt(view, "Read MCP servers")).toBe("  [ ] Read MCP servers");
     const text = lines.join("\n");
     expect(text).toContain("│ Jarbas starts the local codex program in its app-server mode with plugins");
     expect(text).toContain("may update its own housekeeping files in ~/.codex when it is started.");
@@ -47,7 +47,7 @@ describe("the details popup", () => {
     await vi.waitFor(() => { expect(popupTitle(view)).toMatch(/^╭─ Claude Code ─+╮$/); });
     expect(view.lines().join("\n")).not.toContain("█");
     expect(view.lines().join("\n")).not.toContain("Welcome"); // The welcome block is hidden while the popup is open.
-    expect(opt(view, "Claude Code")).toBe(" > [x] Claude Code");
+    expect(opt(view, "Claude Code")).toBe("❯ [x] Claude Code");
     expect(view.lines()).toHaveLength(24);
   });
 
@@ -58,7 +58,7 @@ describe("the details popup", () => {
     await press(view.stdin, " ", ENTER, "q");
     await press(view.stdin, "?");
     await vi.waitFor(() => { expect(popupTitle(view)).toBe(""); });
-    expect(opt(view, "Claude Code")).toBe(" > [x] Claude Code");
+    expect(opt(view, "Claude Code")).toBe("❯ [x] Claude Code");
     expect(view.onSave).not.toHaveBeenCalled();
     expect(view.onQuit).not.toHaveBeenCalled();
   });
@@ -85,7 +85,7 @@ describe("the details popup", () => {
     await press(tight.stdin, "j", "j", "j", "j", "?"); // Focus on the last option.
     await vi.waitFor(() => { expect(popupTitle(tight)).toMatch(/^╭─ Read MCP servers ─+╮$/); });
     expect(tight.lines()).toHaveLength(9);
-    expect(opt(tight, "Read MCP servers")).toBe(" > [ ] Read MCP servers");
+    expect(opt(tight, "Read MCP servers")).toBe("❯ [ ] Read MCP servers");
     const full = draw({ height: 6, first: false });
     await press(full.stdin, "j", "?");
     await vi.waitFor(() => { expect(full.lines()[0]).toBe(" Codex"); });

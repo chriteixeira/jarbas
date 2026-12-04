@@ -20,7 +20,7 @@ export function sessionsDetail(count: number): string {
   return `${String(count)} ${count === 1 ? "session" : "sessions"}`;
 }
 
-/** One area line as three runs: the lead (marker, number, label; inverted when selected), the padding, and the dim detail. */
+/** One area line as three runs: the lead (number and label; the screen puts the mark before it and inverts both when selected), the padding, and the dim detail. */
 interface AreaLine {
   lead: string;
   gap: string;
@@ -28,11 +28,11 @@ interface AreaLine {
 }
 
 /**
- * One line of the areas, `width` cells wide at most: `> 1 Sessions` with the marker `> ` on the selected one, then the detail at the
+ * One line of the areas, `width` cells wide at most (the room after the two columns of the mark): `1 Sessions`, then the detail at the
  * right edge. When the detail does not fit it is dropped, and when the lead does not fit it is cut; a line is never wrapped.
  */
-export function areaLine(area: Area, selected: boolean, detail: string, width: number): AreaLine {
-  const lead = `${selected ? "> " : "  "}${String(area.number)} ${area.label}`;
+export function areaLine(area: Area, detail: string, width: number): AreaLine {
+  const lead = `${String(area.number)} ${area.label}`;
   const room = width - cellWidth(lead) - cellWidth(detail);
   if (detail === "" || room < 2) return { lead: fit(lead, width, false), gap: "", detail: "" };
   return { lead, gap: " ".repeat(room), detail };

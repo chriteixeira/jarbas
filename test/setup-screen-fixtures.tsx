@@ -7,8 +7,11 @@ import type { SetupScreenProps } from "../src/tui/screens/setup/setup-screen.js"
 export const DEFAULTS = { clis: ["claude-code", "codex"] as Provider[], features: ["sync" as const] };
 const FOUND = new Set<Provider>(["claude-code", "codex"]);
 
-/** The line of an option (it has a checkbox), as `> [x] Codex`. */
-export const opt = (view: { lines: () => string[] }, label: string): string => view.lines().find((line) => line.includes(label) && /\[[x ]\]/.test(line)) ?? "";
+/** The line of an option (it has a checkbox), as `❯ [x] Codex` or `  [ ] Codex`: the panel's border (or the page's indent) and its padding are taken off. */
+export const opt = (view: { lines: () => string[] }, label: string): string => {
+  const line = view.lines().find((candidate) => candidate.includes(label) && /\[[x ]\]/.test(candidate));
+  return line === undefined ? "" : line.replace(/^(?:│ | )/, "").replace(/ *│?$/, "");
+};
 
 /** The Setup screen over fakes: the first start at 80 by 24, with the lines of the last frame. */
 export function draw(props: Partial<SetupScreenProps> = {}) {

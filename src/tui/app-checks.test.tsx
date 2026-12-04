@@ -34,7 +34,7 @@ describe("App version checks that outlive Home", () => {
     const real = realProbe(HANG);
     const view = drawApp({ versions: real.probe });
     await vi.waitFor(() => { expect(real.fake.children).toHaveLength(3); });
-    await pressUntil(view.stdin, "j", () => { expect(view.frame()).toMatch(/> 2 MCP servers/); }); // Home takes keys (`j` clamps, so repeating it is harmless).
+    await pressUntil(view.stdin, "j", () => { expect(view.frame()).toMatch(/❯ 2 MCP servers/); }); // Home takes keys (`j` clamps, so repeating it is harmless).
     await press(view.stdin, "r", "r", "r", "r", "r", "r");
     await vi.waitFor(() => { expect(real.fake.children.length).toBeGreaterThan(3); });
     await press(view.stdin, "q");
@@ -49,7 +49,7 @@ describe("App version checks that outlive Home", () => {
     const real = realProbe(HANG);
     const view = drawApp({ versions: real.probe, entries: TWO() });
     await vi.waitFor(() => { expect(real.fake.children).toHaveLength(3); });
-    await pressUntil(view.stdin, "j", () => { expect(view.frame()).toMatch(/> 2 MCP servers/); });
+    await pressUntil(view.stdin, "j", () => { expect(view.frame()).toMatch(/❯ 2 MCP servers/); });
     await press(view.stdin, "q");
     await vi.waitFor(() => { expect(view.running()).toBe(false); });
     // Unmounting aborted them: well before the 2 second deadline would have.
@@ -86,7 +86,7 @@ describe("App version checks that outlive Home", () => {
       const reload = vi.fn(() => { atReload.push(signalled(real)); return new Promise<TuiData>((resolve) => { finish = resolve; }); });
       const view = drawApp({ versions: real.probe, reload });
       await vi.waitFor(() => { expect(real.fake.children).toHaveLength(3); });
-      await pressUntil(view.stdin, "j", () => { expect(view.frame()).toMatch(/> 2 MCP servers/); }); // Home takes keys.
+      await pressUntil(view.stdin, "j", () => { expect(view.frame()).toMatch(/❯ 2 MCP servers/); }); // Home takes keys.
       await press(view.stdin, "r");
       await vi.waitFor(() => { expect(reload).toHaveBeenCalledOnce(); });
       expect(atReload).toEqual([true]); // The children were signalled before the reload started.

@@ -19,3 +19,4 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 - `q` quits only on Home; on other screens use Escape to go back.
 - A page whose feature is off asks to turn it on, instead of pointing to Settings.
+- Every page draws its content in green framed panels, with a green selection mark and a one-line description above the key hints.

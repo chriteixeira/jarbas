@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render } from "ink-testing-library";
 import { HINT_KEY_STYLE, HintLine } from "./hint-line.js";
 import { fitHints, hintItems, hintText } from "./hints.js";
-import { CYAN, HEADER_STYLE } from "../lib/row.js";
+import { CYAN } from "../lib/row.js";
 
 describe("HintLine", () => {
   it("draws the plain text of the items on one line", () => {
@@ -13,8 +13,7 @@ describe("HintLine", () => {
     view.unmount();
   });
 
-  it("draws the keys in the same bold cyan as the list header", () => {
+  it("draws the keys in bold cyan", () => {
     expect(HINT_KEY_STYLE).toEqual({ bold: true, color: CYAN });
-    expect(HINT_KEY_STYLE).toEqual(HEADER_STYLE);
   });
 });

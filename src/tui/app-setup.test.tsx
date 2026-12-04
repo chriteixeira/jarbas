@@ -21,12 +21,12 @@ describe("App on its first start (no saved setup)", () => {
     const view = firstStart();
     expect(view.lines()[0]).toBe("   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀"); // The art header of the first start.
     expect(view.frame()).toContain("Welcome to Jarbas.");
-    expect(option(view, "Claude Code")).toBe(" > [x] Claude Code");
-    expect(option(view, "Codex")).toBe("   [ ] Codex  (not found)");
-    expect(option(view, "OpenCode")).toBe("   [ ] OpenCode  experimental");
-    expect(option(view, "Sync sessions")).toBe("   [x] Sync sessions");
-    expect(option(view, "Read MCP servers")).toBe("   [ ] Read MCP servers");
-    expect(option(view, "Read skills")).toBe("   [ ] Read skills");
+    expect(option(view, "Claude Code")).toBe("❯ [x] Claude Code");
+    expect(option(view, "Codex")).toBe("  [ ] Codex  (not found)");
+    expect(option(view, "OpenCode")).toBe("  [ ] OpenCode  experimental");
+    expect(option(view, "Sync sessions")).toBe("  [x] Sync sessions");
+    expect(option(view, "Read MCP servers")).toBe("  [ ] Read MCP servers");
+    expect(option(view, "Read skills")).toBe("  [ ] Read skills");
     expect(onHome(view)).toBe(false);
   });
 
@@ -63,7 +63,7 @@ describe("App on its first start (no saved setup)", () => {
     await vi.waitFor(() => { expect(view.reload).toHaveBeenCalledExactlyOnceWith(false); }); // Not explicit: a manual sync mode stays manual.
     await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledOnce(); });
     expect(view.mcp.probe).not.toHaveBeenCalled();
-    expect(view.lines().find((line) => line.startsWith(" > 1 Sessions"))).toBeDefined();
+    expect(view.lines().find((line) => /^(?:│ | )❯ 1 Sessions/.test(line))).toBeDefined();
   });
 
   it("stays on the screen with a fixed failure text, starts nothing, and saves on a second try, when the save fails", async () => {
@@ -78,7 +78,7 @@ describe("App on its first start (no saved setup)", () => {
     expect(view.versions.probe).not.toHaveBeenCalled();
     fail = false;
     // Active again once the failure shows. `k` is the marker (it clamps at the top, so it is safe to repeat): then Enter is written once, for the retry.
-    await pressUntil(view.stdin, "k", () => { expect(option(view, "Claude Code")).toContain("> "); });
+    await pressUntil(view.stdin, "k", () => { expect(option(view, "Claude Code")).toContain("❯ "); });
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
     await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledOnce(); });
@@ -101,9 +101,9 @@ describe("App, Settings on Home", () => {
   it("opens the same screen on 4 (and on Enter on the fourth area), with the saved choice checked and the title Settings, and starts nothing by opening", async () => {
     const view = await openSettings();
     expect(view.lines()[0]).toBe(" Settings");
-    expect(option(view, "Claude Code")).toBe(" > [ ] Claude Code");
-    expect(option(view, "Codex")).toBe("   [x] Codex");
-    expect(option(view, "Sync sessions")).toBe("   [x] Sync sessions");
+    expect(option(view, "Claude Code")).toBe("❯ [ ] Claude Code");
+    expect(option(view, "Codex")).toBe("  [x] Codex");
+    expect(option(view, "Sync sessions")).toBe("  [x] Sync sessions");
     expect(view.lines().at(-1)).toContain("esc back");
     expect(view.versions.probe).toHaveBeenCalledOnce();
     expect(view.mcp.probe).not.toHaveBeenCalled();
@@ -135,7 +135,7 @@ describe("App, Settings on Home", () => {
     // The saved choice is the new one, for the next time Settings opens.
     await view.homeLive();
     await press(view.stdin, "4");
-    await vi.waitFor(() => { expect(option(view, "Claude Code")).toBe(" > [x] Claude Code"); });
+    await vi.waitFor(() => { expect(option(view, "Claude Code")).toBe("❯ [x] Claude Code"); });
   });
 
   it("does nothing on q in Settings opened from Home: Jarbas quits only on Home, so the screen stays as it was and Escape still goes back", async () => {

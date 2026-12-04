@@ -116,12 +116,15 @@ export const onHome = (view: { frame: () => string }): boolean => /1 Sessions/.t
 export const onMcp = (view: { lines: () => string[] }): boolean => view.lines().some((line) => line.trimEnd() === " MCP servers");
 /** The Skills area is the screen: its title line is drawn. */
 export const onSkills = (view: { lines: () => string[] }): boolean => view.lines().some((line) => line.trimEnd() === " Skills");
-/** The Home line of an area (`> 1 Sessions`, `  2 MCP servers`), selected or not, or "". */
-export const areaLine = (view: { lines: () => string[] }, label: string): string => view.lines().find((line) => line.includes(label) && /^ [> ] \d /.test(line)) ?? "";
+/** The Home line of an area (`❯ 1 Sessions  2 sessions`, `  2 MCP servers`), selected or not, with the panel's border (or the page's indent) and the padding taken off, or "". */
+export const areaLine = (view: { lines: () => string[] }, label: string): string => {
+  const line = view.lines().find((candidate) => candidate.includes(label) && /^(?:│ | )[❯ ] \d /.test(candidate));
+  return line === undefined ? "" : line.replace(/^(?:│ | )/, "").replace(/ *│?$/, "");
+};
 
 /** The Setup screen (the first start, or Home's Settings) is the screen: an option with its checkbox is drawn, which Home and the list never have. */
-export const onSetup = (view: { lines: () => string[] }): boolean => view.lines().some((line) => /^ [> ] \[[x ]\] \S/.test(line));
+export const onSetup = (view: { lines: () => string[] }): boolean => view.lines().some((line) => /^(?:│ | )[❯ ] \[[x ]\] \S/.test(line));
 /** Proof that the Setup screen takes keys: `j` moves the focus down and clamps at the last option, so it is harmless to repeat. */
 export async function setupLive(view: { stdin: { write: (data: string) => void }; lines: () => string[] }): Promise<void> {
-  await pressUntil(view.stdin, "j", () => { expect(view.lines().find((line) => line.startsWith(" > "))).toContain("Read skills"); });
+  await pressUntil(view.stdin, "j", () => { expect(view.lines().find((line) => /^(?:│ | )❯ /.test(line))).toContain("Read skills"); });
 }

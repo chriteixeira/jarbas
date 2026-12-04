@@ -8,7 +8,10 @@ import { ArtHeader } from "../../components/art-header.js";
 import { DetailsView } from "../../components/details-view.js";
 import { setupHintItems } from "../../components/hints.js";
 import { INDENT } from "../../lib/indent.js";
-import { CHECKED_COLOR, EXPERIMENTAL_COLOR, NOT_FOUND_COLOR } from "../../lib/row.js";
+import { EXPERIMENTAL_COLOR, NOT_FOUND_COLOR } from "../../lib/row.js";
+import { ACCENT_COLOR } from "../../components/accent.js";
+import { Panel } from "../../components/panel.js";
+import { RowMark } from "../../components/row-mark.js";
 import { ScreenFooter } from "../../components/screen-footer.js";
 import { moveSelection } from "../../lib/selection.js";
 import { SETUP_ITEMS, SETUP_TEXTS, welcomeLines } from "./setup-items.js";
@@ -63,12 +66,13 @@ function toggled(item: SetupItem, choice: SetupChoice, order: readonly Provider[
 
 const CLI_ORDER: readonly Provider[] = SETUP_ITEMS.flatMap((item) => (item.kind === "cli" ? [item.provider] : []));
 
-function OptionLine({ item, checked, selected, found }: { item: SetupItem; checked: boolean; selected: boolean; found: boolean }) {
+/** One option line. `margin` is the page's one-column indent, or nothing inside a panel (its own padding is the margin). */
+function OptionLine({ item, checked, selected, found, margin }: { item: SetupItem; checked: boolean; selected: boolean; found: boolean; margin: string }) {
   const status = item.kind === "cli" ? statusLabel(item.provider) : "";
   return (
     <Text wrap="truncate">
-      {INDENT}{selected ? "> " : "  "}
-      <Text color={checked ? CHECKED_COLOR : undefined}>{checked ? "[x]" : "[ ]"}</Text>
+      {margin}<RowMark selected={selected} />
+      <Text color={checked ? ACCENT_COLOR : undefined}>{checked ? "[x]" : "[ ]"}</Text>
       <Text bold={selected}>{` ${item.label}`}</Text>
       {status !== "" && <Text color={EXPERIMENTAL_COLOR}>{`  ${status}`}</Text>}
       {!found && <Text color={NOT_FOUND_COLOR}>{`  ${SETUP_TEXTS.notFound}`}</Text>}
@@ -77,8 +81,9 @@ function OptionLine({ item, checked, selected, found }: { item: SetupItem; check
 }
 
 /**
- * The Setup screen: what Jarbas may do. Two lists, the CLIs to use and the features to turn on, as one list for the keys (up, down, `j`, `k`),
- * with checkboxes (space toggles). Enter saves, `?` opens the details of the focused option, and Escape (from Home) or `q` (first start) leave (see the props). Nothing is
+ * The Setup screen: what Jarbas may do. Two lists, the CLIs to use and the features to turn on, each in a green panel titled with its name (`CLIs`,
+ * `Features`) when there is room for both, else under two headings (see `setupLayout`), as one list for the keys (up, down, `j`, `k`),
+ * with checkboxes (space toggles; a checked box is green). Enter saves, `?` opens the details of the focused option, and Escape (from Home) or `q` (first start) leave (see the props). Nothing is
  * written until Enter. It is mounted fresh every time it opens, so an Escape without saving shows the saved choice again next time. Every line is one
  * line of the width, cut and never wrapped; on the first start it has the art header and a welcome block above the lists, and the art goes first when the
  * screen is short. The description bar is dropped before an option line is, and the details open as a popup in its place (see `setupLayout`).
@@ -113,9 +118,9 @@ export function SetupScreen({ initial, installed, first, height, width, version 
 
   if (details.geometry?.mode === "full" && focused) return <DetailsView title={focused.label} details={focused.texts.details} scroll={details.scroll} height={height} width={width} />;
   // With the popup open it takes the place of the description bar, and what is left of the height is laid out as usual: the art goes first.
-  const layout = setupLayout(height - details.popupRows, SETUP_ITEMS.length, details.bar, first && details.popupRows === 0 ? { width, version } : undefined);
+  const layout = setupLayout(height - details.popupRows, width, SETUP_ITEMS.length, details.bar, first && details.popupRows === 0 ? { version } : undefined);
   const line = (item: SetupItem, index: number) => (
-    <OptionLine key={index} item={item} checked={isChecked(item, choice)} selected={index === selected} found={item.kind === "feature" || installed.has(item.provider)} />
+    <OptionLine key={index} item={item} checked={isChecked(item, choice)} selected={index === selected} found={item.kind === "feature" || installed.has(item.provider)} margin={layout.framed ? "" : INDENT} />
   );
   const clis = SETUP_ITEMS.filter((item) => item.kind === "cli");
   const top = scrollTop(0, selected, layout.itemRows, SETUP_ITEMS.length);
@@ -128,7 +133,18 @@ export function SetupScreen({ initial, installed, first, height, width, version 
         <Text key={index} bold={index === 0} wrap="truncate">{INDENT}{line}</Text>
       ))}
       {layout.gap && <Text> </Text>}
-      {layout.headings
+      {layout.framed
+        ? (
+          <>
+            <Panel title={SETUP_TEXTS.clis} width={width} rows={clis.length} framed color={ACCENT_COLOR}>
+              {SETUP_ITEMS.slice(0, clis.length).map((item, index) => line(item, index))}
+            </Panel>
+            <Panel title={SETUP_TEXTS.features} width={width} rows={SETUP_ITEMS.length - clis.length} framed color={ACCENT_COLOR}>
+              {SETUP_ITEMS.slice(clis.length).map((item, index) => line(item, clis.length + index))}
+            </Panel>
+          </>
+        )
+        : layout.headings
         ? (
           <>
             <Text bold wrap="truncate">{INDENT}{SETUP_TEXTS.clis}</Text>

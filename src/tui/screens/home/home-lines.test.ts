@@ -40,26 +40,26 @@ describe("sessionsDetail", () => {
 });
 
 describe("areaLine", () => {
-  it("marks the selected area with `> ` and leaves the others with two spaces", () => {
-    expect(areaLine(sessions, true, "", 40).lead).toBe("> 1 Sessions");
-    expect(areaLine(mcp, false, "", 40).lead).toBe("  2 MCP servers");
+  it("is the number and the label, with no mark: the screen draws the mark before it", () => {
+    expect(areaLine(sessions, "", 40).lead).toBe("1 Sessions");
+    expect(areaLine(mcp, "", 40).lead).toBe("2 MCP servers");
   });
 
   it("puts the detail at the right edge, the line exactly as wide as the room", () => {
-    const line = areaLine(sessions, true, "12 sessions", 40);
+    const line = areaLine(sessions, "12 sessions", 40);
     expect(line.detail).toBe("12 sessions");
     expect(cellWidth(line.lead + line.gap + line.detail)).toBe(40);
   });
 
   it("drops the detail, and not the label, when they do not fit together with a gap of two", () => {
-    expect(areaLine(sessions, false, "12 sessions", 12 + 11 + 2)).toMatchObject({ detail: "12 sessions" });
-    expect(areaLine(sessions, false, "12 sessions", 12 + 11 + 1)).toEqual({ lead: "  1 Sessions", gap: "", detail: "" });
+    expect(areaLine(sessions, "12 sessions", 10 + 11 + 2)).toMatchObject({ detail: "12 sessions" });
+    expect(areaLine(sessions, "12 sessions", 10 + 11 + 1)).toEqual({ lead: "1 Sessions", gap: "", detail: "" });
   });
 
   it("cuts the label with an ellipsis when even that does not fit, and never wraps", () => {
-    const line = areaLine(mcp, true, "", 8);
+    const line = areaLine(mcp, "", 8);
     expect(cellWidth(line.lead)).toBeLessThanOrEqual(8);
     expect(line.lead.endsWith("…")).toBe(true);
-    expect(areaLine(mcp, true, "", 0).lead).toBe("");
+    expect(areaLine(mcp, "", 0).lead).toBe("");
   });
 });

@@ -2,6 +2,7 @@ import { wholeLines } from "../../lib/layout.js";
 import { ART_HEIGHT, artLineWidth } from "../../components/terminal-art.js";
 import { TITLE_LINES } from "./home-lines.js";
 import { providerSchema } from "../../../catalog/catalog.js";
+import { MIN_FRAMED_WIDTH } from "../../components/confirm-layout.js";
 
 /** What Home draws at one size, top to bottom: the art header (or the title text alone), the CLI table, the sync line, the areas, and the hint line. */
 export interface HomeLayout {
@@ -16,16 +17,26 @@ export interface HomeLayout {
   title: number;
   /** The art header, in place of the title text. */
   art: boolean;
-  /** A blank line between the title block and the CLI table, and another between the sync line and the areas. */
+  /** A blank line between the title block and the CLI table, and another between the sync line and the areas (not drawn when `framed`: the Areas panel stands there). */
   gaps: boolean;
   /** The description bar of the focused area, above the key hints. */
   bar: boolean;
+  /**
+   * The two panels, Agents (the column header and the CLI rows) and Areas, each with its border (four lines in all): both or neither, never one.
+   * They replace the blank line between the sync line and the areas, so they cost `FRAME_EXTRA_LINES` more lines than the unframed page.
+   */
+  framed: boolean;
 }
+
+/** Lines the two panels add to the unframed page: four border lines, less the blank line between the sync line and the areas that the Areas panel replaces. */
+export const FRAME_EXTRA_LINES = 3;
 
 /**
  * What fits in `height` lines and `width` columns. As the height grows the parts are added in this order: the key hints, the areas,
  * the CLI table (its rows, then its column header), the sync line, the title text (the title, then the tagline), the art, the two blank lines between the blocks, and last
- * the description bar (`barRows` lines, 0 for none)). Something hidden at one height is hidden at every smaller one. The art header takes
+ * the description bar (`barRows` lines, 0 for none). The panels are the last thing added: only when everything else shows (the bar included when
+ * there is one), `FRAME_EXTRA_LINES` lines are left, and the width is `MIN_FRAMED_WIDTH` columns. So they are the first thing to go as the height shrinks,
+ * and the unframed page below them is today's, with nothing shown at a smaller height that is hidden at a greater one. Something hidden at one height is hidden at every smaller one. The art header takes
  * `ART_HEIGHT` lines in all, `TITLE_LINES` of which the title text already has, and it is dropped before the title text is cut: when the
  * width is less than the art header needs, the art is not drawn at all. Lines are cut by the screen, never wrapped.
  */
@@ -53,5 +64,7 @@ export function homeLayout(height: number, width: number, version: string, areaC
   left -= gaps ? 2 : 0;
   // The description bar is the last thing added: it is the first to go, before a line of the CLI table or an area is.
   const bar = barRows > 0 && gaps && left >= barRows;
-  return { hints, areaRows, cliRows, cliHeader, sync, title, art, gaps, bar };
+  left -= bar ? barRows : 0;
+  const framed = gaps && (bar || barRows === 0) && wholeLines(width) >= MIN_FRAMED_WIDTH && left >= FRAME_EXTRA_LINES;
+  return { hints, areaRows, cliRows, cliHeader, sync, title, art, gaps, bar, framed };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { entry } from "../../../test/tui-fixtures.js";
-import { AGENT_WIDTH, ARCHIVED_MARK, CLAUDE_ORANGE, CODEX_GREEN, HEADER_PARTS, OPENCODE_GREY, HEADER_STYLE, agentColor, agentLabel, columnWidths, longestProject, rowCells, rowParts, rowStyle } from "./row.js";
+import { AGENT_WIDTH, ARCHIVED_MARK, CLAUDE_ORANGE, CODEX_GREEN, HEADER_PARTS, OPENCODE_GREY, PANEL_HEADER_STYLE, agentColor, agentLabel, columnWidths, longestProject, rowCells, rowParts, rowStyle } from "./row.js";
 
 const parts = (overrides: Parameters<typeof entry>[0] = {}) => rowParts(entry(overrides), "UTC");
 
@@ -135,8 +135,8 @@ describe("rowCells", () => {
 });
 
 describe("colour", () => {
-  it("draws the column header in bold cyan", () => {
-    expect(HEADER_STYLE).toEqual({ bold: true, color: "cyan" });
+  it("draws the column header dim", () => {
+    expect(PANEL_HEADER_STYLE).toEqual({ dimColor: true });
   });
 
   it("gives every agent its own colour: Claude orange, Codex green, OpenCode a mid grey", () => {

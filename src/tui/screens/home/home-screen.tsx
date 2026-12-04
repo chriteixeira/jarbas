@@ -10,7 +10,10 @@ import { homeHintItems } from "../../components/hints.js";
 import { areaLine, sessionsDetail, titleLines } from "./home-lines.js";
 import { INDENT } from "../../lib/indent.js";
 import { homeLayout } from "./home-layout.js";
-import { HEADER_STYLE, EXPERIMENTAL_COLOR, agentColor } from "../../lib/row.js";
+import { PANEL_HEADER_STYLE, EXPERIMENTAL_COLOR, agentColor } from "../../lib/row.js";
+import { ACCENT_COLOR } from "../../components/accent.js";
+import { PANEL_FRAME_WIDTH, Panel } from "../../components/panel.js";
+import { ROW_MARK_WIDTH, RowMark } from "../../components/row-mark.js";
 import { syncLine } from "./sync-line.js";
 import type { SyncState } from "./sync-line.js";
 import { cellWidth } from "../../../text.js";
@@ -101,9 +104,28 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
   if (details.geometry?.mode === "full" && focused) return <DetailsView title={focused.label} details={focused.texts.details} scroll={details.scroll} height={height} width={width} />;
   // With the popup open it takes the place of the description bar, and what is left of the height is laid out as usual: the art goes first.
   const layout = homeLayout(height - details.popupRows, width, version, AREAS.length, details.bar);
-  const inner = Math.max(0, width - 2 * cellWidth(INDENT));
+  const margin = layout.framed ? "" : INDENT;
+  const inner = Math.max(0, layout.framed ? width - PANEL_FRAME_WIDTH : width - 2 * cellWidth(INDENT));
   const [title, tagline] = titleLines(version);
   const top = scrollTop(0, selected, layout.areaRows, AREAS.length);
+  const cliTable = (
+    <>
+      {layout.cliHeader && <Text {...PANEL_HEADER_STYLE} wrap="truncate">{margin}{headerLine(inner)}</Text>}
+      {rows.slice(0, layout.cliRows).map((row) => {
+        const { agent, status, rest } = rowSegments(row, inner, timeZone);
+        return <Text key={row.provider} wrap="truncate">{margin}<Text color={agentColor(row.provider)}>{agent}</Text>{status.trim() === "" ? status : <Text color={EXPERIMENTAL_COLOR}>{status}</Text>}{rest}</Text>;
+      })}
+    </>
+  );
+  const areaLines = AREAS.slice(top, top + layout.areaRows).map((area, offset) => {
+    const isSelected = top + offset === selected;
+    const line = areaLine(area, detailOf(area, sessionCount), Math.max(0, inner - ROW_MARK_WIDTH));
+    return (
+      <Text key={area.id} wrap="truncate">
+        {margin}<Text inverse={isSelected}><RowMark selected={isSelected} />{line.lead}</Text>{line.gap}<Text dimColor>{line.detail}</Text>
+      </Text>
+    );
+  });
   return (
     <Box flexDirection="column" width={width} height={Math.max(0, height)}>
       {layout.art
@@ -113,21 +135,14 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
           {layout.title >= 2 && <Text dimColor wrap="truncate">{INDENT}{tagline}</Text>}
         </>}
       {layout.gaps && <Text> </Text>}
-      {layout.cliHeader && <Text bold={HEADER_STYLE.bold} color={HEADER_STYLE.color} wrap="truncate">{INDENT}{headerLine(inner)}</Text>}
-      {rows.slice(0, layout.cliRows).map((row) => {
-        const { agent, status, rest } = rowSegments(row, inner, timeZone);
-        return <Text key={row.provider} wrap="truncate">{INDENT}<Text color={agentColor(row.provider)}>{agent}</Text>{status.trim() === "" ? status : <Text color={EXPERIMENTAL_COLOR}>{status}</Text>}{rest}</Text>;
-      })}
+      {layout.framed
+        ? <Panel title="Agents" width={width} rows={Number(layout.cliHeader) + layout.cliRows} framed color={ACCENT_COLOR}>{cliTable}</Panel>
+        : cliTable}
       {layout.sync && <Text dimColor wrap="truncate">{INDENT}{syncLine(sync, timeZone)}</Text>}
-      {layout.gaps && <Text> </Text>}
-      {AREAS.slice(top, top + layout.areaRows).map((area, offset) => {
-        const line = areaLine(area, top + offset === selected, detailOf(area, sessionCount), inner);
-        return (
-          <Text key={area.id} wrap="truncate">
-            {INDENT}<Text inverse={top + offset === selected}>{line.lead}</Text>{line.gap}<Text dimColor>{line.detail}</Text>
-          </Text>
-        );
-      })}
+      {layout.gaps && !layout.framed && <Text> </Text>}
+      {layout.framed
+        ? <Panel title="Areas" width={width} rows={layout.areaRows} framed color={ACCENT_COLOR}>{areaLines}</Panel>
+        : areaLines}
       <Box flexGrow={1} />
       <ScreenFooter details={details} item={focused} width={width} bar={layout.bar} hints={layout.hints} items={homeHintItems(active)} />
     </Box>
