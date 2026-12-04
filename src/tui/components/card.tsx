@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { Box, Text } from "ink";
 import { INDENT } from "../lib/indent.js";
-import { WORDMARK_COLOR } from "./terminal-art.js";
+import { ACCENT_COLOR } from "./accent.js";
 
 /** The colour of a card that is not given one: the Jarbas green. */
-export const CARD_COLOR = WORDMARK_COLOR;
+export const CARD_COLOR = ACCENT_COLOR;
 /** Columns of space between the border and the text, on each side. */
 export const CARD_PADDING = 2;
 

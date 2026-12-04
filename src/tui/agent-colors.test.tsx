@@ -25,6 +25,10 @@ const ESC = "\u001B";
 /** The start of a true colour foreground, as chalk writes it, for the three agents. */
 const START = { claude: `${ESC}[38;2;217;119;87m`, codex: `${ESC}[38;2;16;163;127m`, opencode: `${ESC}[38;2;138;138;138m` } as const;
 const COLOUR_START = /\u001B\[38;2;\d+;\d+;\d+m/;
+/** Any true colour but the Jarbas green: the frame's border and the selected mark are green, so a line in a panel is checked for every other colour. */
+const COLOUR_BUT_GREEN = /\u001B\[38;2;(?!111;168;106)\d+;\d+;\d+m/;
+const DIM = `${ESC}[2m`;
+const AGENT_START = { "claude-code": START.claude, codex: START.codex, opencode: START.opencode } as const;
 const INVERSE = `${ESC}[7m`;
 const strip = (text: string): string => text.replace(/\u001B\[[0-9;]*m/g, "");
 
@@ -66,23 +70,24 @@ describe("agent colours on screen", () => {
         // The newest entry is listed first, so it is the selected one.
         const entries = [first, ...providers.filter((provider) => provider !== first)].map((provider, index) => entry({ provider, title: `Row ${provider}`, native: { updatedAt: `2026-11-17T10:00:0${String(9 - index)}.000Z` } }));
         const frame = draw({ entries }).lastFrame() ?? "";
-        const selected = frame.split("\n").find((line) => strip(line).startsWith("│ > ")) ?? "";
+        const selected = frame.split("\n").find((line) => strip(line).startsWith("│ ❯ ")) ?? "";
         expect(strip(selected)).toContain(`Row ${first}`);
         expect(strip(selected)).toContain(labels[first]);
         expect(selected).toContain(INVERSE);
-        expect(selected).not.toMatch(COLOUR_START);
+        expect(selected).not.toMatch(COLOUR_BUT_GREEN);
         // The row below it is not selected, and has its colour.
         const next = providers.find((provider) => provider !== first) ?? "codex";
-        expect(lineWith(frame, `Row ${next}`)).toMatch(COLOUR_START);
+        expect(lineWith(frame, `Row ${next}`)).toContain(AGENT_START[next]);
       }
     });
 
-    it("keeps the header in the header style, with no agent colour", () => {
+    it("keeps the header dim, with no agent colour and no bold cyan", () => {
       const header = lineWith(draw().lastFrame() ?? "", "Agent");
       expect(header).not.toContain(START.claude);
       expect(header).not.toContain(START.codex);
       expect(header).not.toContain(START.opencode);
-      expect(header).toContain(`${ESC}[36m`); // The header's bold cyan.
+      expect(header).not.toContain(`${ESC}[36m`); // No longer the bold cyan: the header is dim, inside the panel.
+      expect(header).toContain(`${DIM}  Date`);
     });
 
     it("leaves widths and cutting as they were: the colour only wraps the cell text", () => {
@@ -167,14 +172,14 @@ describe("agent colours on screen", () => {
       const files = lineWith(out, "files");
       expect(coloured(files, START.claude)).toBe("Claude");
       expect(coloured(files, START.codex)).toBe("Codex");
-      expect(files).not.toMatch(/\u001B\[38;2;(?!217;119;87|16;163;127)/); // Only the two agents' colours are on the line.
+      expect(files).not.toMatch(/\u001B\[38;2;(?!217;119;87|16;163;127|111;168;106)/); // Only the two agents' colours and the frame's green are on the line.
       expect(files).toContain(`${ESC}[2m (disabled)${ESC}[22m`);
       const selected = lineWith(out, "first");
       expect(selected).toContain(INVERSE);
-      expect(selected).not.toMatch(COLOUR_START);
+      expect(selected).not.toMatch(COLOUR_BUT_GREEN);
       expect(coloured(lineWith(out, "no config file"), START.codex)).toBe("Codex");
       expect(lineWith(out, "a note")).not.toMatch(COLOUR_START);
-      expect(lineWith(out, "Server ")).not.toMatch(COLOUR_START); // The header keeps its own style.
+      expect(lineWith(out, "Server ")).not.toMatch(COLOUR_BUT_GREEN); // The header is dim, with no colour of its own.
     });
   });
 
@@ -193,12 +198,12 @@ describe("agent colours on screen", () => {
       const both = lineWith(out, "both");
       expect(coloured(both, START.claude)).toBe("Claude");
       expect(coloured(both, START.codex)).toBe("Codex");
-      expect(both).not.toMatch(/\u001B\[38;2;(?!217;119;87|16;163;127)/);
+      expect(both).not.toMatch(/\u001B\[38;2;(?!217;119;87|16;163;127|111;168;106)/);
       const selected = lineWith(out, "first");
       expect(selected).toContain(INVERSE);
-      expect(selected).not.toMatch(COLOUR_START);
+      expect(selected).not.toMatch(COLOUR_BUT_GREEN);
       expect(coloured(lineWith(out, "Codex: unreadable"), START.codex)).toBe("Codex");
-      expect(lineWith(out, "Skill ")).not.toMatch(COLOUR_START);
+      expect(lineWith(out, "Skill ")).not.toMatch(COLOUR_BUT_GREEN);
     });
   });
 

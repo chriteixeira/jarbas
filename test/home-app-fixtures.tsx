@@ -59,7 +59,7 @@ export function drawApp(props: Partial<TuiProps> = {}) {
   const view = render(tree);
   const frame = (): string => view.lastFrame() ?? "";
   const lines = (): string[] => frame().split("\n");
-  const selected = (): string => /^│ > .*$/m.exec(frame())?.[0] ?? "";
+  const selected = (): string => /^│ ❯ .*$/m.exec(frame())?.[0] ?? "";
   /** Proof that Home takes keys: it has nothing a key can harmlessly change, so a version update is used (see `liveBy`). */
   const homeLive = async (): Promise<void> => {
     await vi.waitFor(() => { expect(versions.runs.length).toBeGreaterThan(0); }); // The first run starts with the first paint.
@@ -86,7 +86,7 @@ export async function drawSessions(props: Partial<TuiProps> = {}) {
 }
 
 /** The text of the selected row of the list, or "" when the list is not drawn. */
-export const selectedRow = (view: { lines: () => string[] }): string => view.lines().find((line) => line.startsWith("│ > ")) ?? "";
+export const selectedRow = (view: { lines: () => string[] }): string => view.lines().find((line) => line.startsWith("│ ❯ ")) ?? "";
 
 /**
  * Proof that the list takes keys: moves the selection to the other of two rows (Alpha and Beta), writing the key again on every

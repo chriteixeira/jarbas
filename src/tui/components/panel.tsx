@@ -14,6 +14,11 @@ interface PanelProps {
   rows: number;
   /** False draws the content alone, full width, without borders or title. */
   framed: boolean;
+  /**
+   * The colour of the border and the title (the title bold). Pass `ACCENT_COLOR` for a page's own panel, in the Jarbas green: the right-hand text stays
+   * plain. Without it the borders are dim and the title is plain, as for a popup or a menu.
+   */
+  color?: string;
   children?: ReactNode;
 }
 
@@ -23,18 +28,25 @@ export const PANEL_FRAME_WIDTH = 4;
 /**
  * A rounded box with its title (and an optional detail after it and right-hand text) in the top border. Ink has no
  * title in a border, so the top line is drawn as text and the box under it has no top border.
- * Borders are dim, the texts are not. The panel takes exactly `rows + 2` lines, or `rows` unframed.
+ * Borders are dim, the texts are not; with a `color` the borders and the title are in it instead. The panel takes exactly `rows + 2` lines, or `rows` unframed.
  */
-export function Panel({ title, right = "", detail = "", width, rows, framed, children }: PanelProps) {
+export function Panel({ title, right = "", detail = "", width, rows, framed, color, children }: PanelProps) {
   const height = Math.max(0, rows);
   if (!framed) return <Box flexDirection="column" width={width} height={height} flexShrink={0} overflow="hidden">{children}</Box>;
   const top = borderTop(width, title, right, detail);
+  const dim = color === undefined;
   return (
     <Box flexDirection="column" width={width} height={height + 2} flexShrink={0}>
-      <Text wrap="truncate"><Text dimColor>{top.lead}</Text>{top.title}<Text dimColor>{top.fill}</Text>{top.right}<Text dimColor>{top.tail}</Text></Text>
+      <Text wrap="truncate">
+        <Text dimColor={dim} color={color}>{top.lead}</Text>
+        <Text bold={!dim} color={color}>{top.title}</Text>
+        <Text dimColor={dim} color={color}>{top.fill}</Text>
+        {top.right}
+        <Text dimColor={dim} color={color}>{top.tail}</Text>
+      </Text>
       <Box
         flexDirection="column" width={width} height={height + 1} flexShrink={0} overflow="hidden"
-        borderStyle="round" borderTop={false} borderDimColor paddingX={1}
+        borderStyle="round" borderTop={false} borderColor={color} borderDimColor={dim} paddingX={1}
       >
         {children}
       </Box>

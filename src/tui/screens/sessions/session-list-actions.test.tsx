@@ -152,7 +152,7 @@ describe("SessionList Escape", () => {
     await press(view.stdin, ESCAPE, "q", "r", ENTER, "j", "/");
     redraw(view, hiddenProps);
     await vi.waitFor(() => { expect(view.lines()[0]).toMatch(/search: Se.*archived shown.*3\/6/); });
-    expect(view.lines().find((line) => line.startsWith("│ > "))).toBe(before.split("\n").find((line) => line.startsWith("│ > ")));
+    expect(view.lines().find((line) => line.startsWith("│ ❯ "))).toBe(before.split("\n").find((line) => line.startsWith("│ ❯ ")));
     // The list takes keys again, and none of the hidden ones was kept: `j` is a move (4/6), not text in a search that `/` would have opened.
     await pressUntil(view.stdin, "j", () => { expect(view.lines()[0]).toMatch(/search: Se.*archived shown.*[45]\/6/); });
     expect(view.onHome).not.toHaveBeenCalled();

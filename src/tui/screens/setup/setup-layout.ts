@@ -10,7 +10,7 @@ export interface SetupLayout {
   headings: boolean;
   /** The plain title line. On the first start it is the art's own title when the art is drawn. */
   title: boolean;
-  /** The description bar of the focused option: its two dividers and its line, dropped together. */
+  /** The description bar of the focused option: its one line. */
   bar: boolean;
   /** The blank line under the header. */
   gap: boolean;

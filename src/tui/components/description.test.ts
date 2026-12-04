@@ -5,9 +5,9 @@ import type { ItemTexts } from "./description.js";
 const TEXTS: ItemTexts = { short: "one", details: ["a", "b", "c", "d", "e"] };
 
 describe("barRows", () => {
-  it("is the two dividers and the one line, and nothing for an item with no text, so a screen with nothing to describe loses no row", () => {
-    expect(BAR_ROWS).toBe(3);
-    expect(barRows(TEXTS)).toBe(3);
+  it("is the one dim line, and nothing for an item with no text, so a screen with nothing to describe loses no row", () => {
+    expect(BAR_ROWS).toBe(1);
+    expect(barRows(TEXTS)).toBe(1);
     expect(barRows(undefined)).toBe(0);
   });
 });

@@ -78,20 +78,20 @@ function draw(input: DetailsInput & { now?: () => DetailsItem | undefined }) {
 describe("useDetails", () => {
   it("opens a popup on ? that takes the description bar's rows, and gives them back on Escape", async () => {
     const { view, details } = draw(AT);
-    await vi.waitFor(() => { expect(view.lastFrame()).toBe("closed scroll 0 popup 0 bar 3"); });
+    await vi.waitFor(() => { expect(view.lastFrame()).toBe("closed scroll 0 popup 0 bar 1"); });
     expect(details().key("?", key())).toBe(true);
     await vi.waitFor(() => { expect(view.lastFrame()).toBe("popup scroll 0 popup 19 bar 0"); });
     expect(details().key("j", key())).toBe(true);
     await vi.waitFor(() => { expect(view.lastFrame()).toBe("popup scroll 1 popup 19 bar 0"); });
     expect(details().key("", key({ escape: true }))).toBe(true);
-    await vi.waitFor(() => { expect(view.lastFrame()).toBe("closed scroll 0 popup 0 bar 3"); });
+    await vi.waitFor(() => { expect(view.lastFrame()).toBe("closed scroll 0 popup 0 bar 1"); });
   });
 
   it("says full for a height too small for a popup, and keeps no bar rows for an item with no texts", async () => {
     const small = draw({ ...AT, height: 6 });
     await vi.waitFor(() => { expect(small.view.lastFrame()).toContain("closed"); });
     small.details().key("?", key());
-    await vi.waitFor(() => { expect(small.view.lastFrame()).toBe("full scroll 0 popup 0 bar 3"); });
+    await vi.waitFor(() => { expect(small.view.lastFrame()).toBe("full scroll 0 popup 0 bar 1"); });
     const none = draw({ ...AT, item: undefined });
     await vi.waitFor(() => { expect(none.view.lastFrame()).toBe("closed scroll 0 popup 0 bar 0"); });
     expect(none.details().key("?", key())).toBe(false);
@@ -106,7 +106,7 @@ describe("useDetails", () => {
     expect(stale.key("", key({ escape: true }))).toBe(true);
     expect(stale.key("", key({ escape: true }))).toBe(false); // Closed again: this Escape is the screen's.
     expect(stale.key("1", key())).toBe(false);
-    await vi.waitFor(() => { expect(view.lastFrame()).toBe("closed scroll 0 popup 0 bar 3"); });
+    await vi.waitFor(() => { expect(view.lastFrame()).toBe("closed scroll 0 popup 0 bar 1"); });
   });
 
   it("scrolls by the focused item as `now` gives it when a key comes before the render that shows the new focus", async () => {

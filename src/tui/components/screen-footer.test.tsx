@@ -9,7 +9,6 @@ afterEach(() => { cleanup(); });
 const ITEM: DetailsItem = { label: "Codex", texts: { short: "Lists Codex sessions.", details: ["First line.", "Second line.", "Third line.", "Fourth line."] } };
 const HINTS = [{ keys: "j", label: "down" }, { keys: "q", label: "quit" }];
 const POPUP = { mode: "popup", rows: 5, textRows: 3 } as const;
-const DIVIDER = ` ${"─".repeat(38)}`;
 
 function draw(props: Partial<Parameters<typeof ScreenFooter>[0]> = {}): string[] {
   const view = render(
@@ -22,7 +21,7 @@ function draw(props: Partial<Parameters<typeof ScreenFooter>[0]> = {}): string[]
 
 describe("ScreenFooter", () => {
   it("draws the description bar and the screen's hints while the popup is closed", () => {
-    expect(draw()).toEqual([DIVIDER, " Lists Codex sessions.", DIVIDER, " j down · q quit"]);
+    expect(draw()).toEqual([" Lists Codex sessions.", " j down · q quit"]);
   });
 
   it("draws the popup in the bar's place while it is open (the layout then gives no bar), with the popup's own hints", () => {
@@ -42,7 +41,7 @@ describe("ScreenFooter", () => {
   });
 
   it("puts the notice in the bar's line, and the bar's line back to the description without one", () => {
-    expect(draw({ notice: "Could not save." })).toEqual([DIVIDER, " Could not save.", DIVIDER, " j down · q quit"]);
+    expect(draw({ notice: "Could not save." })).toEqual([" Could not save.", " j down · q quit"]);
   });
 
   it("puts the notice in the hint row when there is no bar to carry it, so a failure is never silent", () => {
@@ -56,6 +55,6 @@ describe("ScreenFooter", () => {
   });
 
   it("draws no hint line when the layout has no room for one", () => {
-    expect(draw({ hints: false })).toEqual([DIVIDER, " Lists Codex sessions.", DIVIDER]);
+    expect(draw({ hints: false })).toEqual([" Lists Codex sessions."]);
   });
 });

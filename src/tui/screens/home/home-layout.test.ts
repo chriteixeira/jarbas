@@ -6,7 +6,7 @@ import { ART_HEIGHT, artLineWidth } from "../../components/terminal-art.js";
 
 const VERSION = "0.0.0";
 /** The lines a layout takes: the art header (`ART_HEIGHT`) stands in for the two title lines. */
-const BAR = 3;
+const BAR = 1;
 const used = (layout: HomeLayout): number =>
   Number(layout.hints) + layout.areaRows + layout.cliRows + Number(layout.cliHeader) + Number(layout.sync) + (layout.art ? ART_HEIGHT : layout.title) + (layout.gaps ? 2 : 0) + (layout.bar ? BAR : 0);
 
@@ -28,23 +28,26 @@ describe("homeLayout", () => {
     expect(at(13)).toMatchObject({ title: 2, art: true, gaps: false });
     expect(at(14)).toMatchObject({ title: 2, art: true, gaps: false });
     expect(at(15)).toMatchObject({ art: true, gaps: true, bar: false });
-    expect(at(17, BAR)).toMatchObject({ gaps: true, bar: false });
-    expect(at(18, BAR)).toMatchObject({ gaps: true, bar: true });
+    expect(at(15, BAR)).toMatchObject({ gaps: true, bar: false });
+    expect(at(16, BAR)).toMatchObject({ gaps: true, bar: true }); // The bar is the one line, with no divider and no blank line of its own.
     expect(at(24)).toEqual({ hints: true, areaRows: 4, cliRows: 3, cliHeader: true, sync: true, title: 2, art: true, gaps: true, bar: false });
     expect(at(24, BAR)).toMatchObject({ gaps: true, bar: true });
   });
 
   it("never hides at a greater height what is shown at a smaller one, and never takes more lines than there are, at every height", () => {
     const flags = (layout: HomeLayout): number[] => [layout.hints, layout.cliHeader, layout.sync, layout.art, layout.gaps, layout.bar].map(Number);
-    let before = homeLayout(0, 80, VERSION, AREAS.length, BAR);
-    for (let height = 1; height <= 40; height += 1) {
-      const layout = homeLayout(height, 80, VERSION, AREAS.length, BAR);
-      expect(used(layout), `lines used at height ${String(height)}`).toBeLessThanOrEqual(height);
-      expect(layout.areaRows, `areas at ${String(height)}`).toBeGreaterThanOrEqual(before.areaRows);
-      expect(layout.cliRows, `CLI rows at ${String(height)}`).toBeGreaterThanOrEqual(before.cliRows);
-      expect(layout.title, `title at ${String(height)}`).toBeGreaterThanOrEqual(before.title);
-      flags(layout).forEach((flag, index) => { expect(flag, `part ${String(index)} at ${String(height)}`).toBeGreaterThanOrEqual(flags(before)[index] ?? 0); });
-      before = layout;
+    for (let width = 20; width <= 120; width += 1) {
+      let before = homeLayout(0, width, VERSION, AREAS.length, BAR);
+      for (let height = 1; height <= 40; height += 1) {
+        const layout = homeLayout(height, width, VERSION, AREAS.length, BAR);
+        const at = `${String(height)}x${String(width)}`;
+        expect(used(layout), `lines used at ${at}`).toBeLessThanOrEqual(height);
+        expect(layout.areaRows, `areas at ${at}`).toBeGreaterThanOrEqual(before.areaRows);
+        expect(layout.cliRows, `CLI rows at ${at}`).toBeGreaterThanOrEqual(before.cliRows);
+        expect(layout.title, `title at ${at}`).toBeGreaterThanOrEqual(before.title);
+        flags(layout).forEach((flag, index) => { expect(flag, `part ${String(index)} at ${at}`).toBeGreaterThanOrEqual(flags(before)[index] ?? 0); });
+        before = layout;
+      }
     }
   });
 

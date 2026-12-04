@@ -37,12 +37,12 @@ describe("App Skills area", () => {
     await vi.waitFor(() => { expect(view.frame()).toMatch(/Skills\n\n checking/); });
     view.skills.emit(0, { state: "read", ...READ });
     await vi.waitFor(() => { expect(view.frame()).toMatch(/imagegen\s+Codex\s+built-in/); });
-    expect(view.frame()).toMatch(/> imagegen\s+Codex\s+built-in/);
+    expect(view.frame()).toMatch(/❯ imagegen\s+Codex\s+built-in/);
     expect(view.frame()).toMatch(/pdf\s+Claude\s+synced/);
     expect(view.frame()).toMatch(/review\s+Claude, Codex\s+mixed/); // Claude Code has it from two places, Codex from one.
     expect(view.frame()).toContain("Codex: unreadable");
     expect(view.frame()).not.toContain("checking");
-    expect(view.lines().at(-3)).toBe(" A skill that comes bundled with Codex.");
+    expect(view.lines().at(-2)).toBe(" A skill that comes bundled with Codex.");
     expect(view.lines().at(-1)).toBe(" ↑↓ jk move · ? details · esc home");
     expect(view.skills.probe).toHaveBeenCalledOnce();
     expect(view.mcp.probe).not.toHaveBeenCalled();
@@ -56,7 +56,7 @@ describe("App Skills area", () => {
     view.skills.emit(0, { state: "read", ...READ });
     await vi.waitFor(() => { expect(view.frame()).toContain("imagegen"); });
     await press(view.stdin, "j", "j", "?");
-    await vi.waitFor(() => { expect(view.lines().find((line) => line.startsWith("╭─"))).toMatch(/^╭─ review ─+╮$/); });
+    await vi.waitFor(() => { expect(view.lines().filter((line) => line.startsWith("╭─")).at(-1)).toMatch(/^╭─ review ─+╮$/); });
     expect(view.frame()).toContain("Claude Code: own, synced");
     expect(view.frame()).toContain("Codex: own");
     expect(view.frame()).toContain("A skill in your own skills folder");

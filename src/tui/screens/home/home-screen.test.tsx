@@ -24,10 +24,8 @@ describe("HomeScreen", () => {
       "   2 MCP servers",
       "   3 Skills",
       "   4 Settings",
-      "", "", "", "", "", "",
-      " ──────────────────────────────────────────────────────────────────────────────",
+      "", "", "", "", "", "", "", "",
       " Browse your catalog's sessions and open one in its native CLI.",
-      " ──────────────────────────────────────────────────────────────────────────────",
       " enter open · r sync · ? details · ↑↓ jk move · q quit",
     ]);
   });
@@ -85,19 +83,15 @@ describe("HomeScreen", () => {
     }
   });
 
-  it("shows the one short line of the focused area between two dividers above the hint line, follows the focus, and leaves the whole bar out before it takes a row from the rest", async () => {
+  it("shows the one short line of the focused area, dim, directly above the hint line, follows the focus, and leaves the bar out before it takes a row from the rest", async () => {
     const view = draw();
-    expect(view.lines().slice(-4, -1)).toEqual([
-      " ──────────────────────────────────────────────────────────────────────────────",
-      " Browse your catalog's sessions and open one in its native CLI.",
-      " ──────────────────────────────────────────────────────────────────────────────",
-    ]);
+    expect(view.lines().slice(-3)).toEqual(["", " Browse your catalog's sessions and open one in its native CLI.", " enter open · r sync · ? details · ↑↓ jk move · q quit"]);
     await press(view.stdin, "j", "j", "j");
-    await vi.waitFor(() => { expect(view.lines().at(-3)).toBe(" Choose which CLIs and features Jarbas may use."); });
-    // 18 lines hold everything with the bar, and 17 everything but the bar: the bar is the first thing to go, both dividers with it.
-    expect(draw({ height: 18 }).lines().join("\n")).toContain("─────");
-    const small = draw({ height: 17 }).lines();
-    expect(small.join("\n")).not.toContain("─────");
+    await vi.waitFor(() => { expect(view.lines().at(-2)).toBe(" Choose which CLIs and features Jarbas may use."); });
+    // 16 lines hold everything with the bar, and 15 everything but the bar: the bar is the first thing to go.
+    expect(draw({ height: 16 }).lines().at(-2)).toBe(" Browse your catalog's sessions and open one in its native CLI.");
+    const small = draw({ height: 15 }).lines();
+    expect(small.join("\n")).not.toContain("Browse your catalog");
     expect(small.find((line) => line.includes("Sync:"))).toBeDefined();
     expect(small.filter((line) => /^ [> ] \d /.test(line))).toHaveLength(4);
   });

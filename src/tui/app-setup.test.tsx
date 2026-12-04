@@ -71,7 +71,7 @@ describe("App on its first start (no saved setup)", () => {
     const view = firstStart({ saveSetup: vi.fn(async () => { if (fail) throw new Error("Config is locked: /Users/someone/.jarbas/config.json"); }) });
     await setupLive(view);
     await press(view.stdin, ENTER);
-    await vi.waitFor(() => { expect(view.lines().at(-3)).toBe(" The setup could not be saved: the config file could not be used."); });
+    await vi.waitFor(() => { expect(view.lines().at(-2)).toBe(" The setup could not be saved: the config file could not be used."); });
     expect(view.frame()).not.toContain("/Users/someone");
     expect(onSetup(view)).toBe(true);
     expect(view.reload).not.toHaveBeenCalled();

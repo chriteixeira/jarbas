@@ -25,7 +25,7 @@ export interface HomeLayout {
 /**
  * What fits in `height` lines and `width` columns. As the height grows the parts are added in this order: the key hints, the areas,
  * the CLI table (its rows, then its column header), the sync line, the title text (the title, then the tagline), the art, the two blank lines between the blocks, and last
- * the description bar (`barRows` lines, 0 for none). Something hidden at one height is hidden at every smaller one. The art header takes
+ * the description bar (`barRows` lines, 0 for none)). Something hidden at one height is hidden at every smaller one. The art header takes
  * `ART_HEIGHT` lines in all, `TITLE_LINES` of which the title text already has, and it is dropped before the title text is cut: when the
  * width is less than the art header needs, the art is not drawn at all. Lines are cut by the screen, never wrapped.
  */

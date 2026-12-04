@@ -59,7 +59,7 @@ async function draw(env: ReturnType<typeof setup>) {
   const frame = (): string => view.lastFrame() ?? "";
   await enterArea({ stdin: view.stdin, frame, rerender: view.rerender }, tree);
   const lines = (): string[] => frame().split("\n");
-  const selected = (): string => /^│ > .*$/m.exec(frame())?.[0] ?? "";
+  const selected = (): string => /^│ ❯ .*$/m.exec(frame())?.[0] ?? "";
   return { ...view, frame, lines, selected, status: (): string => lines().at(-2) ?? "", running: (): boolean => view.stdin.listenerCount("readable") > 0 };
 }
 
@@ -237,7 +237,7 @@ describe("today's keys with the kitty keyboard protocol on", () => {
     const view = render(tree);
     await enterArea({ stdin: view.stdin, frame: () => view.lastFrame() ?? "", rerender: view.rerender }, tree);
     await press(view.stdin, KITTY.ctrlR, KITTY.altQ, ALT_Q, "j");
-    await vi.waitFor(() => { expect(/^│ > .*$/m.exec(view.lastFrame() ?? "")?.[0]).toContain("Beta"); });
+    await vi.waitFor(() => { expect(/^│ ❯ .*$/m.exec(view.lastFrame() ?? "")?.[0]).toContain("Beta"); });
     expect(reload).not.toHaveBeenCalled();
     expect(view.stdin.listenerCount("readable")).toBeGreaterThan(0);
   });

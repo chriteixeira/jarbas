@@ -145,7 +145,7 @@ describe("SessionList scope", () => {
   /** Tall enough for five rows and no Details box. */
   const show = (props: Partial<SessionListProps>) => draw({ height: 12, ...props });
   const titlesShown = (view: { content: () => string[] }): string[] =>
-    view.content().filter((line) => /work/.test(line) && /^[> ] /.test(line)).map((line) => /(\w+ work)/.exec(line)?.[1] ?? "");
+    view.content().filter((line) => /work/.test(line) && /^[❯ ] /.test(line)).map((line) => /(\w+ work)/.exec(line)?.[1] ?? "");
 
   it("shows the folder with the home as ~ in the Sessions title, and the position within the scope", () => {
     const view = draw({ entries: scopeEntries(), scope: scoped });

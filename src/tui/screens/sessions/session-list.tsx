@@ -2,7 +2,7 @@ import { Box, Text, useInput } from "ink";
 import type { Key } from "ink";
 import type { CatalogEntry } from "../../../catalog/catalog.js";
 import { visibleEntries } from "./filter.js";
-import { HEADER_PARTS, HEADER_STYLE, GAP, agentColor, longestProject, rowCells, rowParts, rowStyle } from "../../lib/row.js";
+import { HEADER_PARTS, PANEL_HEADER_STYLE, GAP, agentColor, longestProject, rowCells, rowParts, rowStyle } from "../../lib/row.js";
 import type { RowCells } from "../../lib/row.js";
 import { moveSelection, resolveSelection } from "../../lib/selection.js";
 import type { Selection } from "../../lib/selection.js";
@@ -15,6 +15,8 @@ import { screenLayout } from "../../lib/layout.js";
 import { OpenMenu } from "./open-menu.js";
 import type { OpenTarget } from "./open-targets.js";
 import { PANEL_FRAME_WIDTH, Panel } from "../../components/panel.js";
+import { ACCENT_COLOR } from "../../components/accent.js";
+import { RowMark } from "../../components/row-mark.js";
 import { hasSessionsIn, scopeLabel } from "./scope.js";
 import { useLatest } from "../../hooks/use-latest.js";
 import { scrollTop } from "../../lib/window.js";
@@ -224,8 +226,8 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
   const right = printable(borderRight(selected, items.length, showArchived, query, searching));
   return (
     <Box flexDirection="column" width={width} height={Math.max(0, height)}>
-      <Panel title="Sessions" detail={printable(scopeLabel(scope.folder, global, home))} right={right} width={width} rows={listHeight + Number(layout.header) + Number(layout.rule)} framed={layout.borders}>
-        {layout.header && <Text bold={HEADER_STYLE.bold} color={HEADER_STYLE.color} wrap="truncate">{"  "}<Cells cells={rowCells(HEADER_PARTS, inner, longest)} projectDim={false} /></Text>}
+      <Panel title="Sessions" detail={printable(scopeLabel(scope.folder, global, home))} right={right} width={width} rows={listHeight + Number(layout.header) + Number(layout.rule)} framed={layout.borders} color={ACCENT_COLOR}>
+        {layout.header && <Text {...PANEL_HEADER_STYLE} wrap="truncate">{"  "}<Cells cells={rowCells(HEADER_PARTS, inner, longest)} projectDim={false} /></Text>}
         {layout.rule && <Text dimColor wrap="truncate">{"─".repeat(inner)}</Text>}
         {rows.length === 0 && listHeight > 0 && <Text dimColor wrap="truncate">{emptyText(entries, query, folder)}</Text>}
         {rows.map(({ entry, parts }, offset) => {
@@ -233,7 +235,7 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
           const style = rowStyle(isSelected);
           return (
             <Text key={entry.id} inverse={style.inverse} wrap="truncate">
-              {isSelected ? "> " : "  "}<Cells cells={rowCells(parts, inner, longest)} agentTint={isSelected ? undefined : agentColor(parts.provider)} projectDim={style.dimProject} />
+              <RowMark selected={isSelected} /><Cells cells={rowCells(parts, inner, longest)} agentTint={isSelected ? undefined : agentColor(parts.provider)} projectDim={style.dimProject} />
             </Text>
           );
         })}
@@ -242,7 +244,7 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
         <OpenMenu targets={menu.targets} rows={layout.menuRows} framed={layout.menuFrame} width={width} active={active} onPick={menu.onPick} onClose={menu.onClose} />
       )}
       {layout.details && (
-        <Panel title="Details" width={width} rows={4} framed>
+        <Panel title="Details" width={width} rows={4} framed color={ACCENT_COLOR}>
           <DetailsContent entry={items[selected]} home={home} width={inner} timeZone={timeZone} />
         </Panel>
       )}

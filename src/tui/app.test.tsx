@@ -20,7 +20,7 @@ describe("App", () => {
   it("shows one row per session with the first one selected", async () => {
     const { frame } = await draw({ entries: [entry({ title: "Alpha" }), entry({ title: "Beta" })] });
     expect(frame()).toContain("1/2 ─╮");
-    expect(frame()).toContain("> 17/11/26 10:00  Claude    Alpha");
+    expect(frame()).toContain("❯ 17/11/26 10:00  Claude    Alpha");
     expect(frame()).toContain("  17/11/26 10:00  Claude    Beta");
   });
 

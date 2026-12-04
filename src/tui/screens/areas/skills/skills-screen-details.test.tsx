@@ -13,9 +13,11 @@ describe("SkillsScreen, details and bounds", () => {
       const view = draw();
       await press(view.stdin, "j", "j", "?");
       await vi.waitFor(() => { expect(view.popupTitle()).toMatch(/^╭─ pdf ─+╮$/); });
-      const body = view.lines().filter((line) => line.startsWith("│ ")).map((line) => line.slice(2, -2).trimEnd());
+      const popup = view.lines().slice(view.lines().indexOf(view.popupTitle()) + 1);
+      const body = popup.filter((line) => line.startsWith("│ ")).map((line) => line.slice(2, -2).trimEnd());
       expect(body.slice(0, 2)).toEqual(skillTexts(skill("pdf", { sources: ["synced"] })).details.slice(0, 2));
-      expect(view.lines().join("\n")).not.toContain("─────────────────────────────────────────────────────────────────────────────\n A skill that");
+      expect(view.lines().join("\n")).not.toContain(skillTexts(skill("pdf", { sources: ["synced"] })).short); // The popup covers the description bar.
+      expect(view.lines()[0]).toMatch(/^╭─ Skills ─+ 3 skills ─╮$/); // The panel stays above it.
       expect(view.lines().at(-1)).toBe(" ↑↓ jk scroll · ? back");
       await press(view.stdin, "?");
       await vi.waitFor(() => { expect(view.popupTitle()).toBe(""); });
@@ -58,8 +60,8 @@ describe("SkillsScreen, details and bounds", () => {
     });
   });
 
-  it.each(BOUNDARY_HEIGHTS)("fills exactly %i lines at 80 columns and at 30, and never wraps, whatever the list holds", (height) => {
-    for (const width of [80, 30]) {
+  it.each([...BOUNDARY_HEIGHTS, 10, 12, 16, 17])("fills exactly %i lines at 80, 40, 39, and 30 columns, and never wraps, whatever the list holds", (height) => {
+    for (const width of [80, 40, 39, 30]) {
       const lines = draw({ height, width, view: { rows: [skill("n".repeat(80), { providers: ["claude-code", "codex"], sources: ["own", "synced", "built-in"] }), ...MANY.rows], states: [{ kind: "state", provider: "codex", text: "unreadable" }] } }).lines();
       expect(lines).toHaveLength(Math.max(height, 1));
       for (const line of lines) expect(cellWidth(line), `${String(height)}x${String(width)}`).toBeLessThanOrEqual(width);

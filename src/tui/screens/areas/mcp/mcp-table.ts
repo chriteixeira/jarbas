@@ -15,8 +15,8 @@ const AGENTS_WIDTH = cellWidth("Claude, Codex") + cellWidth(DISABLED_SUFFIX);
 
 /**
  * Cells of the Server column for a line `width` cells wide (`nameColumnWidth`: the Type column is fixed, the full Agents column is kept
- * if it can be). So at 80 columns (76 after the indent and the selection mark) the name has its 40 cells and the Agents cell is whole; on a narrower line the
- * Agents cell, the last column, is the one that is cut.
+ * if it can be). So on the unframed page at 80 columns (76 after the indent and the selection mark) the name has its 40 cells and the Agents cell is whole; in the
+ * panel (74 after the borders, their padding, and the mark) the name has 39. On a narrower line the Agents cell, the last column, is the one that is cut.
  */
 export const serverWidth = (width: number): number => nameColumnWidth(width, TYPE_WIDTH, AGENTS_WIDTH, MCP_NAME_MAX);
 

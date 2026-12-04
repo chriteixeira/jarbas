@@ -35,7 +35,7 @@ export function draw(props: Partial<SessionListProps> = {}) {
   const lines = (): string[] => frame().split("\n");
   /** The lines with the side borders and their padding taken off, and trailing spaces trimmed. */
   const content = (): string[] => lines().map(inside);
-  const selected = (): string => content().find((line) => line.startsWith("> ")) ?? "";
+  const selected = (): string => content().find((line) => line.startsWith("❯ ")) ?? "";
   return { ...view, ...callbacks, frame, selected, lines, content };
 }
 

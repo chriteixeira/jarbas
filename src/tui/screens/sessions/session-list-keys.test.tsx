@@ -130,7 +130,7 @@ describe("SessionList navigation", () => {
     await vi.waitFor(() => {
       expect(view.lines()).toHaveLength(8);
       expect(view.lines()[3]).toContain("Session 04");
-      expect(view.lines()[4]).toMatch(/^│ > .*Session 05/);
+      expect(view.lines()[4]).toMatch(/^│ ❯ .*Session 05/);
     });
   });
 

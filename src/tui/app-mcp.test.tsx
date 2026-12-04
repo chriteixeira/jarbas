@@ -37,8 +37,8 @@ describe("App MCP servers area", () => {
     await vi.waitFor(() => { expect(view.frame()).toMatch(/files\s+stdio\s+Claude\s/); });
     expect(view.frame()).toContain("Codex: no config file");
     expect(view.frame()).not.toContain("checking");
-    expect(view.frame()).toMatch(/> files\s+stdio\s+Claude\s/); // The first server is selected.
-    expect(view.lines().at(-3)).toBe(" A local program the CLI starts (stdio).");
+    expect(view.frame()).toMatch(/❯ files\s+stdio\s+Claude\s/); // The first server is selected.
+    expect(view.lines().at(-2)).toBe(" A local program the CLI starts (stdio).");
     expect(view.lines().at(-1)).toBe(" ↑↓ jk move · ? details · esc home");
   });
 

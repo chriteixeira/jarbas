@@ -4,7 +4,7 @@ import type { SetupLayout } from "./setup-layout.js";
 import { ART_HEIGHT, artLineWidth } from "../../components/terminal-art.js";
 
 const ITEMS = 6;
-const BAR = 3;
+const BAR = 1;
 const VERSION = "0.0.0";
 const FIRST = { width: 80, version: VERSION };
 const used = (layout: SetupLayout): number =>
@@ -21,15 +21,14 @@ describe("setupLayout", () => {
     expect(at(9)).toMatchObject({ headings: false });
     expect(at(10)).toMatchObject({ headings: true, title: false });
     expect(at(11)).toMatchObject({ title: true, bar: false });
-    expect(at(13)).toMatchObject({ bar: false });
-    expect(at(14)).toMatchObject({ bar: true, gap: false });
-    expect(at(15)).toMatchObject({ gap: true, welcome: 0 });
-    expect(at(16)).toMatchObject({ welcome: 1, art: false });
-    expect(at(17)).toMatchObject({ welcome: 2 });
-    expect(at(18)).toMatchObject({ welcome: 3 });
+    expect(at(12)).toMatchObject({ bar: true, gap: false });
+    expect(at(13)).toMatchObject({ gap: true, welcome: 0 });
+    expect(at(14)).toMatchObject({ welcome: 1, art: false });
+    expect(at(15)).toMatchObject({ welcome: 2 });
+    expect(at(16)).toMatchObject({ welcome: 3 });
+    expect(at(17)).toMatchObject({ welcome: 4, art: false });
     expect(at(19)).toMatchObject({ welcome: 4, art: false });
-    expect(at(21)).toMatchObject({ welcome: 4, art: false });
-    expect(at(22)).toMatchObject({ welcome: 4, art: true });
+    expect(at(20)).toMatchObject({ welcome: 4, art: true });
     expect(at(24)).toEqual({ hints: true, itemRows: 6, headings: true, title: true, bar: true, gap: true, welcome: 4, art: true }); // 80 by 24 shows everything.
   });
 
@@ -65,22 +64,25 @@ describe("setupLayout", () => {
     expect(at(30).bar).toBe(false);
   });
 
-  it("shows the welcome block one line a height from the top, so that at 19 down to 15 rows it has 4, 3, 2, 1, and 0 lines (the title line is the last to go)", () => {
-    expect([19, 18, 17, 16, 15].map((height) => setupLayout(height, ITEMS, BAR, FIRST).welcome)).toEqual([4, 3, 2, 1, 0]);
+  it("shows the welcome block one line a height from the top, so that at 17 down to 13 rows it has 4, 3, 2, 1, and 0 lines (the title line is the last to go)", () => {
+    expect([17, 16, 15, 14, 13].map((height) => setupLayout(height, ITEMS, BAR, FIRST).welcome)).toEqual([4, 3, 2, 1, 0]);
   });
 
   it("never takes more lines than there are, and never hides at a greater height what is shown at a smaller one", () => {
     for (const bar of [BAR, 0]) {
-      let before = setupLayout(0, ITEMS, bar, FIRST);
-      for (let height = 1; height <= 40; height += 1) {
-        const layout = setupLayout(height, ITEMS, bar, FIRST);
-        expect(used(layout), `at ${String(height)}`).toBeLessThanOrEqual(height);
-        expect(layout.itemRows).toBeGreaterThanOrEqual(before.itemRows);
-        for (const part of ["hints", "headings", "title", "bar", "gap", "welcome", "art"] as const) {
-          if (part === "title" && layout.art) continue; // The art stands in for the plain title line.
-          expect(Number(layout[part]), `${part} at ${String(height)}`).toBeGreaterThanOrEqual(Number(before[part]));
+      for (let width = 20; width <= 120; width += 1) {
+        let before = setupLayout(0, ITEMS, bar, { width, version: VERSION });
+        for (let height = 1; height <= 40; height += 1) {
+          const layout = setupLayout(height, ITEMS, bar, { width, version: VERSION });
+          const at = `${String(height)}x${String(width)} with bar ${String(bar)}`;
+          expect(used(layout), `at ${at}`).toBeLessThanOrEqual(height);
+          expect(layout.itemRows).toBeGreaterThanOrEqual(before.itemRows);
+          for (const part of ["hints", "headings", "title", "bar", "gap", "welcome", "art"] as const) {
+            if (part === "title" && layout.art) continue; // The art stands in for the plain title line.
+            expect(Number(layout[part]), `${part} at ${at}`).toBeGreaterThanOrEqual(Number(before[part]));
+          }
+          before = layout;
         }
-        before = layout;
       }
     }
   });

@@ -25,7 +25,7 @@ export function draw(props: Partial<SkillsScreenProps> = {}) {
   const onClose = vi.fn();
   const view = render(<SkillsScreen view={FEW} height={24} width={80} onClose={onClose} {...props} />);
   const lines = (): string[] => (view.lastFrame() ?? "").split("\n");
-  const selected = (): string => lines().find((line) => line.startsWith(" > ")) ?? "";
-  const popupTitle = (): string => lines().find((line) => line.startsWith("╭─")) ?? "";
+  const selected = (): string => lines().find((line) => /^(│ | )❯ /.test(line)) ?? "";
+  const popupTitle = (): string => lines().find((line) => line.startsWith("╭─") && !line.startsWith("╭─ Skills ")) ?? "";
   return { ...view, onClose, lines, selected, popupTitle };
 }

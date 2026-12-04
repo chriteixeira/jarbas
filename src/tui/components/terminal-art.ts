@@ -1,8 +1,9 @@
 import { cellWidth } from "../../text.js";
 import { INDENT } from "../lib/indent.js";
+import { ACCENT_COLOR } from "./accent.js";
 
-/** The colour of the wordmark: the light green of the logo. */
-export const WORDMARK_COLOR = "#6FA86A";
+/** The colour of the wordmark: the light green of the logo, the same as the accent. */
+export const WORDMARK_COLOR = ACCENT_COLOR;
 
 /**
  * The Home screen's wordmark: `JARBAS` in two lines of block characters, which read in any terminal font and with no colour at all.

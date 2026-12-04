@@ -24,8 +24,8 @@ export const TEXT_MAX_WIDTH = 78;
 /** The longest details line: the popup's frame takes four columns of an 80 column terminal. */
 export const DETAILS_MAX_WIDTH = 76;
 
-/** Lines the description bar takes for an item: a divider, the one description line, and a divider; or none for an item with no text. */
-export const BAR_ROWS = 3;
+/** Lines the description bar takes for an item: its one description line; or none for an item with no text. */
+export const BAR_ROWS = 1;
 
 export function barRows(texts: ItemTexts | undefined): number {
   return texts === undefined ? 0 : BAR_ROWS;

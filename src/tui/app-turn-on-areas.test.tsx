@@ -27,7 +27,7 @@ describe.each(PAGES.filter((page) => page.feature !== "sync"))("App, turning on 
     await vi.waitFor(() => { expect(view.lines()[2]).toBe(" checking"); });
     expect(page.isShown(view)).toBe(true);
     read(view).emit(1, result() as never);
-    await vi.waitFor(() => { expect(view.frame()).toMatch(page.feature === "mcp" ? /> files\s+stdio\s+Claude\s/ : /> review\s+Claude\s+own/); });
+    await vi.waitFor(() => { expect(view.frame()).toMatch(page.feature === "mcp" ? /❯ files\s+stdio\s+Claude\s/ : /❯ review\s+Claude\s+own/); });
     expect(view.frame()).not.toContain(page.heading);
     expect(view.lines().at(-1)).toBe(" ↑↓ jk move · ? details · esc home");
     expect(view.versions.probe).toHaveBeenCalledOnce();

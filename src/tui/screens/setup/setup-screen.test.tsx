@@ -29,11 +29,28 @@ describe("SetupScreen", () => {
       "   [x] Sync sessions",
       "   [ ] Read MCP servers",
       "   [ ] Read skills",
-      "", "",
-      " ──────────────────────────────────────────────────────────────────────────────",
+      "", "", "", "",
       " Lists your Claude Code sessions and runs claude --version at start.",
-      " ──────────────────────────────────────────────────────────────────────────────",
       " space toggle · ? details · enter save · ↑↓ jk move · q quit",
+    ]);
+  });
+
+  it("draws Settings, at 80 by 24, with the title, the two lists, the one description line of the focused option directly above the hints, and the freed lines left empty", () => {
+    expect(draw({ first: false }).lines()).toEqual([
+      " Settings",
+      "",
+      " CLIs",
+      " > [x] Claude Code",
+      "   [x] Codex",
+      "   [ ] OpenCode  experimental  (not found)",
+      "",
+      " Features",
+      "   [x] Sync sessions",
+      "   [ ] Read MCP servers",
+      "   [ ] Read skills",
+      "", "", "", "", "", "", "", "", "", "", "",
+      " Lists your Claude Code sessions and runs claude --version at start.",
+      " space toggle · ? details · enter save · ↑↓ jk move · esc back",
     ]);
   });
 
@@ -53,8 +70,8 @@ describe("SetupScreen", () => {
   it("drops the art first when the height or the width is short, before the welcome block and the description bar", () => {
     const noArt = (lines: string[]): boolean => !lines.join("\n").includes("█");
     const has = (lines: string[], text: string): boolean => lines.join("\n").includes(text);
-    expect(draw({ height: 22 }).lines()[0]).toBe("   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀"); // 22 lines show everything, art included.
-    const short = draw({ height: 21 }).lines(); // One line short of the art: the whole block stays.
+    expect(draw({ height: 20 }).lines()[0]).toBe("   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀"); // 20 lines show everything, art included.
+    const short = draw({ height: 19 }).lines(); // One line short of the art: the whole block stays.
     expect(noArt(short)).toBe(true);
     expect(short[0]).toBe(" Set up Jarbas");
     expect(has(short, "never contents.")).toBe(true);
@@ -62,7 +79,7 @@ describe("SetupScreen", () => {
     expect(noArt(narrow)).toBe(true);
     expect(narrow[0]).toBe(" Set up Jarbas");
     expect(has(narrow, "Lists your Claude Code")).toBe(true);
-    const small = draw({ height: 14 }).lines(); // The block, the blank line, and the title are gone: the bar and every option stay (`setup-layout.test.ts` has every height).
+    const small = draw({ height: 12 }).lines(); // The block, the blank line, and the title are gone: the bar and every option stay (`setup-layout.test.ts` has every height).
     expect(has(small, "Welcome")).toBe(false);
     expect(has(small, "Lists your Claude Code")).toBe(true);
     expect(small.filter((line) => /\[[x ]\]/.test(line))).toHaveLength(6);
@@ -86,7 +103,7 @@ describe("SetupScreen", () => {
     const view = draw();
     await press(view.stdin, "j");
     await vi.waitFor(() => { expect(opt(view, "Codex")).toBe(" > [x] Codex"); });
-    expect(view.lines().at(-3)).toBe(" Lists Codex sessions. Starting Codex may update its own files in ~/.codex.");
+    expect(view.lines().at(-2)).toBe(" Lists Codex sessions. Starting Codex may update its own files in ~/.codex.");
     await press(view.stdin, "j", ARROW_DOWN, "j", "j");
     await vi.waitFor(() => { expect(opt(view, "Read skills")).toBe(" > [ ] Read skills"); }); // The last option: the next down clamps.
     await press(view.stdin, "j", "k");
@@ -158,9 +175,8 @@ describe("SetupScreen", () => {
 
   it("shows a failure text, in the place of the description, and keeps the checked boxes", () => {
     const lines = draw({ notice: "The setup could not be saved: the config file could not be used." }).lines();
-    expect(lines.at(-3)).toBe(" The setup could not be saved: the config file could not be used.");
-    expect(lines.at(-4)).toMatch(/^ ─+$/);
-    expect(lines.at(-2)).toMatch(/^ ─+$/);
+    expect(lines.at(-2)).toBe(" The setup could not be saved: the config file could not be used.");
+    expect(lines.join("\n")).not.toContain("Lists your Claude Code"); // The failure takes the description's line.
     expect(lines.find((line) => line.includes("Claude Code"))).toBe(" > [x] Claude Code");
   });
 
@@ -168,7 +184,7 @@ describe("SetupScreen", () => {
     const notice = "The setup could not be saved: the config file could not be used.";
     expect(draw({ notice, height: 9 }).lines().at(-1)).toBe(` ${notice}`);
     expect(draw({ notice, height: 14 }).lines().at(-1)).toContain("space toggle"); // The bar has room: the hints stay.
-    expect(draw({ notice, height: 14 }).lines().at(-3)).toBe(` ${notice}`);
+    expect(draw({ notice, height: 14 }).lines().at(-2)).toBe(` ${notice}`);
     expect(draw({ height: 9 }).lines().at(-1)).toContain("space toggle");
   });
 

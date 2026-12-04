@@ -81,7 +81,7 @@ describe("SessionList boxes", () => {
         boxed("─".repeat(76), 80),
         boxed("  24/11/26 14:30  Claude    Fix login                                 shop", 80),
         boxed("  24/11/26 11:02  Codex     Docs cleanup                              site", 80),
-        boxed("> 23/11/26 18:45  Claude    TUI layout                                jarbas", 80),
+        boxed("❯ 23/11/26 18:45  Claude    TUI layout                                jarbas", 80),
         boxed("  23/11/26 09:10  Codex     Untitled                                  api", 80),
         ...blank,
         `╰${"─".repeat(78)}╯`,
@@ -125,7 +125,7 @@ describe("SessionList boxes", () => {
       `╭─ Sessions · all ${"─".repeat(55)} 1/4 ─╮`,
       boxed("  Date            Agent     Title                                     Folder", 80),
       boxed("─".repeat(76), 80),
-      boxed("> 24/11/26 14:30  Claude    Fix login                                 shop", 80),
+      boxed("❯ 24/11/26 14:30  Claude    Fix login                                 shop", 80),
       boxed("  24/11/26 11:02  Codex     Docs cleanup                              site", 80),
       `╰${"─".repeat(78)}╯`,
       "the status",
@@ -243,7 +243,7 @@ describe("SessionList small terminals", () => {
 
   it("draws the rows full width without borders below 5 lines", () => {
     expect(draw({ entries: sessions(3), height: 4, status }).lines()).toEqual([
-      `> 17/11/26 10:00  Claude    Session 01${" ".repeat(34)}  app`,
+      `❯ 17/11/26 10:00  Claude    Session 01${" ".repeat(34)}  app`,
       `  17/11/26 10:00  Claude    Session 02${" ".repeat(34)}  app`,
       status,
       LIST_KEYS,
@@ -262,7 +262,7 @@ describe("SessionList columns", () => {
     expect(content().slice(1, 5)).toEqual([
       "  Date            Agent     Title                                     Folder",
       "─".repeat(76),
-      "> 24/11/26 14:30  Claude    Fix login                                 shop",
+      "❯ 24/11/26 14:30  Claude    Fix login                                 shop",
       "  04/03/25 05:06  Codex     Docs                                      site",
     ]);
     const [header, , first, second] = lines().slice(1, 5) as [string, string, string, string];

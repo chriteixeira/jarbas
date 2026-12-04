@@ -9,6 +9,7 @@ export type McpScreenProps = AreaScreenProps<McpRow>;
 
 const MCP_AREA: AreaSpec<McpRow> = {
   title: "MCP servers",
+  noun: "server",
   header: mcpHeaderLine,
   pieces: mcpPieces,
   item: (row) => ({ label: printable(row.name), texts: mcpTexts(row) }),

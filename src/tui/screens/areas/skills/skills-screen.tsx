@@ -9,6 +9,7 @@ export type SkillsScreenProps = AreaScreenProps<SkillRow>;
 
 const SKILLS_AREA: AreaSpec<SkillRow> = {
   title: "Skills",
+  noun: "skill",
   header: skillsHeaderLine,
   pieces: skillPieces,
   item: (row) => ({ label: printable(row.name), texts: skillTexts(row) }),
