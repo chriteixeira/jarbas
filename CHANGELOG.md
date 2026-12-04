@@ -18,3 +18,4 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 ### Changed
 
 - `q` quits only on Home; on other screens use Escape to go back.
+- A page whose feature is off asks to turn it on, instead of pointing to Settings.

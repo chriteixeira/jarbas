@@ -239,6 +239,10 @@ Skills:
 - Same for details: `useDetails().key` reads the getter; a screen ignores a key it returns true for.
 - The list's selection (kept as a `Selection` of ID and row, resolved against the rows shown), scroll window, and archived toggle are `useLatest` values too, and its handlers work from `latest()`, so every move key written in one tick counts.
 - Saving the Setup sets `working` in the same tick so a second Enter does nothing.
+- A page whose feature is off (`mcp`, `skills`, `sync`) shows a turn-on prompt in place of its content: App decides it from the saved choice (`promptKind` in `src/tui/lib/turn-on.ts`), and `TurnOnPrompt` draws it.
+  - Feature off with a CLI checked: Enter saves the choice with the feature added (through `saveSetup`, busy and quit rules as in `save`, a failure shows `SETUP_TEXTS.saveFailed` on the prompt), stays on the page, and re-runs only that area's read (Sessions: a sync like `r`). No CLI checked: the page says so and Enter opens Settings. Escape goes Home; every other key, `q` included, does nothing.
+  - Sessions shows the prompt only when no non-missing entry exists. Stored sessions stay reachable with sync off, so the list is never replaced then. The list stays mounted (hidden) under the prompt, so its state survives.
+  - The prompt's `blocked` reads `getScreen()` and `working`. The `notChecked` texts of the MCP and Skills views stay as the fallback for a read that reports `not-checked` anyway.
 - Colour is never the only signal: every colour has a word or mark next to it.
 - `agentColor` and `providerStatus` are `Record<Provider, ...>` so a new provider fails to compile until it has both.
 - Short texts are at most 78 visible characters, details lines at most 76. No path in a text except the fixed names already allowed in `status-texts.test.ts`. Backticks in a text must be paired. Write texts that read right without colour.
@@ -256,7 +260,7 @@ Skills:
 - `src/inventory/` - Home's CLI table data, version checks, MCP readers (`mcp/`) and skills readers (`skills/`). `probe.ts` builds the probes; `probe-runner.ts` owns a run.
 - `src/storage/` - private files, atomic writes, lock, path helpers.
 - `src/tui/` - Ink screens. `app.tsx` is the shell and holds `openTarget`; `hooks/use-inventory-probe.ts` holds the runners.
-  - Folders: `screens/` (`home`, `setup`, `sessions`, `areas` with `mcp` and `skills`), `components/` (shared drawing), `hooks/` (React hooks), `lib/` (shared pure helpers).
+  - Folders: `screens/` (`home`, `setup`, `sessions`, `areas` with `mcp` and `skills`), `components/` (shared drawing, `turn-on-prompt.tsx` among it), `hooks/` (React hooks), `lib/` (shared pure helpers).
   - Import rule: a screen never imports another screen's folder (`areas/mcp` and `areas/skills` may import `areas/`); `components/`, `hooks/`, and `lib/` never import from `screens/`. Lint enforces it (`no-restricted-imports` in `eslint.config.js`).
 - `src/text.ts`, `src/version.ts` - shared text helpers; `JARBAS_VERSION`.
 - `test/` - `setup.ts` (global fakes), harnesses, fake children, TUI fixtures.

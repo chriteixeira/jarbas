@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HINT_DROP_ORDER, areaHintItems, fitHints, hintItems, hintText, homeHintItems, setupHintItems } from "./hints.js";
+import { HINT_DROP_ORDER, areaHintItems, fitHints, hintItems, hintText, homeHintItems, setupHintItems, turnOnHintItems } from "./hints.js";
 import type { HintState } from "./hints.js";
 import { cellWidth } from "../../text.js";
 
@@ -97,7 +97,7 @@ describe("homeHintItems", () => {
   });
 
   it("uses each key once, because the line is keyed by it, and only keys that have a drop rank", () => {
-    for (const items of [homeHintItems(true), homeHintItems(false), areaHintItems(true), areaHintItems(false), setupHintItems(true, true), setupHintItems(true, false), setupHintItems(false, false)]) {
+    for (const items of [homeHintItems(true), homeHintItems(false), areaHintItems(true), areaHintItems(false), setupHintItems(true, true), setupHintItems(true, false), setupHintItems(false, false), turnOnHintItems(true, "turn-on"), turnOnHintItems(true, "no-cli"), turnOnHintItems(false, "turn-on")]) {
       const keys = items.map((item) => item.keys);
       expect(new Set(keys).size).toBe(keys.length);
       for (const key of keys) expect(HINT_DROP_ORDER).toContain(key);
@@ -120,6 +120,24 @@ describe("setupHintItems", () => {
     expect(rank("enter")).toBeLessThan(rank("q"));
     expect(rank("↑↓ jk")).toBeLessThan(rank("?"));
     expect(cellWidth(hintText(setupHintItems(true, false)))).toBeLessThanOrEqual(80);
+  });
+});
+
+describe("turnOnHintItems", () => {
+  it("lists enter turn on and esc home, or enter open Settings and esc home when no CLI is checked, with no q quit (q does nothing there)", () => {
+    expect(hintText(turnOnHintItems(true, "turn-on"))).toBe(" enter turn on · esc home");
+    expect(hintText(turnOnHintItems(true, "no-cli"))).toBe(" enter open Settings · esc home");
+  });
+
+  it("shows only Ctrl+C while the shell is busy (the save runs), for both kinds", () => {
+    expect(hintText(turnOnHintItems(false, "turn-on"))).toBe(" ctrl+c quit");
+    expect(hintText(turnOnHintItems(false, "no-cli"))).toBe(" ctrl+c quit");
+  });
+
+  it("keeps both lines whole at 80 columns, and at a narrow width drops esc before enter", () => {
+    for (const kind of ["turn-on", "no-cli"] as const) expect(cellWidth(hintText(turnOnHintItems(true, kind)))).toBeLessThanOrEqual(80);
+    expect(hintText(fitHints(turnOnHintItems(true, "turn-on"), 20))).toBe(" enter turn on");
+    expect(fitHints(turnOnHintItems(true, "turn-on"), 5)).toEqual([]);
   });
 });
 

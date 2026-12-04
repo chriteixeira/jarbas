@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useApp, useInput, useWindowSize } from "ink";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 import { defaultChoice } from "../config/setup.js";
-import type { SetupChoice } from "../config/setup.js";
+import type { Feature, SetupChoice } from "../config/setup.js";
 import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch/open.js";
 import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
 import type { OpenInTmux, TmuxAvailability } from "../launch/tmux.js";
@@ -14,6 +15,9 @@ import { skillsView } from "../inventory/skills/skills-view.js";
 import { inventoryRows } from "../inventory/rows.js";
 import type { AreaRead, VersionProbe } from "../inventory/probe.js";
 import type { AreaId, Screen } from "./lib/areas.js";
+import { FEATURE_OF_AREA, promptKind, withFeatureOn } from "./lib/turn-on.js";
+import type { PromptKind } from "./lib/turn-on.js";
+import { TurnOnPrompt } from "./components/turn-on-prompt.js";
 import { HomeScreen } from "./screens/home/home-screen.js";
 import { McpScreen } from "./screens/areas/mcp/mcp-screen.js";
 import { newTabTarget, openTargets } from "./screens/sessions/open-targets.js";
@@ -132,10 +136,13 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
   // The first start, with no saved setup, is on the Setup screen: Home and the list are mounted and hidden, and nothing has run.
   // A key that arrives in the same tick as the one that switched screens still reaches the handler of the screen that is leaving, and `getScreen` is what tells it to do nothing.
   const [screen, getScreen, setScreen] = useLatest<Screen>(setup === undefined ? "settings" : "home");
-  // The saved choice. Undefined until the first save: the Setup screen then says so, and starts from the defaults.
-  const [saved, setSaved] = useState(setup);
+  // The saved choice. Undefined until the first save: the Setup screen then says so, and starts from the defaults. A page whose feature is off (or with no CLI checked) shows a prompt in
+  // place of its content (`promptKind`); the prompt's key handler reads the getter, so a key written in the same tick as a save sees the choice that save made.
+  const [saved, getSaved, setSaved] = useLatest(setup);
   // The failure text of a save that did not work, shown on the Setup screen.
   const [setupNotice, setSetupNotice] = useState<string | undefined>(undefined);
+  // The failure text of a save from a page's turn-on prompt, shown on that prompt.
+  const [promptNotice, setPromptNotice] = useState<string | undefined>(undefined);
   // What the sync line on Home says.
   const [syncing, setSyncing] = useState<SyncState>(() => syncState(sync, notices));
   // The version checks (from the first paint, again on `r` at Home) and the MCP read (when its area opens). See `useInventoryProbe`.
@@ -173,6 +180,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
     if (from === next) return;
     setScreen(next);
     if (next === "settings") setSetupNotice(undefined);
+    setPromptNotice(undefined);
     probe.leave(from);
     probe.enter(next);
   }
@@ -328,6 +336,77 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
     await reloadAndShow(true, false);
   }
 
+  /**
+   * Enter on a turn-on prompt: saves the choice with the page's feature added, stays on the page, and then shows it. Busy, quit, and failure
+   * work as in `save`: `working` is set in the same tick (a second Enter does nothing), quit waits for the write, and a failed save leaves the prompt up
+   * with the fixed failure text.
+   */
+  function turnOn(feature: Feature): void {
+    const current = getSaved();
+    // The prompt's `blocked` already covers a busy shell; this is defence in depth, as in `openTarget`, and no test fails without it.
+    if (working.current || current === undefined) return;
+    working.current = true;
+    setBusy(STATUS.saving);
+    setPromptNotice(undefined);
+    reloading.current = turnOnAndShow(feature, withFeatureOn(current, feature));
+  }
+
+  async function turnOnAndShow(feature: Feature, choice: SetupChoice): Promise<void> {
+    try {
+      await saveSetup(choice);
+    } catch {
+      working.current = false;
+      reloading.current = undefined;
+      setBusy(undefined);
+      setPromptNotice(SETUP_TEXTS.saveFailed);
+      return;
+    }
+    if (quitting.current) return;
+    setSaved(choice);
+    if (feature === "sync") {
+      // As `r` in the list: an explicit sync, and the version checks are not run again. The list appears with the sync.
+      setSyncing({ kind: "running" });
+      probe.abortVersions("unknown");
+      setBusy(STATUS.syncing);
+      await reloadAndShow(false, true);
+      return;
+    }
+    working.current = false;
+    reloading.current = undefined;
+    setBusy(undefined);
+    // Only that area's read starts again (it reads the saved setup itself), and only while the page is still the screen.
+    if (getScreen() === feature) {
+      probe.leave(feature);
+      probe.enter(feature);
+    }
+  }
+
+  /** True while the shell is busy or another screen is shown: the prompt of `area` then ignores its keys. */
+  function promptBlocked(area: AreaId): boolean {
+    return getScreen() !== area || working.current;
+  }
+
+  /** The prompt a page shows in place of its content, or undefined when it shows its content. */
+  function prompt(area: AreaId, kind: PromptKind | undefined): ReactNode {
+    const feature = FEATURE_OF_AREA[area];
+    if (kind === undefined || feature === undefined) return undefined;
+    return (
+      <TurnOnPrompt
+        feature={feature} kind={kind} height={height ?? rows} width={width ?? columns} active={busy === undefined} notice={promptNotice}
+        blocked={() => promptBlocked(area)}
+        onConfirm={() => { if (kind === "no-cli") goTo("settings"); else turnOn(feature); }}
+        onBack={() => { goTo("home"); }}
+      />
+    );
+  }
+
+  const kinds = {
+    mcp: promptKind(saved, "mcp"),
+    skills: promptKind(saved, "skills"),
+    // The stored sessions stay reachable: the list is replaced only when there is none to show.
+    sessions: entries.some((item) => !item.missing) ? undefined : promptKind(saved, "sync"),
+  };
+
   return (
     <>
       <HomeScreen
@@ -354,7 +433,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
         status={busy ?? status}
         active={busy === undefined}
         menu={menu && { targets: menu.targets, onPick: pick, onClose: () => { showMenu(undefined); } }}
-        hidden={screen !== "sessions"}
+        hidden={screen !== "sessions" || kinds.sessions !== undefined}
         blocked={() => blocked() || working.current}
         onOpen={(entry) => { if (!blocked()) void openTarget("here", entry); }}
         onOpenMenu={(entry) => { if (!blocked() && !working.current) showMenu({ entry, targets: openTargets(tmux, iterm) }); }}
@@ -371,12 +450,13 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
           onSave={save} onLeave={() => { goTo("home"); }} onQuit={quit}
         />
       )}
-      {screen === "mcp" && (
+      {screen === "sessions" && prompt("sessions", kinds.sessions)}
+      {screen === "mcp" && (prompt("mcp", kinds.mcp) ?? (
         <McpScreen view={mcpView(probe.state.mcp)} height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "mcp"} onClose={() => { goTo("home"); }} />
-      )}
-      {screen === "skills" && (
+      ))}
+      {screen === "skills" && (prompt("skills", kinds.skills) ?? (
         <SkillsScreen view={skillsView(probe.state.skills)} height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "skills"} onClose={() => { goTo("home"); }} />
-      )}
+      ))}
     </>
   );
 }

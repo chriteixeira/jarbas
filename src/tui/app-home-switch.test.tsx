@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
-import { ENTER, ESCAPE, KITTY, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
-import { areaLine, drawApp, drawSessions, here, listLive, onHome, onMcp, onSkills, selectedRow } from "../../test/home-app-fixtures.js";
+import { ENTER, ESCAPE, KITTY, enterArea, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
+import type { SetupChoice } from "../config/setup.js";
+import { opt as option } from "../../test/setup-screen-fixtures.js";
+import { areaLine, drawApp, drawSessions, here, listLive, onHome, onMcp, onSetup, onSkills, selectedRow, setupLive } from "../../test/home-app-fixtures.js";
 const TWO = (): ReturnType<typeof here>[] => [here("Alpha"), here("Beta")];
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
@@ -91,5 +93,50 @@ describe("App Home, a key in the same tick as a screen switch", () => {
     await view.homeLive();
     expect(view.running()).toBe(true);
     expect(view.mcp.probe).not.toHaveBeenCalled();
+  });
+});
+
+describe("App Home, a key in the same tick as a switch to or from a turn-on prompt", () => {
+  const CLIS: SetupChoice["clis"] = ["claude-code", "codex"];
+
+  it("does not reach the prompt of an area whose feature is off after a digit on Home: an Enter right behind it saves nothing", async () => {
+    const saveSetup = vi.fn(async () => undefined);
+    const view = drawApp({ setup: { clis: CLIS, features: ["sync", "skills"] }, saveSetup });
+    await view.homeLive();
+    view.stdin.write("2");
+    view.stdin.write(ENTER);
+    await vi.waitFor(() => { expect(view.lines()[2]).toBe(" Reading MCP servers is off."); });
+    view.rerender(view.tree); // The prompt takes keys.
+    await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); }); // The marker: the prompt took keys, and the Enter before it did nothing.
+    expect(saveSetup).not.toHaveBeenCalled();
+    expect(view.mcp.probe).toHaveBeenCalledOnce();
+  });
+
+  it("does not reach the prompt, nor Home, after Escape on the prompt: an Enter and a digit right behind it save nothing and open no area", async () => {
+    const saveSetup = vi.fn(async () => undefined);
+    const view = drawApp({ setup: { clis: CLIS, features: ["mcp", "skills"] }, saveSetup });
+    await view.homeLive();
+    await enterArea(view, view.tree);
+    await vi.waitFor(() => { expect(view.lines()[2]).toBe(" Syncing sessions is off."); });
+    for (const key of [KITTY.escape, ENTER, "2"]) view.stdin.write(key); // The kitty form: a lone legacy Escape is held back by Ink for 20 ms.
+    await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
+    await view.homeLive();
+    expect(saveSetup).not.toHaveBeenCalled();
+    expect(view.reload).not.toHaveBeenCalled();
+    expect(view.mcp.probe).not.toHaveBeenCalled();
+  });
+
+  it("does not reach the Setup screen after Enter on the no-CLI prompt: a space right behind it toggles no box and saves nothing", async () => {
+    const saveSetup = vi.fn(async () => undefined);
+    const view = drawApp({ setup: { clis: [], features: ["sync", "mcp", "skills"] }, saveSetup });
+    await view.homeLive();
+    await enterArea(view, view.tree, "2");
+    await vi.waitFor(() => { expect(view.lines()[2]).toBe(" No CLI is checked."); });
+    view.stdin.write(ENTER);
+    view.stdin.write(" "); // The Setup screen has not been drawn yet: if it reached it, it would check the first CLI.
+    await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });
+    await setupLive(view); // The Setup screen takes keys, so the space before it was handled, and did nothing.
+    expect(option(view, "Claude Code")).toContain("[ ]");
+    expect(saveSetup).not.toHaveBeenCalled();
   });
 });

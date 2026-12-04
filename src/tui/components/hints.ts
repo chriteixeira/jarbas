@@ -1,5 +1,6 @@
 import { cellWidth } from "../../text.js";
 import { INDENT } from "../lib/indent.js";
+import type { PromptKind } from "../lib/turn-on.js";
 
 /**
  * One key hint: the key as the user presses it, and what it does. `shortKeys` is the form used when the
@@ -131,6 +132,18 @@ export function fitHints(items: readonly HintItem[], width: number): HintItem[] 
 export function areaHintItems(selectable: boolean): HintItem[] {
   return [
     ...(selectable ? [{ keys: "↑↓ jk", label: "move" }, { keys: "?", label: "details" }] : []),
+    { keys: "esc", label: "home" },
+  ];
+}
+
+/**
+ * The hints of the prompt a page shows in place of its content: Enter turns the feature on (or opens Settings when no CLI is checked), Escape goes
+ * back to Home, and no other key does anything. While the shell is busy (the save runs) only `ctrl+c quit` works.
+ */
+export function turnOnHintItems(active: boolean, kind: PromptKind): HintItem[] {
+  if (!active) return [{ keys: "ctrl+c", label: "quit" }];
+  return [
+    { keys: "enter", label: kind === "turn-on" ? "turn on" : "open Settings" },
     { keys: "esc", label: "home" },
   ];
 }
