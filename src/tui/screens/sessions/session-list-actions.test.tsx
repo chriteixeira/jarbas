@@ -67,16 +67,24 @@ describe("SessionList actions", () => {
     expect(view.onOpen).not.toHaveBeenCalled();
   });
 
-  it("asks to sync again on r and to quit on q", async () => {
+  it("asks to sync again on r", async () => {
     const view = draw();
     await press(view.stdin, "r");
     await vi.waitFor(() => {
       expect(view.onReload).toHaveBeenCalledOnce();
     });
-    await press(view.stdin, "q");
-    await vi.waitFor(() => {
-      expect(view.onQuit).toHaveBeenCalledOnce();
-    });
+  });
+
+  it("does nothing on q: Jarbas quits only on Home, so the list stays as it was", async () => {
+    const view = draw();
+    const before = view.frame();
+    // The `r` after the `q` is the positive marker: keys are handled in order, so its sync means the `q` was handled and did nothing.
+    await press(view.stdin, "q", "r");
+    await vi.waitFor(() => { expect(view.onReload).toHaveBeenCalledOnce(); });
+    expect(view.frame()).toBe(before);
+    expect(view.onHome).not.toHaveBeenCalled();
+    expect(view.onOpen).not.toHaveBeenCalled();
+    expect(view.onOpenMenu).not.toHaveBeenCalled();
   });
 });
 
@@ -148,7 +156,6 @@ describe("SessionList Escape", () => {
     // The list takes keys again, and none of the hidden ones was kept: `j` is a move (4/6), not text in a search that `/` would have opened.
     await pressUntil(view.stdin, "j", () => { expect(view.lines()[0]).toMatch(/search: Se.*archived shown.*[45]\/6/); });
     expect(view.onHome).not.toHaveBeenCalled();
-    expect(view.onQuit).not.toHaveBeenCalled();
     expect(view.onReload).not.toHaveBeenCalled();
     expect(view.onOpen).not.toHaveBeenCalled();
   });

@@ -234,6 +234,7 @@ Skills:
 ## UI rules that are not obvious
 
 - Same-tick rule: key handlers read getters from `useLatest` (`src/tui/hooks/use-latest.ts`), never render state. A screen's `blocked` reads `getScreen()` (and `working` where relevant). A hidden screen is not subscribed to keys. Why: a key written in the same tick as a switch reached the old screen; a double Enter must never open a session.
+- Keys that leave: `q` quits only on Home, and on the first-start Setup (no Home behind it). On Sessions, MCP servers, Skills, and Settings opened from Home, `q` does nothing and Escape goes back to Home. Ctrl+C quits from anywhere. In the "Open in" menu `q` closes the menu. While a text is typed (the session search) `q` is a letter.
 - Add one regression test per new screen switch (`app-home-switch.test.tsx`, `app-setup-switch.test.tsx`).
 - Same for details: `useDetails().key` reads the getter; a screen ignores a key it returns true for.
 - The list's selection (kept as a `Selection` of ID and row, resolved against the rows shown), scroll window, and archived toggle are `useLatest` values too, and its handlers work from `latest()`, so every move key written in one tick counts.

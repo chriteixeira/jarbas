@@ -362,7 +362,6 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
         onOpenNewTab={openNewTab}
         onHome={() => { if (!blocked()) goTo("home"); }}
         onReload={() => { if (!blocked()) resync(false); }}
-        onQuit={() => { if (!getMenu()) quit(); }}
       />
       {screen === "settings" && (
         <SetupScreen
@@ -373,10 +372,10 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, ins
         />
       )}
       {screen === "mcp" && (
-        <McpScreen view={mcpView(probe.state.mcp)} height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "mcp"} onClose={() => { goTo("home"); }} onQuit={quit} />
+        <McpScreen view={mcpView(probe.state.mcp)} height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "mcp"} onClose={() => { goTo("home"); }} />
       )}
       {screen === "skills" && (
-        <SkillsScreen view={skillsView(probe.state.skills)} height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "skills"} onClose={() => { goTo("home"); }} onQuit={quit} />
+        <SkillsScreen view={skillsView(probe.state.skills)} height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "skills"} onClose={() => { goTo("home"); }} />
       )}
     </>
   );

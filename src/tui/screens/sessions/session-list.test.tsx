@@ -323,7 +323,7 @@ describe("key hints", () => {
     expect(draw({ active: false }).lines().at(-1)).toBe(BUSY_KEYS);
   });
 
-  const ARCHIVED_SHORT = " enter open · o open in · / search · esc home · ↑↓ jk move · q quit";
+  const ARCHIVED_SHORT = " enter open · o open in · / search · esc home · a hide archived · ↑↓ jk move";
 
   it.each([
     ["list with archived shown", 80, ["a"], ARCHIVED_SHORT],
@@ -338,16 +338,16 @@ describe("key hints", () => {
     expect(cellWidth(expected)).toBeLessThanOrEqual(width);
   });
 
-  it("drop r before s and s before the rest, fall back to the short movement form below 114 columns, and keep the long one from 114", () => {
-    expect(draw({ width: 99 }).lines().at(-1)).toBe(LIST_NO_R);
-    expect(draw({ width: 100 }).lines().at(-1)).toBe(LIST_WITH_R);
-    expect(draw({ width: 113 }).lines().at(-1)).toBe(LIST_WITH_R);
-    expect(draw({ width: 114 }).lines().at(-1)).toBe(LIST_LONG);
+  it("drop r before s and s before the rest, fall back to the short movement form below 105 columns, and keep the long one from 105", () => {
+    expect(draw({ width: 90 }).lines().at(-1)).toBe(LIST_NO_R);
+    expect(draw({ width: 91 }).lines().at(-1)).toBe(LIST_WITH_R);
+    expect(draw({ width: 104 }).lines().at(-1)).toBe(LIST_WITH_R);
+    expect(draw({ width: 105 }).lines().at(-1)).toBe(LIST_LONG);
   });
 
   it("drop the least useful hints on a narrow terminal and never wrap", () => {
     const { lines } = draw({ width: 40 });
-    expect(lines().at(-1)).toBe(" enter open · / search · q quit");
+    expect(lines().at(-1)).toBe(" enter open · / search · esc home");
     for (const line of lines()) expect(cellWidth(line)).toBeLessThanOrEqual(40);
   });
 });

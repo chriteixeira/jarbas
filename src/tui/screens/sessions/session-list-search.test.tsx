@@ -23,7 +23,6 @@ describe("SessionList search", () => {
     await press(view.stdin, "/", "j", "k", "q", "a", "g", "G", "r", "/");
     await vi.waitFor(() => {
       expect(view.frame()).toContain("/jkqagGr/_");
-      expect(view.onQuit).not.toHaveBeenCalled();
       expect(view.onReload).not.toHaveBeenCalled();
       expect(view.frame()).not.toContain("archived shown");
     });
@@ -35,7 +34,6 @@ describe("SessionList search", () => {
     for (const key of ["/", "a", "q"]) view.stdin.write(key);
     await vi.waitFor(() => { expect(view.frame()).toContain("/aq_"); });
     expect(view.frame()).not.toContain("archived shown");
-    expect(view.onQuit).not.toHaveBeenCalled();
     for (const key of [ENTER, "a"]) view.stdin.write(key);
     await vi.waitFor(() => { expect(view.frame()).toContain("archived shown"); });
     expect(view.frame()).toContain("search: aq");
@@ -74,9 +72,9 @@ describe("SessionList search", () => {
     await vi.waitFor(() => {
       expect(view.selected()).toContain("Login page");
     });
-    await press(view.stdin, "q");
+    await press(view.stdin, "r");
     await vi.waitFor(() => {
-      expect(view.onQuit).toHaveBeenCalledOnce();
+      expect(view.onReload).toHaveBeenCalledOnce();
     });
   });
 

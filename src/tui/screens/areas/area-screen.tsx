@@ -46,8 +46,6 @@ export interface AreaScreenProps<Row> {
   blocked?: () => boolean;
   /** Escape, when no popup is open: back to Home. */
   onClose: () => void;
-  /** `q`: quit Jarbas. Ctrl+C is the shell's, in App. */
-  onQuit: () => void;
 }
 
 /** Lines of the screen that the popup keeps besides the hint line: the column header and the selected row. */
@@ -59,10 +57,10 @@ const MARK = { on: "> ", off: "  " } as const;
  * An inventory area with a selection: the title, a blank line, the column header, a scrolling list of rows with the selected one marked and
  * inverted, the fixed state lines under the rows, and the description bar and hint line at the bottom, with `?` opening the details of the
  * selected row. The one owner of selection, scrolling, and keys for the Skills and the MCP servers areas; each passes an `AreaSpec`. Read-only.
- * It owns its keys while it is mounted: Up, Down, `j`, `k` move, `?` opens the details, Escape closes them or goes back to Home, `q` quits, and
- * every other key is ignored. Every line is one line of the width, cut and never wrapped.
+ * It owns its keys while it is mounted: Up, Down, `j`, `k` move, `?` opens the details, Escape closes them or goes back to Home, and
+ * every other key is ignored (`q` does nothing here: it quits only on Home, and Ctrl+C is the shell's, in App). Every line is one line of the width, cut and never wrapped.
  */
-export function AreaScreen<Row>({ area, view, height, width, blocked, onClose, onQuit }: AreaScreenProps<Row> & { area: AreaSpec<Row> }) {
+export function AreaScreen<Row>({ area, view, height, width, blocked, onClose }: AreaScreenProps<Row> & { area: AreaSpec<Row> }) {
   const [selected, getSelected, setSelected] = useLatest(0);
   const [top, getTop, setTop] = useLatest(0);
   const count = view.rows.length;
@@ -85,7 +83,6 @@ export function AreaScreen<Row>({ area, view, height, width, blocked, onClose, o
     if (blocked?.() || key.ctrl || key.meta) return;
     if (details.key(input, key)) return;
     if (key.escape) onClose();
-    else if (input === "q") onQuit();
     else if (key.upArrow || input === "k") move(-1);
     else if (key.downArrow || input === "j") move(1);
   });

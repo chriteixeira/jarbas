@@ -33,8 +33,8 @@ describe("SessionList with the Open in menu", () => {
 
   it("does not call onOpenMenu on o when there is no session", async () => {
     const view = draw({ entries: [] });
-    await press(view.stdin, "o", "q");
-    await vi.waitFor(() => { expect(view.onQuit).toHaveBeenCalledOnce(); });
+    await press(view.stdin, "o", "r"); // The sync on `r` is the positive marker: the `o` before it was handled and did nothing.
+    await vi.waitFor(() => { expect(view.onReload).toHaveBeenCalledOnce(); });
     expect(view.onOpenMenu).not.toHaveBeenCalled();
   });
 
@@ -46,7 +46,6 @@ describe("SessionList with the Open in menu", () => {
     await press(view.stdin, "j", "q", "r", "/", "a", ENTER);
     await vi.waitFor(() => { expect(view.menu.onClose).toHaveBeenCalledOnce(); });
     expect(view.selected()).toContain("Session 01");
-    expect(view.onQuit).not.toHaveBeenCalled();
     expect(view.onReload).not.toHaveBeenCalled();
     expect(view.onOpen).not.toHaveBeenCalled();
     expect(view.frame()).not.toContain("archived shown");

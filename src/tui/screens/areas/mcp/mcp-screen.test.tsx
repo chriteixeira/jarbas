@@ -18,7 +18,7 @@ const FIVE: McpView = {
 };
 
 function draw(props: Partial<McpScreenProps> = {}) {
-  const view = render(<McpScreen view={FIVE} height={24} width={80} onClose={vi.fn()} onQuit={vi.fn()} {...props} />);
+  const view = render(<McpScreen view={FIVE} height={24} width={80} onClose={vi.fn()} {...props} />);
   const lines = (): string[] => (view.lastFrame() ?? "").split("\n");
   return { ...view, lines };
 }
@@ -38,7 +38,7 @@ describe("McpScreen", () => {
       " ──────────────────────────────────────────────────────────────────────────────",
       " A local program the CLI starts (stdio).",
       " ──────────────────────────────────────────────────────────────────────────────",
-      " ↑↓ jk move · ? details · esc home · q quit",
+      " ↑↓ jk move · ? details · esc home",
     ]);
   });
 
@@ -62,7 +62,7 @@ describe("McpScreen", () => {
     expect(lines.slice(0, 3)).toEqual([" MCP servers", "", " MCP servers: not checked. Check a CLI and Read MCP servers in Settings."]);
     expect(lines.join("\n")).not.toContain("Server ");
     expect(lines.join("\n")).not.toContain("─────");
-    expect(lines.at(-1)).toBe(" esc home · q quit");
+    expect(lines.at(-1)).toBe(" esc home");
   });
 
   it.each(BOUNDARY_HEIGHTS)("fills exactly %i lines at 80 columns and at 30, and never wraps", (height) => {

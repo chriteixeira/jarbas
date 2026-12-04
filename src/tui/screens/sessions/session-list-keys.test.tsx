@@ -126,7 +126,7 @@ describe("SessionList navigation", () => {
     await vi.waitFor(() => {
       expect(view.selected()).toContain("Session 05");
     });
-    view.rerender(<SessionList entries={items} scope={GLOBAL_VIEW} height={8} width={80} home={HOME} timeZone="UTC" status="" active onOpen={vi.fn()} onOpenMenu={vi.fn()} onOpenAndQuit={vi.fn()} onOpenNewTab={vi.fn()} onHome={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} />);
+    view.rerender(<SessionList entries={items} scope={GLOBAL_VIEW} height={8} width={80} home={HOME} timeZone="UTC" status="" active onOpen={vi.fn()} onOpenMenu={vi.fn()} onOpenAndQuit={vi.fn()} onOpenNewTab={vi.fn()} onHome={vi.fn()} onReload={vi.fn()} />);
     await vi.waitFor(() => {
       expect(view.lines()).toHaveLength(8);
       expect(view.lines()[3]).toContain("Session 04");
@@ -139,7 +139,6 @@ describe("SessionList navigation", () => {
     await press(view.stdin, CTRL_R, CTRL_A, ALT_Q, "j");
     await vi.waitFor(() => { expect(view.selected()).toContain("Session 02"); });
     expect(view.onReload).not.toHaveBeenCalled();
-    expect(view.onQuit).not.toHaveBeenCalled();
     expect(view.frame()).not.toContain("archived shown");
   });
 
@@ -147,7 +146,6 @@ describe("SessionList navigation", () => {
     const view = draw({ entries: sessions(5) });
     await press(view.stdin, "jj", "qq", "rr", "aa", "G\r", "j");
     await vi.waitFor(() => { expect(view.selected()).toContain("Session 02"); });
-    expect(view.onQuit).not.toHaveBeenCalled();
     expect(view.onReload).not.toHaveBeenCalled();
     expect(view.onOpen).not.toHaveBeenCalled();
     expect(view.frame()).not.toContain("archived shown");
@@ -159,12 +157,11 @@ describe("SessionList navigation", () => {
     await press(view.stdin, "j", "q", ENTER);
     expect(view.frame()).toContain(BUSY_KEYS);
     // Active again, one j moves from the first row to the second only if the earlier j was ignored.
-    view.rerender(<SessionList entries={items} scope={GLOBAL_VIEW} height={10} width={80} home={HOME} timeZone="UTC" status="" active onOpen={view.onOpen} onOpenMenu={view.onOpenMenu} onOpenAndQuit={view.onOpenAndQuit} onOpenNewTab={view.onOpenNewTab} onHome={view.onHome} onReload={view.onReload} onQuit={view.onQuit} />);
+    view.rerender(<SessionList entries={items} scope={GLOBAL_VIEW} height={10} width={80} home={HOME} timeZone="UTC" status="" active onOpen={view.onOpen} onOpenMenu={view.onOpenMenu} onOpenAndQuit={view.onOpenAndQuit} onOpenNewTab={view.onOpenNewTab} onHome={view.onHome} onReload={view.onReload} />);
     await press(view.stdin, "j");
     await vi.waitFor(() => {
       expect(view.selected()).toContain("Session 02");
     });
-    expect(view.onQuit).not.toHaveBeenCalled();
     expect(view.onOpen).not.toHaveBeenCalled();
   });
 });

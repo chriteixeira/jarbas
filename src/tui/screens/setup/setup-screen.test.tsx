@@ -71,7 +71,7 @@ describe("SetupScreen", () => {
   it("is called Settings, with esc back in the hints, when it is opened from Home", () => {
     const lines = draw({ first: false }).lines();
     expect(lines[0]).toBe(" Settings");
-    expect(lines.at(-1)).toBe(" space toggle · ? details · enter save · ↑↓ jk move · esc back · q quit");
+    expect(lines.at(-1)).toBe(" space toggle · ? details · enter save · ↑↓ jk move · esc back");
   });
 
   it("shows `(not found)` on a CLI that is not installed, whatever its box says, and never on a feature", () => {
@@ -125,7 +125,7 @@ describe("SetupScreen", () => {
     expect(view.onSave).toHaveBeenCalledWith({ clis: ["claude-code"], features: ["sync"] }); // Codex toggled three times: off.
   });
 
-  it("does nothing on Escape the first time (there is nowhere to go back to), leaves on Escape from Home's Settings, and quits on q in both", async () => {
+  it("does nothing on Escape the first time (there is nowhere to go back to), leaves on Escape from Home's Settings, and quits on q only the first time", async () => {
     const first = draw();
     await press(first.stdin, ESCAPE, KITTY.escape, "q");
     await vi.waitFor(() => { expect(first.onQuit).toHaveBeenCalledOnce(); });
@@ -134,9 +134,10 @@ describe("SetupScreen", () => {
     const settings = draw({ first: false });
     await press(settings.stdin, KITTY.escape);
     await vi.waitFor(() => { expect(settings.onLeave).toHaveBeenCalledOnce(); });
-    await press(settings.stdin, "q");
-    await vi.waitFor(() => { expect(settings.onQuit).toHaveBeenCalledOnce(); });
-    expect(settings.onSave).not.toHaveBeenCalled();
+    // From Home, `q` does nothing: the Enter after it is the positive marker (its save proves the `q` before it was handled), and nothing quit.
+    await press(settings.stdin, "q", ENTER);
+    await vi.waitFor(() => { expect(settings.onSave).toHaveBeenCalledOnce(); });
+    expect(settings.onQuit).not.toHaveBeenCalled();
   });
 
   it("ignores every key while the shell is busy and shows only the Ctrl+C hint, and while the shell has taken them in the same tick, and takes them again when it has not", async () => {

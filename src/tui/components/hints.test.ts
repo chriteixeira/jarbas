@@ -6,8 +6,8 @@ import { cellWidth } from "../../text.js";
 const list: HintState = { active: true, menu: false, searching: false, query: "", showArchived: false, scoped: true };
 
 describe("hintItems", () => {
-  it("lists the list keys, with enter open and o open in first and q quit last", () => {
-    expect(hintText(hintItems(list))).toBe(" enter open · o open in · / search · esc home · a archived · s global · r sync · ↑↓ jk pgup pgdn g/G move · q quit");
+  it("lists the list keys, with enter open and o open in first and no q quit (q quits only on Home)", () => {
+    expect(hintText(hintItems(list))).toBe(" enter open · o open in · / search · esc home · a archived · s global · r sync · ↑↓ jk pgup pgdn g/G move");
   });
 
   it("says esc home while there is no kept search, and esc clear while there is one: never both, in the one place", () => {
@@ -23,9 +23,15 @@ describe("hintItems", () => {
     expect(hintText(hintItems({ ...list, showArchived: true }))).toContain("a hide archived");
   });
 
+  it("has no q quit hint in any list mode: q quits only on Home", () => {
+    for (const state of [list, { ...list, scoped: false }, { ...list, query: "x" }, { ...list, showArchived: true }, { ...list, searching: true }, { ...list, menu: true }]) {
+      expect(hintItems(state).map((item) => item.keys)).not.toContain("q");
+    }
+  });
+
   it("adds how to clear a kept search", () => {
     expect(hintText(hintItems({ ...list, query: "log" }))).toBe(
-      " enter open · o open in · / search · esc clear · a archived · s global · r sync · ↑↓ jk pgup pgdn g/G move · q quit",
+      " enter open · o open in · / search · esc clear · a archived · s global · r sync · ↑↓ jk pgup pgdn g/G move",
     );
   });
 
@@ -100,9 +106,9 @@ describe("homeHintItems", () => {
 });
 
 describe("setupHintItems", () => {
-  it("lists space toggle, ? details, enter save, move, and q quit, with esc back only from Home's Settings (the first start has nowhere to go back to)", () => {
+  it("lists space toggle, ? details, enter save, and move, then q quit on the first start only (nowhere to go back to) and esc back from Home's Settings only (q does nothing there)", () => {
     expect(hintText(setupHintItems(true, true))).toBe(" space toggle · ? details · enter save · ↑↓ jk move · q quit");
-    expect(hintText(setupHintItems(true, false))).toBe(" space toggle · ? details · enter save · ↑↓ jk move · esc back · q quit");
+    expect(hintText(setupHintItems(true, false))).toBe(" space toggle · ? details · enter save · ↑↓ jk move · esc back");
     expect(hintText(setupHintItems(false, false))).toBe(" ctrl+c quit");
   });
 
@@ -118,11 +124,12 @@ describe("setupHintItems", () => {
 });
 
 describe("areaHintItems", () => {
-  it("lists move, ? details, esc home, and q quit while there is a row to select, and only the way home and quit when there is none, dropping esc before q", () => {
-    expect(hintText(areaHintItems(true))).toBe(" ↑↓ jk move · ? details · esc home · q quit");
-    expect(hintText(areaHintItems(false))).toBe(" esc home · q quit");
+  it("lists move, ? details, and esc home while there is a row to select, and only the way home when there is none, with no q quit (q does nothing in an area)", () => {
+    expect(hintText(areaHintItems(true))).toBe(" ↑↓ jk move · ? details · esc home");
+    expect(hintText(areaHintItems(false))).toBe(" esc home");
     expect(cellWidth(hintText(areaHintItems(true)))).toBeLessThanOrEqual(80);
-    expect(hintText(fitHints(areaHintItems(false), 17))).toBe(" q quit");
+    expect(hintText(fitHints(areaHintItems(false), 9))).toBe(" esc home");
+    expect(fitHints(areaHintItems(false), 8)).toEqual([]);
   });
 });
 
@@ -133,36 +140,36 @@ describe("fitHints", () => {
       state: list,
       expected: [
         " ",
-        " enter open · q quit",
-        " enter open · / search · q quit",
-        " enter open · o open in · / search · esc home · q quit",
-        " enter open · o open in · / search · esc home · ↑↓ jk move · q quit",
-        " enter open · o open in · / search · esc home · a archived · ↑↓ jk move · q quit",
-        " enter open · o open in · / search · esc home · a archived · s global · r sync · ↑↓ jk move · q quit",
+        " enter open",
+        " enter open · / search · esc home",
+        " enter open · o open in · / search · esc home · ↑↓ jk move",
+        " enter open · o open in · / search · esc home · a archived · ↑↓ jk move",
+        " enter open · o open in · / search · esc home · a archived · ↑↓ jk move",
+        " enter open · o open in · / search · esc home · a archived · s global · r sync · ↑↓ jk move",
       ],
     },
     "archived shown": {
       state: { ...list, showArchived: true },
       expected: [
         " ",
-        " enter open · q quit",
-        " enter open · / search · q quit",
-        " enter open · o open in · / search · esc home · q quit",
-        " enter open · o open in · / search · esc home · ↑↓ jk move · q quit",
-        " enter open · o open in · / search · esc home · ↑↓ jk move · q quit",
-        " enter open · o open in · / search · esc home · a hide archived · s global · ↑↓ jk move · q quit",
+        " enter open",
+        " enter open · / search · esc home",
+        " enter open · o open in · / search · esc home · ↑↓ jk move",
+        " enter open · o open in · / search · esc home · a hide archived · ↑↓ jk move",
+        " enter open · o open in · / search · esc home · a hide archived · ↑↓ jk move",
+        " enter open · o open in · / search · esc home · a hide archived · s global · r sync · ↑↓ jk move",
       ],
     },
     "kept search": {
       state: { ...list, query: "log" },
       expected: [
         " ",
-        " enter open · q quit",
-        " enter open · / search · q quit",
-        " enter open · o open in · / search · esc clear · q quit",
-        " enter open · o open in · / search · esc clear · ↑↓ jk move · q quit",
-        " enter open · o open in · / search · esc clear · ↑↓ jk move · q quit",
-        " enter open · o open in · / search · esc clear · a archived · s global · ↑↓ jk move · q quit",
+        " enter open",
+        " enter open · / search · esc clear",
+        " enter open · o open in · / search · esc clear · ↑↓ jk move",
+        " enter open · o open in · / search · esc clear · a archived · ↑↓ jk move",
+        " enter open · o open in · / search · esc clear · a archived · ↑↓ jk move",
+        " enter open · o open in · / search · esc clear · a archived · s global · r sync · ↑↓ jk move",
       ],
     },
     searching: {
@@ -201,42 +208,43 @@ describe("fitHints", () => {
     });
   });
 
-  it("uses the long movement form when the whole line fits, exactly 114 cells in the list", () => {
-    const line = " enter open · o open in · / search · esc home · a archived · s global · r sync · ↑↓ jk pgup pgdn g/G move · q quit";
-    expect(cellWidth(line)).toBe(114);
-    expect(hintText(fitHints(hintItems(list), 114))).toBe(line);
-    expect(hintText(fitHints(hintItems(list), 113))).toContain("↑↓ jk move");
+  it("uses the long movement form when the whole line fits, exactly 105 cells in the list", () => {
+    const line = " enter open · o open in · / search · esc home · a archived · s global · r sync · ↑↓ jk pgup pgdn g/G move";
+    expect(cellWidth(line)).toBe(105);
+    expect(hintText(fitHints(hintItems(list), 105))).toBe(line);
+    expect(hintText(fitHints(hintItems(list), 104))).toContain("↑↓ jk move");
   });
 
-  it("keeps the short movement form while the short line fits: 100 cells in the list", () => {
-    const line = " enter open · o open in · / search · esc home · a archived · s global · r sync · ↑↓ jk move · q quit";
-    expect(cellWidth(line)).toBe(100);
-    expect(hintText(fitHints(hintItems(list), 100))).toBe(line);
-  });
-
-  it("drops r before s: at 99 columns the list line has s global and no r sync", () => {
-    const line = " enter open · o open in · / search · esc home · a archived · s global · ↑↓ jk move · q quit";
+  it("keeps the short movement form while the short line fits: 91 cells in the list", () => {
+    const line = " enter open · o open in · / search · esc home · a archived · s global · r sync · ↑↓ jk move";
     expect(cellWidth(line)).toBe(91);
-    expect(hintText(fitHints(hintItems(list), 99))).toBe(line);
     expect(hintText(fitHints(hintItems(list), 91))).toBe(line);
-    expect(hintText(fitHints(hintItems(list), 90))).not.toContain("s global");
   });
 
-  it("drops r and s and keeps esc home and the movement hint at 80 columns: the line is exactly 80 cells", () => {
-    const line = " enter open · o open in · / search · esc home · a archived · ↑↓ jk move · q quit";
-    expect(cellWidth(line)).toBe(80);
-    expect(hintText(fitHints(hintItems(list), 80))).toBe(line);
+  it("drops r before s: at 90 columns the list line has s global and no r sync", () => {
+    const line = " enter open · o open in · / search · esc home · a archived · s global · ↑↓ jk move";
+    expect(cellWidth(line)).toBe(82);
     expect(hintText(fitHints(hintItems(list), 90))).toBe(line);
+    expect(hintText(fitHints(hintItems(list), 82))).toBe(line);
+    expect(hintText(fitHints(hintItems(list), 81))).not.toContain("s global");
   });
 
-  it("keeps the short movement hint down to 67 columns in the list, dropping r, then s, then a, then the movement hint, then o", () => {
+  it("drops r and s and keeps esc home and the movement hint at 80 columns: the line is 71 cells, and s global would make it 82", () => {
+    const line = " enter open · o open in · / search · esc home · a archived · ↑↓ jk move";
+    expect(cellWidth(line)).toBe(71);
+    expect(hintText(fitHints(hintItems(list), 71))).toBe(line);
+    expect(hintText(fitHints(hintItems(list), 80))).toBe(line);
+    expect(hintText(fitHints(hintItems(list), 81))).toBe(line);
+  });
+
+  it("keeps the short movement hint down to 58 columns in the list, dropping r, then s, then a, then the movement hint, then o", () => {
     const shown = (width: number): string => hintText(fitHints(hintItems(list), width));
-    expect(shown(80)).toBe(" enter open · o open in · / search · esc home · a archived · ↑↓ jk move · q quit");
-    expect(shown(79)).toBe(" enter open · o open in · / search · esc home · ↑↓ jk move · q quit");
-    expect(shown(67)).toBe(" enter open · o open in · / search · esc home · ↑↓ jk move · q quit");
-    expect(shown(66)).toBe(" enter open · o open in · / search · esc home · q quit");
-    expect(shown(54)).toBe(" enter open · o open in · / search · esc home · q quit");
-    expect(shown(53)).toBe(" enter open · / search · esc home · q quit");
+    expect(shown(71)).toBe(" enter open · o open in · / search · esc home · a archived · ↑↓ jk move");
+    expect(shown(70)).toBe(" enter open · o open in · / search · esc home · ↑↓ jk move");
+    expect(shown(58)).toBe(" enter open · o open in · / search · esc home · ↑↓ jk move");
+    expect(shown(57)).toBe(" enter open · o open in · / search · esc home");
+    expect(shown(45)).toBe(" enter open · o open in · / search · esc home");
+    expect(shown(44)).toBe(" enter open · / search · esc home");
   });
 
   it("says scoped instead of global while the list shows the whole machine", () => {
@@ -250,14 +258,14 @@ describe("fitHints", () => {
     }
   });
 
-  it("falls back to the short form before dropping anything, then drops r, s, a, movement, o, and quit last", () => {
+  it("falls back to the short form before dropping anything, then drops r, s, a, movement, o, esc, search, and enter last", () => {
     const full = hintItems({ ...list, query: "log", showArchived: true });
     const seen: string[][] = [];
     for (let width = 140; width >= 0; width -= 1) {
       const keys = fitHints(full, width).map((item) => item.keys);
       if (JSON.stringify(seen.at(-1)) !== JSON.stringify(keys)) seen.push(keys);
     }
-    expect(seen.map((keys) => keys.length)).toEqual([9, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+    expect(seen.map((keys) => keys.length)).toEqual([8, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
     expect(seen[0]).toContain("↑↓ jk pgup pgdn g/G");
     expect(seen[1]).toContain("↑↓ jk");
     expect(seen[2]).not.toContain("r");
@@ -269,8 +277,8 @@ describe("fitHints", () => {
     expect(seen[6]).not.toContain("o");
     expect(seen[6]).toContain("esc");
     expect(seen[7]).not.toContain("esc");
-    expect(seen.at(-2)).toEqual(["q"]);
-    expect(seen.at(-3)).toEqual(["enter", "q"]);
+    expect(seen.at(-2)).toEqual(["enter"]);
+    expect(seen.at(-3)).toEqual(["enter", "/"]);
   });
 
   it("never exceeds the width (the empty line is the indent alone)", () => {
@@ -289,6 +297,6 @@ describe("fitHints", () => {
   it("keeps the original order and returns nothing when nothing fits", () => {
     const full = hintItems({ ...list, query: "log", showArchived: true });
     expect(fitHints(full, 0)).toEqual([]);
-    expect(fitHints(full, 30).map((item) => item.keys)).toEqual(["enter", "q"]);
+    expect(fitHints(full, 30).map((item) => item.keys)).toEqual(["enter", "/"]);
   });
 });

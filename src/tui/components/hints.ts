@@ -67,7 +67,6 @@ export function hintItems({ active, menu, searching, query, showArchived, scoped
     { keys: "s", label: scoped ? "global" : "scoped" },
     { keys: "r", label: "sync" },
     MOVE_LIST,
-    { keys: "q", label: "quit" },
   ];
 }
 
@@ -85,7 +84,7 @@ export function homeHintItems(active: boolean): HintItem[] {
 
 /**
  * The hints of the Setup screen. On the first start there is nowhere to go back to, so Escape is not listed and `q` quits without saving.
- * From Home (`first` false) Escape goes back without saving, and `q` still quits. While the shell is busy (the save runs) only `ctrl+c quit` works.
+ * From Home (`first` false) Escape goes back without saving, and `q` does nothing, so it is not listed. While the shell is busy (the save runs) only `ctrl+c quit` works.
  */
 export function setupHintItems(active: boolean, first: boolean): HintItem[] {
   if (!active) return [{ keys: "ctrl+c", label: "quit" }];
@@ -94,8 +93,7 @@ export function setupHintItems(active: boolean, first: boolean): HintItem[] {
     { keys: "?", label: "details" },
     { keys: "enter", label: "save" },
     { keys: "↑↓ jk", label: "move" },
-    ...(first ? [] : [{ keys: "esc", label: "back" }]),
-    { keys: "q", label: "quit" },
+    ...(first ? [{ keys: "q", label: "quit" }] : [{ keys: "esc", label: "back" }]),
   ];
 }
 
@@ -129,11 +127,10 @@ export function fitHints(items: readonly HintItem[], width: number): HintItem[] 
   return kept;
 }
 
-/** The hints of an inventory area (MCP servers, Skills): movement and details while there is a row to select, the way home and quit always. */
+/** The hints of an inventory area (MCP servers, Skills): movement and details while there is a row to select, the way home always. */
 export function areaHintItems(selectable: boolean): HintItem[] {
   return [
     ...(selectable ? [{ keys: "↑↓ jk", label: "move" }, { keys: "?", label: "details" }] : []),
     { keys: "esc", label: "home" },
-    { keys: "q", label: "quit" },
   ];
 }

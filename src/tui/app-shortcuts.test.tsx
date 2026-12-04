@@ -186,7 +186,7 @@ describe("the shortcuts outside the list", () => {
 });
 
 describe("today's keys with the kitty keyboard protocol on", () => {
-  it("still moves with letters, arrows, and page keys, and quits on q", async () => {
+  it("still moves with letters, arrows, and page keys, and does not quit on q", async () => {
     const env = setup(NO_TMUX, NO_ITERM);
     const view = await draw(env);
     await press(view.stdin, "j");
@@ -195,8 +195,9 @@ describe("today's keys with the kitty keyboard protocol on", () => {
     await vi.waitFor(() => { expect(view.selected()).toContain("Alpha"); });
     await press(view.stdin, PAGE_DOWN, "k", ARROW_DOWN);
     await vi.waitFor(() => { expect(view.selected()).toContain("Beta"); });
-    await press(view.stdin, "q");
-    await vi.waitFor(() => { expect(view.running()).toBe(false); });
+    await press(view.stdin, "q", "k");
+    await vi.waitFor(() => { expect(view.selected()).toContain("Alpha"); }); // The `k` after the `q` is the positive marker: Jarbas is still taking keys.
+    expect(view.running()).toBe(true);
   });
 
   it("clears a kept search with the kitty Escape, and edits a search with Backspace", async () => {

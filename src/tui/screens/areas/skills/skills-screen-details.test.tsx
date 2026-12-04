@@ -26,7 +26,7 @@ describe("SkillsScreen, details and bounds", () => {
       expect(view.onClose).not.toHaveBeenCalled();
     });
 
-    it("takes no screen key while it is open: j, Enter, and q do not move, open, or quit, and the selection is as it was", async () => {
+    it("takes no screen key while it is open: j, Enter, and q do not move or open, and the selection is as it was", async () => {
       const view = draw();
       await press(view.stdin, "?");
       await vi.waitFor(() => { expect(view.popupTitle()).not.toBe(""); });
@@ -34,7 +34,6 @@ describe("SkillsScreen, details and bounds", () => {
       await press(view.stdin, "?");
       await vi.waitFor(() => { expect(view.popupTitle()).toBe(""); });
       expect(view.selected()).toContain("code-review");
-      expect(view.onQuit).not.toHaveBeenCalled();
     });
 
     it("shows every source of a row, a blank line between them, and scrolls with `+N more` when the text does not fit", async () => {

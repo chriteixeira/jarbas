@@ -19,7 +19,7 @@ describe("SkillsScreen", () => {
       " ──────────────────────────────────────────────────────────────────────────────",
       " A skill in your own skills folder for this CLI, not synced and not built in.",
       " ──────────────────────────────────────────────────────────────────────────────",
-      " ↑↓ jk move · ? details · esc home · q quit",
+      " ↑↓ jk move · ? details · esc home",
     ]);
   });
 
@@ -30,7 +30,7 @@ describe("SkillsScreen", () => {
     expect(note.slice(0, 3)).toEqual([" Skills", "", " Skills: not checked. Check a CLI and Read skills in Settings."]);
     expect(note.join("\n")).not.toContain("Skill  ");
     expect(note.join("\n")).not.toContain("─────"); // Nothing is selected, so there is no description to show.
-    expect(note.at(-1)).toBe(" esc home · q quit"); // And no `?` to press.
+    expect(note.at(-1)).toBe(" esc home"); // And no `?` to press.
   });
 
   it("follows the selection with the description bar: the line of the selected row's source, and one fixed sentence for a row with several", async () => {
@@ -74,7 +74,7 @@ describe("SkillsScreen", () => {
       const view = draw({ view: MANY });
       await press(view.stdin, "j", "j", "j", "j", "j");
       await vi.waitFor(() => { expect(view.selected()).toContain("skill-05"); });
-      view.rerender(<SkillsScreen view={FEW} height={24} width={80} onClose={view.onClose} onQuit={view.onQuit} />);
+      view.rerender(<SkillsScreen view={FEW} height={24} width={80} onClose={view.onClose} />);
       await vi.waitFor(() => { expect(view.selected()).toContain("pdf"); });
       await press(view.stdin, "k");
       await vi.waitFor(() => { expect(view.selected()).toContain("imagegen"); });
@@ -82,7 +82,7 @@ describe("SkillsScreen", () => {
   });
 
   it("at height 1 keeps only the key hints", () => {
-    expect(draw({ height: 1 }).lines()).toEqual([" ↑↓ jk move · ? details · esc home · q quit"]);
+    expect(draw({ height: 1 }).lines()).toEqual([" ↑↓ jk move · ? details · esc home"]);
   });
 
   describe("keys", () => {
@@ -90,22 +90,13 @@ describe("SkillsScreen", () => {
       const view = draw();
       await press(view.stdin, key);
       await vi.waitFor(() => { expect(view.onClose).toHaveBeenCalledOnce(); });
-      expect(view.onQuit).not.toHaveBeenCalled();
     });
 
-    it("quit on q", async () => {
-      const view = draw();
-      await press(view.stdin, "q");
-      await vi.waitFor(() => { expect(view.onQuit).toHaveBeenCalledOnce(); });
-      expect(view.onClose).not.toHaveBeenCalled();
-    });
-
-    it.each([["Enter", ENTER], ["space", " "], ["r", "r"], ["a digit", "1"], ["a paste of qq", "qq"], ["Ctrl+Q", CTRL_Q], ["Alt+Q", ALT_Q]])("ignore %s", async (_name, key) => {
+    it.each([["q", "q"], ["Enter", ENTER], ["space", " "], ["r", "r"], ["a digit", "1"], ["a paste of qq", "qq"], ["Ctrl+Q", CTRL_Q], ["Alt+Q", ALT_Q]])("ignore %s", async (_name, key) => {
       const view = draw();
       // Escape after it is the positive marker: its close is the proof that the key before it was handled, and did nothing.
       await press(view.stdin, key, ESCAPE);
       await vi.waitFor(() => { expect(view.onClose).toHaveBeenCalledOnce(); });
-      expect(view.onQuit).not.toHaveBeenCalled();
       expect(view.selected()).toContain("code-review");
     });
 
@@ -113,10 +104,10 @@ describe("SkillsScreen", () => {
       let taken = true;
       const view = draw({ blocked: () => taken });
       await press(view.stdin, ESCAPE, "q", "j", "?");
-      taken = false;
-      await press(view.stdin, "q");
-      await vi.waitFor(() => { expect(view.onQuit).toHaveBeenCalledOnce(); });
       expect(view.onClose).not.toHaveBeenCalled();
+      taken = false;
+      await press(view.stdin, ESCAPE);
+      await vi.waitFor(() => { expect(view.onClose).toHaveBeenCalledOnce(); });
       expect(view.selected()).toContain("code-review");
       expect(view.popupTitle()).toBe("");
     });

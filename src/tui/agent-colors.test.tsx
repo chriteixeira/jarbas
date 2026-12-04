@@ -48,7 +48,7 @@ describe("agent colours on screen", () => {
     const draw = (props: Partial<SessionListProps> = {}) => render(
       <SessionList
         entries={items} scope={{ folder: "/work", global: true }} height={12} width={80} home="/home/me" timeZone="UTC" status="" active
-        onOpen={vi.fn()} onOpenMenu={vi.fn()} onOpenAndQuit={vi.fn()} onOpenNewTab={vi.fn()} onHome={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} {...props}
+        onOpen={vi.fn()} onOpenMenu={vi.fn()} onOpenAndQuit={vi.fn()} onOpenNewTab={vi.fn()} onHome={vi.fn()} onReload={vi.fn()} {...props}
       />,
     );
 
@@ -160,7 +160,7 @@ describe("agent colours on screen", () => {
       ],
       states: [{ kind: "state", provider: "codex", text: "no config file" }, { kind: "note", text: "a note" }],
     };
-    const frame = (): string => render(<McpScreen view={view} height={16} width={80} onClose={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "";
+    const frame = (): string => render(<McpScreen view={view} height={16} width={80} onClose={vi.fn()} />).lastFrame() ?? "";
 
     it("colours each label of an unselected row in its agent's colour, with the separator plain and the suffix dim; draws the selected row inverted with no agent colour; a note has no agent colour", () => {
       const out = frame();
@@ -186,7 +186,7 @@ describe("agent colours on screen", () => {
       ],
       states: [{ kind: "state", provider: "codex", text: "unreadable" }],
     };
-    const frame = (): string => render(<SkillsScreen view={view} height={16} width={80} onClose={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "";
+    const frame = (): string => render(<SkillsScreen view={view} height={16} width={80} onClose={vi.fn()} />).lastFrame() ?? "";
 
     it("colours the CLIs of an unselected row in their agent colours with the separator plain, draws the selected row inverted with no agent colour, and keeps the header and the sources uncoloured", () => {
       const out = frame();

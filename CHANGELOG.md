@@ -14,3 +14,7 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 - Local titles and notes for sessions, plus archive and remove.
 - MCP servers and Skills areas: read-only lists of names and types.
 - Commands for scripts: `sync`, `list`, `show`, `add`, `rename`, `archive`, `unarchive`, `remove`, and `config`.
+
+### Changed
+
+- `q` quits only on Home; on other screens use Escape to go back.

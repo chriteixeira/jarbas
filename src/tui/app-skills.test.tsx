@@ -43,7 +43,7 @@ describe("App Skills area", () => {
     expect(view.frame()).toContain("Codex: unreadable");
     expect(view.frame()).not.toContain("checking");
     expect(view.lines().at(-3)).toBe(" A skill that comes bundled with Codex.");
-    expect(view.lines().at(-1)).toBe(" ↑↓ jk move · ? details · esc home · q quit");
+    expect(view.lines().at(-1)).toBe(" ↑↓ jk move · ? details · esc home");
     expect(view.skills.probe).toHaveBeenCalledOnce();
     expect(view.mcp.probe).not.toHaveBeenCalled();
   });
@@ -169,13 +169,19 @@ describe("App Skills area", () => {
       expect(view.frame()).toContain("checking");
     });
 
-    it("quits on q and on Ctrl+C", async () => {
-      for (const quit of ["q", CTRL_C]) {
-        const view = await drawSkills();
-        await press(view.stdin, quit);
-        await vi.waitFor(() => { expect(view.running()).toBe(false); });
-        cleanup();
-      }
+    it("quits on Ctrl+C", async () => {
+      const view = await drawSkills();
+      await press(view.stdin, CTRL_C);
+      await vi.waitFor(() => { expect(view.running()).toBe(false); });
+    });
+
+    it("does nothing on q: Jarbas quits only on Home, so the area stays as it was and Escape still goes back", async () => {
+      const view = await drawSkills();
+      const before = view.frame();
+      await press(view.stdin, "q");
+      expect(view.frame()).toBe(before);
+      await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); }); // Taking the Escape is the positive marker that the `q` did not quit.
+      expect(view.running()).toBe(true);
     });
   });
 

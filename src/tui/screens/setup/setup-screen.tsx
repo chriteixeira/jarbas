@@ -23,7 +23,7 @@ export interface SetupScreenProps {
   initial: SetupChoice;
   /** The CLIs found on PATH when Jarbas started. One that is not found shows `(not found)` and can still be checked. */
   installed: ReadonlySet<Provider>;
-  /** True on the first start, before anything was saved: the title says so, Escape has nowhere to go, and `q` quits without saving. */
+  /** True on the first start, before anything was saved: the title says so, Escape has nowhere to go, and `q` quits without saving. From Home's Settings (false) `q` does nothing. */
   first: boolean;
   /** Rows the whole screen may use. */
   height: number;
@@ -41,7 +41,7 @@ export interface SetupScreenProps {
   onSave: (choice: SetupChoice) => void;
   /** Escape, from Home's Settings: back without saving. Never called on the first start. */
   onLeave: () => void;
-  /** `q`: quit Jarbas, saving nothing. Ctrl+C is the shell's, in App. */
+  /** `q`, on the first start only: quit Jarbas, saving nothing. Ctrl+C is the shell's, in App. */
   onQuit: () => void;
 }
 
@@ -78,7 +78,7 @@ function OptionLine({ item, checked, selected, found }: { item: SetupItem; check
 
 /**
  * The Setup screen: what Jarbas may do. Two lists, the CLIs to use and the features to turn on, as one list for the keys (up, down, `j`, `k`),
- * with checkboxes (space toggles). Enter saves, `?` opens the details of the focused option, and Escape or `q` leave (see the props). Nothing is
+ * with checkboxes (space toggles). Enter saves, `?` opens the details of the focused option, and Escape (from Home) or `q` (first start) leave (see the props). Nothing is
  * written until Enter. It is mounted fresh every time it opens, so an Escape without saving shows the saved choice again next time. Every line is one
  * line of the width, cut and never wrapped; on the first start it has the art header and a welcome block above the lists, and the art goes first when the
  * screen is short. The description bar is dropped before an option line is, and the details open as a popup in its place (see `setupLayout`).
@@ -108,7 +108,7 @@ export function SetupScreen({ initial, installed, first, height, width, version 
     else if (input === " ") toggle();
     else if (key.return && !key.shift) onSave(getChoice());
     else if (key.escape) { if (!first) onLeave(); }
-    else if (input === "q") onQuit();
+    else if (input === "q") { if (first) onQuit(); }
   }, { isActive: active });
 
   if (details.geometry?.mode === "full" && focused) return <DetailsView title={focused.label} details={focused.texts.details} scroll={details.scroll} height={height} width={width} />;

@@ -53,13 +53,12 @@ describe("App", () => {
     expect(view.frame()).toBe(after);
   });
 
-  it("quits on q", async () => {
-    const view = await draw({ entries: [entry({ title: "Alpha" })] });
+  it("does not quit on q in the list: it quits only on Home, so the next key is still taken", async () => {
+    const view = await draw({ entries: [entry({ title: "Alpha" }), entry({ title: "Beta" })] });
     expect(view.stdin.listenerCount("readable")).toBeGreaterThan(0);
-    await press(view.stdin, "q");
-    await vi.waitFor(() => {
-      expect(view.stdin.listenerCount("readable")).toBe(0);
-    });
+    await press(view.stdin, "q", "j");
+    await vi.waitFor(() => { expect(view.frame()).toContain("2/2 ─╮"); }); // The `j` after the `q` is the positive marker: it moved the selection.
+    expect(view.stdin.listenerCount("readable")).toBeGreaterThan(0);
   });
 });
 

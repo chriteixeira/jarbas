@@ -138,11 +138,14 @@ describe("App, Settings on Home", () => {
     await vi.waitFor(() => { expect(option(view, "Claude Code")).toBe(" > [x] Claude Code"); });
   });
 
-  it("quits from Settings on q without saving", async () => {
+  it("does nothing on q in Settings opened from Home: Jarbas quits only on Home, so the screen stays as it was and Escape still goes back", async () => {
     const view = await openSettings();
     await setupLive(view);
+    const before = view.frame();
     await press(view.stdin, "q");
-    await vi.waitFor(() => { expect(view.running()).toBe(false); });
+    expect(view.frame()).toBe(before);
+    await pressUntil(view.stdin, KITTY.escape, () => { expect(onHome(view)).toBe(true); }); // Taking the Escape is the positive marker that the `q` did not quit.
+    expect(view.running()).toBe(true);
     expect(view.saveSetup).not.toHaveBeenCalled();
   });
 });

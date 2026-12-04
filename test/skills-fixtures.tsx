@@ -23,10 +23,9 @@ export const MANY: SkillsView = { rows: Array.from({ length: 15 }, (_, index) =>
 /** The Skills screen over fakes: 24 rows, 80 columns, and the lines, the selected row, and the popup's top line as helpers. */
 export function draw(props: Partial<SkillsScreenProps> = {}) {
   const onClose = vi.fn();
-  const onQuit = vi.fn();
-  const view = render(<SkillsScreen view={FEW} height={24} width={80} onClose={onClose} onQuit={onQuit} {...props} />);
+  const view = render(<SkillsScreen view={FEW} height={24} width={80} onClose={onClose} {...props} />);
   const lines = (): string[] => (view.lastFrame() ?? "").split("\n");
   const selected = (): string => lines().find((line) => line.startsWith(" > ")) ?? "";
   const popupTitle = (): string => lines().find((line) => line.startsWith("╭─")) ?? "";
-  return { ...view, onClose, onQuit, lines, selected, popupTitle };
+  return { ...view, onClose, lines, selected, popupTitle };
 }

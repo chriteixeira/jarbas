@@ -150,7 +150,7 @@ describe("App Open in menu", () => {
     view.stdin.write("o");
     view.stdin.write("q");
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
-    // Escape closing the menu is the positive marker that Jarbas is still taking keys (a quit by the `q` would have left nobody to close it).
+    // Escape closing the menu is the positive marker that Jarbas is still taking keys, and that the `q` neither quit nor closed the menu.
     await pressUntil(view.stdin, ESCAPE, () => { expect(view.frame()).not.toContain("Open in"); });
     expect(view.stdin.listenerCount("readable")).toBeGreaterThan(0);
   });
@@ -335,12 +335,11 @@ describe("App Here, quit Jarbas after", () => {
     expect(isTuiResult(view.exited()?.value)).toBe(true);
   });
 
-  it("quits with no result on q, without opening anything", async () => {
-    const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "no" }));
-    const view = await drawExiting({ prepare });
-    await press(view.stdin, "q");
+  it("does not quit on q in the list: the open after it still leaves Ink with its command", async () => {
+    const real = opener();
+    const view = await drawExiting({ prepare: real.prepare });
+    await press(view.stdin, "q", "o", "2");
     await view.done;
-    expect(view.exited()?.value).toBeUndefined();
-    expect(prepare).not.toHaveBeenCalled();
+    expect(isTuiResult(view.exited()?.value)).toBe(true); // A quit by the `q` would have left no result.
   });
 });

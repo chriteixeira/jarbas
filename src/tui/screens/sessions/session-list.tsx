@@ -69,7 +69,6 @@ export interface SessionListProps {
   /** Escape, when there is no kept search to clear: the user wants Home. */
   onHome: () => void;
   onReload: () => void;
-  onQuit: () => void;
 }
 
 function emptyText(entries: CatalogEntry[], query: string, scopedFolder: string | undefined): string {
@@ -102,7 +101,7 @@ function Cells({ cells, agentTint, projectDim }: { cells: RowCells; agentTint?: 
  * The session list screen. It owns its selection, its scroll window, its search, and its keys.
  * Only the rows that fit are drawn, and every row is exactly one line.
  */
-export function SessionList({ entries, scope, height, width, home, timeZone, status, active, menu, hidden = false, blocked, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onHome, onReload, onQuit }: SessionListProps) {
+export function SessionList({ entries, scope, height, width, home, timeZone, status, active, menu, hidden = false, blocked, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onHome, onReload }: SessionListProps) {
   const [searching, getSearching, setSearching] = useLatest(false);
   const [query, getQuery, setQuery] = useLatest("");
   const [showArchived, getShowArchived, setShowArchived] = useLatest(false);
@@ -204,7 +203,6 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
     else if (input === "a") setShowArchived(!getShowArchived());
     else if (input === "s") toggleScope();
     else if (input === "r") onReload();
-    else if (input === "q") onQuit();
   }
 
   useInput((input, key) => {
