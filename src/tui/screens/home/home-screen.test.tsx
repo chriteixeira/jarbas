@@ -22,7 +22,7 @@ describe("HomeScreen", () => {
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       " Sync: finished at 10:05",
       "╭──────────────────────────────────────────────────────────────────────────────╮",
-      "│ ❯ 1 · Sessions                                                   15 sessions │",
+      "│ ❯ 1 · Sessions (15)                                                          │",
       "│   2 · MCP servers                                                            │",
       "│   3 · Skills                                                                 │",
       "│   4 · Settings                                                               │",
@@ -45,7 +45,7 @@ describe("HomeScreen", () => {
       " OpenCode experimental  not found                             0",
       " Sync: finished at 10:05",
       "",
-      " ❯ 1 · Sessions                                                     15 sessions",
+      " ❯ 1 · Sessions (15)",
       "   2 · MCP servers",
       "   3 · Skills",
       "   4 · Settings",
@@ -64,7 +64,7 @@ describe("HomeScreen", () => {
       " OpenCode experimental  not found    …",
       " Sync: finished at 10:05",
       "",
-      " ❯ 1 · Sessions            15 sessions",
+      " ❯ 1 · Sessions (15)",
       "   2 · MCP servers",
       "   3 · Skills",
     ]);
@@ -73,7 +73,7 @@ describe("HomeScreen", () => {
   it("draws, at 30 by 6, only what is most important: the areas, the CLI rows that are left, and a shortened hint line, with the art, the title, and the description bar gone", () => {
     expect(draw({ width: 30, height: 6 }).lines()).toEqual([
       " Claude                 yes …",
-      " ❯ 1 · Sessions   15 sessions",
+      " ❯ 1 · Sessions (15)",
       "   2 · MCP servers",
       "   3 · Skills",
       "   4 · Settings",
@@ -94,8 +94,8 @@ describe("HomeScreen", () => {
     expect(draw({ sync }).lines()[10]).toBe(` ${text}`);
   });
 
-  it("drops the detail of the Sessions area before it cuts the label, and counts one session in the singular", () => {
-    expect(draw({ sessionCount: 1 }).lines()[12]).toMatch(/^│ ❯ 1 · Sessions\s+1 session │$/);
+  it("drops the detail of the Sessions area before it cuts the label, and counts one session the same way", () => {
+    expect(draw({ sessionCount: 1 }).lines()[12]).toBe("│ ❯ 1 · Sessions (1)                                                           │");
     expect(draw({ width: 20, height: 24 }).lines().find((line) => line.includes("Sessions") && line.includes("❯"))).toBe(" ❯ 1 · Sessions");
   });
 

@@ -53,7 +53,7 @@ export interface HomeScreenProps {
   onQuit: () => void;
 }
 
-/** The detail at the right of an area line. Only Sessions has one: nothing is read for the MCP servers on Home. */
+/** The detail after the label of an area line. Only Sessions has one: nothing is read for the MCP servers on Home. */
 function detailOf(area: Area, sessionCount: number): string {
   return area.id === "sessions" ? sessionsDetail(sessionCount) : "";
 }

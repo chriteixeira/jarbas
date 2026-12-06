@@ -32,10 +32,10 @@ describe("artLineWidth", () => {
 });
 
 describe("sessionsDetail", () => {
-  it("counts sessions, with the singular for one", () => {
-    expect(sessionsDetail(0)).toBe("0 sessions");
-    expect(sessionsDetail(1)).toBe("1 session");
-    expect(sessionsDetail(142)).toBe("142 sessions");
+  it("is the count in parentheses, the same for one as for many", () => {
+    expect(sessionsDetail(0)).toBe("(0)");
+    expect(sessionsDetail(1)).toBe("(1)");
+    expect(sessionsDetail(142)).toBe("(142)");
   });
 });
 
@@ -50,7 +50,7 @@ describe("areaLine", () => {
     const line = areaLine(mcp, "", 40);
     expect([line.head, line.divider, line.tail]).toEqual(["2 ", "·", " MCP servers"]);
     for (const width of [0, 1, 2, 3, 4, 5, 6, 8, 15, 40]) {
-      const cut = areaLine(mcp, "12 sessions", width);
+      const cut = areaLine(mcp, "(12)", width);
       expect(cut.head + cut.divider + cut.tail, `width ${String(width)}`).toBe(cut.lead);
     }
     expect(areaLine(mcp, "", 4)).toMatchObject({ lead: "2 ·…", head: "2 ", divider: "·", tail: "…" });
@@ -58,15 +58,16 @@ describe("areaLine", () => {
     expect(areaLine(mcp, "", 2)).toMatchObject({ lead: "2…", head: "2…", divider: "", tail: "" });
   });
 
-  it("puts the detail at the right edge, the line exactly as wide as the room", () => {
-    const line = areaLine(sessions, "12 sessions", 40);
-    expect(line.detail).toBe("12 sessions");
-    expect(cellWidth(line.lead + line.gap + line.detail)).toBe(40);
+  it("puts the detail right after the label, one space away, with no padding to the right edge", () => {
+    const line = areaLine(sessions, "(12)", 40);
+    expect(line.detail).toBe("(12)");
+    expect(line.gap).toBe(" ");
+    expect(cellWidth(line.lead + line.gap + line.detail)).toBe(12 + 1 + 4);
   });
 
-  it("drops the detail, and not the label, when they do not fit together with a gap of two", () => {
-    expect(areaLine(sessions, "12 sessions", 12 + 11 + 2)).toMatchObject({ detail: "12 sessions" });
-    expect(areaLine(sessions, "12 sessions", 12 + 11 + 1)).toEqual({ lead: "1 · Sessions", head: "1 ", divider: "·", tail: " Sessions", gap: "", detail: "" });
+  it("drops the detail, and not the label, when they do not fit together with a gap of one", () => {
+    expect(areaLine(sessions, "(12)", 12 + 1 + 4)).toMatchObject({ gap: " ", detail: "(12)" });
+    expect(areaLine(sessions, "(12)", 12 + 1 + 3)).toEqual({ lead: "1 · Sessions", head: "1 ", divider: "·", tail: " Sessions", gap: "", detail: "" });
   });
 
   it("cuts the label with an ellipsis when even that does not fit, and never wraps", () => {

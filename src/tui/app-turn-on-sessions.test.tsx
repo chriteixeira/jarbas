@@ -62,7 +62,7 @@ describe("App, turning on Sessions", () => {
     await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
     await view.homeLive();
     await press(view.stdin, "r"); // The sync finds no session any more: the catalog is empty.
-    await vi.waitFor(() => { expect(view.frame()).toContain("0 sessions"); });
+    await vi.waitFor(() => { expect(view.frame()).toContain("Sessions (0)"); });
     await enterArea(view, view.tree, "4"); // Home takes the key once the sync has ended.
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });
     await setupLive(view); // The focus is on the last option, Sync on start.

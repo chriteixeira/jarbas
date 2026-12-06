@@ -46,10 +46,10 @@ describe("the framed Home page colours", () => {
     expect(lineWith(lines, "2.1.150")).not.toContain(INVERSE);
   });
 
-  it("marks the selected area with a green ❯ inside its inverse, and draws the count dim, the same as before", () => {
+  it("marks the selected area with a green ❯ inside its inverse, and draws the count in parentheses dim, outside the inverse, one space after the label", () => {
     const selected = lineWith(lines, "1 · Sessions");
     expect(selected).toContain(`${INVERSE}${GREEN}❯${ESC}[39m 1 · Sessions${ESC}[27m`);
-    expect(selected).toContain(`${DIM}15 sessions${ESC}[22m`);
+    expect(selected).toContain(`${ESC}[27m ${DIM}(15)${ESC}[22m`);
     expect(strip(lineWith(lines, "MCP servers")).startsWith("│   2 · MCP servers")).toBe(true);
   });
 
