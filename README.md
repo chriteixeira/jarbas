@@ -9,11 +9,22 @@
 
 Jarbas is a terminal workspace for your coding-agent sessions. It finds your Claude Code, Codex, and OpenCode sessions across projects, lets you label them, and opens them in the real native CLI.
 
-Status: alpha. The package is private and is not published to npm. OpenCode support is experimental: it is tested only against a fake OpenCode.
+Status: alpha. OpenCode support is experimental: it is tested only against a fake OpenCode.
 
 ## Quick start
 
-You need Node.js 22.13 or newer and pnpm, on macOS or Linux.
+You need Node.js 22.13 or newer, on macOS or Linux.
+
+```sh
+npm install -g jarbas
+jarbas
+```
+
+The install is large (about 340 MB). The Claude Agent SDK dependency includes the native Claude Code binary, which Jarbas never runs.
+
+### From source
+
+You also need pnpm.
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
@@ -78,6 +89,7 @@ The full detail is in [docs/privacy.md](docs/privacy.md).
 - A new tmux window or split gets the environment of the tmux server, which can differ from your pane.
 - The request for a new iTerm2 tab (folder, session ID, and `PATH`) is visible in the process list to other users of the machine. The first iTerm2 target makes macOS ask for Automation permission. The iTerm2 targets are off over ssh.
 - Ctrl+Enter (open here and quit) and Shift+Enter (open in a new tmux window or iTerm2 tab) need a terminal that reports these keys. They do not work reliably in iTerm2 yet.
+- The tmux targets need tmux 3.0 or newer.
 - OpenCode needs version 2.0 or newer, which is the `@opencode/cli` package. The `opencode-ai` package is 1.x and is not supported.
 - If a command says the catalog is locked and no Jarbas is running, delete the lock file it names.
 

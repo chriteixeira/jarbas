@@ -1,21 +1,43 @@
 {
   "name": "jarbas",
   "version": "0.0.0",
-  "private": true,
   "type": "module",
   "description": "Session workspace for native coding-agent CLIs",
+  "keywords": [
+    "claude-code",
+    "codex",
+    "opencode",
+    "tui",
+    "cli",
+    "sessions",
+    "terminal"
+  ],
+  "author": "Christiano Teixeira",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chriteixeira/jarbas.git"
+  },
+  "homepage": "https://github.com/chriteixeira/jarbas#readme",
+  "bugs": {
+    "url": "https://github.com/chriteixeira/jarbas/issues"
+  },
   "license": "MIT",
   "packageManager": "pnpm@10.18.2",
   "engines": {
     "node": ">=22.13"
   },
+  "files": [
+    "dist"
+  ],
   "bin": {
     "jarbas": "./dist/bin/jarbas.js"
   },
   "scripts": {
     "jarbas": "tsx bin/jarbas.ts",
     "jarbas:fresh": "d=$(mktemp -d) && echo \"Clean state in $d\" && tsx bin/jarbas.ts --config \"$d/config.json\" --catalog \"$d/catalog.json\"",
-    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"process.getBuiltinModule('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "pnpm clean && tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -25,11 +47,11 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.328",
-    "commander": "^15.1.0",
-    "ink": "^8.0.0",
-    "react": "^19.3.1",
+    "commander": "15.1.0",
+    "ink": "8.0.0",
+    "react": "19.3.1",
     "smol-toml": "1.9.1",
-    "zod": "^4.6.7"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

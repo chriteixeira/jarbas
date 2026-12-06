@@ -31,3 +31,5 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
       - run: pnpm check
+
+      - run: node dist/bin/jarbas.js --version
