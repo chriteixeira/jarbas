@@ -25,6 +25,7 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 - Home shows the session count right after the Sessions label.
 - A session ID must have the form its CLI uses: a UUID for Claude Code and Codex, `ses_` and letters and digits for OpenCode. `add --session-id`, opening a session, and sync refuse any other ID.
 - `--project` errors no longer show the typed path.
+- Jarbas draws its first screen right away and syncs after it.
 
 ### Fixed
 

@@ -135,8 +135,8 @@ async function readSavedSetup(context: CliContext, command: Command): Promise<Sa
 
 /**
  * `jarbas tui`, also what bare `jarbas` runs on a terminal: on the first start (no saved setup) it shows the Setup screen and runs nothing
- * until the user saves; after that it syncs the same way `list` does and
- * shows Home (what is installed, the sync, and the areas) until the user quits. Its Sessions area shows the sessions of the folder it was started
+ * until the user saves; after that it shows Home (what is installed, the sync, and the areas) at once with the stored entries, syncs the
+ * same way `list` does right after the first draw, and stays until the user quits. Its Sessions area shows the sessions of the folder it was started
  * in and everything below it, `--path` picks another folder, `--global` the whole machine. The sync is global either way. Sync notices go to the status line, never to stderr,
  * because the screen owns the terminal. When the user opens a session with "quit Jarbas after", the
  * native CLI runs here, after the screen has gone, and its exit code becomes Jarbas's.
@@ -160,14 +160,20 @@ export function registerTui(program: Command, context: CliContext): void {
         listers: context.listers, spawn: context.deps.launchSpawn ?? spawnNative, detectTimeoutMs: context.deps.detectTimeoutMs,
       };
       const home = context.deps.home ?? homedir();
-      const tmux = await detectTmux(context.env, () => detectCli(TMUX_PROGRAM, { env: context.env }), context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS);
-      const { iterm, selfWords } = await detectIterm(context);
-      // Nothing runs before the first save: without a saved setup there is no sync, and the Setup screen is the first screen. A config that
-      // cannot be read goes through the sync, which reports it as its fixed status text, and starts on the Setup screen too.
+      // Detection looks on PATH only (nothing is started), each bounded by the detection timeout, so it may run before the first draw. All three at once.
+      const [tmux, { iterm, selfWords }, installed] = await Promise.all([
+        detectTmux(context.env, () => detectCli(TMUX_PROGRAM, { env: context.env }), context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS),
+        detectIterm(context),
+        detectInstalled(context),
+      ]);
+      // Nothing runs before the first save: without a saved setup there is no sync, and the Setup screen is the first screen. With a saved setup
+      // the screen is drawn at once with the stored entries, and the start-up sync (`reload(false)`, which obeys Sync on start) runs right after
+      // the first draw. A config that cannot be read goes through the sync here (it stops at the config read, before any lister is asked), which
+      // reports it as its fixed status text, and starts on the Setup screen too.
       const saved = await readSavedSetup(context, command);
       const setup = saved.state === "saved" ? saved.choice : undefined;
-      const initial: TuiData = saved.state === "none" ? { notices: [], sync: { kind: "nothing" }, entries: await context.catalog(command).list({ includeArchived: true }) } : await load(false);
-      const installed = await detectInstalled(context);
+      const stored = async (): Promise<TuiData> => ({ notices: [], sync: { kind: "nothing" }, entries: await context.catalog(command).list({ includeArchived: true }) });
+      const initial: TuiData = saved.state === "unreadable" ? await load(false) : await stored();
       // One write for the setup and, when the Setup screen asks, the sync mode. The setup always changes (its time moves), so the update always writes.
       const saveSetup = async (choice: SetupChoice, syncOnStart?: boolean): Promise<void> => {
         await context.config(command).updateConfig((current, now) => {
@@ -177,7 +183,7 @@ export function registerTui(program: Command, context: CliContext): void {
         });
       };
       const result = await (context.deps.runTui ?? runTui)({
-        ...initial, setup, syncOnStart: saved.syncOnStart, installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
+        ...initial, setup, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
         versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home),
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),

@@ -47,8 +47,8 @@ function areaSlot<K extends AreaKey>(area: K, reads: AreaReads, setState: SetSta
 /**
  * The checks behind Home, the MCP servers area, and the Skills area, and what they have reported. One runner for each, because they live differently:
  *
- * - the version checks start when the app mounts when the setup was saved before, and when it is saved for the first time
- *   (the app then calls `restartVersions`): nothing runs before the first save. They run again on `restartVersions`
+ * - the version checks start when the app mounts when `startVersions` is set, and otherwise when the app calls `restartVersions`: after the
+ *   start-up sync has ended, or when the setup is saved for the first time. Nothing runs before the first save. They run again on `restartVersions`
  *   (`r` on Home, or a save of the setup, after the sync has ended). Their results are kept in memory for the run. Leaving Home does not stop them: only unmounting, `stop` (before a
  *   handoff), and a restart do;
  * - an area that reads (the MCP servers, the Skills) starts its read when the area opens (`enter`) and aborts it when it closes (`leave`), the same way for each:

@@ -54,7 +54,7 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 | `jarbas archive <id>`, `unarchive <id>` | Hide or restore an entry. |
 | `jarbas remove <id>` | Delete one entry. The native session is not touched. |
 | `jarbas config show` | Print the config as JSON. |
-| `jarbas config sync-mode <auto\|manual>` | Choose whether `list` and the UI start-up sync first. Settings shows it as Sync on start. |
+| `jarbas config sync-mode <auto\|manual>` | Choose whether `list` syncs first and whether the UI syncs right after its first screen. Settings shows it as Sync on start. |
 | `jarbas config include\|exclude <add\|remove> <path>` | Import only some projects, or leave some out. Exclude wins. |
 | `jarbas config cli <name> <on\|off>` | Check or uncheck `claude-code`, `codex`, or `opencode`. |
 | `jarbas config feature <name> <on\|off>` | Check or uncheck `sync` (Read sessions), `mcp`, or `skills`. |

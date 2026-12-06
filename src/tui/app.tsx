@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useApp, useInput, useWindowSize } from "ink";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
@@ -54,6 +54,12 @@ export interface TuiProps extends TuiData {
    * (no version check, no sync, no config read) until the user saves it.
    */
   setup: SetupChoice | undefined;
+  /**
+   * Runs the start-up sync right after the first draw: `reload(false)`, which obeys Sync on start, as the refresh after a save does. Until it has
+   * ended Home is busy as during `r` (the sync line says it runs), and the version checks start only after it. The CLI sets it when a setup was
+   * saved before; absent reads as false: the entries and notices are then all the start shows, and the version checks start with the first paint.
+   */
+  syncOnMount?: boolean;
   /** The stored "Sync on start" (the sync mode `auto`), which the Setup screen shows. True when nothing is stored: the default mode is `auto`. It is not part of `setup`. */
   syncOnStart: boolean;
   /** The CLIs found on PATH when Jarbas started (nothing was started to find out). The Setup screen shows `(not found)` for the others and pre-checks the found stable ones. */
@@ -126,14 +132,16 @@ interface MenuState {
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Jarbas.
  */
-export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnStart: storedSyncOnStart, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
   // Decided once, from the entries the screen starts with: a later reload never moves the view.
   const [view] = useState(() => startingView(initialEntries, scope));
   const [status, setStatus] = useState(() => joinNotices(view.fellBack ? [STATUS.noneHere, ...notices] : notices));
-  const [busy, setBusy] = useState<string | undefined>(undefined);
+  // Taken once: the start-up sync runs once, and it is busy from the first draw, so a key that arrives before the effect has run is ignored too.
+  const [startSync] = useState(syncOnMount);
+  const [busy, setBusy] = useState<string | undefined>(startSync ? STATUS.syncing : undefined);
   // Keys that arrive in the same tick as `o` still reach the list's handlers, which would act on a list that the menu has taken over: they read `getMenu`.
   const [menu, getMenu, showMenu] = useLatest<MenuState | undefined>(undefined);
   // The screen shown. Jarbas starts on Home. The list and Home stay mounted while another screen is shown (hidden), so the list's search,
@@ -151,14 +159,15 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   // The failure text of a save from a page's turn-on prompt, shown on that prompt.
   const [promptNotice, setPromptNotice] = useState<string | undefined>(undefined);
   // What the sync line on Home says.
-  const [syncing, setSyncing] = useState<SyncState>(() => syncState(sync, notices));
-  // The version checks (from the first paint, again on `r` at Home) and the MCP read (when its area opens). See `useInventoryProbe`.
-  const probe = useInventoryProbe(versions, { mcp, skills }, setup !== undefined);
+  const [syncing, setSyncing] = useState<SyncState>(() => (startSync ? { kind: "running" } : syncState(sync, notices)));
+  // The version checks (from the first paint, or after the start-up sync, again on `r` at Home) and the MCP read (when its area opens). See `useInventoryProbe`.
+  // No version check runs next to the start-up sync: they start when it has ended (`reloadAndShow`).
+  const probe = useInventoryProbe(versions, { mcp, skills }, setup !== undefined && !startSync);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
   // Set and checked synchronously by open and sync. `active` only changes after a render, so two
   // keys that arrive in the same tick would otherwise both pass the screen's `isActive` check.
-  const working = useRef(false);
+  const working = useRef(startSync);
   // The reload that is running, if any. A reload writes the catalog, so quit waits for it (a short while)
   // instead of ending the process in the middle of the write, which would leave the lock file behind.
   const reloading = useRef<Promise<void> | undefined>(undefined);
@@ -278,12 +287,13 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     else setStatus(STATUS.noNewTab);
   }
 
-  async function reloadAndShow(rerunVersions: boolean, explicit: boolean): Promise<void> {
+  async function reloadAndShow(rerunVersions: boolean, explicit: boolean, lead: readonly string[] = []): Promise<void> {
     try {
       const data = await reload(explicit);
       setEntries(data.entries);
-      // A refresh that is not explicit (after a save) says so only when a sync ran.
-      setStatus(data.notices.length > 0 ? joinNotices(data.notices) : explicit || data.sync?.kind === "finished" ? STATUS.synced : "");
+      // A refresh that is not explicit (at start, after a save) says so only when a sync ran. `lead` goes first (the start's fallback to all sessions).
+      const result = data.notices.length > 0 ? data.notices : explicit || data.sync?.kind === "finished" ? [STATUS.synced] : [];
+      setStatus(joinNotices([...lead, ...result]));
       setSyncing(syncState(data.sync, data.notices));
     } catch {
       setStatus(STATUS.reloadFailed);
@@ -296,6 +306,18 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     // Only now, after the sync has ended (whatever it came to) and never when Jarbas is quitting: no version check runs next to the sync.
     if (rerunVersions && !quitting.current) probe.restartVersions();
   }
+
+  /**
+   * The start-up sync, right after the first draw: as the refresh after a save (it obeys Sync on start, then the version checks start). The busy state
+   * was set from the first render (`startSync`), so this only starts it. Quit waits for it like it waits for a reload.
+   */
+  const startUp = useEffectEvent(() => {
+    if (quitting.current) return;
+    reloading.current = reloadAndShow(true, false, view.fellBack ? [STATUS.noneHere] : []);
+  });
+  useEffect(() => {
+    if (startSync) startUp();
+  }, [startSync]);
 
   /**
    * `r`: syncs again. The version checks are aborted first, so none runs next to the sync (it starts provider programs of its own). On Home

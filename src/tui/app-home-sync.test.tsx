@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
-import { press, cleanupUntilExit } from "../../test/tui-fixtures.js";
+import { press, cleanupUntilExit, enterArea, entry } from "../../test/tui-fixtures.js";
 import { drawApp, drawSessions, here, listLive, onHome } from "../../test/home-app-fixtures.js";
 import { STATUS } from "./app.js";
 import type { TuiData } from "./app.js";
@@ -73,5 +73,45 @@ describe("App, r in the Sessions area", () => {
     await vi.waitFor(() => { expect(view.reload).toHaveBeenCalledOnce(); });
     await vi.waitFor(() => { expect(view.frame()).toContain(STATUS.synced); });
     expect(view.versions.probe).toHaveBeenCalledOnce();
+  });
+});
+
+describe("App, the start-up sync (syncOnMount)", () => {
+  it("draws Home first, then syncs once, as the refresh after a save; keys are off as during r; the version checks start after it", async () => {
+    let finish: (data: TuiData) => void = () => undefined;
+    const reload = vi.fn(() => new Promise<TuiData>((resolve) => { finish = resolve; }));
+    const view = drawApp({ reload, syncOnMount: true, entries: TWO() });
+    await vi.waitFor(() => { expect(view.frame()).toContain("Sync: running"); });
+    expect(onHome(view)).toBe(true);
+    expect(view.frame()).toContain("Sessions (2)"); // The stored entries, before the sync has ended.
+    expect(view.lines().at(-1)).toBe(" ctrl+c quit");
+    await vi.waitFor(() => { expect(reload).toHaveBeenCalledOnce(); });
+    expect(reload).toHaveBeenCalledWith(false); // Not explicit: it obeys Sync on start.
+    expect(view.frame()).toMatch(/OpenCode\s+experimental\s+checking/);
+    expect(view.versions.probe).not.toHaveBeenCalled(); // No version check next to the sync.
+    await press(view.stdin, "\r", "1", "q", "r");
+    expect(onHome(view)).toBe(true);
+    expect(view.running()).toBe(true);
+    expect(reload).toHaveBeenCalledOnce();
+    finish({ entries: [here("Alpha")], notices: ["a"], sync: { kind: "finished", at: "2026-12-01T10:05:00.000Z" } });
+    await vi.waitFor(() => { expect(view.frame()).toContain("Sync: finished at 10:05 (1 notice)"); });
+    expect(view.frame()).toContain("Sessions (1)");
+    await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledOnce(); });
+    expect(view.lines().at(-1)).toBe(" enter open · r sync · ? details · ↑↓ jk move · q quit");
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("does not sync at start without it: the version checks start with the first paint", async () => {
+    const view = drawApp({ entries: TWO() });
+    await view.homeLive();
+    expect(view.reload).not.toHaveBeenCalled();
+  });
+
+  it("keeps the fallback to all sessions on the status line, before what the sync says", async () => {
+    const elsewhere = entry({ title: "Elsewhere", projectPath: "/home/me/other" });
+    const view = drawApp({ syncOnMount: true, entries: [elsewhere], scope: { folder: "/home/me/project/jarbas", mode: "here" }, reload: async () => ({ entries: [elsewhere], notices: ["a notice"] }) });
+    await vi.waitFor(() => { expect(view.lines().at(-1)).toContain("q quit"); }); // The sync has ended: Home takes keys again.
+    await enterArea(view, view.tree);
+    await vi.waitFor(() => { expect(view.frame()).toContain(`${STATUS.noneHere}  a notice`); });
   });
 });
