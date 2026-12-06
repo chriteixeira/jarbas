@@ -81,6 +81,31 @@ The full detail is in [docs/privacy.md](docs/privacy.md).
 - OpenCode needs version 2.0 or newer, which is the `@opencode/cli` package. The `opencode-ai` package is 1.x and is not supported.
 - If a command says the catalog is locked and no Jarbas is running, delete the lock file it names.
 
+## Troubleshooting
+
+### The tmux options fail with "Cannot open in tmux"
+
+Jarbas opens a tmux window by running `tmux new-window`, which talks to your tmux server through a socket file. If that file was deleted or replaced while the server kept running, no tmux command can reach the server, although your open windows still work. On macOS this happens when the system cleans `/tmp`.
+
+Check it in a tmux pane:
+
+```sh
+tmux ls
+```
+
+If it says `no server running`, tell the server to create its socket again. This keeps your sessions:
+
+```sh
+kill -USR1 "$(echo "$TMUX" | cut -d, -f2)"
+tmux ls
+```
+
+To stop it from happening again, keep the socket out of `/tmp`. Add this to your shell profile, create the folder, and restart tmux:
+
+```sh
+export TMUX_TMPDIR="$HOME/.tmux-sockets"
+```
+
 ## Config files
 
 Jarbas keeps two files of its own, in `~/.jarbas/`. It never changes the files of a native CLI.
