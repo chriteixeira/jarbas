@@ -13,8 +13,33 @@ const nativeId = visibleText.min(1).max(512)
 const projectPath = visibleText.min(1).refine(path.isAbsolute, "project path must be absolute");
 const nativeText = visibleText.min(1).max(200).refine((value) => value === value.trim(), "leading/trailing whitespace is not allowed");
 
-/** The catalog's native session ID rules, shared with discovery. */
+/**
+ * The catalog's loose native session ID rules. A stored entry only has to pass these, so an entry with an
+ * odd ID still loads, lists, and can be removed. Anything that adds an ID by hand, imports one, or starts
+ * or asks a program about one uses `isNativeId` instead.
+ */
 export const nativeIdSchema = nativeId;
+
+const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+/**
+ * The strict shape of a real session ID, per provider. Claude Code session IDs and Codex thread IDs are
+ * UUIDs (Codex uses version 7; no version is pinned). OpenCode IDs are `ses_` and letters and digits.
+ */
+const NATIVE_ID_PATTERNS: Record<Provider, RegExp> = {
+  "claude-code": UUID,
+  codex: UUID,
+  opencode: /^ses_[A-Za-z0-9]{1,100}$/,
+};
+
+/** True when `id` has the shape of a real session ID of `provider`: no space, slash, dot, quote, `$`, `;`, or leading `-` can pass. */
+export function isNativeId(provider: Provider, id: unknown): id is string {
+  return typeof id === "string" && NATIVE_ID_PATTERNS[provider].test(id);
+}
+
+/** A schema for `parseValue`: the session ID of `provider`. Its message never carries the value. */
+export function nativeIdFor(provider: Provider): z.ZodType<string> {
+  return z.string().refine((id) => isNativeId(provider, id), "not a valid session ID for this provider");
+}
 /** A Jarbas catalog ID. */
 export const catalogIdSchema = z.uuid();
 /** The catalog's project path rules, shared with discovery. */
@@ -126,10 +151,19 @@ export function compareEntries(a: CatalogEntry, b: CatalogEntry): number {
   return lastActivity(b) - lastActivity(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
+/** The fixed text when a project folder cannot be resolved. It never carries the path: a file system error quotes it. */
+const PROJECT_UNUSABLE = "Project must be an existing directory";
+
+/** The real path of an existing project directory, relative paths resolved from `cwd`. Any failure is the fixed `PROJECT_UNUSABLE`. */
 export async function canonicalProject(directory: string, cwd: string): Promise<string> {
   visibleText.min(1).parse(directory);
-  const canonical = await fs.realpath(path.resolve(cwd, directory));
-  if (!(await fs.stat(canonical)).isDirectory()) throw new Error("Project must be an existing directory");
+  let canonical: string;
+  try {
+    canonical = await fs.realpath(path.resolve(cwd, directory));
+    if (!(await fs.stat(canonical)).isDirectory()) throw new Error(PROJECT_UNUSABLE);
+  } catch (error) {
+    throw new Error(PROJECT_UNUSABLE, { cause: error });
+  }
   return projectPath.parse(canonical);
 }
 

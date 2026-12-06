@@ -1,5 +1,5 @@
 import path from "node:path";
-import { nativeIdSchema } from "../catalog/catalog.js";
+import { isNativeId } from "../catalog/catalog.js";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 
 /** Everything needed to start a native CLI: the program, its arguments as an array, and the folder to start in. */
@@ -25,7 +25,7 @@ export const CLI_NAMES: Record<Provider, string> = { "claude-code": "claude", co
 /** Refusal texts. Fixed, and never carry a path or a session ID. */
 export const REFUSALS = {
   missing: "Cannot open: this session is marked missing. Run `jarbas sync` again.",
-  invalidId: "Cannot open: the session ID is not valid.",
+  invalidId: "Cannot open: this session has an ID that Jarbas does not accept.",
   notAbsolute: "Cannot open: the program path is not absolute.",
 } as const;
 
@@ -43,12 +43,12 @@ const RESUME_ARGS: Record<Provider, (id: string) => string[]> = {
  * Builds the command that resumes a session in its native CLI. A plain function: it starts nothing.
  * Claude Code gets `--resume <id>`, Codex `resume <id>`, OpenCode `--session <id> --standalone`, and nothing else is ever added. It starts in
  * the entry's project directory. Throws an Error with a fixed `REFUSALS` text when the program path is
- * not absolute, the session ID fails the catalog's ID rules (which refuse a leading `-`), or the entry
+ * not absolute, the session ID does not have its provider's shape (`isNativeId`), or the entry
  * is marked missing.
  */
 export function resumeCommand(entry: ResumeTarget, cliPath: string): ResumeCommand {
   if (entry.missing) throw new Error(REFUSALS.missing);
   if (!path.isAbsolute(cliPath)) throw new Error(REFUSALS.notAbsolute);
-  if (!nativeIdSchema.safeParse(entry.nativeSessionId).success) throw new Error(REFUSALS.invalidId);
+  if (!isNativeId(entry.provider, entry.nativeSessionId)) throw new Error(REFUSALS.invalidId);
   return { command: cliPath, args: RESUME_ARGS[entry.provider](entry.nativeSessionId), cwd: entry.projectPath };
 }

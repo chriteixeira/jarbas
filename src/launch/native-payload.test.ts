@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { PATH_ENV_MAX_CHARS, PAYLOAD_MAX_HEX, checkRequest, decodePayload, encodePayload } from "./native-payload.js";
 import type { NativeRequest } from "./native-payload.js";
 
-const CLAUDE: NativeRequest = { cwd: "/work/my app", provider: "claude-code", id: "0f6c1d3e-alpha", cliPath: "/opt/jarbas-test/bin/claude" };
-const CODEX: NativeRequest = { cwd: "/work/shop", provider: "codex", id: "019a", cliPath: "/opt/jarbas-test/bin/codex" };
+const CLAUDE: NativeRequest = { cwd: "/work/my app", provider: "claude-code", id: "0f6c1d3e-0000-4000-8000-00000000a1fa", cliPath: "/opt/jarbas-test/bin/claude" };
+const CODEX: NativeRequest = { cwd: "/work/shop", provider: "codex", id: "019a1b2c-3d4e-7f00-8a00-0123456789ab", cliPath: "/opt/jarbas-test/bin/codex" };
 
 const OPENCODE: NativeRequest = { cwd: "/work/shop", provider: "opencode", id: "ses_de637c6f4ffehpeMi4sI54ZC4O", cliPath: "/opt/jarbas-test/bin/opencode" };
 
@@ -96,6 +96,9 @@ describe("encodePayload and decodePayload", () => {
     ["a session ID with surrounding spaces", hexOf({ ...CLAUDE, id: " abc " })],
     ["a session ID with a control character", hexOf({ ...CLAUDE, id: "abc\u001b[2J" })],
     ["a number as session ID", hexOf({ ...CLAUDE, id: 12 })],
+    ["a session ID with shell characters that the catalog would keep", hexOf({ ...CLAUDE, id: "a b;$(x)" })],
+    ["an OpenCode ID for a Claude Code request", hexOf({ ...CLAUDE, id: OPENCODE.id })],
+    ["a Claude Code ID for an OpenCode request", hexOf({ ...OPENCODE, id: CLAUDE.id })],
     ["a relative folder", hexOf({ ...CLAUDE, cwd: "work/app" })],
     ["an empty folder", hexOf({ ...CLAUDE, cwd: "" })],
     ["a relative CLI path", hexOf({ ...CLAUDE, cliPath: "bin/claude" })],

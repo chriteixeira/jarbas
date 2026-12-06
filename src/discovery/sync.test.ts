@@ -9,6 +9,7 @@ import { FakeChild, fakeSpawn } from "../../test/fake-codex.js";
 import { DEADLINE_MS, GRACE_MS } from "../providers/codex/app-server.js";
 import { createClaudeLister } from "../providers/claude/lister.js";
 import { createCodexLister } from "../providers/codex/lister.js";
+import { fakeId } from "../../test/native-ids.js";
 import { defaultTempRoots, LISTER_TIMEOUT_MS, passesFilters, syncCatalog } from "./sync.js";
 import type { SyncOptions } from "./sync.js";
 import { ProviderUnavailableError, ProviderUnsupportedError } from "../providers/types.js";
@@ -56,47 +57,47 @@ describe("syncCatalog", () => {
   };
 
   it("adds a reported session as a discovered entry with its native fields", async () => {
-    const outcome = await sync([lister([session("s1", { nativeTitle: "Fix login", nativeCreatedAt: "2026-11-16T09:00:00.000Z", gitBranch: "main" })])]);
+    const outcome = await sync([lister([session(fakeId("s1"), { nativeTitle: "Fix login", nativeCreatedAt: "2026-11-16T09:00:00.000Z", gitBranch: "main" })])]);
     expect(outcome.counts).toEqual({ added: 1, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 });
     expect(outcome.failures).toEqual([]);
     expect(outcome.warnings).toEqual([]);
-    expect(await byNative("s1")).toEqual({
-      id: expect.any(String), provider: "claude-code", nativeSessionId: "s1", projectPath: "/work/app", source: "discovered",
+    expect(await byNative(fakeId("s1"))).toEqual({
+      id: expect.any(String), provider: "claude-code", nativeSessionId: fakeId("s1"), projectPath: "/work/app", source: "discovered",
       native: { title: "Fix login", createdAt: "2026-11-16T09:00:00.000Z", updatedAt: "2026-11-17T10:00:00.000Z", gitBranch: "main" },
       missing: false, firstSeenAt: NOW, createdAt: NOW, updatedAt: NOW, archived: false,
     });
-    expect((await byNative("s1")).title).toBeUndefined();
+    expect((await byNative(fakeId("s1"))).title).toBeUndefined();
   });
 
   it("gives every new entry a distinct ID in one write", async () => {
-    await sync([lister([session("a"), session("b"), session("c")])]);
+    await sync([lister([session(fakeId("a")), session(fakeId("b")), session(fakeId("c"))])]);
     const entries = await stored();
     expect(new Set(entries.map((entry) => entry.id)).size).toBe(3);
   });
 
   it("stores no title for an untitled session", async () => {
-    await sync([lister([session("s1")])]);
-    expect((await byNative("s1")).native).toEqual({ updatedAt: "2026-11-17T10:00:00.000Z" });
+    await sync([lister([session(fakeId("s1"))])]);
+    expect((await byNative(fakeId("s1"))).native).toEqual({ updatedAt: "2026-11-17T10:00:00.000Z" });
   });
 
   describe("filters", () => {
     it("excludes a project that equals or lies inside an excluded path, but not a sibling with the same prefix", async () => {
       const outcome = await sync([lister([
-        session("equal", { projectPath: "/work/secret" }), session("inside", { projectPath: "/work/secret/sub/dir" }),
-        session("sibling", { projectPath: "/work/secret-2" }), session("..dots", { projectPath: "/work/secret/..hidden" }),
+        session(fakeId("equal"), { projectPath: "/work/secret" }), session(fakeId("inside"), { projectPath: "/work/secret/sub/dir" }),
+        session(fakeId("sibling"), { projectPath: "/work/secret-2" }), session(fakeId("..dots"), { projectPath: "/work/secret/..hidden" }),
       ])], { exclude: ["/work/secret"] });
       expect(outcome.counts).toMatchObject({ added: 1, filteredOut: 3 });
-      expect((await stored()).map((entry) => entry.nativeSessionId)).toEqual(["sibling"]);
+      expect((await stored()).map((entry) => entry.nativeSessionId)).toEqual([fakeId("sibling")]);
     });
 
     it("imports only included projects when the include list is not empty", async () => {
-      const outcome = await sync([lister([session("in", { projectPath: "/work/app/pkg" }), session("out", { projectPath: "/other/app" })])], { include: ["/work/app"] });
+      const outcome = await sync([lister([session(fakeId("in"), { projectPath: "/work/app/pkg" }), session(fakeId("out"), { projectPath: "/other/app" })])], { include: ["/work/app"] });
       expect(outcome.counts).toMatchObject({ added: 1, filteredOut: 1 });
-      expect((await stored()).map((entry) => entry.nativeSessionId)).toEqual(["in"]);
+      expect((await stored()).map((entry) => entry.nativeSessionId)).toEqual([fakeId("in")]);
     });
 
     it("lets exclude win over include", async () => {
-      const outcome = await sync([lister([session("s", { projectPath: "/work/app/vendor" })])], { include: ["/work/app"], exclude: ["/work/app/vendor"] });
+      const outcome = await sync([lister([session(fakeId("s"), { projectPath: "/work/app/vendor" })])], { include: ["/work/app"], exclude: ["/work/app/vendor"] });
       expect(outcome.counts).toMatchObject({ added: 0, filteredOut: 1 });
     });
 
@@ -104,12 +105,12 @@ describe("syncCatalog", () => {
       const real = await fs.mkdtemp(path.join(os.tmpdir(), "jarbas-sync-project-"));
       try {
         const outcome = await syncCatalog(catalog, [lister([
-          session("real-tmp", { projectPath: real }), session("tmp", { projectPath: "/tmp/x" }), session("ptmp", { projectPath: "/private/tmp/x" }),
-          session("var", { projectPath: "/var/folders/ab/cd/T/x" }), session("pvar", { projectPath: "/private/var/folders/ab/cd/T/x" }),
-          session("kept", { projectPath: "/work/app" }),
+          session(fakeId("real-tmp"), { projectPath: real }), session(fakeId("tmp"), { projectPath: "/tmp/x" }), session(fakeId("ptmp"), { projectPath: "/private/tmp/x" }),
+          session(fakeId("var"), { projectPath: "/var/folders/ab/cd/T/x" }), session(fakeId("pvar"), { projectPath: "/private/var/folders/ab/cd/T/x" }),
+          session(fakeId("kept"), { projectPath: "/work/app" }),
         ])], { include: [], exclude: [] });
         expect(outcome.counts).toMatchObject({ added: 1, filteredOut: 5 });
-        expect((await stored()).map((entry) => entry.nativeSessionId)).toEqual(["kept"]);
+        expect((await stored()).map((entry) => entry.nativeSessionId)).toEqual([fakeId("kept")]);
       } finally {
         await fs.rm(real, { recursive: true, force: true });
       }
@@ -126,9 +127,9 @@ describe("syncCatalog", () => {
       await fs.mkdir(actual);
       const alias = path.join(temporary, "alias");
       await fs.symlink(actual, alias);
-      await sync([lister([session("alias", { projectPath: alias }), session("gone", { projectPath: "/gone/for/good" })])]);
-      expect((await byNative("alias")).projectPath).toBe(actual);
-      expect((await byNative("gone")).projectPath).toBe("/gone/for/good");
+      await sync([lister([session(fakeId("alias"), { projectPath: alias }), session(fakeId("gone"), { projectPath: "/gone/for/good" })])]);
+      expect((await byNative(fakeId("alias"))).projectPath).toBe(actual);
+      expect((await byNative(fakeId("gone"))).projectPath).toBe("/gone/for/good");
     });
 
     it("matches an include path against the canonical project", async () => {
@@ -136,7 +137,7 @@ describe("syncCatalog", () => {
       await fs.mkdir(actual);
       const alias = path.join(temporary, "alias");
       await fs.symlink(actual, alias);
-      const outcome = await sync([lister([session("alias", { projectPath: alias })])], { include: [actual] });
+      const outcome = await sync([lister([session(fakeId("alias"), { projectPath: alias })])], { include: [actual] });
       expect(outcome.counts.added).toBe(1);
     });
   });
@@ -153,25 +154,25 @@ describe("syncCatalog", () => {
     });
 
     it("excludes a project through a symlinked exclude root", async () => {
-      const outcome = await sync([lister([session("p", { projectPath: actual })])], { exclude: [alias] });
+      const outcome = await sync([lister([session(fakeId("p"), { projectPath: actual })])], { exclude: [alias] });
       expect(outcome.counts).toMatchObject({ added: 0, filteredOut: 1 });
     });
 
     it("includes a project through a symlinked include root, and still leaves others out", async () => {
-      const outcome = await sync([lister([session("in", { projectPath: actual }), session("out", { projectPath: "/other/app" })])], { include: [alias] });
+      const outcome = await sync([lister([session(fakeId("in"), { projectPath: actual }), session(fakeId("out"), { projectPath: "/other/app" })])], { include: [alias] });
       expect(outcome.counts).toMatchObject({ added: 1, filteredOut: 1 });
-      expect((await stored()).map((entry) => entry.nativeSessionId)).toEqual(["in"]);
+      expect((await stored()).map((entry) => entry.nativeSessionId)).toEqual([fakeId("in")]);
     });
 
     it("matches a root that did not exist when it was stored but is a symlink now", async () => {
       const later = path.join(temporary, "later");
       await fs.symlink(actual, later); // The stored root is `later`, as it was written when nothing existed there.
-      const outcome = await sync([lister([session("p", { projectPath: actual })])], { exclude: [later] });
+      const outcome = await sync([lister([session(fakeId("p"), { projectPath: actual })])], { exclude: [later] });
       expect(outcome.counts).toMatchObject({ added: 0, filteredOut: 1 });
     });
 
     it("still matches the stored spelling of a root that does not exist, for a project reported under it", async () => {
-      const outcome = await sync([lister([session("p", { projectPath: "/gone/for/good/app" })])], { exclude: ["/gone/for/good"] });
+      const outcome = await sync([lister([session(fakeId("p"), { projectPath: "/gone/for/good/app" })])], { exclude: ["/gone/for/good"] });
       expect(outcome.counts).toMatchObject({ added: 0, filteredOut: 1 });
     });
   });
@@ -185,14 +186,14 @@ describe("syncCatalog", () => {
 
     it("times out a provider whose project canonicalisation never settles", async () => {
       hangRealpathFor("/hung/project");
-      const outcome = await sync([lister([session("p", { projectPath: "/hung/project" })])], { timeoutMs: 20 });
+      const outcome = await sync([lister([session(fakeId("p"), { projectPath: "/hung/project" })])], { timeoutMs: 20 });
       expect(outcome.failures).toEqual([{ provider: "claude-code", message: "claude-code listing timed out after 20 ms", detail: "timed out after 20 ms" }]);
       await expect(fs.stat(path.dirname(file))).rejects.toMatchObject({ code: "ENOENT" });
     });
 
     it("fails the sync, writing nothing, when temporary directory resolution never settles", async () => {
       hangRealpathFor(os.tmpdir());
-      await expect(sync([lister([session("p")])], { tempRoots: undefined, timeoutMs: 20 })).rejects.toThrow("resolving project filters timed out after 20 ms");
+      await expect(sync([lister([session(fakeId("p"))])], { tempRoots: undefined, timeoutMs: 20 })).rejects.toThrow("resolving project filters timed out after 20 ms");
       await expect(fs.stat(path.dirname(file))).rejects.toMatchObject({ code: "ENOENT" });
     });
 
@@ -208,7 +209,7 @@ describe("syncCatalog", () => {
     const WARNING = { provider: "claude-code", kind: "empty", message: "claude-code reported no sessions; existing entries were left unchanged" };
 
     it("does not mark seen entries missing when the provider lists nothing, and warns", async () => {
-      await sync([lister([session("a"), session("b")])]);
+      await sync([lister([session(fakeId("a")), session(fakeId("b"))])]);
       const before = await fs.readFile(file, "utf8");
       now = LATER;
       const outcome = await sync([lister([])]);
@@ -220,63 +221,63 @@ describe("syncCatalog", () => {
 
     it("does not warn when the catalog has nothing seen for the provider", async () => {
       expect((await sync([lister([])])).warnings).toEqual([]);
-      await catalog.add({ provider: "claude-code", nativeSessionId: "by-hand", projectPath: temporary, title: "Hand" });
+      await catalog.add({ provider: "claude-code", nativeSessionId: fakeId("by-hand"), projectPath: temporary, title: "Hand" });
       expect((await sync([lister([])])).warnings).toEqual([]);
-      expect((await byNative("by-hand")).missing).toBe(false);
+      expect((await byNative(fakeId("by-hand"))).missing).toBe(false);
     });
 
     it("does not warn about entries that are already missing", async () => {
-      await sync([lister([session("a"), session("b")])]);
-      await sync([lister([session("a")])]);
-      expect((await byNative("b")).missing).toBe(true);
+      await sync([lister([session(fakeId("a")), session(fakeId("b"))])]);
+      await sync([lister([session(fakeId("a"))])]);
+      expect((await byNative(fakeId("b"))).missing).toBe(true);
       await sync([lister([])]);
-      await sync([lister([session("b")])]);
-      expect((await byNative("a")).missing).toBe(true);
+      await sync([lister([session(fakeId("b"))])]);
+      expect((await byNative(fakeId("a"))).missing).toBe(true);
       expect((await sync([lister([])])).warnings).toEqual([WARNING]);
     });
 
     it("does not apply when the provider reported skipped sessions", async () => {
-      await sync([lister([session("a")])]);
+      await sync([lister([session(fakeId("a"))])]);
       const outcome = await sync([lister([], { skipped: 1 })]);
       expect(outcome.warnings).toEqual([]);
       expect(outcome.counts.markedMissing).toBe(1);
     });
 
     it("does not apply when a Codex result holds only archived threads: no warning, and an unlisted entry is marked missing", async () => {
-      await sync([lister([session("c1", { provider: "codex" }), session("c2", { provider: "codex" })], {}, "codex")]);
+      await sync([lister([session(fakeId("c1"), { provider: "codex" }), session(fakeId("c2"), { provider: "codex" })], {}, "codex")]);
       now = LATER;
-      const archivedOnly = lister([], { skippedIds: ["c1"] }, "codex");
+      const archivedOnly = lister([], { skippedIds: [fakeId("c1")] }, "codex");
       const outcome = await sync([archivedOnly]);
       expect(outcome.warnings).toEqual([]);
       expect(outcome.counts.markedMissing).toBe(1);
-      expect((await byNative("c1")).missing).toBe(false);
-      expect((await byNative("c2")).missing).toBe(true);
+      expect((await byNative(fakeId("c1"))).missing).toBe(false);
+      expect((await byNative(fakeId("c2"))).missing).toBe(true);
     });
 
     it("treats a natively archived Claude session like an archived Codex thread: not imported, and an existing entry is not marked missing", async () => {
       const info = (sessionId: string, archived?: boolean) => ({ sessionId, summary: "unused", lastModified: Date.parse("2026-11-17T10:00:00.000Z"), cwd: "/work/app", ...(archived !== undefined ? { archived } : {}) });
-      await sync([createClaudeLister(async () => [info("s1"), info("s2")], {}, async () => undefined)]);
+      await sync([createClaudeLister(async () => [info(fakeId("s1")), info(fakeId("s2"))], {}, async () => undefined)]);
       now = LATER;
-      const outcome = await sync([createClaudeLister(async () => [info("s1", true), info("s2", false), info("s3", true)], {}, async () => undefined)]);
+      const outcome = await sync([createClaudeLister(async () => [info(fakeId("s1"), true), info(fakeId("s2"), false), info(fakeId("s3"), true)], {}, async () => undefined)]);
       expect(outcome.counts).toEqual({ added: 0, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 });
       expect(outcome.warnings).toEqual([]);
-      expect((await stored()).map((entry) => entry.nativeSessionId).sort()).toEqual(["s1", "s2"]);
-      expect((await byNative("s1")).missing).toBe(false);
+      expect((await stored()).map((entry) => entry.nativeSessionId).sort()).toEqual([fakeId("s1"), fakeId("s2")].sort());
+      expect((await byNative(fakeId("s1"))).missing).toBe(false);
     });
 
     it("protects only the provider that listed nothing", async () => {
-      await sync([lister([session("s1")]), lister([session("c1", { provider: "codex" })], {}, "codex")]);
-      const outcome = await sync([lister([]), lister([session("c2", { provider: "codex" })], {}, "codex")]);
+      await sync([lister([session(fakeId("s1"))]), lister([session(fakeId("c1"), { provider: "codex" })], {}, "codex")]);
+      const outcome = await sync([lister([]), lister([session(fakeId("c2"), { provider: "codex" })], {}, "codex")]);
       expect(outcome.warnings).toEqual([WARNING]);
       expect(outcome.counts).toMatchObject({ added: 1, markedMissing: 1 });
-      expect((await byNative("s1")).missing).toBe(false);
-      expect((await byNative("c1")).missing).toBe(true);
+      expect((await byNative(fakeId("s1"))).missing).toBe(false);
+      expect((await byNative(fakeId("c1"))).missing).toBe(true);
     });
   });
 
   describe("incomplete listings", () => {
     const WARNING = { provider: "codex", kind: "incomplete", message: "codex returned more sessions than Jarbas reads; missing sessions were not checked" };
-    const codex = (id: string, overrides: Partial<DiscoveredSession> = {}): DiscoveredSession => session(id, { provider: "codex", ...overrides });
+    const codex = (id: string, overrides: Partial<DiscoveredSession> = {}): DiscoveredSession => session(fakeId(id), { provider: "codex", ...overrides });
 
     it("adds and refreshes entries, marks nothing missing, and warns with fixed text", async () => {
       await sync([lister([codex("a"), codex("b")], {}, "codex")]);
@@ -284,22 +285,22 @@ describe("syncCatalog", () => {
       const outcome = await sync([lister([codex("a", { nativeTitle: "New title" }), codex("c")], { complete: false }, "codex")]);
       expect(outcome.counts).toEqual({ added: 1, updated: 1, markedMissing: 0, skipped: 0, filteredOut: 0 });
       expect(outcome.warnings).toEqual([WARNING]);
-      expect((await byNative("b")).missing).toBe(false);
-      expect((await byNative("a")).native?.title).toBe("New title");
-      expect((await byNative("c")).missing).toBe(false);
+      expect((await byNative(fakeId("b"))).missing).toBe(false);
+      expect((await byNative(fakeId("a"))).native?.title).toBe("New title");
+      expect((await byNative(fakeId("c"))).missing).toBe(false);
     });
 
     it("marks missing again once a complete listing follows, and a result with complete true is complete", async () => {
       await sync([lister([codex("a"), codex("b")], {}, "codex")]);
       expect((await sync([lister([codex("a")], { complete: true }, "codex")])).counts.markedMissing).toBe(1);
-      expect((await byNative("b")).missing).toBe(true);
+      expect((await byNative(fakeId("b"))).missing).toBe(true);
     });
 
     it("does not stop other providers from marking their own entries missing", async () => {
-      await sync([lister([session("s1"), session("s2")]), lister([codex("a")], {}, "codex")]);
-      const outcome = await sync([lister([session("s1")]), lister([codex("a")], { complete: false }, "codex")]);
+      await sync([lister([session(fakeId("s1")), session(fakeId("s2"))]), lister([codex("a")], {}, "codex")]);
+      const outcome = await sync([lister([session(fakeId("s1"))]), lister([codex("a")], { complete: false }, "codex")]);
       expect(outcome.counts.markedMissing).toBe(1);
-      expect((await byNative("s2")).missing).toBe(true);
+      expect((await byNative(fakeId("s2"))).missing).toBe(true);
     });
 
     it("does not add the empty-listing warning on top, for an incomplete empty result", async () => {
@@ -354,137 +355,152 @@ describe("syncCatalog", () => {
 
   describe("merge rules", () => {
     it("refreshes native fields but never the user's title, purpose, archive flag, project, or source", async () => {
-      await catalog.add({ provider: "claude-code", nativeSessionId: "s1", projectPath: temporary, title: "My title", purpose: "My purpose" });
-      const manual = await byNative("s1");
+      await catalog.add({ provider: "claude-code", nativeSessionId: fakeId("s1"), projectPath: temporary, title: "My title", purpose: "My purpose" });
+      const manual = await byNative(fakeId("s1"));
       await catalog.setArchived(manual.id, true);
       now = LATER;
-      const outcome = await sync([lister([session("s1", { projectPath: "/somewhere/else", nativeTitle: "Native name", gitBranch: "dev" })])]);
+      const outcome = await sync([lister([session(fakeId("s1"), { projectPath: "/somewhere/else", nativeTitle: "Native name", gitBranch: "dev" })])]);
       expect(outcome.counts).toMatchObject({ added: 0, updated: 1 });
-      expect(await byNative("s1")).toMatchObject({
+      expect(await byNative(fakeId("s1"))).toMatchObject({
         title: "My title", purpose: "My purpose", archived: true, projectPath: temporary, source: "manual",
         native: { title: "Native name", gitBranch: "dev", updatedAt: "2026-11-17T10:00:00.000Z" }, firstSeenAt: LATER, missing: false,
       });
     });
 
     it("stores the reported size and refreshes it when only the size changes", async () => {
-      await sync([lister([session("s1", { sizeBytes: 812 })])]);
-      expect((await byNative("s1")).native?.sizeBytes).toBe(812);
+      await sync([lister([session(fakeId("s1"), { sizeBytes: 812 })])]);
+      expect((await byNative(fakeId("s1"))).native?.sizeBytes).toBe(812);
       now = LATER;
-      const outcome = await sync([lister([session("s1", { sizeBytes: 14540 })])]);
+      const outcome = await sync([lister([session(fakeId("s1"), { sizeBytes: 14540 })])]);
       expect(outcome.counts).toMatchObject({ updated: 1 });
-      expect((await byNative("s1")).native?.sizeBytes).toBe(14540);
-      const unchanged = await sync([lister([session("s1", { sizeBytes: 14540 })])]);
+      expect((await byNative(fakeId("s1"))).native?.sizeBytes).toBe(14540);
+      const unchanged = await sync([lister([session(fakeId("s1"), { sizeBytes: 14540 })])]);
       expect(unchanged.counts).toMatchObject({ updated: 0 });
     });
 
     it("drops a stored size when the provider no longer reports one", async () => {
-      await sync([lister([session("s1", { sizeBytes: 812 })])]);
-      await sync([lister([session("s1")])]);
-      expect((await byNative("s1")).native).toEqual({ updatedAt: "2026-11-17T10:00:00.000Z" });
+      await sync([lister([session(fakeId("s1"), { sizeBytes: 812 })])]);
+      await sync([lister([session(fakeId("s1"))])]);
+      expect((await byNative(fakeId("s1"))).native).toEqual({ updatedAt: "2026-11-17T10:00:00.000Z" });
     });
 
     it("keeps a hand-added entry as one entry rather than adding a duplicate", async () => {
-      await catalog.add({ provider: "claude-code", nativeSessionId: "s1", projectPath: temporary, title: "By hand" });
-      await sync([lister([session("s1")])]);
+      await catalog.add({ provider: "claude-code", nativeSessionId: fakeId("s1"), projectPath: temporary, title: "By hand" });
+      await sync([lister([session(fakeId("s1"))])]);
       expect(await stored()).toHaveLength(1);
     });
 
     it("sets firstSeenAt once and never moves it when native fields change later", async () => {
-      await sync([lister([session("s1", { nativeTitle: "Before" })])]);
+      await sync([lister([session(fakeId("s1"), { nativeTitle: "Before" })])]);
       now = LATER;
-      await sync([lister([session("s1", { nativeTitle: "After" })])]);
-      expect(await byNative("s1")).toMatchObject({ firstSeenAt: NOW, native: { title: "After" } });
+      await sync([lister([session(fakeId("s1"), { nativeTitle: "After" })])]);
+      expect(await byNative(fakeId("s1"))).toMatchObject({ firstSeenAt: NOW, native: { title: "After" } });
     });
 
     it("refreshes an existing entry whether or not the session passes the filters", async () => {
-      await sync([lister([session("s1", { nativeTitle: "Before" })])]);
+      await sync([lister([session(fakeId("s1"), { nativeTitle: "Before" })])]);
       now = LATER;
-      const outcome = await sync([lister([session("s1", { nativeTitle: "After" })])], { exclude: ["/work"] });
+      const outcome = await sync([lister([session(fakeId("s1"), { nativeTitle: "After" })])], { exclude: ["/work"] });
       expect(outcome.counts).toMatchObject({ updated: 1, filteredOut: 0 });
-      expect((await byNative("s1")).native?.title).toBe("After");
+      expect((await byNative(fakeId("s1"))).native?.title).toBe("After");
     });
 
     it("does not add a filtered session and leaves the catalog without a file", async () => {
-      const outcome = await sync([lister([session("s1")])], { exclude: ["/work"] });
+      const outcome = await sync([lister([session(fakeId("s1"))])], { exclude: ["/work"] });
       expect(outcome.counts).toMatchObject({ added: 0, filteredOut: 1 });
       await expect(fs.stat(path.dirname(file))).rejects.toMatchObject({ code: "ENOENT" });
     });
 
     it("marks a previously seen session as missing, keeps the entry, and clears the mark when it returns", async () => {
-      await sync([lister([session("keep"), session("gone")])]);
+      await sync([lister([session(fakeId("keep")), session(fakeId("gone"))])]);
       now = LATER;
-      const outcome = await sync([lister([session("keep")])]);
+      const outcome = await sync([lister([session(fakeId("keep"))])]);
       expect(outcome.counts.markedMissing).toBe(1);
-      expect(await byNative("gone")).toMatchObject({ missing: true, firstSeenAt: NOW });
-      expect((await byNative("keep")).missing).toBe(false);
-      const again = await sync([lister([session("keep")])]);
+      expect(await byNative(fakeId("gone"))).toMatchObject({ missing: true, firstSeenAt: NOW });
+      expect((await byNative(fakeId("keep"))).missing).toBe(false);
+      const again = await sync([lister([session(fakeId("keep"))])]);
       expect(again.counts.markedMissing).toBe(0);
-      await sync([lister([session("keep"), session("gone")])]);
-      expect(await byNative("gone")).toMatchObject({ missing: false, firstSeenAt: NOW });
+      await sync([lister([session(fakeId("keep")), session(fakeId("gone"))])]);
+      expect(await byNative(fakeId("gone"))).toMatchObject({ missing: false, firstSeenAt: NOW });
     });
 
     it("counts a filtered-out but still reported session as present, not missing", async () => {
-      await sync([lister([session("s1", { projectPath: "/work/app" })])]);
-      await sync([lister([session("s1", { projectPath: "/work/app" })])], { exclude: ["/work/app"] });
-      expect((await byNative("s1")).missing).toBe(false);
+      await sync([lister([session(fakeId("s1"), { projectPath: "/work/app" })])]);
+      await sync([lister([session(fakeId("s1"), { projectPath: "/work/app" })])], { exclude: ["/work/app"] });
+      expect((await byNative(fakeId("s1"))).missing).toBe(false);
     });
 
     it("never marks hand-added entries that sync has not seen, or entries of a provider that did not list", async () => {
-      await catalog.add({ provider: "claude-code", nativeSessionId: "by-hand", projectPath: temporary, title: "Hand" });
-      await catalog.add({ provider: "codex", nativeSessionId: "codex-one", projectPath: temporary, title: "Codex" });
-      await sync([lister([session("other")])]);
-      expect((await byNative("by-hand")).missing).toBe(false);
-      expect((await byNative("codex-one")).missing).toBe(false);
+      await catalog.add({ provider: "claude-code", nativeSessionId: fakeId("by-hand"), projectPath: temporary, title: "Hand" });
+      await catalog.add({ provider: "codex", nativeSessionId: fakeId("codex-one"), projectPath: temporary, title: "Codex" });
+      await sync([lister([session(fakeId("other"))])]);
+      expect((await byNative(fakeId("by-hand"))).missing).toBe(false);
+      expect((await byNative(fakeId("codex-one"))).missing).toBe(false);
     });
 
     it("does not mark entries missing for a provider whose listing failed", async () => {
-      await sync([lister([session("s1")])]);
+      await sync([lister([session(fakeId("s1"))])]);
       const outcome = await sync([{ provider: "claude-code", detect: async () => ({ cli: "found" as const }), list: async () => { throw new Error("sdk down"); } }]);
       expect(outcome.failures).toEqual([{ provider: "claude-code", message: "claude-code listing failed (Error)", detail: "Error" }]);
       expect(outcome.counts.markedMissing).toBe(0);
-      expect((await byNative("s1")).missing).toBe(false);
+      expect((await byNative(fakeId("s1"))).missing).toBe(false);
     });
 
     it("does not mark an entry missing when the provider reported it but it could not be mapped", async () => {
-      await sync([lister([session("s1")])]);
-      await sync([lister([], { skipped: 1, skippedIds: ["s1"] })]);
-      expect((await byNative("s1")).missing).toBe(false);
+      await sync([lister([session(fakeId("s1"))])]);
+      await sync([lister([], { skipped: 1, skippedIds: [fakeId("s1")] })]);
+      expect((await byNative(fakeId("s1"))).missing).toBe(false);
     });
 
     it("never deletes entries", async () => {
-      await sync([lister([session("a"), session("b")])]);
+      await sync([lister([session(fakeId("a")), session(fakeId("b"))])]);
       await sync([lister([])]);
       expect(await stored()).toHaveLength(2);
     });
 
     it("adds a session once when a provider repeats its ID", async () => {
-      await sync([lister([session("dup", { nativeTitle: "One" }), session("dup", { nativeTitle: "Two" })])]);
+      await sync([lister([session(fakeId("dup"), { nativeTitle: "One" }), session(fakeId("dup"), { nativeTitle: "Two" })])]);
       const entries = await stored();
       expect(entries).toHaveLength(1);
     });
 
     it("skips and counts sessions the catalog would reject, without failing the whole sync", async () => {
-      await sync([lister([session("poison", { nativeTitle: "fine" })])]);
+      await sync([lister([session(fakeId("poison"), { nativeTitle: "fine" })])]);
       const before = await fs.readFile(file, "utf8");
       const outcome = await sync([lister([
-        session("poison", { nativeUpdatedAt: "+275760-09-13T00:00:00.000Z" }),
-        session("bad-title", { nativeTitle: "x".repeat(201) }),
-        session("fine"),
+        session(fakeId("poison"), { nativeUpdatedAt: "+275760-09-13T00:00:00.000Z" }),
+        session(fakeId("bad-title"), { nativeTitle: "x".repeat(201) }),
+        session(fakeId("fine")),
       ], { skipped: 1 })]);
       expect(outcome.counts).toMatchObject({ added: 1, skipped: 3, markedMissing: 0 });
-      expect((await byNative("poison")).native?.title).toBe("fine");
+      expect((await byNative(fakeId("poison"))).native?.title).toBe("fine");
       expect(await fs.readFile(file, "utf8")).not.toBe(before);
-      expect((await stored()).map((entry) => entry.nativeSessionId).sort()).toEqual(["fine", "poison"]);
+      expect((await stored()).map((entry) => entry.nativeSessionId).sort()).toEqual([fakeId("fine"), fakeId("poison")].sort());
+    });
+
+    it("skips and counts a session whose ID does not have its provider's shape, and does not mark an entry with that ID missing", async () => {
+      await catalog.add({ provider: "claude-code", nativeSessionId: "odd id", projectPath: temporary, title: "Hand" });
+      const outcome = await sync([lister([
+        session("odd id", { nativeTitle: "Refreshed" }),
+        session("a/../b;$(x)"),
+        session(fakeId("x", "opencode")),
+        session(fakeId("fine")),
+      ])]);
+      expect(outcome.counts).toEqual({ added: 1, updated: 0, markedMissing: 0, skipped: 3, filteredOut: 0 });
+      expect((await stored()).map((entry) => entry.nativeSessionId).sort()).toEqual([fakeId("fine"), "odd id"].sort());
+      const odd = await byNative("odd id");
+      expect(odd.missing).toBe(false);
+      expect(odd.native).toBeUndefined();
     });
   });
 
   describe("writes", () => {
     it("writes nothing when nothing changed, and never moves firstSeenAt", async () => {
-      await sync([lister([session("s1", { nativeTitle: "T" })])]);
+      await sync([lister([session(fakeId("s1"), { nativeTitle: "T" })])]);
       const before = await fs.readFile(file, "utf8");
       const modified = (await fs.stat(file)).mtimeMs;
       now = LATER;
-      const outcome = await sync([lister([session("s1", { nativeTitle: "T" })])]);
+      const outcome = await sync([lister([session(fakeId("s1"), { nativeTitle: "T" })])]);
       expect(outcome.counts).toEqual({ added: 0, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 });
       expect(await fs.readFile(file, "utf8")).toBe(before);
       expect((await fs.stat(file)).mtimeMs).toBe(modified);
@@ -498,7 +514,7 @@ describe("syncCatalog", () => {
 
     it("is one write for a whole merge, producing a version 2 file with private modes", async () => {
       const rename = vi.spyOn(fs, "rename");
-      await sync([lister([session("a"), session("b"), session("c")])]);
+      await sync([lister([session(fakeId("a")), session(fakeId("b")), session(fakeId("c"))])]);
       expect(rename).toHaveBeenCalledTimes(1);
       expect(await stored()).toHaveLength(3);
       expect(JSON.parse(await fs.readFile(file, "utf8")).version).toBe(2);
@@ -508,32 +524,32 @@ describe("syncCatalog", () => {
 
     it("migrates a version 1 catalog on the first sync that changes something and keeps its entries", async () => {
       await fs.mkdir(path.dirname(file));
-      const v1 = { id: "00000000-0000-4000-8000-0000000000aa", provider: "codex", nativeSessionId: "old", projectPath: "/work/old", title: "Old", createdAt: NOW, updatedAt: NOW, archived: false };
+      const v1 = { id: "00000000-0000-4000-8000-0000000000aa", provider: "codex", nativeSessionId: fakeId("old"), projectPath: "/work/old", title: "Old", createdAt: NOW, updatedAt: NOW, archived: false };
       await fs.writeFile(file, JSON.stringify({ version: 1, entries: [v1] }));
-      await sync([lister([session("fresh")])]);
+      await sync([lister([session(fakeId("fresh"))])]);
       const parsed = JSON.parse(await fs.readFile(file, "utf8"));
       expect(parsed.version).toBe(2);
-      expect(parsed.entries.map((entry: CatalogEntry) => entry.nativeSessionId)).toEqual(["old", "fresh"]);
+      expect(parsed.entries.map((entry: CatalogEntry) => entry.nativeSessionId)).toEqual([fakeId("old"), fakeId("fresh")]);
       expect(parsed.entries[0]).toMatchObject({ source: "manual", missing: false, title: "Old" });
     });
 
     it("rejects while another writer holds the lock, and leaves the lock alone", async () => {
       await fs.mkdir(path.dirname(file));
       await fs.writeFile(`${file}.lock`, "owned by another writer", { mode: 0o600 });
-      await expect(sync([lister([session("s1")])])).rejects.toThrow("Catalog is locked");
+      await expect(sync([lister([session(fakeId("s1"))])])).rejects.toThrow("Catalog is locked");
       expect(await fs.readFile(`${file}.lock`, "utf8")).toBe("owned by another writer");
     });
 
     it("still succeeds under a held lock when nothing would change", async () => {
-      await sync([lister([session("s1")])]);
+      await sync([lister([session(fakeId("s1"))])]);
       await fs.writeFile(`${file}.lock`, "owned by another writer", { mode: 0o600 });
-      await expect(sync([lister([session("s1")])])).resolves.toMatchObject({ counts: { updated: 0 } });
+      await expect(sync([lister([session(fakeId("s1"))])])).resolves.toMatchObject({ counts: { updated: 0 } });
     });
 
     it("leaves an invalid catalog untouched and reports it", async () => {
       await fs.mkdir(path.dirname(file));
       await fs.writeFile(file, "not json");
-      await expect(sync([lister([session("s1")])])).rejects.toThrow("invalid or unsupported");
+      await expect(sync([lister([session(fakeId("s1"))])])).rejects.toThrow("invalid or unsupported");
       expect(await fs.readFile(file, "utf8")).toBe("not json");
     });
   });
@@ -557,38 +573,38 @@ describe("syncCatalog", () => {
     it("merges the providers that succeeded when another fails", async () => {
       const outcome = await sync([
         { provider: "codex", detect: async () => ({ cli: "found" as const }), list: async () => { throw new Error("codex missing"); } },
-        lister([session("s1")]),
+        lister([session(fakeId("s1"))]),
       ]);
       expect(outcome.counts.added).toBe(1);
       expect(outcome.failures).toEqual([{ provider: "codex", message: "codex listing failed (Error)", detail: "Error" }]);
     });
 
     it("reports how many sessions each provider listed, before filters", async () => {
-      const outcome = await sync([lister([session("s1"), session("s2", { projectPath: "/nowhere-temporary/x" })]), lister([], {}, "codex")]);
+      const outcome = await sync([lister([session(fakeId("s1")), session(fakeId("s2"), { projectPath: "/nowhere-temporary/x" })]), lister([], {}, "codex")]);
       expect(outcome.listed).toEqual([{ provider: "claude-code", sessions: 2 }, { provider: "codex", sessions: 0 }]);
     });
 
     it("treats a provider that turns out to be missing as unavailable, not as a failure, and keeps its entries", async () => {
-      await sync([lister([session("c1", { provider: "codex" })], {}, "codex")]);
+      await sync([lister([session(fakeId("c1"), { provider: "codex" })], {}, "codex")]);
       now = LATER;
       const missing: SessionLister = { provider: "codex", detect: async () => ({ cli: "found" }), list: async () => { throw new ProviderUnavailableError(); } };
-      const outcome = await sync([missing, lister([session("s1")])]);
+      const outcome = await sync([missing, lister([session(fakeId("s1"))])]);
       expect(outcome.unavailable).toEqual(["codex"]);
       expect(outcome.failures).toEqual([]);
       expect(outcome.listed).toEqual([{ provider: "claude-code", sessions: 1 }]);
-      expect((await catalog.list({ includeArchived: true })).find((entry) => entry.nativeSessionId === "c1")?.missing).toBe(false);
+      expect((await catalog.list({ includeArchived: true })).find((entry) => entry.nativeSessionId === fakeId("c1"))?.missing).toBe(false);
     });
 
     it("reports a provider whose program is too old as unsupported with its fixed notice, not as a failure, and keeps its entries", async () => {
-      await sync([lister([session("o1", { provider: "opencode" })], {}, "opencode")]);
+      await sync([lister([session(fakeId("o1", "opencode"), { provider: "opencode" })], {}, "opencode")]);
       now = LATER;
       const old: SessionLister = { provider: "opencode", detect: async () => ({ cli: "found" }), list: async () => { throw new ProviderUnsupportedError("OpenCode 2.0 or newer is needed"); } };
-      const outcome = await sync([old, lister([session("s1")])]);
+      const outcome = await sync([old, lister([session(fakeId("s1"))])]);
       expect(outcome.unsupported).toEqual([{ provider: "opencode", message: "OpenCode 2.0 or newer is needed" }]);
       expect(outcome.failures).toEqual([]);
       expect(outcome.unavailable).toEqual([]);
       expect(outcome.listed).toEqual([{ provider: "claude-code", sessions: 1 }]);
-      expect((await catalog.list({ includeArchived: true })).find((entry) => entry.nativeSessionId === "o1")?.missing).toBe(false);
+      expect((await catalog.list({ includeArchived: true })).find((entry) => entry.nativeSessionId === fakeId("o1", "opencode"))?.missing).toBe(false);
     });
 
     it("does not leak an unhandled rejection when a timed-out listing later fails", async () => {

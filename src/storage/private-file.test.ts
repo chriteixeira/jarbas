@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOOT_MARGIN_MS, BREAKER_STALE_MS, UNREADABLE_LOCK_STALE_MS } from "./lock-file.js";
 import type { LockClock } from "./lock-file.js";
-import { ABANDONED_TEMPORARY_MS, mutatePrivateFile } from "./private-file.js";
+import { ABANDONED_TEMPORARY_MS, mutatePrivateFile, readPrivateFile } from "./private-file.js";
 
 const DEAD_PID = 4_000_001;
 const LIVE_PID = 4_000_002;
@@ -390,5 +390,40 @@ describe("mutatePrivateFile data directory mode", () => {
     await fs.chmod(directory, 0o755);
     await write(directory);
     expect(await modeOf(file)).toBe(0o600);
+  });
+});
+
+describe("readPrivateFile", () => {
+  let temporary: string;
+
+  beforeEach(async () => {
+    temporary = await fs.mkdtemp(path.join(os.tmpdir(), "rp-"));
+  });
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await fs.rm(temporary, { recursive: true, force: true });
+  });
+
+  it("opens the file without blocking and refusing symlinks", async () => {
+    const file = path.join(temporary, "thing.json");
+    await fs.writeFile(file, "text", { mode: 0o600 });
+    const open = vi.spyOn(fs, "open");
+    expect(await readPrivateFile(file, "Thing")).toBe("text");
+    const flags = open.mock.calls.filter((call) => call[0] === file).map((call) => call[1] as number);
+    expect(flags).toHaveLength(1);
+    for (const flag of flags) expect(flag & (fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK)).toBe(fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK);
+  });
+
+  it("checks the opened file again and refuses one that is not a regular file, as when a FIFO is swapped in after the first check", async () => {
+    // A FIFO is not made here (an open of it without O_NONBLOCK would hang the worker). A directory stands
+    // in, and the first check is made to see a regular file, so only the check on the opened file can refuse.
+    const swapped = path.join(temporary, "swapped");
+    await fs.mkdir(swapped);
+    const lstat = fs.lstat.bind(fs);
+    vi.spyOn(fs, "lstat").mockImplementation(async (target, ...rest) => {
+      const stat = await lstat(target, ...rest);
+      return target === swapped ? Object.assign(stat, { isFile: () => true }) : stat;
+    });
+    await expect(readPrivateFile(swapped, "Thing")).rejects.toThrow("Thing target is not a regular file");
   });
 });

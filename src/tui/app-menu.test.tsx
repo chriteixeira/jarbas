@@ -251,7 +251,7 @@ describe("App Open in menu", () => {
 
 /** The app drawn with Ink's real render (no ink-testing-library), so that what it exits with can be read. */
 async function drawExiting(props: Partial<TuiProps> = {}) {
-  const items = props.entries ?? [entry({ title: "Alpha", nativeSessionId: "alpha-id", projectPath: "/work/alpha" }), entry({ title: "Beta", nativeSessionId: "beta-id", projectPath: "/work/beta" })];
+  const items = props.entries ?? [entry({ title: "Alpha", nativeSessionId: "0a1fa000-0000-4000-8000-000000000001", projectPath: "/work/alpha" }), entry({ title: "Beta", nativeSessionId: "0be7a000-0000-4000-8000-000000000002", projectPath: "/work/beta" })];
   const tree = (
     <App {...SAVED_SETUP} entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })} tmux={OUTSIDE} openTmux={async () => ""} iterm={NOT_ITERM} openIterm={async () => ""} {...NO_PROBES} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />
   );
@@ -271,7 +271,7 @@ describe("App Here, quit Jarbas after", () => {
     await view.done;
     const result = view.exited()?.value;
     expect(isTuiResult(result)).toBe(true);
-    expect(result).toEqual({ launch: { command: { command: CLAUDE, args: ["--resume", "beta-id"], cwd: "/work/beta" }, program: "claude" } });
+    expect(result).toEqual({ launch: { command: { command: CLAUDE, args: ["--resume", "0be7a000-0000-4000-8000-000000000002"], cwd: "/work/beta" }, program: "claude" } });
     expect(prepare).toHaveBeenCalledOnce();
     expect(prepare.mock.calls[0]?.[0].title).toBe("Beta");
     expect(real.spawn).not.toHaveBeenCalled();
@@ -289,7 +289,7 @@ describe("App Here, quit Jarbas after", () => {
     expect(spawn).not.toHaveBeenCalled();
     const outcome = await runGuarded(result.launch.command, real.deps);
     expect(outcome).toEqual({ status: 7, signal: null, failed: false });
-    expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: CLAUDE, args: ["--resume", "alpha-id"], cwd: "/work/alpha" });
+    expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: CLAUDE, args: ["--resume", "0a1fa000-0000-4000-8000-000000000001"], cwd: "/work/alpha" });
     expect(readableAtSpawn).toBe(0);
   });
 
@@ -304,7 +304,7 @@ describe("App Here, quit Jarbas after", () => {
   });
 
   it.each<[string, Partial<LauncherDeps>, Partial<CatalogEntry>, string]>([
-    ["the session ID reads as an option", {}, { nativeSessionId: "-x" }, "Cannot open: the session ID is not valid."],
+    ["the session ID reads as an option", {}, { nativeSessionId: "-x" }, "Cannot open: this session has an ID that Jarbas does not accept."],
   ])("refuses on the status line when %s, and Jarbas stays open", async (_label, deps, fields, text) => {
     const real = opener(deps);
     const view = await drawExiting({ prepare: real.prepare, entries: [entry({ title: "Alpha", ...fields })] });

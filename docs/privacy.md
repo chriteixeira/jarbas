@@ -23,7 +23,7 @@ Jarbas skips sessions in projects inside temporary folders.
 
 - **Claude Code.** Jarbas asks the official Claude Agent SDK for the session list. To build it, the SDK may read the beginning and end of your Claude Code conversation files. Jarbas keeps only the metadata it gets back. Sessions that Claude Code marks as archived are not imported.
 - **Codex.** Jarbas starts `codex app-server` with plugins switched off and asks it for its session index. It does not read conversation files. No prompt is sent and no model is called. Archived Codex sessions are not imported. Starting Codex may update its own housekeeping files in `~/.codex`. The preview text of a session is never kept.
-- **OpenCode (experimental).** Jarbas first runs `opencode --version`. Only version 2.0 or newer is used. Then it runs `opencode api session.list` with `--standalone`. OpenCode then uses a private, password-protected server on a local port that lives only for that one command. Jarbas itself opens no port. It does not read conversation files. Child (subagent) sessions and archived sessions are not imported. Starting OpenCode may create or upgrade its own database. If you only used OpenCode 1.x before, this can upgrade the database to the 2.x format.
+- **OpenCode (experimental).** Jarbas first runs `opencode --version`. Only version 2.0 or newer is used. Then it runs `opencode api session.list` with `--standalone`. With that flag OpenCode does not start its background service. According to OpenCode's documentation, it then uses a private, password-protected server on a local port that lives only for that one command. Jarbas has not verified this, and it never sets or reads that password. Jarbas itself opens no port. It does not read conversation files. Child (subagent) sessions and archived sessions are not imported. Starting OpenCode may create or upgrade its own database. If you only used OpenCode 1.x before, this can upgrade the database to the 2.x format.
 
 Every program is started by its absolute path, with an argument list, without a shell, and with your environment unchanged. The `codex` and `opencode` programs start with your home folder as the working directory, so no project file can change how they behave.
 
@@ -104,14 +104,15 @@ Each one is started by its absolute path, with an argument list, without a shell
 
 ## Before a session opens
 
-Jarbas checks that the entry is not marked missing, that the CLI is found, that the project folder exists, and that the session ID is valid. For Claude Code and OpenCode, it also asks the provider whether the session still exists. If the provider says it does not, the session is not opened. If the check fails or times out, Jarbas opens it anyway.
+Jarbas checks that the entry is not marked missing, that the CLI is found, that the project folder exists, and that the session ID has the form its CLI uses (a UUID for Claude Code and Codex, `ses_` and letters and digits for OpenCode). A sync does not store a session with any other ID. For Claude Code and OpenCode, it also asks the provider whether the session still exists. If the provider says it does not, the session is not opened. If the check fails or times out, Jarbas opens it anyway.
 
 The OpenCode check runs the same version check first. If OpenCode is older than 2.0, the session is not opened.
 
 ## Stored files
 
 - `~/.jarbas/catalog.json` and `~/.jarbas/config.json`, or the paths you give with `--catalog` and `--config`.
-- The default folder `~/.jarbas` is created with mode 0700, and its files with mode 0600. A custom path is never changed.
+- The default folder `~/.jarbas` is created with mode 0700, and its files with mode 0600.
+- With `--catalog` or `--config`, Jarbas does not change the permissions of a file or folder that already exists. But each save replaces that file with a new private file (mode 0600), and any missing folders on the way to it are created private (mode 0700).
 - A write is atomic and uses a lock file next to the target. Leftover temporary files older than 60 seconds are removed on the next write.
 - Version results, MCP servers, and skills are never stored.
 

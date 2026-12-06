@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canonicalProject, catalogEntrySchema, displayTitle, providerSchema, SessionCatalog } from "./catalog.js";
+import { canonicalProject, catalogEntrySchema, displayTitle, isNativeId, nativeIdFor, providerSchema, SessionCatalog } from "./catalog.js";
 import type { AddSession } from "./catalog.js";
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -54,11 +54,23 @@ describe("SessionCatalog", () => {
     expect((await catalog.add({ ...input, projectPath: alias })).projectPath).toBe(actual);
   });
 
-  it("rejects a project that is missing or is a regular file", async () => {
-    await expect(catalog.add({ ...input, projectPath: path.join(project, "missing") })).rejects.toThrow();
+  it("rejects a project that is missing or is a regular file with a fixed text that never carries the path", async () => {
+    const missing = path.join(project, "missing-sentinel-folder");
+    const failure = await canonicalProject(missing, project).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toBe("Project must be an existing directory");
+    await expect(catalog.add({ ...input, projectPath: missing })).rejects.toThrow(/^Project must be an existing directory$/);
     const plainFile = path.join(project, "plain");
     await fs.writeFile(plainFile, "text");
     await expect(catalog.add({ ...input, projectPath: plainFile })).rejects.toThrow("existing directory");
+  });
+
+  it("keeps the loose ID rule for stored entries: an entry with an odd ID loads, lists, and can be removed", async () => {
+    const odd = { ...input, nativeSessionId: "a b/../$(x);`y`" };
+    await catalog.add(odd);
+    expect((await catalog.list()).map((entry) => entry.nativeSessionId)).toEqual([odd.nativeSessionId]);
+    await catalog.remove(ID);
+    expect(await catalog.list()).toEqual([]);
   });
 
   it("returns duplicate references unchanged, including archived metadata", async () => {
@@ -499,5 +511,57 @@ describe("SessionCatalog version 2", () => {
     })).rejects.toThrow();
     expect(await fs.readFile(file, "utf8")).toBe(text);
     expect(await fs.readdir(path.dirname(file))).toEqual(["catalog.json"]);
+  });
+});
+
+describe("isNativeId", () => {
+  const VALID: Record<(typeof providerSchema.options)[number], string[]> = {
+    "claude-code": ["0f6c1d3e-8a2b-4c5d-9e7f-1a2b3c4d5e6f", "0F6C1D3E-8A2B-4C5D-9E7F-1A2B3C4D5E6F"],
+    codex: ["019a1b2c-3d4e-7f00-8a00-0123456789ab", "00000000-0000-4000-8000-000000000001"],
+    opencode: ["ses_de637c6f4ffehpeMi4sI54ZC4O", "ses_abc123", `ses_${"a".repeat(100)}`],
+  };
+  const UUID = VALID["claude-code"][0] ?? "";
+  const SES = VALID.opencode[0] ?? "";
+  /** Each refused input class, built on a valid ID of the provider so only the one defect differs. */
+  const refused = (valid: string): [string, unknown][] => [
+    ["a space", `${valid.slice(0, 6)} ${valid.slice(7)}`],
+    ["a slash", `${valid.slice(0, 6)}/${valid.slice(7)}`],
+    ["a dot-dot", `${valid.slice(0, 6)}..${valid.slice(8)}`],
+    ["a command substitution", `${valid.slice(0, 6)}$(x)`],
+    ["a semicolon", `${valid};`],
+    ["a backtick", `${valid}\``],
+    ["a leading dash", `-${valid}`],
+    ["a surrounding space", ` ${valid}`],
+    ["a newline", `${valid}\n`],
+    ["an empty string", ""],
+    ["a very long value", `${valid}${"a".repeat(600)}`],
+    ["not a string", 42],
+    ["absent", undefined],
+  ];
+
+  for (const provider of providerSchema.options) {
+    it.each(VALID[provider])(`takes the ${provider} ID %s`, (id) => {
+      expect(isNativeId(provider, id)).toBe(true);
+    });
+    const sample = provider === "opencode" ? SES : UUID;
+    it.each(refused(sample))(`refuses a ${provider} ID with %s`, (_name, id) => {
+      expect(isNativeId(provider, id)).toBe(false);
+    });
+  }
+
+  it("refuses an ID of another provider's shape, and the bare OpenCode prefix", () => {
+    expect(isNativeId("opencode", UUID)).toBe(false);
+    expect(isNativeId("claude-code", SES)).toBe(false);
+    expect(isNativeId("codex", SES)).toBe(false);
+    expect(isNativeId("opencode", "ses_")).toBe(false);
+    expect(isNativeId("opencode", "ses_a_b")).toBe(false);
+    expect(isNativeId("opencode", `ses_${"a".repeat(101)}`)).toBe(false);
+    expect(isNativeId("claude-code", "0f6c1d3e8a2b4c5d9e7f1a2b3c4d5e6f")).toBe(false);
+  });
+
+  it("gives parseValue a message that never carries the value", () => {
+    const result = nativeIdFor("codex").safeParse("a b;$(x)");
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(result.error?.issues.map((issue) => issue.message))).not.toContain("$(x)");
   });
 });

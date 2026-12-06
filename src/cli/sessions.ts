@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { Command } from "commander";
-import { canonicalProject, catalogIdSchema, displayTitle, providerSchema } from "../catalog/catalog.js";
+import { canonicalProject, catalogIdSchema, displayTitle, nativeIdFor, providerSchema } from "../catalog/catalog.js";
 import type { CatalogEntry } from "../catalog/catalog.js";
 import { registerConfig } from "./config.js";
 import { registerOpenNative } from "./open-native.js";
@@ -51,6 +51,18 @@ function withDisplayTitle(entry: CatalogEntry): CatalogEntry & { displayTitle: s
   return { ...entry, displayTitle: displayTitle(entry) };
 }
 
+/** What `add --project` and `list --project` print when the folder cannot be used. Fixed text: never the typed path. */
+export const PROJECT_NOT_A_DIRECTORY = "--project must be an existing directory";
+
+/** `canonicalProject` for `--project`, with any failure replaced by the fixed text. */
+async function projectOption(directory: string, cwd: string): Promise<string> {
+  try {
+    return await canonicalProject(directory, cwd);
+  } catch (error) {
+    throw new Error(PROJECT_NOT_A_DIRECTORY, { cause: error });
+  }
+}
+
 /** The provider names `--provider` accepts, from the catalog schema. */
 const PROVIDER_HELP = providerSchema.options.join(", ");
 
@@ -67,9 +79,10 @@ export function registerSessions(program: Command, deps: SessionsDeps = {}): voi
     .requiredOption("--title <title>", "local display title")
     .option("--purpose <text>", "optional local purpose")
     .action(action(async (opts: { provider: string; sessionId: string; project: string; title: string; purpose?: string }, command: Command) => {
+      const provider = parseValue("--provider", providerSchema, opts.provider);
       const entry = await catalog(command).add({
-        provider: parseValue("--provider", providerSchema, opts.provider), nativeSessionId: opts.sessionId,
-        projectPath: await canonicalProject(opts.project, cwd), title: opts.title, purpose: opts.purpose,
+        provider, nativeSessionId: parseValue("--session-id", nativeIdFor(provider), opts.sessionId),
+        projectPath: await projectOption(opts.project, cwd), title: opts.title, purpose: opts.purpose,
       });
       write(`${formatEntry(entry)}\n`);
     }));
@@ -85,7 +98,7 @@ export function registerSessions(program: Command, deps: SessionsDeps = {}): voi
     .action(action(async (opts: { search?: string; provider?: string; project?: string; all?: boolean; json?: boolean; sync: boolean }, command: Command) => {
       const filter = {
         search: opts.search, provider: opts.provider !== undefined ? parseValue("--provider", providerSchema, opts.provider) : undefined,
-        projectPath: opts.project !== undefined ? await canonicalProject(opts.project, cwd) : undefined, includeArchived: opts.all,
+        projectPath: opts.project !== undefined ? await projectOption(opts.project, cwd) : undefined, includeArchived: opts.all,
       };
       if (opts.sync) await syncBeforeList(context, command);
       const entries = await catalog(command).list(filter);

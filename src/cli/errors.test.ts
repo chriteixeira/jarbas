@@ -40,6 +40,23 @@ describe("validation errors", () => {
     expect(message).not.toContain("bad id");
   });
 
+  it("refuses `add --session-id` without its provider's shape with one fixed line, and stores nothing", async () => {
+    for (const [provider, id] of [["claude-code", "a b;$(echo secret)"], ["codex", "../secret"], ["opencode", "ses_secret`x`"], ["opencode", "0f6c1d3e-8a2b-4c5d-9e7f-1a2b3c4d5e6f"]]) {
+      const message = await messageOf(["add", "--provider", provider ?? "", "--session-id", id ?? "", "--project", ".", "--title", "t"]);
+      expect(message).toBe("--session-id: not a valid session ID for this provider");
+    }
+    await expect(harness.readJson(harness.catalogFile)).rejects.toThrow();
+  });
+
+  it.each([
+    ["add", ["add", "--provider", "codex", "--session-id", "019a1b2c-3d4e-7f00-8a00-0123456789ab", "--project", "missing-sentinel-folder", "--title", "t"]],
+    ["list", ["list", "--project", "missing-sentinel-folder", "--no-sync"]],
+  ])("refuses `%s --project` that does not exist with a fixed text, never the typed path", async (_name, args) => {
+    const message = await messageOf(args);
+    expect(message).toBe("--project must be an existing directory");
+    expect(`${message}${harness.stdout}${harness.stderr}`).not.toContain("sentinel");
+  });
+
   it("leaves the other errors as they were", async () => {
     await expect(harness.run(["rename", "00000000-0000-4000-8000-0000000000ff", "t"])).rejects.toThrow("Catalog entry not found: 00000000-0000-4000-8000-0000000000ff");
   });

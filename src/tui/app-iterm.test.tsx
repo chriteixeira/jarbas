@@ -57,8 +57,8 @@ async function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
   return { ...view, open, openTmux, frame, lines, status, running };
 }
 
-const alpha = (overrides: Partial<CatalogEntry> = {}): CatalogEntry => entry({ title: "Alpha", nativeSessionId: "alpha-id", projectPath: "/work/alpha", ...overrides });
-const REQUEST: NativeRequest = { cwd: "/work/alpha", provider: "claude-code", id: "alpha-id", cliPath: CLAUDE };
+const alpha = (overrides: Partial<CatalogEntry> = {}): CatalogEntry => entry({ title: "Alpha", nativeSessionId: "0a1fa000-0000-4000-8000-000000000001", projectPath: "/work/alpha", ...overrides });
+const REQUEST: NativeRequest = { cwd: "/work/alpha", provider: "claude-code", id: "0a1fa000-0000-4000-8000-000000000001", cliPath: CLAUDE };
 const textFor = (request: NativeRequest): string => `${WORDS.join(" ")} open-native ${encodePayload(request) ?? ""}`;
 
 function expectListBack(view: Awaited<ReturnType<typeof draw>>): void {
@@ -108,7 +108,7 @@ describe("App iTerm2 targets", () => {
   });
 
   it.each<[string, Partial<LauncherDeps>, Partial<CatalogEntry>, string]>([
-    ["the session ID reads as an option", {}, { nativeSessionId: "-x" }, "Cannot open: the session ID is not valid."],
+    ["the session ID reads as an option", {}, { nativeSessionId: "-x" }, "Cannot open: this session has an ID that Jarbas does not accept."],
   ])("refuses on the status line when %s, sends nothing to iTerm2, and stays on the list", async (_label, deps, fields, text) => {
     for (const digit of ["5", "6"]) {
       const env = setup(deps);
@@ -118,7 +118,7 @@ describe("App iTerm2 targets", () => {
       await vi.waitFor(() => { expect(view.frame()).toContain(text.slice(0, 70)); });
       expect(env.osascriptCalls).not.toHaveBeenCalled();
       expect(env.nativeSpawn).not.toHaveBeenCalled();
-      expect(view.status()).not.toMatch(/-x|\/work\/alpha|alpha-id|jarbas-test/);
+      expect(view.status()).not.toMatch(/-x|\/work\/alpha|0a1fa000-0000-4000-8000-000000000001|jarbas-test/);
       view.unmount();
     }
   });
@@ -135,14 +135,14 @@ describe("App iTerm2 targets", () => {
   it.each<["tab" | "window", string, OsascriptSpawn, string]>([
     ["tab", "5", async () => "timeout", ITERM_TEXTS.permission],
     ["tab", "5", async () => "failed", "Cannot open in iTerm2: the new tab could not be created."],
-    ["tab", "5", async () => { throw new Error(`execution error ${CLAUDE} alpha-id /work/alpha (-1743)`); }, "Cannot open in iTerm2: the new tab could not be created."],
+    ["tab", "5", async () => { throw new Error(`execution error ${CLAUDE} 0a1fa000-0000-4000-8000-000000000001 /work/alpha (-1743)`); }, "Cannot open in iTerm2: the new tab could not be created."],
   ])("maps a %s open that ends badly to its fixed text, with nothing of the failure", async (_mode, digit, osascript, text) => {
     const env = setup({}, osascript);
     const view = await draw([alpha()], env);
     await press(view.stdin, "o", digit);
     await vi.waitFor(() => { expect(view.frame()).toContain(text.slice(0, 60)); });
     expectListBack(view);
-    expect(view.status()).not.toMatch(/alpha-id|\/work\/alpha|jarbas-test|-1743/);
+    expect(view.status()).not.toMatch(/0a1fa000-0000-4000-8000-000000000001|\/work\/alpha|jarbas-test|-1743/);
   });
 
   it.each([["tab", "5"]] as const)("opens the %s once when Enter arrives twice in the same tick, because the menu closes at the first one", async (mode, digit) => {

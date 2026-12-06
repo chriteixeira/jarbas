@@ -21,6 +21,7 @@ import type { TuiResult } from "../tui/screens/sessions/result.js";
 import { entryArgs } from "./program.js";
 import { SYNC_ERROR_TEXTS } from "./sync.js";
 import { NOT_A_TERMINAL, PATH_NOT_A_DIRECTORY, SCOPE_CONFLICT, TUI_HINT } from "./tui.js";
+import { fakeId } from "../../test/native-ids.js";
 
 const harness = new CliHarness();
 beforeEach(async () => {
@@ -52,15 +53,15 @@ describe("jarbas tui", () => {
   it("refuses to start without an interactive terminal, before syncing", async () => {
     await grant();
     const runTui = vi.fn(async () => undefined);
-    const { lister, list } = fakeLister([discovered("s1")]);
+    const { lister, list } = fakeLister([discovered(fakeId("s1"))]);
     await expect(run({ runTui, listers: [lister] }, "tui")).rejects.toThrow(NOT_A_TERMINAL);
     expect(runTui).not.toHaveBeenCalled();
     expect(list).not.toHaveBeenCalled();
   });
 
   it("passes every catalog entry, archived ones included, to the screen", async () => {
-    await run({}, "add", "--provider", "codex", "--session-id", "s-1", "--project", ".", "--title", "First");
-    await run({}, "add", "--provider", "claude-code", "--session-id", "s-2", "--project", ".", "--title", "Second");
+    await run({}, "add", "--provider", "codex", "--session-id", fakeId("s-1", "codex"), "--project", ".", "--title", "First");
+    await run({}, "add", "--provider", "claude-code", "--session-id", fakeId("s-2", "claude-code"), "--project", ".", "--title", "Second");
     const id = /^(\S+) \[claude-code\]/m.exec(harness.stdout)?.[1] ?? "";
     await run({}, "archive", id);
 
@@ -69,7 +70,7 @@ describe("jarbas tui", () => {
   });
 
   it("reads the catalog named by --catalog before the command", async () => {
-    await run({}, "--catalog", "other.json", "add", "--provider", "codex", "--session-id", "s-1", "--project", ".", "--title", "Elsewhere");
+    await run({}, "--catalog", "other.json", "add", "--provider", "codex", "--session-id", fakeId("s-1", "codex"), "--project", ".", "--title", "Elsewhere");
     expect((await openTui({}, "--catalog", "other.json")).entries.map((entry) => entry.title)).toEqual(["Elsewhere"]);
     expect((await openTui()).entries).toEqual([]);
   });
@@ -79,7 +80,7 @@ describe("jarbas tui", () => {
   });
 
   it("runs nothing before the first save: no sync, no status text, nothing written, and the screen is told there is no saved setup", async () => {
-    const { lister, list } = fakeLister([discovered("s1")]);
+    const { lister, list } = fakeLister([discovered(fakeId("s1"))]);
     const props = await openTui({ listers: [lister] });
     expect(props.setup).toBeUndefined();
     expect(list).not.toHaveBeenCalled();
@@ -160,7 +161,7 @@ describe("jarbas tui", () => {
     });
 
     it("refreshes after a save with it off without syncing, `r` still syncs, and the next start starts without a sync and shows it unchecked", async () => {
-      const { lister, list } = fakeLister([discovered("s1", { projectPath: harness.project })]);
+      const { lister, list } = fakeLister([discovered(fakeId("s1"), { projectPath: harness.project })]);
       const props = await openTui({ listers: [lister] });
       await props.saveSetup({ clis: ["claude-code"], features: ["sync"] }, false);
       expect((await props.reload(false)).sync).toEqual({ kind: "manual" });
@@ -175,7 +176,7 @@ describe("jarbas tui", () => {
 
     it("refreshes after a save with it on by syncing, and the next start syncs too and shows it checked", async () => {
       await run({}, "config", "sync-mode", "manual");
-      const { lister, list } = fakeLister([discovered("s1", { projectPath: harness.project })]);
+      const { lister, list } = fakeLister([discovered(fakeId("s1"), { projectPath: harness.project })]);
       const props = await openTui({ listers: [lister] });
       await props.saveSetup({ clis: ["claude-code"], features: ["sync"] }, true);
       expect((await props.reload(false)).sync).toEqual({ kind: "finished", at: NOW });
@@ -188,7 +189,7 @@ describe("jarbas tui", () => {
   });
 
   it("saves the first choice from the screen, and the refresh after it obeys the sync mode: it syncs in auto mode, and not in manual mode", async () => {
-    const { lister, list } = fakeLister([discovered("s1", { projectPath: harness.project })]);
+    const { lister, list } = fakeLister([discovered(fakeId("s1"), { projectPath: harness.project })]);
     const props = await openTui({ listers: [lister] });
     await props.saveSetup({ clis: ["claude-code"], features: ["sync"] }, true);
     expect((await props.reload(false)).sync).toEqual({ kind: "finished", at: NOW });
@@ -199,7 +200,7 @@ describe("jarbas tui", () => {
   });
 
   it("puts the fixed not-set-up text, nothing else, on a reload while the setup is not saved, and syncs nothing", async () => {
-    const { lister, list } = fakeLister([discovered("s1")]);
+    const { lister, list } = fakeLister([discovered(fakeId("s1"))]);
     const props = await openTui({ listers: [lister] });
     expect((await props.reload(true)).notices).toEqual([TUI_HINT]);
     expect(TUI_HINT).not.toContain("--no-sync");
@@ -218,7 +219,7 @@ describe("jarbas tui", () => {
 
   it("puts a fixed text, never the error message or a file path, on the status line when the sync cannot run", async () => {
     await grant();
-    const { lister } = fakeLister([discovered("s1")]);
+    const { lister } = fakeLister([discovered(fakeId("s1"))]);
     await fs.writeFile(`${harness.catalogFile}.lock`, "owned by another writer");
     const locked = await openTui({ listers: [lister] });
     expect(locked.notices).toEqual([SYNC_ERROR_TEXTS.locked]);
@@ -232,7 +233,7 @@ describe("jarbas tui", () => {
 
   it("puts the short status line text for a sync warning on the status line, not the long one that list prints", async () => {
     await grant();
-    await run({ listers: [fakeLister([discovered("s1")]).lister] }, "sync");
+    await run({ listers: [fakeLister([discovered(fakeId("s1"))]).lister] }, "sync");
     harness.stderr = "";
     const props = await openTui({ listers: [fakeLister([]).lister] });
     expect(props.notices).toEqual(["Sync warning: claude-code listed no sessions; existing entries were kept."]);
@@ -249,7 +250,7 @@ describe("jarbas tui", () => {
 
   it("tells the screen what the sync came to, for the sync line on Home", async () => {
     await grant();
-    const ran = await openTui({ listers: [fakeLister([discovered("s1", { projectPath: harness.project })]).lister] });
+    const ran = await openTui({ listers: [fakeLister([discovered(fakeId("s1"), { projectPath: harness.project })]).lister] });
     expect(ran.sync).toEqual({ kind: "finished", at: NOW });
     // A reload reports the same way, with the time of its own run.
     expect((await ran.reload(true)).sync).toEqual({ kind: "finished", at: NOW });
@@ -263,7 +264,7 @@ describe("jarbas tui", () => {
 
   it("syncs again and reads the catalog again on reload", async () => {
     await grant();
-    const { lister, list } = fakeLister([discovered("s1", { nativeTitle: "Found later", projectPath: harness.project })]);
+    const { lister, list } = fakeLister([discovered(fakeId("s1"), { nativeTitle: "Found later", projectPath: harness.project })]);
     const props = await openTui({ listers: [lister] });
     expect(list).toHaveBeenCalledOnce();
     const again = await props.reload(true);
@@ -279,7 +280,7 @@ describe("jarbas tui", () => {
     it("does not sync at start-up", async () => {
       await grant();
       await manual();
-      const { lister, list } = fakeLister([discovered("s1", { projectPath: harness.project })]);
+      const { lister, list } = fakeLister([discovered(fakeId("s1"), { projectPath: harness.project })]);
       const props = await openTui({ listers: [lister] });
       expect(list).not.toHaveBeenCalled();
       expect(props.entries).toEqual([]);
@@ -289,7 +290,7 @@ describe("jarbas tui", () => {
     it("syncs on reload (the r key is an explicit request) and shows what was found", async () => {
       await grant();
       await manual();
-      const { lister, list } = fakeLister([discovered("s1", { nativeTitle: "Found by r", projectPath: harness.project })]);
+      const { lister, list } = fakeLister([discovered(fakeId("s1"), { nativeTitle: "Found by r", projectPath: harness.project })]);
       const props = await openTui({ listers: [lister] });
       const again = await props.reload(true);
       expect(list).toHaveBeenCalledOnce();
@@ -300,7 +301,7 @@ describe("jarbas tui", () => {
     it("still lists only the checked providers", async () => {
       await harness.enable(["claude-code"]);
       await manual();
-      const checked = fakeLister([discovered("s1", { projectPath: harness.project })]);
+      const checked = fakeLister([discovered(fakeId("s1"), { projectPath: harness.project })]);
       const unchecked: SessionLister = { provider: "codex", detect: async () => ({ cli: "found" }), list: vi.fn(async () => ({ sessions: [], skipped: 0 })) };
       const props = await openTui({ listers: [checked.lister, unchecked] });
       await props.reload(true);
@@ -313,18 +314,18 @@ describe("jarbas tui", () => {
   it("opens with the injected launch spawn and the path that the lister detected", async () => {
     const spawn = vi.fn<(command: ResumeCommand) => ChildOutcome>(() => ({ status: 0, signal: null, failed: false }));
     const lister: SessionLister = { provider: "claude-code", detect: async () => ({ cli: "found", path: CLAUDE }), list: async () => ({ sessions: [], skipped: 0 }) };
-    await run({}, "add", "--provider", "claude-code", "--session-id", "native-7", "--project", ".", "--title", "Open me");
+    await run({}, "add", "--provider", "claude-code", "--session-id", "7a7a7a7a-0000-4000-8000-000000000007", "--project", ".", "--title", "Open me");
     const props = await openTui({ listers: [lister], launchSpawn: spawn });
     const entry = props.entries[0];
     if (!entry) throw new Error("no entry");
     const line = await props.open(entry, async (handOver) => { await handOver(); });
-    expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: CLAUDE, args: ["--resume", "native-7"], cwd: harness.project });
+    expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: CLAUDE, args: ["--resume", "7a7a7a7a-0000-4000-8000-000000000007"], cwd: harness.project });
     expect(line).toBe("claude exited with code 0.");
   });
 
   it("refuses to open when no lister finds the CLI", async () => {
     const spawn = vi.fn((): ChildOutcome => ({ status: 0, signal: null, failed: false }));
-    await run({}, "add", "--provider", "codex", "--session-id", "t-1", "--project", ".", "--title", "Codex one");
+    await run({}, "add", "--provider", "codex", "--session-id", fakeId("t-1", "codex"), "--project", ".", "--title", "Codex one");
     const props = await openTui({ listers: [], launchSpawn: spawn });
     const entry = props.entries[0];
     if (!entry) throw new Error("no entry");
@@ -335,7 +336,7 @@ describe("jarbas tui", () => {
 });
 
 describe("jarbas tui, Here quit Jarbas after", () => {
-  const launch = { command: { command: CLAUDE, args: ["--resume", "native-7"], cwd: "/work/app" }, program: "claude" };
+  const launch = { command: { command: CLAUDE, args: ["--resume", "7a7a7a7a-0000-4000-8000-000000000007"], cwd: "/work/app" }, program: "claude" };
   const lister: SessionLister = { provider: "claude-code", detect: async () => ({ cli: "found", path: CLAUDE }), list: async () => ({ sessions: [], skipped: 0 }) };
 
   /** Runs `tui` where the screen exits with `result`, and records the order of events and the exit code. */
@@ -377,10 +378,10 @@ describe("jarbas tui, Here quit Jarbas after", () => {
   });
 
   it("says that the program could not be started, with a fixed text, and exits with 1", async () => {
-    const { codes } = await quitAfter(() => { throw new Error(`cannot run ${CLAUDE} native-7`); });
+    const { codes } = await quitAfter(() => { throw new Error(`cannot run ${CLAUDE} 7a7a7a7a-0000-4000-8000-000000000007`); });
     expect(codes).toEqual([1]);
     expect(harness.stderr).toBe("claude could not be started.\n");
-    expect(harness.stderr).not.toContain("native-7");
+    expect(harness.stderr).not.toContain("7a7a7a7a-0000-4000-8000-000000000007");
     expect(harness.stdout).toBe("");
   });
 
@@ -401,13 +402,13 @@ describe("jarbas tui, Here quit Jarbas after", () => {
 
   it("gives the screen a check that refuses with the same fixed texts and starts nothing", async () => {
     const spawn = vi.fn((): ChildOutcome => ({ status: 0, signal: null, failed: false }));
-    await run({}, "add", "--provider", "claude-code", "--session-id", "native-7", "--project", ".", "--title", "Open me");
+    await run({}, "add", "--provider", "claude-code", "--session-id", "7a7a7a7a-0000-4000-8000-000000000007", "--project", ".", "--title", "Open me");
     const props = await openTui({ listers: [lister], launchSpawn: spawn });
     const item = props.entries[0];
     if (!item) throw new Error("no entry");
-    expect(await props.prepare(item)).toEqual({ command: { command: CLAUDE, args: ["--resume", "native-7"], cwd: harness.project }, program: "claude" });
+    expect(await props.prepare(item)).toEqual({ command: { command: CLAUDE, args: ["--resume", "7a7a7a7a-0000-4000-8000-000000000007"], cwd: harness.project }, program: "claude" });
     expect(await props.prepare({ ...item, missing: true })).toEqual({ refusal: "Cannot open: this session is marked missing. Run `jarbas sync` again." });
-    expect(await props.prepare({ ...item, nativeSessionId: "-x" })).toEqual({ refusal: "Cannot open: the session ID is not valid." });
+    expect(await props.prepare({ ...item, nativeSessionId: "-x" })).toEqual({ refusal: "Cannot open: this session has an ID that Jarbas does not accept." });
     expect(await props.prepare({ ...item, projectPath: path.join(harness.project, "gone") })).toEqual({ refusal: "Cannot open: the project directory no longer exists or is not a directory." });
     expect(spawn).not.toHaveBeenCalled();
   });
@@ -418,12 +419,12 @@ describe("jarbas tui, session existence check", () => {
     const spawn = vi.fn((): ChildOutcome => ({ status: 0, signal: null, failed: false }));
     const exists = vi.fn(async () => false);
     const gone: SessionLister = { provider: "claude-code", detect: async () => ({ cli: "found", path: CLAUDE }), list: async () => ({ sessions: [], skipped: 0 }), exists };
-    await run({}, "add", "--provider", "claude-code", "--session-id", "native-8", "--project", ".", "--title", "Gone");
+    await run({}, "add", "--provider", "claude-code", "--session-id", "8b8b8b8b-0000-4000-8000-000000000008", "--project", ".", "--title", "Gone");
     const props = await openTui({ listers: [gone], launchSpawn: spawn });
     const item = props.entries[0];
     if (!item) throw new Error("no entry");
     expect(await props.prepare(item)).toEqual({ refusal: "Cannot open: this session no longer exists in Claude Code." });
-    expect(exists).toHaveBeenCalledExactlyOnceWith("native-8", harness.project);
+    expect(exists).toHaveBeenCalledExactlyOnceWith("8b8b8b8b-0000-4000-8000-000000000008", harness.project);
     expect(spawn).not.toHaveBeenCalled();
   });
 });
@@ -466,12 +467,12 @@ describe("jarbas tui, tmux targets", () => {
     const tmuxSpawn = vi.fn(async () => true);
     const native = vi.fn((): ChildOutcome => ({ status: 0, signal: null, failed: false }));
     const props = await openTui({ env: { ...INSIDE, PATH: dir }, tmuxSpawn, launchSpawn: native, listers: [lister] });
-    const command = { command: CLAUDE, args: ["--resume", "native-7"], cwd: "/work/app" };
+    const command = { command: CLAUDE, args: ["--resume", "7a7a7a7a-0000-4000-8000-000000000007"], cwd: "/work/app" };
     expect(await props.openTmux(command, "window")).toBe("Opened in a new tmux window.");
     expect(await props.openTmux(command, "split")).toBe("Opened in a new tmux split.");
     expect(tmuxSpawn.mock.calls).toEqual([
-      [[tmux, "new-window", "-n", "jarbas", "-c", "/work/app", "--", CLAUDE, "--resume", "native-7"]],
-      [[tmux, "split-window", "-h", "-t", "%7", "-c", "/work/app", "--", CLAUDE, "--resume", "native-7"]],
+      [[tmux, "new-window", "-n", "jarbas", "-c", "/work/app", "--", CLAUDE, "--resume", "7a7a7a7a-0000-4000-8000-000000000007"]],
+      [[tmux, "split-window", "-h", "-t", "%7", "-c", "/work/app", "--", CLAUDE, "--resume", "7a7a7a7a-0000-4000-8000-000000000007"]],
     ]);
     expect(native).not.toHaveBeenCalled();
   });
@@ -490,7 +491,7 @@ describe("jarbas tui, iTerm2 targets", () => {
   const DEV_ENTRY = "/opt/jarbas-test/repo/bin/jarbas.ts";
   const TSX_LOADER = "/opt/jarbas-test/repo/node_modules/tsx/dist/loader.mjs";
   const IN_ITERM = { LC_TERMINAL: "iTerm2" };
-  const REQUEST = { cwd: "/work/app", provider: "claude-code" as const, id: "native-7", cliPath: CLAUDE };
+  const REQUEST = { cwd: "/work/app", provider: "claude-code" as const, id: "7a7a7a7a-0000-4000-8000-000000000007", cliPath: CLAUDE };
   const built: SelfInvocation = { execPath: NODE, entry: ENTRY, execArgv: [] };
   const dev: SelfInvocation = { execPath: NODE, entry: DEV_ENTRY, execArgv: ["--import", "file:///opt/jarbas-test/repo/node_modules/.pnpm/tsx@4.23.15/node_modules/tsx/dist/loader.mjs"] };
 
@@ -601,7 +602,7 @@ describe("jarbas tui, scope", () => {
     await fs.writeFile(path.join(harness.project, "a-file"), "x");
     for (const value of ["missing-folder", "a-file", "", "bad\u001b[31mname"]) {
       const runTui = vi.fn(async () => undefined);
-      const { lister, list } = fakeLister([discovered("s1")]);
+      const { lister, list } = fakeLister([discovered(fakeId("s1"))]);
       const failure = await run({ runTui, isTerminal: () => true, listers: [lister] }, "tui", "--path", value).catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(Error);
       expect((failure as Error).message).toBe(PATH_NOT_A_DIRECTORY);
@@ -614,7 +615,7 @@ describe("jarbas tui, scope", () => {
     await grant();
     for (const args of [["--global", "--path", "."], ["--path", ".", "--global"]]) {
       const runTui = vi.fn(async () => undefined);
-      const { lister, list } = fakeLister([discovered("s1")]);
+      const { lister, list } = fakeLister([discovered(fakeId("s1"))]);
       await expect(run({ runTui, isTerminal: () => false, listers: [lister] }, "tui", ...args)).rejects.toThrow(SCOPE_CONFLICT);
       expect(runTui).not.toHaveBeenCalled();
       expect(list).not.toHaveBeenCalled();
@@ -628,10 +629,10 @@ describe("jarbas tui, scope", () => {
   it("still syncs globally and hands the screen every entry, whatever the scope", async () => {
     await grant();
     const inside = await folder("inside");
-    const { lister, list } = fakeLister([discovered("in", { projectPath: inside }), discovered("out", { projectPath: harness.project })]);
+    const { lister, list } = fakeLister([discovered(fakeId("in"), { projectPath: inside }), discovered(fakeId("out"), { projectPath: harness.project })]);
     for (const args of [[], ["--global"], ["--path", "inside"]]) {
       const props = await openScoped({ listers: [lister] }, ...args);
-      expect(props.entries.map((item) => item.nativeSessionId).sort()).toEqual(["in", "out"]);
+      expect(props.entries.map((item) => item.nativeSessionId).sort()).toEqual([fakeId("in"), fakeId("out")].sort());
     }
     expect(list).toHaveBeenCalledTimes(3);
     const again = await (await openScoped({ listers: [lister] }, "--path", "inside")).reload(true);

@@ -23,17 +23,22 @@ async function assertRegularFileOrMissing(file: string, label: string): Promise<
   }
 }
 
-/** Reads the file as text, or returns undefined when it does not exist. Never follows a symlink. */
+/**
+ * Reads the file as text, or returns undefined when it does not exist. Never follows a symlink. The open
+ * does not block and the opened file is checked again, so a FIFO (or anything but a regular file) swapped
+ * in after the first check is refused instead of hanging the read.
+ */
 export async function readPrivateFile(file: string, label: string): Promise<string | undefined> {
   await assertRegularFileOrMissing(file, label);
   let handle;
   try {
-    handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+    handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error) {
     if (isMissing(error)) return undefined;
     throw error;
   }
   try {
+    if (!(await handle.stat()).isFile()) throw new Error(`${label} target is not a regular file: ${file}`);
     return await handle.readFile("utf8");
   } finally {
     await handle.close();

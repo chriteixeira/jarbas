@@ -6,7 +6,7 @@ import type { NativeRequest } from "./native-payload.js";
 import { COMMAND_TEXT } from "./self-command.js";
 
 const WORDS = ["/opt/jarbas-test/node/bin/node", "/opt/jarbas-test/repo/dist/bin/jarbas.js"];
-const REQUEST: NativeRequest = { cwd: "/work/my \"app\" $HOME", provider: "claude-code", id: "alpha-id", cliPath: "/opt/jarbas-test/bin/claude" };
+const REQUEST: NativeRequest = { cwd: "/work/my \"app\" $HOME", provider: "claude-code", id: "0a1fa000-0000-4000-8000-000000000001", cliPath: "/opt/jarbas-test/bin/claude" };
 
 describe("itermAvailability", () => {
   const base: ItermEnvironment = { platform: "darwin", env: { LC_TERMINAL: "iTerm2" }, osascriptExists: true };
@@ -116,12 +116,12 @@ describe("createItermOpener", () => {
     ["timeout", "window", ITERM_TEXTS.permission],
     ["failed", "tab", "Cannot open in iTerm2: the new tab could not be created."],
     ["failed", "window", "Cannot open in iTerm2: the new window could not be created."],
-    [new Error("execution error: Not authorized to send Apple events to iTerm. (-1743) /opt/jarbas-test alpha-id"), "tab", "Cannot open in iTerm2: the new tab could not be created."],
+    [new Error("execution error: Not authorized to send Apple events to iTerm. (-1743) /opt/jarbas-test 0a1fa000-0000-4000-8000-000000000001"), "tab", "Cannot open in iTerm2: the new tab could not be created."],
   ])("maps %s for a %s to a fixed text", async (outcome, mode, text) => {
     const { open } = opener(outcome, WORDS);
     const status = await open(REQUEST, mode);
     expect(status).toBe(text);
-    expect(status).not.toMatch(/alpha-id|\/work|jarbas-test|-1743/);
+    expect(status).not.toMatch(/0a1fa000-0000-4000-8000-000000000001|\/work|jarbas-test|-1743/);
   });
 
   it("says the permission text names the Automation setting", () => {

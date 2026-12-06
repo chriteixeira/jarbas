@@ -1,5 +1,5 @@
 import os from "node:os";
-import { catalogEntrySchema, nativeSchema, projectPathSchema } from "../catalog/catalog.js";
+import { catalogEntrySchema, isNativeId, nativeSchema, projectPathSchema } from "../catalog/catalog.js";
 import type { CatalogEntry, Provider, SessionCatalog, Transaction, TransactionContext } from "../catalog/catalog.js";
 import { raceTimeout, TIMED_OUT } from "../process/within.js";
 import { canonicalIfExists, isInside } from "../storage/paths.js";
@@ -248,7 +248,8 @@ function mergeSessions(entries: CatalogEntry[], context: TransactionContext, ses
   for (const [key, session] of sessions) {
     const native = toNative(session);
     const existing = index.get(key);
-    if (!native) {
+    // An ID without its provider's shape is neither added nor refreshed. It stays reported, so an entry is not marked missing.
+    if (!native || !isNativeId(session.provider, session.nativeSessionId)) {
       counts.skipped += 1; // One unstorable session must not make the whole write fail.
     } else if (existing) {
       if (refresh(existing, native, context.now)) counts.updated += 1;

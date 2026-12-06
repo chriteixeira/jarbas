@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CliHarness, discovered, fakeCodexLister, fakeLister } from "../../test/cli-harness.js";
 import { REMOVED } from "./sessions.js";
+import { fakeId } from "../../test/native-ids.js";
 
 const ID_1 = "00000000-0000-4000-8000-000000000001";
 const ID_2 = "00000000-0000-4000-8000-000000000002";
@@ -13,7 +14,7 @@ describe("jarbas remove and config cli off --purge", () => {
   afterEach(async () => { await harness.teardown(); });
 
   async function add(provider: string, session: string): Promise<void> {
-    await harness.run(["add", "--provider", provider, "--session-id", session, "--project", ".", "--title", `Title ${session}`]);
+    await harness.run(["add", "--provider", provider, "--session-id", fakeId(session, provider), "--project", ".", "--title", `Title ${session}`]);
   }
 
   async function ids(): Promise<string[]> {
@@ -67,8 +68,8 @@ describe("jarbas remove and config cli off --purge", () => {
       await add("claude-code", "hand-claude");
       await add("codex", "hand-codex");
       const manual = await ids();
-      const claude = fakeLister([discovered("found-claude", { projectPath: harness.project })]);
-      const codex = fakeCodexLister([discovered("found-codex", { provider: "codex", projectPath: harness.project })]);
+      const claude = fakeLister([discovered(fakeId("found-claude"), { projectPath: harness.project })]);
+      const codex = fakeCodexLister([discovered(fakeId("found-codex"), { provider: "codex", projectPath: harness.project })]);
       await harness.enable(["claude-code", "codex"]);
       await harness.run(["sync"], { listers: [claude.lister, codex.lister] });
       return { manual, discovered: (await ids()).filter((id) => !manual.includes(id)) };

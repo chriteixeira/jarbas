@@ -22,3 +22,10 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 - A page whose feature is off asks to turn it on, instead of pointing to Settings.
 - Every page draws its content in green framed panels, with a green selection mark and a one-line description above the key hints.
 - "Sync sessions" is now called "Read sessions", and the Settings panel is called Options.
+- Home shows the session count right after the Sessions label.
+- A session ID must have the form its CLI uses: a UUID for Claude Code and Codex, `ses_` and letters and digits for OpenCode. `add --session-id`, opening a session, and sync refuse any other ID.
+- `--project` errors no longer show the typed path.
+
+### Fixed
+
+- Reading the catalog or config file can no longer hang when the file is replaced by a named pipe.

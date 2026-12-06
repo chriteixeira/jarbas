@@ -7,6 +7,7 @@ import type { TuiProps } from "../src/tui/app.js";
 import { DETAILS_HEIGHT, MENU_FRAME_LINES } from "../src/tui/lib/layout.js";
 import type { Layout } from "../src/tui/lib/layout.js";
 import type { ScopeStart } from "../src/tui/screens/sessions/scope.js";
+import { fakeId } from "./native-ids.js";
 
 let counter = 0;
 
@@ -49,7 +50,7 @@ export function entry(overrides: Partial<CatalogEntry> = {}): CatalogEntry {
   return {
     id: `00000000-0000-4000-8000-${String(counter).padStart(12, "0")}`,
     provider: "claude-code",
-    nativeSessionId: `session-${counter}`,
+    nativeSessionId: fakeId(`session-${counter}`, overrides.provider ?? "claude-code"),
     projectPath: "/work/app",
     source: "discovered",
     native: { updatedAt: "2026-11-17T10:00:00.000Z" },

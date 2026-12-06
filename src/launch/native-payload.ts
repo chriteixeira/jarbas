@@ -1,6 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
-import { nativeIdSchema, providerSchema } from "../catalog/catalog.js";
+import { isNativeId, nativeIdSchema, providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
 import { CLI_NAMES } from "./command.js";
 
@@ -54,7 +54,7 @@ export function encodePayload(request: NativeRequest): string | undefined {
 /**
  * Reads a payload as untrusted input and returns the request only when every rule holds: at most
  * `PAYLOAD_MAX_HEX` characters of lowercase hex in whole bytes, valid UTF-8 JSON, exactly the four
- * fields and an optional `pathEnv` (non-empty, no control character, at most `PATH_ENV_MAX_CHARS` characters), a known provider, a session ID that passes the catalog's rules (no leading `-`), absolute
+ * fields and an optional `pathEnv` (non-empty, no control character, at most `PATH_ENV_MAX_CHARS` characters), a known provider, a session ID of that provider's shape (`isNativeId`), absolute
  * paths, and a CLI whose file name is the provider's program name. Pure: the file system is checked
  * by `checkRequest`. Never throws.
  */
@@ -69,6 +69,7 @@ export function decodePayload(hex: string): NativeRequest | undefined {
   const parsed = requestSchema.safeParse(value);
   if (!parsed.success) return undefined;
   const request = parsed.data;
+  if (!isNativeId(request.provider, request.id)) return undefined;
   // The name as given, not the link target: the native installer links `claude` to a file named after its version.
   return path.basename(request.cliPath) === CLI_NAMES[request.provider] ? request : undefined;
 }

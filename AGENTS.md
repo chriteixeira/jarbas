@@ -118,7 +118,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 - Never parse stdout after a non-zero exit (an error body quotes its input). In the exists check read only the error body's `_tag`.
 - Never put a session ID in an error, log, or output. Keep the `OpencodeError` name and codes: the UI and callers branch on them.
 - Never read or keep `metadata`, `permissions`, `revert`, `model`, `agent`, `tokens`, `cost`, `fork`, `outcome`, or `subpath`.
-- Session IDs must pass `nativeIdSchema` and start with `ses_` (`isOpencodeId`). An invalid ID never starts a process.
+- Session IDs must have the OpenCode shape, `ses_` and letters and digits (`isNativeId`, through `isOpencodeId`). An invalid ID never starts a process.
 - A page over the item limit is `E_PROTOCOL`, never cut: cutting would lose entries that then get marked missing.
 - Validate the cursor (`^[A-Za-z0-9_-]{1,4096}$`) before sending it back. Send `limit` with every cursor. Keep `order=asc`: a descending walk misses sessions updated during it.
 - No length heuristic on titles; drop only the placeholder title.
@@ -132,7 +132,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 
 ### Launch
 
-- `createPreparer` runs the same checks for every target before anything starts: entry not missing, CLI found, project directory exists and is a directory, ID valid (`nativeIdSchema`, refuses a leading `-`), then the provider's `exists` if any. Refuse with a fixed text.
+- `createPreparer` runs the same checks for every target before anything starts: entry not missing, CLI found, project directory exists and is a directory, ID valid (`isNativeId`: a UUID for Claude Code and Codex, `ses_` and letters and digits for OpenCode), then the provider's `exists` if any. Refuse with a fixed text.
 - `exists`: only a definite `false` or `ProviderUnsupportedError` refuses. A throw, a timeout, or no `exists` means unknown, and the open goes on. Never store or print the result.
 - In-terminal open: `spawnSync(cmd, args, { cwd, stdio: "inherit" })` inside Ink's `suspendTerminal`. Never an async spawn (the parent would steal the child's keystrokes). No extra flags.
 - No environment changes for the native CLI. The one exception: `open-native` replaces `PATH` with the parent's validated `pathEnv`.
@@ -164,7 +164,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 - `jarbas open-native <payload>` is hidden and treats the payload as untrusted:
   - exactly one argument; any option (`-h`, `-V`, root options), `--`, or extra argument prints one fixed line and exits 1;
   - never echo the payload or the arguments;
-  - strict schema, ID through `nativeIdSchema`, `cwd` an existing absolute directory, `cliPath` an existing absolute executable named exactly `claude`, `codex`, or `opencode` (`CLI_NAMES`);
+  - strict schema, ID through `isNativeId`, `cwd` an existing absolute directory, `cliPath` an existing absolute executable named exactly `claude`, `codex`, or `opencode` (`CLI_NAMES`);
   - launch through `resumeCommand`, `runGuarded`, and the injected spawn.
 
 ### Inventory readers

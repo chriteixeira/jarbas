@@ -6,6 +6,7 @@ import { CliHarness, discovered, fakeCodexLister, fakeLister, fakeOpencodeLister
 import { NOT_SET_UP, NOTHING_TO_SYNC } from "./sync.js";
 import { ProviderUnavailableError } from "../providers/types.js";
 import type { ListResult, SessionLister } from "../providers/types.js";
+import { fakeId } from "../../test/native-ids.js";
 
 const SENTINEL = "SENTINEL fix my secret login flow";
 
@@ -21,7 +22,7 @@ describe("jarbas sync", () => {
     (await harness.readJson(harness.catalogFile) as { entries: { nativeSessionId: string; source: string }[] }).entries;
 
   it("says one fixed line and fails when the setup was never saved, before listing or writing anything", async () => {
-    const { lister, list } = fakeLister([discovered("s1")]);
+    const { lister, list } = fakeLister([discovered(fakeId("s1"))]);
     await expect(harness.run(["sync"], { listers: [lister] })).rejects.toThrow(NOT_SET_UP);
     expect(NOT_SET_UP).toContain("jarbas");
     expect(list).not.toHaveBeenCalled();
@@ -31,12 +32,12 @@ describe("jarbas sync", () => {
 
   it("asks nothing, syncs the checked CLI, and prints counts only", async () => {
     await harness.enable(["claude-code"]);
-    const { lister, list } = fakeLister([discovered("s1", { nativeTitle: "Secret-looking title" }), discovered("s2", { projectPath: "/tmp/scratch" })]);
+    const { lister, list } = fakeLister([discovered(fakeId("s1"), { nativeTitle: "Secret-looking title" }), discovered(fakeId("s2"), { projectPath: "/tmp/scratch" })]);
     const output = await harness.run(["sync"], { listers: [lister], tempRoots: undefined });
     expect(output).toBe("claude-code: CLI found, 2 sessions\nSynced: 1 added, 0 updated, 0 marked missing, 0 skipped, 1 filtered out.\n");
     expect(harness.stderr).toBe("");
     expect(list).toHaveBeenCalledOnce();
-    expect((await entries()).map((entry) => entry.nativeSessionId)).toEqual(["s1"]);
+    expect((await entries()).map((entry) => entry.nativeSessionId)).toEqual([fakeId("s1")]);
   });
 
   it.each([
@@ -45,7 +46,7 @@ describe("jarbas sync", () => {
     ["nothing", [], []],
   ] as const)("fails with one fixed line, listing nothing, when the setup has %s checked", async (_name, clis, features) => {
     await harness.enable([...clis], [...features]);
-    const { lister, list } = fakeLister([discovered("s1")]);
+    const { lister, list } = fakeLister([discovered(fakeId("s1"))]);
     await expect(harness.run(["sync"], { listers: [lister] })).rejects.toThrow(NOTHING_TO_SYNC);
     expect(list).not.toHaveBeenCalled();
     expect(harness.stdout).toBe("claude-code: CLI found, off in the setup, skipped (turn on with: jarbas config cli claude-code on)\n");
@@ -53,7 +54,7 @@ describe("jarbas sync", () => {
 
   it("prints the JSON report first, every CLI `off`, and then fails, when there is nothing to sync", async () => {
     await harness.enable([], ["sync"]);
-    const { lister, list } = fakeLister([discovered("s1")]);
+    const { lister, list } = fakeLister([discovered(fakeId("s1"))]);
     await expect(harness.run(["sync", "--json"], { listers: [lister] })).rejects.toThrow(NOTHING_TO_SYNC);
     expect(JSON.parse(harness.stdout)).toEqual({
       providers: [{ provider: "claude-code", cli: "found", status: "off" }],
@@ -65,12 +66,12 @@ describe("jarbas sync", () => {
   it("applies the include and exclude filters from the config", async () => {
     await harness.enable(["claude-code"]);
     await harness.run(["config", "exclude", "add", "/work/secret"]);
-    const { lister } = fakeLister([discovered("a", { projectPath: "/work/app" }), discovered("b", { projectPath: "/work/secret/x" })]);
+    const { lister } = fakeLister([discovered(fakeId("a"), { projectPath: "/work/app" }), discovered(fakeId("b"), { projectPath: "/work/secret/x" })]);
     expect(await harness.run(["sync"], { listers: [lister] })).toContain("1 added, 0 updated, 0 marked missing, 0 skipped, 1 filtered out");
   });
 
   it("a second sync with nothing new reports zeros and leaves the catalog bytes alone", async () => {
-    const { lister } = fakeLister([discovered("s1")]);
+    const { lister } = fakeLister([discovered(fakeId("s1"))]);
     await harness.enable(["claude-code"]);
     await harness.run(["sync"], { listers: [lister] });
     const before = await fs.readFile(harness.catalogFile, "utf8");
@@ -88,7 +89,7 @@ describe("jarbas sync", () => {
 
   it("warns on stderr, reports zero changes, and does not fail when a provider lists nothing but the catalog has seen entries", async () => {
     await harness.enable(["claude-code"]);
-    await harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister] });
+    await harness.run(["sync"], { listers: [fakeLister([discovered(fakeId("s1"))]).lister] });
     const before = await fs.readFile(harness.catalogFile, "utf8");
     harness.stderr = "";
     const output = await harness.run(["sync"], { listers: [fakeLister([]).lister] });
@@ -107,11 +108,11 @@ describe("jarbas sync", () => {
     await fs.mkdir(path.dirname(harness.catalogFile), { recursive: true });
     await fs.writeFile(`${harness.catalogFile}.lock`, "owned by another writer");
     await harness.enable(["claude-code"]);
-    await expect(harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister] })).rejects.toThrow("Catalog is locked");
+    await expect(harness.run(["sync"], { listers: [fakeLister([discovered(fakeId("s1"))]).lister] })).rejects.toThrow("Catalog is locked");
   });
 
   it("uses an explicit --catalog and --config, and the config does not follow --catalog", async () => {
-    const { lister } = fakeLister([discovered("s1")]);
+    const { lister } = fakeLister([discovered(fakeId("s1"))]);
     await harness.run(["--config", "cfg/config.json", "config", "cli", "claude-code", "on"]);
     await harness.run(["--config", "cfg/config.json", "config", "feature", "sync", "on"]);
     await harness.run(["--catalog", "elsewhere/catalog.json", "--config", "cfg/config.json", "sync"], { listers: [lister] });
@@ -138,7 +139,7 @@ describe("jarbas list with discovery", () => {
     JSON.parse(await harness.run(["list", "--json", ...extra], deps));
 
   it("prints a one-line hint on stderr, never asks anything, and still lists when the setup was never saved", async () => {
-    const { lister, list } = fakeLister([discovered("s1")]);
+    const { lister, list } = fakeLister([discovered(fakeId("s1"))]);
     expect(await json([], { listers: [lister] })).toEqual([]);
     expect(list).not.toHaveBeenCalled();
     expect(harness.stderr.trim().split("\n")).toHaveLength(1);
@@ -152,7 +153,7 @@ describe("jarbas list with discovery", () => {
   });
 
   it("stays quiet once the setup is saved even with nothing to sync, with --no-sync, and in manual mode", async () => {
-    const { lister, list } = fakeLister([discovered("s1")]);
+    const { lister, list } = fakeLister([discovered(fakeId("s1"))]);
     await harness.enable([]);
     await json([], { listers: [lister] });
     expect(harness.stderr).toBe("");
@@ -168,7 +169,7 @@ describe("jarbas list with discovery", () => {
 
   it("syncs first when the CLI and Read sessions are checked and the mode is auto, then lists discovered sessions", async () => {
     await grant();
-    const { lister, list } = fakeLister([discovered("s1", { nativeTitle: "Fix login" }), discovered("s2")]);
+    const { lister, list } = fakeLister([discovered(fakeId("s1"), { nativeTitle: "Fix login" }), discovered(fakeId("s2"))]);
     const entries = await json([], { listers: [lister] });
     expect(list).toHaveBeenCalledOnce();
     expect(entries.map((entry) => entry.displayTitle).sort()).toEqual(["Fix login", "Untitled"]);
@@ -178,32 +179,32 @@ describe("jarbas list with discovery", () => {
 
   it("skips the sync with --no-sync and lists the cached catalog", async () => {
     await grant();
-    const { lister, list } = fakeLister([discovered("s1")]);
+    const { lister, list } = fakeLister([discovered(fakeId("s1"))]);
     expect(await json(["--no-sync"], { listers: [lister] })).toEqual([]);
     expect(list).not.toHaveBeenCalled();
   });
 
   it("falls back to the cached list with a one-line fixed warning, never the error message, when the lister fails", async () => {
     await grant();
-    await harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister] });
+    await harness.run(["sync"], { listers: [fakeLister([discovered(fakeId("s1"))]).lister] });
     const broken = { provider: "claude-code" as const, detect: async () => ({ cli: "found" as const }), list: async (): Promise<ListResult> => { throw Object.assign(new Error(`${SENTINEL}\u001b[31m\nsecond line`), { code: "E_LISTING" }); } };
     const output = await harness.run(["list", "--json"], { listers: [broken] });
-    expect(JSON.parse(output).map((entry: { nativeSessionId: string }) => entry.nativeSessionId)).toEqual(["s1"]);
+    expect(JSON.parse(output).map((entry: { nativeSessionId: string }) => entry.nativeSessionId)).toEqual([fakeId("s1")]);
     expect(harness.stderr).toBe("jarbas: sync skipped, claude-code listing failed (Error, code E_LISTING)\n");
     expect(output + harness.stderr).not.toContain(SENTINEL);
   });
 
   it("warns in one stderr line and keeps entries when a provider lists nothing after sessions were seen", async () => {
     await grant();
-    await harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister] });
+    await harness.run(["sync"], { listers: [fakeLister([discovered(fakeId("s1"))]).lister] });
     const output = await harness.run(["list", "--json"], { listers: [fakeLister([]).lister] });
-    expect(JSON.parse(output)).toEqual([expect.objectContaining({ nativeSessionId: "s1", missing: false })]);
+    expect(JSON.parse(output)).toEqual([expect.objectContaining({ nativeSessionId: fakeId("s1"), missing: false })]);
     expect(harness.stderr).toBe("jarbas: sync warning, claude-code reported no sessions; existing entries were left unchanged\n");
   });
 
   it("falls back to the cached list when the lister times out", async () => {
     await grant();
-    await harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister] });
+    await harness.run(["sync"], { listers: [fakeLister([discovered(fakeId("s1"))]).lister] });
     const hung = { provider: "claude-code" as const, detect: async () => ({ cli: "found" as const }), list: () => new Promise<ListResult>(() => undefined) };
     const entries = await json([], { listers: [hung], syncTimeoutMs: 20 });
     expect(entries).toHaveLength(1);
@@ -213,20 +214,20 @@ describe("jarbas list with discovery", () => {
 
   it("falls back to the cached list when the catalog is locked", async () => {
     await grant();
-    await harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister] });
+    await harness.run(["sync"], { listers: [fakeLister([discovered(fakeId("s1"))]).lister] });
     await fs.writeFile(`${harness.catalogFile}.lock`, "owned by another writer");
-    const entries = await json([], { listers: [fakeLister([discovered("s1"), discovered("s2")]).lister] });
-    expect(entries.map((entry) => entry.nativeSessionId)).toEqual(["s1"]);
+    const entries = await json([], { listers: [fakeLister([discovered(fakeId("s1")), discovered(fakeId("s2"))]).lister] });
+    expect(entries.map((entry) => entry.nativeSessionId)).toEqual([fakeId("s1")]);
     expect(harness.stderr).toContain("Catalog is locked");
     expect(harness.stderr.trim().split("\n")).toHaveLength(1);
   });
 
   it("falls back to the cached list when the config is invalid", async () => {
-    await harness.run(["add", "--provider", "codex", "--session-id", "manual-1", "--project", ".", "--title", "By hand"]);
+    await harness.run(["add", "--provider", "codex", "--session-id", fakeId("manual-1", "codex"), "--project", ".", "--title", "By hand"]);
     await fs.mkdir(path.dirname(harness.configFile), { recursive: true });
     await fs.writeFile(harness.configFile, "not json");
-    const entries = await json([], { listers: [fakeLister([discovered("s1")]).lister] });
-    expect(entries.map((entry) => entry.nativeSessionId)).toEqual(["manual-1"]);
+    const entries = await json([], { listers: [fakeLister([discovered(fakeId("s1"))]).lister] });
+    expect(entries.map((entry) => entry.nativeSessionId)).toEqual([fakeId("manual-1")]);
     expect(harness.stderr).toContain("invalid or unsupported config");
   });
 
@@ -241,7 +242,7 @@ describe("jarbas list with discovery", () => {
 
   it("shows an untitled session as Untitled with its project directory and last activity date", async () => {
     await grant();
-    await harness.run(["list"], { listers: [fakeLister([discovered("s1", { projectPath: "/work/payments-api", nativeUpdatedAt: "2026-11-17T23:30:00.000Z" })]).lister] });
+    await harness.run(["list"], { listers: [fakeLister([discovered(fakeId("s1"), { projectPath: "/work/payments-api", nativeUpdatedAt: "2026-11-17T23:30:00.000Z" })]).lister] });
     const text = await harness.run(["list", "--no-sync"]);
     expect(text).toContain("[claude-code] Untitled (payments-api, 2026-11-17)");
     expect(text).toContain("source: discovered");
@@ -249,13 +250,13 @@ describe("jarbas list with discovery", () => {
 
   it("shows the native title, the user's title when set, and a missing marker", async () => {
     await grant();
-    await harness.run(["list"], { listers: [fakeLister([discovered("s1", { nativeTitle: "Native name" }), discovered("s2")]).lister] });
+    await harness.run(["list"], { listers: [fakeLister([discovered(fakeId("s1"), { nativeTitle: "Native name" }), discovered(fakeId("s2"))]).lister] });
     expect(await harness.run(["list", "--no-sync"])).toContain('"Native name"');
     const [first] = await json(["--no-sync"]) as unknown as { id: string; nativeSessionId: string }[];
     await harness.run(["rename", first!.id, "My name"]);
     const afterRename = JSON.parse(await harness.run(["show", first!.id, "--json"]));
     expect(afterRename.displayTitle).toBe("My name");
-    await harness.run(["list"], { listers: [fakeLister([discovered("s2")]).lister] });
+    await harness.run(["list"], { listers: [fakeLister([discovered(fakeId("s2"))]).lister] });
     expect(await harness.run(["list", "--no-sync"])).toContain("(missing)");
     expect(JSON.parse(await harness.run(["list", "--no-sync", "--json"])).filter((entry: { missing: boolean }) => entry.missing)).toHaveLength(1);
   });
@@ -263,18 +264,18 @@ describe("jarbas list with discovery", () => {
   it("sorts by native activity, newest first", async () => {
     await grant();
     await harness.run(["list"], { listers: [fakeLister([
-      discovered("old", { nativeUpdatedAt: "2026-01-01T00:00:00.000Z" }), discovered("new", { nativeUpdatedAt: "2026-10-01T00:00:00.000Z" }),
+      discovered(fakeId("old"), { nativeUpdatedAt: "2026-01-01T00:00:00.000Z" }), discovered(fakeId("new"), { nativeUpdatedAt: "2026-10-01T00:00:00.000Z" }),
     ]).lister] });
-    expect((await json(["--no-sync"])).map((entry) => entry.nativeSessionId)).toEqual(["new", "old"]);
+    expect((await json(["--no-sync"])).map((entry) => entry.nativeSessionId)).toEqual([fakeId("new"), fakeId("old")]);
   });
 
   it("does not let sync overwrite labels set by the user", async () => {
     await grant();
-    await harness.run(["list"], { listers: [fakeLister([discovered("s1", { nativeTitle: "First" })]).lister] });
+    await harness.run(["list"], { listers: [fakeLister([discovered(fakeId("s1"), { nativeTitle: "First" })]).lister] });
     const [entry] = await json(["--no-sync"]) as unknown as { id: string }[];
     await harness.run(["rename", entry!.id, "Mine"]);
     await harness.run(["archive", entry!.id]);
-    await harness.run(["list"], { listers: [fakeLister([discovered("s1", { nativeTitle: "Second" })]).lister] });
+    await harness.run(["list"], { listers: [fakeLister([discovered(fakeId("s1"), { nativeTitle: "Second" })]).lister] });
     const shown = JSON.parse(await harness.run(["show", entry!.id, "--json"]));
     expect(shown).toMatchObject({ title: "Mine", archived: true, displayTitle: "Mine", native: { title: "Second" } });
   });
@@ -293,13 +294,13 @@ describe("jarbas sync with several providers", () => {
   });
 
   const COUNTS = "Synced: 1 added, 0 updated, 0 marked missing, 0 skipped, 0 filtered out.\n";
-  const codexSession = (id: string) => discovered(id, { provider: "codex" });
+  const codexSession = (id: string) => discovered(fakeId(id), { provider: "codex" });
   const failing = (provider: "claude-code" | "codex", error: Error, cli: "found" | "not-found" = "found"): SessionLister =>
     ({ provider, detect: async () => ({ cli }), list: async () => { throw error; } });
 
   it("reports each provider with its CLI state, then the totals", async () => {
     await harness.enable(["claude-code", "codex", "opencode"]);
-    const claude = fakeLister([discovered("s1"), discovered("s2")]);
+    const claude = fakeLister([discovered(fakeId("s1")), discovered(fakeId("s2"))]);
     const codex = fakeCodexLister([codexSession("c1")]);
     const output = await harness.run(["sync"], { listers: [claude.lister, codex.lister] });
     expect(output).toBe(`claude-code: CLI found, 2 sessions\ncodex: CLI found, 1 session\nSynced: 3 added, 0 updated, 0 marked missing, 0 skipped, 0 filtered out.\n`);
@@ -308,7 +309,7 @@ describe("jarbas sync with several providers", () => {
 
   it("still lists a checked Claude Code when its CLI is not found, because the SDK reads the files", async () => {
     await harness.enable(["claude-code"]);
-    const { lister, list } = fakeLister([discovered("s1")], "not-found");
+    const { lister, list } = fakeLister([discovered(fakeId("s1"))], "not-found");
     const output = await harness.run(["sync"], { listers: [lister] });
     expect(output).toBe(`claude-code: CLI not found, 1 session\n${COUNTS}`);
     expect(list).toHaveBeenCalledOnce();
@@ -316,7 +317,7 @@ describe("jarbas sync with several providers", () => {
 
   it("skips a checked Codex whose CLI is not found, without a failure", async () => {
     await harness.enable(["claude-code", "codex"]);
-    const claude = fakeLister([discovered("s1")]);
+    const claude = fakeLister([discovered(fakeId("s1"))]);
     const codex = fakeCodexLister([codexSession("c1")], "not-found");
     const output = await harness.run(["sync"], { listers: [claude.lister, codex.lister] });
     expect(output).toBe(`claude-code: CLI found, 1 session\ncodex: CLI not found, skipped\n${COUNTS}`);
@@ -326,14 +327,14 @@ describe("jarbas sync with several providers", () => {
   it("lists only a CLI that is checked: an unchecked one is reported as off with the command that turns it on, and never listed", async () => {
     await harness.enable(["claude-code"]);
     const codex = fakeCodexLister([codexSession("c1")]);
-    const output = await harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister, codex.lister] });
+    const output = await harness.run(["sync"], { listers: [fakeLister([discovered(fakeId("s1"))]).lister, codex.lister] });
     expect(output).toBe(`claude-code: CLI found, 1 session\ncodex: CLI found, off in the setup, skipped (turn on with: jarbas config cli codex on)\n${COUNTS}`);
     expect(codex.list).not.toHaveBeenCalled();
   });
 
   it("lists nothing when Read sessions is off, even for a checked CLI: the two checks are both needed", async () => {
     await harness.enable(["claude-code", "codex"], ["mcp"]);
-    const claude = fakeLister([discovered("s1")]);
+    const claude = fakeLister([discovered(fakeId("s1"))]);
     await expect(harness.run(["sync"], { listers: [claude.lister] })).rejects.toThrow(NOTHING_TO_SYNC);
     expect(claude.list).not.toHaveBeenCalled();
   });
@@ -341,7 +342,7 @@ describe("jarbas sync with several providers", () => {
   it("reports a failed listing with the fixed error text only, and still fails the command", async () => {
     await harness.enable(["claude-code", "codex", "opencode"]);
     const error = Object.assign(new RangeError(SENTINEL), { code: "E_LISTING" });
-    const failure = await harness.run(["sync"], { listers: [fakeLister([discovered("s1")]).lister, failing("codex", error)] }).then(() => new Error("did not fail"), (caught: unknown) => caught as Error);
+    const failure = await harness.run(["sync"], { listers: [fakeLister([discovered(fakeId("s1"))]).lister, failing("codex", error)] }).then(() => new Error("did not fail"), (caught: unknown) => caught as Error);
     expect(harness.stdout).toBe(`claude-code: CLI found, 1 session\ncodex: CLI found, listing failed (RangeError, code E_LISTING)\n${COUNTS}`);
     expect(failure.message).toBe("codex listing failed (RangeError, code E_LISTING)");
     expect(harness.stdout + harness.stderr + failure.message).not.toContain(SENTINEL);
@@ -353,7 +354,7 @@ describe("jarbas sync with several providers", () => {
     const output = await harness.run(["sync"], { listers: [failing("codex", new ProviderUnavailableError())] });
     expect(output).toBe("codex: CLI not found, skipped\n");
     const entry = JSON.parse(await harness.run(["list", "--json", "--no-sync"]))[0];
-    expect(entry).toMatchObject({ nativeSessionId: "c1", missing: false });
+    expect(entry).toMatchObject({ nativeSessionId: fakeId("c1"), missing: false });
   });
 
   it("reports a provider whose detection throws as not found", async () => {
@@ -369,7 +370,7 @@ describe("jarbas sync with several providers", () => {
 
     it("prints one JSON object with the provider report and the counts, and nothing else on stdout", async () => {
       await harness.enable(["claude-code"]);
-      await harness.run(["sync", "--json"], { listers: [fakeLister([discovered("s1")]).lister, fakeCodexLister([]).lister] });
+      await harness.run(["sync", "--json"], { listers: [fakeLister([discovered(fakeId("s1"))]).lister, fakeCodexLister([]).lister] });
       expect(parse()).toEqual({
         providers: [{ provider: "claude-code", cli: "found", status: "synced", sessions: 1 }, { provider: "codex", cli: "found", status: "off" }],
         counts: { added: 1, updated: 0, markedMissing: 0, skipped: 0, filteredOut: 0 },
@@ -388,7 +389,7 @@ describe("jarbas sync with several providers", () => {
 
     it("keeps stdout parseable when warnings are printed, which go to stderr", async () => {
       await harness.enable(["claude-code"]);
-      await harness.run(["sync", "--json"], { listers: [fakeLister([discovered("s1")]).lister] });
+      await harness.run(["sync", "--json"], { listers: [fakeLister([discovered(fakeId("s1"))]).lister] });
       expect(parse().providers).toEqual([{ provider: "claude-code", cli: "found", status: "synced", sessions: 1 }]);
       await harness.run(["sync", "--json"], { listers: [fakeLister([]).lister] });
       expect(parse().providers).toEqual([{ provider: "claude-code", cli: "found", status: "synced", sessions: 0 }]);
@@ -398,7 +399,7 @@ describe("jarbas sync with several providers", () => {
     it("gives a failed provider its fixed detail text, and no other provider a detail", async () => {
       await harness.enable(["claude-code", "codex", "opencode"]);
       const broken = failing("codex", Object.assign(new RangeError(SENTINEL), { code: "E_LISTING" }));
-      await harness.run(["sync", "--json"], { listers: [fakeLister([discovered("s1")]).lister, broken] }).catch(() => undefined);
+      await harness.run(["sync", "--json"], { listers: [fakeLister([discovered(fakeId("s1"))]).lister, broken] }).catch(() => undefined);
       expect(parse().providers).toEqual([
         { provider: "claude-code", cli: "found", status: "synced", sessions: 1 },
         { provider: "codex", cli: "found", status: "failed", detail: "RangeError, code E_LISTING" },
@@ -457,28 +458,28 @@ describe("jarbas list with several providers", () => {
 
   it("lists only the checked providers and never prints the detection report", async () => {
     await harness.enable(["claude-code"]);
-    const claude = fakeLister([discovered("s1")]);
-    const codex = fakeCodexLister([discovered("c1", { provider: "codex" })]);
+    const claude = fakeLister([discovered(fakeId("s1"))]);
+    const codex = fakeCodexLister([discovered(fakeId("c1"), { provider: "codex" })]);
     const output = await harness.run(["list", "--json"], { listers: [claude.lister, codex.lister] });
-    expect(JSON.parse(output).map((entry: { nativeSessionId: string }) => entry.nativeSessionId)).toEqual(["s1"]);
+    expect(JSON.parse(output).map((entry: { nativeSessionId: string }) => entry.nativeSessionId)).toEqual([fakeId("s1")]);
     expect(codex.list).not.toHaveBeenCalled();
     expect(harness.stderr).toBe("");
   });
 
   it("silently skips a checked Codex whose CLI is not found, and lists the rest", async () => {
     await harness.enable(["claude-code", "codex", "opencode"]);
-    const codex = fakeCodexLister([discovered("c1", { provider: "codex" })], "not-found");
-    const output = await harness.run(["list", "--json"], { listers: [fakeLister([discovered("s1")], "not-found").lister, codex.lister] });
-    expect(JSON.parse(output).map((entry: { nativeSessionId: string }) => entry.nativeSessionId)).toEqual(["s1"]);
+    const codex = fakeCodexLister([discovered(fakeId("c1"), { provider: "codex" })], "not-found");
+    const output = await harness.run(["list", "--json"], { listers: [fakeLister([discovered(fakeId("s1"))], "not-found").lister, codex.lister] });
+    expect(JSON.parse(output).map((entry: { nativeSessionId: string }) => entry.nativeSessionId)).toEqual([fakeId("s1")]);
     expect(codex.list).not.toHaveBeenCalled();
     expect(harness.stderr).toBe("");
   });
 
   it("does not run detection for a provider that does not need its CLI", async () => {
     await harness.enable(["claude-code", "codex", "opencode"]);
-    const claude = fakeLister([discovered("s1")]);
+    const claude = fakeLister([discovered(fakeId("s1"))]);
     const detect = vi.fn(async () => ({ cli: "found" as const }));
-    const codex = fakeCodexLister([discovered("c1", { provider: "codex" })]);
+    const codex = fakeCodexLister([discovered(fakeId("c1"), { provider: "codex" })]);
     await harness.run(["list", "--json"], { listers: [{ ...claude.lister, detect }, codex.lister] });
     expect(detect).not.toHaveBeenCalled();
     expect(claude.list).toHaveBeenCalledOnce();
@@ -498,9 +499,9 @@ describe("jarbas list with several providers", () => {
     ["throws", async () => { throw new Error(SENTINEL); }],
   ])("treats a Codex detection that %s as not found: skipped silently, listing continues", async (_name, detect) => {
     await harness.enable(["claude-code", "codex", "opencode"]);
-    const codex = fakeCodexLister([discovered("c1", { provider: "codex" })]);
-    const output = await harness.run(["list", "--json"], { listers: [fakeLister([discovered("s1")]).lister, { ...codex.lister, detect }], detectTimeoutMs: 20 });
-    expect(JSON.parse(output).map((entry: { nativeSessionId: string }) => entry.nativeSessionId)).toEqual(["s1"]);
+    const codex = fakeCodexLister([discovered(fakeId("c1"), { provider: "codex" })]);
+    const output = await harness.run(["list", "--json"], { listers: [fakeLister([discovered(fakeId("s1"))]).lister, { ...codex.lister, detect }], detectTimeoutMs: 20 });
+    expect(JSON.parse(output).map((entry: { nativeSessionId: string }) => entry.nativeSessionId)).toEqual([fakeId("s1")]);
     expect(codex.list).not.toHaveBeenCalled();
     expect(harness.stderr).toBe("");
   });
@@ -532,7 +533,7 @@ describe("jarbas sync and list with OpenCode", () => {
   });
 
   const COUNTS = "Synced: 1 added, 0 updated, 0 marked missing, 0 skipped, 0 filtered out.\n";
-  const opencodeSession = (id: string) => discovered(id, { provider: "opencode", projectPath: harness.project, nativeTitle: "From OpenCode", nativeCreatedAt: "2026-11-17T09:00:00.000Z" });
+  const opencodeSession = (id: string) => discovered(fakeId(id, "opencode"), { provider: "opencode", projectPath: harness.project, nativeTitle: "From OpenCode", nativeCreatedAt: "2026-11-17T09:00:00.000Z" });
 
   it("lists OpenCode only when it is checked with Read sessions, and reports it off otherwise", async () => {
     const opencode = fakeOpencodeLister([opencodeSession("ses_1")]);
@@ -559,7 +560,7 @@ describe("jarbas sync and list with OpenCode", () => {
     await harness.run(["sync"], { listers: [fakeOpencodeLister([opencodeSession("ses_1")]).lister] });
     const listed = JSON.parse(await harness.run(["list", "--no-sync", "--provider", "opencode", "--json"])) as { provider: string; nativeSessionId: string; source: string; native: Record<string, unknown> }[];
     expect(listed).toHaveLength(1);
-    expect(listed[0]).toMatchObject({ provider: "opencode", nativeSessionId: "ses_1", source: "discovered" });
+    expect(listed[0]).toMatchObject({ provider: "opencode", nativeSessionId: fakeId("ses_1", "opencode"), source: "discovered" });
     expect(listed[0]?.native).toEqual({ title: "From OpenCode", createdAt: "2026-11-17T09:00:00.000Z", updatedAt: "2026-11-17T10:00:00.000Z" });
     expect(await harness.run(["list", "--no-sync", "--provider", "codex", "--json"])).toBe("[]\n");
   });
@@ -590,7 +591,7 @@ describe("jarbas sync and list with OpenCode", () => {
     await harness.enable(["opencode"]);
     await harness.run(["sync"], { listers: [fakeOpencodeLister([opencodeSession("ses_1")]).lister] });
     await harness.run(["sync"], { listers: [oldOpencodeLister().lister] });
-    expect(JSON.parse(await harness.run(["list", "--no-sync", "--json"]))[0]).toMatchObject({ nativeSessionId: "ses_1", missing: false });
+    expect(JSON.parse(await harness.run(["list", "--no-sync", "--json"]))[0]).toMatchObject({ nativeSessionId: fakeId("ses_1", "opencode"), missing: false });
   });
 
   it("says the same fixed notice once before list, on stderr, and never as a failure", async () => {

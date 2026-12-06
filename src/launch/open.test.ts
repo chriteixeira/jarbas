@@ -43,16 +43,16 @@ function setup(overrides: Partial<LauncherDeps> = {}, outcome: ChildOutcome = { 
 describe("createOpener", () => {
   it("hands the terminal over and runs claude --resume <id> in the project directory", async () => {
     const { spawn, handoff, open } = setup();
-    const line = await open(entry({ provider: "claude-code", nativeSessionId: "abc", projectPath: "/work/shop" }));
+    const line = await open(entry({ provider: "claude-code", nativeSessionId: "5b9c3a1e-2f4d-4c6b-9a8e-1d2c3b4a5f60", projectPath: "/work/shop" }));
     expect(handoff).toHaveBeenCalledOnce();
-    expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: CLAUDE, args: ["--resume", "abc"], cwd: "/work/shop" });
+    expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: CLAUDE, args: ["--resume", "5b9c3a1e-2f4d-4c6b-9a8e-1d2c3b4a5f60"], cwd: "/work/shop" });
     expect(line).toBe("claude exited with code 0.");
   });
 
   it("runs codex resume <id> for a Codex session", async () => {
     const { spawn, open } = setup({}, { status: 2, signal: null, failed: false });
-    const line = await open(entry({ provider: "codex", nativeSessionId: "019a" }));
-    expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: CODEX, args: ["resume", "019a"], cwd: "/work/app" });
+    const line = await open(entry({ provider: "codex", nativeSessionId: "019a1b2c-3d4e-7f00-8a00-0123456789ab" }));
+    expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: CODEX, args: ["resume", "019a1b2c-3d4e-7f00-8a00-0123456789ab"], cwd: "/work/app" });
     expect(line).toBe("codex exited with code 2.");
   });
 
@@ -164,16 +164,16 @@ describe("createOpener", () => {
   });
 
   it("never puts the path, the session ID, or the project into a status line", async () => {
-    const item = entry({ nativeSessionId: "secret-session", projectPath: "/work/private-project" });
+    const item = entry({ nativeSessionId: "5ec2e7aa-0000-4000-8000-5ec2e7000001", projectPath: "/work/private-project" });
     const lines = [
       await setup().open(item),
       await setup({}, { status: null, signal: "SIGKILL", failed: false }).open(item),
       await setup({ isDirectory: async () => false }).open(item),
       await setup({ listers: [] }).open(item),
-      await setup({ spawn: () => { throw new Error(`${CLAUDE} secret-session`); } }).open(item),
+      await setup({ spawn: () => { throw new Error(`${CLAUDE} 5ec2e7aa-0000-4000-8000-5ec2e7000001`); } }).open(item),
     ];
     for (const line of lines) {
-      expect(line).not.toContain("secret-session");
+      expect(line).not.toContain("5ec2e7aa-0000-4000-8000-5ec2e7000001");
       expect(line).not.toContain("private-project");
       expect(line).not.toContain("/opt/");
     }
@@ -207,10 +207,10 @@ describe("createPreparer", () => {
 
   it("returns the command and the program name, and starts nothing", async () => {
     const { spawn, signals, prepare } = prepareWith();
-    expect(await prepare(entry({ provider: "claude-code", nativeSessionId: "abc", projectPath: "/work/shop" })))
-      .toEqual({ command: { command: CLAUDE, args: ["--resume", "abc"], cwd: "/work/shop" }, program: "claude" });
-    expect(await prepare(entry({ provider: "codex", nativeSessionId: "019a" })))
-      .toEqual({ command: { command: CODEX, args: ["resume", "019a"], cwd: "/work/app" }, program: "codex" });
+    expect(await prepare(entry({ provider: "claude-code", nativeSessionId: "5b9c3a1e-2f4d-4c6b-9a8e-1d2c3b4a5f60", projectPath: "/work/shop" })))
+      .toEqual({ command: { command: CLAUDE, args: ["--resume", "5b9c3a1e-2f4d-4c6b-9a8e-1d2c3b4a5f60"], cwd: "/work/shop" }, program: "claude" });
+    expect(await prepare(entry({ provider: "codex", nativeSessionId: "019a1b2c-3d4e-7f00-8a00-0123456789ab" })))
+      .toEqual({ command: { command: CODEX, args: ["resume", "019a1b2c-3d4e-7f00-8a00-0123456789ab"], cwd: "/work/app" }, program: "codex" });
     expect(await prepare(entry({ provider: "opencode", nativeSessionId: "ses_abc", projectPath: "/work/shop" })))
       .toEqual({ command: { command: OPENCODE, args: ["--session", "ses_abc", "--standalone"], cwd: "/work/shop" }, program: "opencode" });
     expect(spawn).not.toHaveBeenCalled();
@@ -246,7 +246,7 @@ describe("runGuarded", () => {
     const signals = new EventEmitter();
     let during = -1;
     const spawn = vi.fn((): ChildOutcome => { during = signals.listenerCount("SIGINT") + signals.listenerCount("SIGQUIT"); return { status: 5, signal: null, failed: false }; });
-    const command = { command: CLAUDE, args: ["--resume", "abc"], cwd: "/work/app" };
+    const command = { command: CLAUDE, args: ["--resume", "5b9c3a1e-2f4d-4c6b-9a8e-1d2c3b4a5f60"], cwd: "/work/app" };
     expect(await runGuarded(command, { listers: [], spawn, signals, settleMs: 0 })).toEqual({ status: 5, signal: null, failed: false });
     expect(spawn).toHaveBeenCalledExactlyOnceWith(command);
     expect(during).toBe(2);
@@ -278,7 +278,7 @@ describe("exitCodeFor", () => {
 });
 
 describe("isLaunchRequest", () => {
-  const good = { command: { command: CLAUDE, args: ["--resume", "abc"], cwd: "/work/app" }, program: "claude" };
+  const good = { command: { command: CLAUDE, args: ["--resume", "5b9c3a1e-2f4d-4c6b-9a8e-1d2c3b4a5f60"], cwd: "/work/app" }, program: "claude" };
 
   it("accepts what the preparer returns", () => {
     expect(isLaunchRequest(good)).toBe(true);
@@ -304,14 +304,14 @@ describe("the session existence check", () => {
   const withExists = (exists: Exists | undefined, provider: SessionLister["provider"] = "claude-code"): SessionLister[] => [
     { ...lister(provider, { cli: "found", path: provider === "codex" ? CODEX : CLAUDE }), ...(exists ? { exists } : {}) },
   ];
-  const item = entry({ provider: "claude-code", nativeSessionId: "abc", projectPath: "/work/shop" });
-  const OPEN = { command: { command: CLAUDE, args: ["--resume", "abc"], cwd: "/work/shop" }, program: "claude" };
+  const item = entry({ provider: "claude-code", nativeSessionId: "5b9c3a1e-2f4d-4c6b-9a8e-1d2c3b4a5f60", projectPath: "/work/shop" });
+  const OPEN = { command: { command: CLAUDE, args: ["--resume", "5b9c3a1e-2f4d-4c6b-9a8e-1d2c3b4a5f60"], cwd: "/work/shop" }, program: "claude" };
 
   it("asks the provider with the session ID and the project directory, and goes on when it exists", async () => {
     const exists = vi.fn<Exists>(async () => true);
     const { spawn, open } = setup({ listers: withExists(exists) });
     expect(await open(item)).toBe("claude exited with code 0.");
-    expect(exists).toHaveBeenCalledExactlyOnceWith("abc", "/work/shop");
+    expect(exists).toHaveBeenCalledExactlyOnceWith("5b9c3a1e-2f4d-4c6b-9a8e-1d2c3b4a5f60", "/work/shop");
     expect(spawn).toHaveBeenCalledOnce();
   });
 
@@ -356,7 +356,7 @@ describe("the session existence check", () => {
 
   it("is never asked by a provider that does not implement it, such as Codex", async () => {
     const { spawn, open } = setup({ listers: withExists(undefined, "codex") });
-    expect(await open(entry({ provider: "codex", nativeSessionId: "019a" }))).toBe("codex exited with code 0.");
+    expect(await open(entry({ provider: "codex", nativeSessionId: "019a1b2c-3d4e-7f00-8a00-0123456789ab" }))).toBe("codex exited with code 0.");
     expect(spawn).toHaveBeenCalledOnce();
   });
 
@@ -481,13 +481,14 @@ describe("the session existence check", () => {
     expect(await setup({ listers: withExists(exists) }).open(entry({ missing: true }))).toBe(REFUSALS.missing);
     expect(await setup({ listers: withExists(exists), isDirectory: async () => false }).open(item)).toBe(OPEN_TEXTS.noDirectory);
     expect(await setup({ listers: withExists(exists) }).open(entry({ nativeSessionId: "-x" }))).toBe(REFUSALS.invalidId);
+    expect(await setup({ listers: withExists(exists) }).open(entry({ nativeSessionId: "a b/../$(x)" }))).toBe(REFUSALS.invalidId);
     expect(await setup({ listers: [{ ...lister("claude-code", { cli: "not-found" }), exists }] }).open(item)).toBe(OPEN_TEXTS.notFound("claude"));
     expect(exists).not.toHaveBeenCalled();
   });
 
   it("keeps the ID and the path out of the refusal", async () => {
-    const line = await setup({ listers: withExists(async () => false) }).open(entry({ nativeSessionId: "secret-session", projectPath: "/work/private-project" }));
-    expect(line).not.toContain("secret-session");
+    const line = await setup({ listers: withExists(async () => false) }).open(entry({ nativeSessionId: "5ec2e7aa-0000-4000-8000-5ec2e7000001", projectPath: "/work/private-project" }));
+    expect(line).not.toContain("5ec2e7aa-0000-4000-8000-5ec2e7000001");
     expect(line).not.toContain("private-project");
   });
 });

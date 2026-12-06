@@ -54,9 +54,9 @@ async function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
   return { ...view, open, frame, lines, status, running };
 }
 
-const alpha = (overrides: Partial<CatalogEntry> = {}): CatalogEntry => entry({ title: "Alpha", nativeSessionId: "alpha-id", projectPath: "/work/alpha", ...overrides });
-const WINDOW = [TMUX, "new-window", "-n", "jarbas", "-c", "/work/alpha", "--", CLAUDE, "--resume", "alpha-id"];
-const SPLIT = [TMUX, "split-window", "-h", "-t", "%7", "-c", "/work/alpha", "--", CLAUDE, "--resume", "alpha-id"];
+const alpha = (overrides: Partial<CatalogEntry> = {}): CatalogEntry => entry({ title: "Alpha", nativeSessionId: "0a1fa000-0000-4000-8000-000000000001", projectPath: "/work/alpha", ...overrides });
+const WINDOW = [TMUX, "new-window", "-n", "jarbas", "-c", "/work/alpha", "--", CLAUDE, "--resume", "0a1fa000-0000-4000-8000-000000000001"];
+const SPLIT = [TMUX, "split-window", "-h", "-t", "%7", "-c", "/work/alpha", "--", CLAUDE, "--resume", "0a1fa000-0000-4000-8000-000000000001"];
 
 /** The menu is closed, the list is back with its Details box, and Jarbas still takes keys. */
 function expectListBack(view: Awaited<ReturnType<typeof draw>>): void {
@@ -98,7 +98,7 @@ describe("App tmux targets", () => {
   });
 
   it.each<[string, Partial<LauncherDeps>, Partial<CatalogEntry>, string]>([
-    ["the session ID reads as an option", {}, { nativeSessionId: "-x" }, "Cannot open: the session ID is not valid."],
+    ["the session ID reads as an option", {}, { nativeSessionId: "-x" }, "Cannot open: this session has an ID that Jarbas does not accept."],
   ])("refuses on the status line when %s, starts no tmux, and stays on the list", async (_label, deps, fields, text) => {
     for (const digit of ["3", "4"]) {
       const env = setup(deps);
@@ -108,7 +108,7 @@ describe("App tmux targets", () => {
       expect(env.tmuxCalls).not.toHaveBeenCalled();
       expect(env.nativeSpawn).not.toHaveBeenCalled();
       expectListBack(view);
-      expect(view.status()).not.toMatch(/-x|\/work\/alpha|alpha-id|jarbas-test/);
+      expect(view.status()).not.toMatch(/-x|\/work\/alpha|0a1fa000-0000-4000-8000-000000000001|jarbas-test/);
       view.unmount();
     }
   });
@@ -141,13 +141,13 @@ describe("App tmux targets", () => {
   });
 
   it.each([["window", "3"]] as const)("says the new %s could not be created when the tmux spawn fails, with nothing of the failure", async (mode, digit) => {
-    for (const failure of [async () => false, async () => { throw new Error(`tmux ${CLAUDE} alpha-id /work/alpha failed`); }]) {
+    for (const failure of [async () => false, async () => { throw new Error(`tmux ${CLAUDE} 0a1fa000-0000-4000-8000-000000000001 /work/alpha failed`); }]) {
       const env = setup({}, failure);
       const view = await draw([alpha()], env);
       await press(view.stdin, "o", digit);
       await vi.waitFor(() => { expect(view.frame()).toContain(`Cannot open in tmux: the new ${mode} could not be created.`); });
       expectListBack(view);
-      expect(view.status()).not.toMatch(/alpha-id|\/work\/alpha|jarbas-test/);
+      expect(view.status()).not.toMatch(/0a1fa000-0000-4000-8000-000000000001|\/work\/alpha|jarbas-test/);
       view.unmount();
     }
   });

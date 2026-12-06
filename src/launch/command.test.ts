@@ -8,13 +8,13 @@ const OPENCODE = "/opt/jarbas-test/bin/opencode";
 
 describe("resumeCommand", () => {
   it("builds `--resume <id>` for a Claude Code session", () => {
-    const command = resumeCommand(entry({ provider: "claude-code", nativeSessionId: "abc-123" }), CLAUDE);
-    expect(command).toEqual({ command: CLAUDE, args: ["--resume", "abc-123"], cwd: "/work/app" });
+    const command = resumeCommand(entry({ provider: "claude-code", nativeSessionId: "5b9c3a1e-2f4d-4c6b-9a8e-1d2c3b4a5f60" }), CLAUDE);
+    expect(command).toEqual({ command: CLAUDE, args: ["--resume", "5b9c3a1e-2f4d-4c6b-9a8e-1d2c3b4a5f60"], cwd: "/work/app" });
   });
 
   it("builds `resume <id>` for a Codex session", () => {
-    const command = resumeCommand(entry({ provider: "codex", nativeSessionId: "019a-thread" }), CODEX);
-    expect(command).toEqual({ command: CODEX, args: ["resume", "019a-thread"], cwd: "/work/app" });
+    const command = resumeCommand(entry({ provider: "codex", nativeSessionId: "019a1b2c-3d4e-7f00-8a00-0123456789ab" }), CODEX);
+    expect(command).toEqual({ command: CODEX, args: ["resume", "019a1b2c-3d4e-7f00-8a00-0123456789ab"], cwd: "/work/app" });
   });
 
   it("builds `--session <id> --standalone` for an OpenCode session, in the session's folder", () => {
@@ -32,8 +32,10 @@ describe("resumeCommand", () => {
     expect(resumeCommand(entry({ projectPath: "/work/shop" }), CLAUDE).cwd).toBe("/work/shop");
   });
 
-  it("passes an ID with spaces or shell characters as one argument, untouched", () => {
-    expect(resumeCommand(entry({ nativeSessionId: "a b;$(x)" }), CLAUDE).args).toEqual(["--resume", "a b;$(x)"]);
+  it("refuses an ID that the catalog keeps but that does not have its provider's shape, for every provider", () => {
+    expect(() => resumeCommand(entry({ nativeSessionId: "a b;$(x)" }), CLAUDE)).toThrow(REFUSALS.invalidId);
+    expect(() => resumeCommand(entry({ provider: "codex", nativeSessionId: "ses_abc" }), CODEX)).toThrow(REFUSALS.invalidId);
+    expect(() => resumeCommand(entry({ provider: "opencode", nativeSessionId: "ses_a/../b" }), OPENCODE)).toThrow(REFUSALS.invalidId);
   });
 
   it.each(["claude", "./claude", "bin/claude", ""])("refuses the program path %j that is not absolute", (cliPath) => {

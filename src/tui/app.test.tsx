@@ -110,11 +110,11 @@ describe("App scope", () => {
 describe("App open", () => {
   it("opens the selected Claude Code session with claude --resume <id> in its project directory", async () => {
     const { spawn, open } = opener();
-    const items = [entry({ title: "Alpha" }), entry({ title: "Beta", nativeSessionId: "beta-id", projectPath: "/work/beta" })];
+    const items = [entry({ title: "Alpha" }), entry({ title: "Beta", nativeSessionId: "0be7a000-0000-4000-8000-000000000002", projectPath: "/work/beta" })];
     const view = await draw({ entries: items, open });
     await press(view.stdin, "j", ENTER);
     await vi.waitFor(() => {
-      expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: CLAUDE, args: ["--resume", "beta-id"], cwd: "/work/beta" });
+      expect(spawn).toHaveBeenCalledExactlyOnceWith({ command: CLAUDE, args: ["--resume", "0be7a000-0000-4000-8000-000000000002"], cwd: "/work/beta" });
       expect(view.frame()).toContain("claude exited with code 0.");
     });
   });
@@ -149,7 +149,7 @@ describe("App open", () => {
   });
 
   it.each<[string, Partial<LauncherDeps>, Partial<CatalogEntry>, string]>([
-    ["the session ID reads as an option", {}, { nativeSessionId: "-x" }, "Cannot open: the session ID is not valid."],
+    ["the session ID reads as an option", {}, { nativeSessionId: "-x" }, "Cannot open: this session has an ID that Jarbas does not accept."],
   ])("refuses on the status line when %s, and starts nothing", async (_label, deps, fields, text) => {
     const { spawn, open } = opener(deps);
     const view = await draw({ entries: [entry({ title: "Alpha", ...fields })], open });

@@ -49,8 +49,8 @@ function setup(tmux: TmuxAvailability, iterm: ItermAvailability, deps: Partial<L
 }
 
 const items = (): CatalogEntry[] => [
-  entry({ title: "Alpha", nativeSessionId: "alpha-id", projectPath: "/work/alpha" }),
-  entry({ title: "Beta", nativeSessionId: "beta-id", projectPath: "/work/beta" }),
+  entry({ title: "Alpha", nativeSessionId: "0a1fa000-0000-4000-8000-000000000001", projectPath: "/work/alpha" }),
+  entry({ title: "Beta", nativeSessionId: "0be7a000-0000-4000-8000-000000000002", projectPath: "/work/beta" }),
 ];
 
 async function draw(env: ReturnType<typeof setup>) {
@@ -82,7 +82,7 @@ describe("Ctrl+Enter in the list", () => {
     await press(view.stdin, "j", KITTY.ctrlEnter);
     const result = await done;
     expect(isTuiResult(result)).toBe(true);
-    expect(result).toEqual({ launch: { command: { command: CLAUDE, args: ["--resume", "beta-id"], cwd: "/work/beta" }, program: "claude" } });
+    expect(result).toEqual({ launch: { command: { command: CLAUDE, args: ["--resume", "0be7a000-0000-4000-8000-000000000002"], cwd: "/work/beta" }, program: "claude" } });
     expect(env.open).not.toHaveBeenCalled();
     expect(env.nativeSpawn).not.toHaveBeenCalled();
   });
@@ -94,7 +94,7 @@ describe("Shift+Enter in the list", () => {
     const view = await draw(env);
     await press(view.stdin, "j", KITTY.shiftEnter);
     await vi.waitFor(() => { expect(view.status()).toContain("Opened in a new tmux window."); });
-    expect(env.tmuxSpawn).toHaveBeenCalledExactlyOnceWith([TMUX, "new-window", "-n", "jarbas", "-c", "/work/beta", "--", CLAUDE, "--resume", "beta-id"]);
+    expect(env.tmuxSpawn).toHaveBeenCalledExactlyOnceWith([TMUX, "new-window", "-n", "jarbas", "-c", "/work/beta", "--", CLAUDE, "--resume", "0be7a000-0000-4000-8000-000000000002"]);
     expect(env.osascriptSpawn).not.toHaveBeenCalled();
     expect(env.open).not.toHaveBeenCalled();
     expect(view.running()).toBe(true);
@@ -105,7 +105,7 @@ describe("Shift+Enter in the list", () => {
     const view = await draw(env);
     await press(view.stdin, KITTY.shiftEnter);
     await vi.waitFor(() => { expect(view.status()).toContain("Opened in a new iTerm2 tab."); });
-    const payload = encodePayload({ cwd: "/work/alpha", provider: "claude-code", id: "alpha-id", cliPath: CLAUDE }) ?? "";
+    const payload = encodePayload({ cwd: "/work/alpha", provider: "claude-code", id: "0a1fa000-0000-4000-8000-000000000001", cliPath: CLAUDE }) ?? "";
     expect(env.osascriptSpawn).toHaveBeenCalledExactlyOnceWith(osascriptArgv("tab", `${WORDS.join(" ")} open-native ${payload}`));
     expect(env.tmuxSpawn).not.toHaveBeenCalled();
     expect(view.running()).toBe(true);

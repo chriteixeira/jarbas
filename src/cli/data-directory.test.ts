@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CliHarness } from "../../test/cli-harness.js";
+import { fakeId } from "../../test/native-ids.js";
 
 describe("the default data directory mode", () => {
   const harness = new CliHarness();
@@ -25,7 +26,7 @@ describe("the default data directory mode", () => {
 
   it("tightens it on a catalog write", async () => {
     await existingDirectory(0o750);
-    await harness.run(["add", "--provider", "codex", "--session-id", "s", "--project", ".", "--title", "t"]);
+    await harness.run(["add", "--provider", "codex", "--session-id", fakeId("s", "codex"), "--project", ".", "--title", "t"]);
     expect(await modeOf(dataDirectory())).toBe(0o700);
   });
 
@@ -41,7 +42,7 @@ describe("the default data directory mode", () => {
     const custom = path.join(harness.project, "custom-dir");
     await existingDirectory(0o755, custom);
     await harness.run(["--config", path.join(custom, "config.json"), "config", "sync-mode", "manual"]);
-    await harness.run(["--catalog", path.join(custom, "catalog.json"), "add", "--provider", "codex", "--session-id", "s", "--project", ".", "--title", "t"]);
+    await harness.run(["--catalog", path.join(custom, "catalog.json"), "add", "--provider", "codex", "--session-id", fakeId("s", "codex"), "--project", ".", "--title", "t"]);
     expect(await modeOf(custom)).toBe(0o755);
     await existingDirectory(0o755);
     await harness.run(["--config", path.join(dataDirectory(), "other-config.json"), "config", "sync-mode", "manual"]);

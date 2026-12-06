@@ -26,7 +26,7 @@ beforeEach(async () => {
 afterEach(() => harness.teardown());
 
 function request(overrides: Partial<NativeRequest> = {}): NativeRequest {
-  return { cwd: project, provider: "claude-code", id: "alpha-id", cliPath: path.join(bin, "claude"), ...overrides };
+  return { cwd: project, provider: "claude-code", id: "0a1fa000-0000-4000-8000-000000000001", cliPath: path.join(bin, "claude"), ...overrides };
 }
 
 const hexOf = (value: unknown): string => Buffer.from(JSON.stringify(value), "utf8").toString("hex");
@@ -47,15 +47,15 @@ async function runWhole(args: string[], outcome: ChildOutcome = { status: 0, sig
 describe("jarbas open-native", () => {
   it("starts Claude Code with --resume <id> in the folder through the injected spawn, and exits with its code", async () => {
     const { launchSpawn, setExitCode } = await run([encodePayload(request()) ?? ""], { status: 7, signal: null, failed: false });
-    expect(launchSpawn).toHaveBeenCalledExactlyOnceWith({ command: path.join(bin, "claude"), args: ["--resume", "alpha-id"], cwd: project });
+    expect(launchSpawn).toHaveBeenCalledExactlyOnceWith({ command: path.join(bin, "claude"), args: ["--resume", "0a1fa000-0000-4000-8000-000000000001"], cwd: project });
     expect(setExitCode).toHaveBeenCalledExactlyOnceWith(7);
     expect(harness.stdout).toBe("");
     expect(harness.stderr).toBe("");
   });
 
   it("starts Codex with resume <id>", async () => {
-    const { launchSpawn, setExitCode } = await run([encodePayload(request({ provider: "codex", id: "019a", cliPath: path.join(bin, "codex") })) ?? ""]);
-    expect(launchSpawn).toHaveBeenCalledExactlyOnceWith({ command: path.join(bin, "codex"), args: ["resume", "019a"], cwd: project });
+    const { launchSpawn, setExitCode } = await run([encodePayload(request({ provider: "codex", id: "019a1b2c-3d4e-7f00-8a00-0123456789ab", cliPath: path.join(bin, "codex") })) ?? ""]);
+    expect(launchSpawn).toHaveBeenCalledExactlyOnceWith({ command: path.join(bin, "codex"), args: ["resume", "019a1b2c-3d4e-7f00-8a00-0123456789ab"], cwd: project });
     expect(setExitCode).toHaveBeenCalledExactlyOnceWith(0);
   });
 
@@ -100,7 +100,7 @@ describe("jarbas open-native", () => {
     await harness.run(["open-native", encodePayload(request({ pathEnv })) ?? ""], { launchSpawn: spawnNative, setExitCode, env: { PATH: "/usr/bin:/bin", HOME: "/home/outer" } });
     expect(harness.stderr).toBe("");
     expect(setExitCode).toHaveBeenCalledExactlyOnceWith(0);
-    expect(await fs.readFile(marker, "utf8")).toBe("--resume alpha-id|/home/outer");
+    expect(await fs.readFile(marker, "utf8")).toBe("--resume 0a1fa000-0000-4000-8000-000000000001|/home/outer");
   });
 
   it("follows a link to the CLI but checks the name the link has", async () => {
@@ -130,7 +130,7 @@ describe("jarbas open-native", () => {
     ["a long option", () => ["--shell=/bin/sh"]],
     ["the payload after an option", () => ["--evil", encodePayload(request()) ?? ""]],
     ["uppercase hex", () => [(encodePayload(request()) ?? "").toUpperCase()]],
-    ["plain text", () => ["claude --resume alpha-id"]],
+    ["plain text", () => ["claude --resume 0a1fa000-0000-4000-8000-000000000001"]],
     ["JSON that is not hex", () => [JSON.stringify(request())]],
     ["a payload over the cap", () => ["7b".repeat(PAYLOAD_MAX_HEX / 2 + 1)]],
     ["a PATH over the longest length", () => [hexOf(request({ pathEnv: `/${"a".repeat(PATH_ENV_MAX_CHARS)}` }))]],
@@ -171,7 +171,7 @@ describe("jarbas open-native", () => {
     expect(harness.stderr).toBe(`${OPEN_NATIVE_REFUSAL}\n`);
     expect(harness.stdout).toBe("");
     for (const arg of given) if (arg !== "") expect(harness.stderr).not.toContain(arg);
-    expect(harness.stderr).not.toMatch(/alpha-id|\/work|jarbas-cli-harness/);
+    expect(harness.stderr).not.toMatch(/0a1fa000-0000-4000-8000-000000000001|\/work|jarbas-cli-harness/);
   });
 
   it.each([

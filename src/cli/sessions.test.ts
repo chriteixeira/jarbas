@@ -4,6 +4,7 @@ import os from "node:os";
 import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerSessions } from "./sessions.js";
+import { fakeId } from "../../test/native-ids.js";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 
@@ -44,7 +45,7 @@ describe("sessions commands", () => {
   }
 
   async function add(): Promise<string> {
-    return run("add", "--provider", "codex", "--session-id", "native-123", "--project", ".", "--title", "Auth work", "--purpose", "Fix login");
+    return run("add", "--provider", "codex", "--session-id", fakeId("native-123", "codex"), "--project", ".", "--title", "Auth work", "--purpose", "Fix login");
   }
 
   it("lists missing metadata as valid JSON without a root action or writes", async () => {
@@ -56,7 +57,7 @@ describe("sessions commands", () => {
   it("registers and shows a local reference without claiming native existence", async () => {
     expect(await add()).toContain(ID);
     const entry = JSON.parse(await run("show", ID, "--json"));
-    expect(entry).toMatchObject({ id: ID, nativeSessionId: "native-123", projectPath: project, provider: "codex", title: "Auth work" });
+    expect(entry).toMatchObject({ id: ID, nativeSessionId: fakeId("native-123", "codex"), projectPath: project, provider: "codex", title: "Auth work" });
     expect(await run("show", ID)).toContain("catalogCreatedAt:");
     expect(rootAction).not.toHaveBeenCalled();
   });
@@ -99,25 +100,25 @@ describe("sessions commands", () => {
     const defaultFile = path.join(project, "fake-home", ".jarbas", "catalog.json");
     output = "";
     program = makeProgram();
-    await program.parseAsync(["add", "--provider", "codex", "--session-id", "default-session", "--project", ".", "--title", "Default home"], { from: "user" });
+    await program.parseAsync(["add", "--provider", "codex", "--session-id", fakeId("default-session", "codex"), "--project", ".", "--title", "Default home"], { from: "user" });
     expect((await fs.stat(defaultFile)).isFile()).toBe(true);
     output = "";
     program = makeProgram();
     await program.parseAsync(["list", "--json"], { from: "user" });
-    expect(JSON.parse(output)).toEqual([expect.objectContaining({ id: ID, nativeSessionId: "default-session", title: "Default home" })]);
+    expect(JSON.parse(output)).toEqual([expect.objectContaining({ id: ID, nativeSessionId: fakeId("default-session", "codex"), title: "Default home" })]);
   });
 
   it("permits --catalog after a subcommand and writes to exactly that file", async () => {
     output = "";
     program = makeProgram();
-    await program.parseAsync(["add", "--catalog", "another/catalog.json", "--provider", "codex", "--session-id", "after-session", "--project", ".", "--title", "After flag"], { from: "user" });
+    await program.parseAsync(["add", "--catalog", "another/catalog.json", "--provider", "codex", "--session-id", fakeId("after-session", "codex"), "--project", ".", "--title", "After flag"], { from: "user" });
     const stored = JSON.parse(await fs.readFile(path.join(project, "another", "catalog.json"), "utf8"));
-    expect(stored.entries).toEqual([expect.objectContaining({ id: ID, nativeSessionId: "after-session", title: "After flag" })]);
+    expect(stored.entries).toEqual([expect.objectContaining({ id: ID, nativeSessionId: fakeId("after-session", "codex"), title: "After flag" })]);
     await expect(fs.stat(path.join(project, "fake-home"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("accepts --catalog before the subcommand and resolves project and catalog from the injected cwd", async () => {
-    await program.parseAsync(["--catalog", "data/catalog.json", "add", "--provider", "claude-code", "--session-id", "a-session", "--project", ".", "--title", "A title"], { from: "user" });
+    await program.parseAsync(["--catalog", "data/catalog.json", "add", "--provider", "claude-code", "--session-id", fakeId("a-session", "claude-code"), "--project", ".", "--title", "A title"], { from: "user" });
     const entries = JSON.parse(await run("list", "--json"));
     expect(entries[0].projectPath).toBe(project);
     expect((await fs.stat(path.join(project, "data", "catalog.json"))).isFile()).toBe(true);
@@ -153,7 +154,7 @@ describe("sessions commands", () => {
   });
 
   it("rejects an explicit empty catalog instead of using the global default", async () => {
-    await expect(program.parseAsync(["--catalog", "", "add", "--provider", "codex", "--session-id", "native-id", "--project", ".", "--title", "Title"], { from: "user" })).rejects.toThrow("must not be empty");
+    await expect(program.parseAsync(["--catalog", "", "add", "--provider", "codex", "--session-id", fakeId("native-id", "codex"), "--project", ".", "--title", "Title"], { from: "user" })).rejects.toThrow("must not be empty");
     await expect(fs.stat(path.join(project, "fake-home"))).rejects.toMatchObject({ code: "ENOENT" });
     expect(output).toBe("");
   });
