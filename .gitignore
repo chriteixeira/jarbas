@@ -6,3 +6,6 @@ dist/
 .idea/
 
 .env
+
+# Demo recording: generated fake home
+demo/.home/

@@ -9,6 +9,10 @@
 
 Jarbas is a terminal workspace for your coding-agent sessions. It finds your Claude Code, Codex, and OpenCode sessions across projects, lets you label them, and opens them in the real native CLI.
 
+<p align="center">
+  <img src="docs/demo.gif" alt="Jarbas showing Home, the session list, MCP servers, Skills and Settings, with invented data" width="800">
+</p>
+
 Status: alpha. OpenCode support is experimental: it is tested only against a fake OpenCode.
 
 ## Quick start
