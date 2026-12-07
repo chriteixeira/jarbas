@@ -26,6 +26,10 @@ jarbas
 
 The install is large (about 340 MB). The Claude Agent SDK dependency includes the native Claude Code binary, which Jarbas never runs.
 
+The first time, Jarbas asks what it may read: the CLIs, and the options Read sessions, Read MCP servers, and Read skills. A fourth option, Sync on start, is checked by default: Jarbas then syncs your sessions each time it starts, and with it unchecked only when you press `r`. Choose, then press Enter. Nothing runs before you save.
+
+Jarbas starts on Home, where you pick an area: Sessions, MCP servers, Skills, or Settings. The keys of each screen are shown on its last line, and `?` explains the selected item.
+
 ### From source
 
 You also need pnpm.
@@ -36,10 +40,6 @@ pnpm build
 alias jarbas='node /path/to/jarbas/dist/bin/jarbas.js'   # use the real path of your clone
 jarbas
 ```
-
-The first time, Jarbas asks what it may read: the CLIs, and the options Read sessions, Read MCP servers, and Read skills. A fourth option, Sync on start, is checked by default: Jarbas then syncs your sessions each time it starts, and with it unchecked only when you press `r`. Choose, then press Enter. Nothing runs before you save.
-
-Jarbas starts on Home, where you pick an area: Sessions, MCP servers, Skills, or Settings. The keys of each screen are shown on its last line, and `?` explains the selected item.
 
 To run from source, use `pnpm jarbas`. `pnpm jarbas:fresh` shows the first-run screen again, with an empty config and catalog in a temporary folder.
 
