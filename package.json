@@ -1,6 +1,6 @@
 {
   "name": "jarbas",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "type": "module",
   "description": "Session workspace for native coding-agent CLIs",
   "keywords": [
@@ -27,7 +27,8 @@
     "node": ">=22.13"
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "bin": {
     "jarbas": "./dist/bin/jarbas.js"

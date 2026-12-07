@@ -3,6 +3,7 @@ import { catalogEntrySchema } from "../../catalog/catalog.js";
 import { FakeChild, fakeSpawn, scriptedServer } from "../../../test/fake-codex.js";
 import type { Message } from "../../../test/fake-codex.js";
 import { ProviderUnavailableError } from "../types.js";
+import { JARBAS_VERSION } from "../../version.js";
 import { createCodexLister, mapCodexThread } from "./lister.js";
 
 const SENTINEL = "SENTINEL fix my secret login flow";
@@ -55,7 +56,7 @@ describe("createCodexLister protocol", () => {
   it("does the handshake, then lists with the required parameters, then archived with archived: true", async () => {
     const { child, requests } = await listAll([thread()]);
     expect(child.received.map((message) => message.method)).toEqual(["initialize", "initialized", "thread/list", "thread/list"]);
-    expect(child.received[0]).toEqual({ id: 1, method: "initialize", params: { clientInfo: { name: "jarbas", version: "0.0.0" } } });
+    expect(child.received[0]).toEqual({ id: 1, method: "initialize", params: { clientInfo: { name: "jarbas", version: JARBAS_VERSION } } });
     expect(requests).toEqual([
       { limit: 100, useStateDbOnly: true, modelProviders: [], sortKey: "recency_at" },
       { limit: 100, useStateDbOnly: true, modelProviders: [], sortKey: "recency_at", archived: true },

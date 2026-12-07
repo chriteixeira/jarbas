@@ -4,29 +4,19 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.0.1] - 2026-12-07
+
+First version of Jarbas, a terminal workspace for coding-agent sessions.
+
 ### Added
 
-- First version of Jarbas, a terminal workspace for coding-agent sessions.
-- Finds Claude Code and Codex sessions across projects. OpenCode support is experimental.
-- Terminal UI with Home, Sessions, MCP servers, Skills, and Settings.
-- Setup screen on the first start: choose which CLIs and features Jarbas may use. Nothing runs before you save.
-- Open a session in the same terminal, in a new tmux window or split, or in a new iTerm2 tab or window.
+- Finds Claude Code and Codex sessions across projects and keeps their metadata only. OpenCode support is experimental.
+- Setup screen on the first start: choose which CLIs Jarbas may use and what it may read. Nothing runs before you save.
+- Terminal UI with Home, Sessions, MCP servers, Skills, and Settings. Home is drawn right away, and the sync runs after it.
+- Sessions: search, and open a session in the same terminal, in a new tmux window or split, or in a new iTerm2 tab or window.
+- MCP servers and Skills: read-only lists of names and types.
+- A page whose option is off asks to turn it on.
+- Settings: the CLIs, and the options Read sessions, Read MCP servers, Read skills, and Sync on start (checked by default).
 - Local titles and notes for sessions, plus archive and remove.
-- MCP servers and Skills areas: read-only lists of names and types.
 - Commands for scripts: `sync`, `list`, `show`, `add`, `rename`, `archive`, `unarchive`, `remove`, and `config`.
-- Settings has a Sync on start option, checked by default.
-
-### Changed
-
-- `q` quits only on Home; on other screens use Escape to go back.
-- A page whose feature is off asks to turn it on, instead of pointing to Settings.
-- Every page draws its content in green framed panels, with a green selection mark and a one-line description above the key hints.
-- "Sync sessions" is now called "Read sessions", and the Settings panel is called Options.
-- Home shows the session count right after the Sessions label.
 - A session ID must have the form its CLI uses: a UUID for Claude Code and Codex, `ses_` and letters and digits for OpenCode. `add --session-id`, opening a session, and sync refuse any other ID.
-- `--project` errors no longer show the typed path.
-- Jarbas draws its first screen right away and syncs after it.
-
-### Fixed
-
-- Reading the catalog or config file can no longer hang when the file is replaced by a named pipe.
