@@ -10,3 +10,6 @@ export const ACCENT_COLOR = "#6FA86A";
  * is never used for a border or a selection, and is not the Claude orange of the agent colours.
  */
 export const DIVIDER_COLOR = "#E5C07B";
+
+/** The amber as a notice that asks for attention without being a failure: Home's line about a newer Jarbas. The words carry the meaning. */
+export const WARN_COLOR = DIVIDER_COLOR;

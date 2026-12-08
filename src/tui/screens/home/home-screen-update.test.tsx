@@ -9,11 +9,12 @@ afterEach(() => { cleanup(); });
 const NPM = { version: "0.0.2", command: UPDATE_COMMANDS.npm } as const;
 
 describe("HomeScreen, the update line", () => {
-  it("draws, at 80 by 24, one line under the sync line, between the two panels, in a spare line of the page", () => {
+  it("draws, at 80 by 24, one line under the logo and the tagline, above the Agents panel", () => {
     expect(draw({ update: NPM }).lines()).toEqual([
       "   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀",
       " █▄█ █▀█ █▀▄ █▄█ █▀█ ▄█  0.0.0",
       " Find your sessions and keep an eye on your coding agents.",
+      " Jarbas 0.0.2 is available. Update: npm install -g jarbas@latest",
       "",
       "╭─ Agents ─────────────────────────────────────────────────────────────────────╮",
       "│ Agent                  Installed  Version           Sessions  Last used      │",
@@ -22,7 +23,6 @@ describe("HomeScreen, the update line", () => {
       "│ OpenCode experimental  not found                           0                 │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       " Sync: finished at 10:05",
-      " Jarbas 0.0.2 is available. Update: npm install -g jarbas@latest",
       "╭──────────────────────────────────────────────────────────────────────────────╮",
       "│ ❯ 1 · Sessions (15)                                                          │",
       "│   2 · MCP servers                                                            │",

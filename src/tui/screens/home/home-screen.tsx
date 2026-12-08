@@ -12,7 +12,7 @@ import type { UpdateNotice } from "../../../update/check.js";
 import { INDENT } from "../../lib/indent.js";
 import { homeLayout } from "./home-layout.js";
 import { PANEL_HEADER_STYLE, EXPERIMENTAL_COLOR, agentColor } from "../../lib/row.js";
-import { ACCENT_COLOR, DIVIDER_COLOR } from "../../components/accent.js";
+import { ACCENT_COLOR, DIVIDER_COLOR, WARN_COLOR } from "../../components/accent.js";
 import { PANEL_FRAME_WIDTH, Panel } from "../../components/panel.js";
 import { ROW_MARK_WIDTH, RowMark } from "../../components/row-mark.js";
 import { syncLine } from "./sync-line.js";
@@ -138,12 +138,12 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
           {layout.title >= 1 && <Text bold wrap="truncate">{INDENT}{title}</Text>}
           {layout.title >= 2 && <Text dimColor wrap="truncate">{INDENT}{tagline}</Text>}
         </>}
+      {layout.update && update && <Text color={WARN_COLOR} wrap="truncate">{INDENT}{updateLine(update)}</Text>}
       {layout.gaps && <Text> </Text>}
       {layout.framed
         ? <Panel title="Agents" width={width} rows={Number(layout.cliHeader) + layout.cliRows} framed color={ACCENT_COLOR}>{cliTable}</Panel>
         : cliTable}
       {layout.sync && <Text dimColor wrap="truncate">{INDENT}{syncLine(sync, timeZone)}</Text>}
-      {layout.update && update && <Text color={ACCENT_COLOR} wrap="truncate">{INDENT}{updateLine(update)}</Text>}
       {layout.gaps && !layout.framed && <Text> </Text>}
       {layout.framed
         ? <Panel width={width} rows={layout.areaRows} framed color={ACCENT_COLOR}>{areaLines}</Panel>

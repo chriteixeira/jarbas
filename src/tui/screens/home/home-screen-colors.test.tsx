@@ -92,8 +92,8 @@ describe("the unframed Home page colours", () => {
 });
 
 describe("the update line's colour", () => {
-  it("is the whole line in the Jarbas green, the one accent, and reads the same without it", () => {
+  it("is the whole line in the amber, the warn colour, and reads the same without it", () => {
     const line = lineWith(draw({ update: { version: "0.0.2", command: "npm install -g jarbas@latest" } }).lines(), "is available");
-    expect(line).toBe(`${GREEN} Jarbas 0.0.2 is available. Update: npm install -g jarbas@latest${ESC}[39m`);
+    expect(line).toBe(`${AMBER} Jarbas 0.0.2 is available. Update: npm install -g jarbas@latest${ESC}[39m`);
   });
 });

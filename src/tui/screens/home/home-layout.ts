@@ -9,7 +9,7 @@ export interface HomeLayout {
   hints: boolean;
   /** Lines of the areas that fit (of `AREAS.length`). */
   areaRows: number;
-  /** The update line (a newer Jarbas), under the sync line. */
+  /** The update line (a newer Jarbas), under the title block. */
   update: boolean;
   /** Provider rows that fit (of three), and whether the column header fits above them. */
   cliRows: number;
