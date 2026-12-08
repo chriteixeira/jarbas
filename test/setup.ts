@@ -7,6 +7,7 @@ import { spawnNative } from "../src/launch/spawn.js";
 import { spawnTmux } from "../src/launch/tmux-spawn.js";
 import { spawnCodex } from "../src/providers/codex/spawn.js";
 import { spawnOpencode } from "../src/providers/opencode/spawn.js";
+import { fetchLatest } from "../src/update/registry-fetch.js";
 
 // Automated tests never call providers. Strip credentials so a test that forgets
 // to inject a fake cannot reach a real provider with the developer's login.
@@ -111,6 +112,29 @@ vi.mock("../src/inventory/skills/skills-files.js", () => ({
   },
 }));
 
+// And for the update check: the one module that makes a network request (the npm registry) is replaced, so a test that forgets to inject a
+// fake registry fails before any request leaves the machine.
+vi.mock("../src/update/registry-fetch.js", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../src/update/registry-fetch.js")>(),
+  fetchLatest: vi.fn(() => {
+    throw new Error("Tests must inject a fake registry: the real npm registry is never asked.");
+  }),
+}));
+
+// Behind it, the global `fetch` itself: no test may reach the network, through that module or any other way. The module's own test stubs it.
+// Only a request that leaves the process is refused: Ink's layout engine loads its WebAssembly through `fetch` of a `data:` URL.
+const realFetch = globalThis.fetch.bind(globalThis);
+const leavesProcess = (input: Parameters<typeof fetch>[0]): boolean => {
+  const url = input instanceof Request ? input.url : String(input);
+  return !url.startsWith("data:") && !url.startsWith("blob:");
+};
+const networkFetches = vi.fn();
+globalThis.fetch = (input, init) => {
+  if (!leavesProcess(input)) return realFetch(input, init);
+  networkFetches();
+  throw new Error("Tests must not use the network: a real request is never made.");
+};
+
 // `vi.waitFor` gives up after 1 second unless told otherwise. A screen with several renders can need longer on a busy or slow
 // machine (CI), and a wait that times out there is a flaky failure, not a finding. A call that passes its own timeout keeps it.
 // It stays below the 5 second test limit, so a wait that really fails reports its own error and not the test timeout.
@@ -128,4 +152,6 @@ afterEach(() => {
   expect(vi.mocked(readConfigFile), "a test reached the real config file read").not.toHaveBeenCalled();
   expect(vi.mocked(realSkillFiles.list), "a test reached the real skill folder listing").not.toHaveBeenCalled();
   expect(vi.mocked(realSkillFiles.kind), "a test reached the real skill path check").not.toHaveBeenCalled();
+  expect(vi.mocked(fetchLatest), "a test reached the real npm registry request").not.toHaveBeenCalled();
+  expect(networkFetches, "a test reached the network through the real fetch").not.toHaveBeenCalled();
 });

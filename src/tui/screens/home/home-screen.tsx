@@ -7,7 +7,8 @@ import { headerLine, rowSegments } from "./cli-table.js";
 import { ArtHeader } from "../../components/art-header.js";
 import { DetailsView } from "../../components/details-view.js";
 import { homeHintItems } from "../../components/hints.js";
-import { areaLine, sessionsDetail, titleLines } from "./home-lines.js";
+import { areaLine, sessionsDetail, titleLines, updateLine } from "./home-lines.js";
+import type { UpdateNotice } from "../../../update/check.js";
 import { INDENT } from "../../lib/indent.js";
 import { homeLayout } from "./home-layout.js";
 import { PANEL_HEADER_STYLE, EXPERIMENTAL_COLOR, agentColor } from "../../lib/row.js";
@@ -37,6 +38,8 @@ export interface HomeScreenProps {
   timeZone?: string;
   /** Jarbas's version. Defaults to `JARBAS_VERSION`. */
   version?: string;
+  /** A newer Jarbas, shown as one green line under the sync line. Absent: no line, and the page is laid out as without it. */
+  update?: UpdateNotice;
   /** False while the shell is busy (a sync runs): the screen then ignores keys. */
   active: boolean;
   /** True while another screen covers Home: it draws nothing and ignores keys, but keeps its selection. */
@@ -60,10 +63,10 @@ function detailOf(area: Area, sessionCount: number): string {
 
 /**
  * The Home screen, where Jarbas starts: the art and the title, what is installed (the CLI table), the sync line, and the areas to
- * open. It owns its selection and its keys, and stays mounted (hidden) while an area is open, so the selection is kept. Every line is
+ * open, and a line under the sync line when a newer Jarbas is out. It owns its selection and its keys, and stays mounted (hidden) while an area is open, so the selection is kept. Every line is
  * one line of the width, cut and never wrapped. The art is the first thing dropped when the screen is small (see `homeLayout`).
  */
-export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, version = JARBAS_VERSION, active, hidden = false, blocked, onOpenArea, onReload, onQuit }: HomeScreenProps) {
+export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, version = JARBAS_VERSION, update, active, hidden = false, blocked, onOpenArea, onReload, onQuit }: HomeScreenProps) {
   const [selected, getSelected, setSelected] = useLatest(0);
   const focused = AREAS[selected];
   // `?` opens the details of the focused area in place of Home.
@@ -103,7 +106,7 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
   if (hidden) return null;
   if (details.geometry?.mode === "full" && focused) return <DetailsView title={focused.label} details={focused.texts.details} scroll={details.scroll} height={height} width={width} />;
   // With the popup open it takes the place of the description bar, and what is left of the height is laid out as usual: the art goes first.
-  const layout = homeLayout(height - details.popupRows, width, version, AREAS.length, details.bar);
+  const layout = homeLayout(height - details.popupRows, width, version, AREAS.length, details.bar, update === undefined ? 0 : 1);
   const margin = layout.framed ? "" : INDENT;
   const inner = Math.max(0, layout.framed ? width - PANEL_FRAME_WIDTH : width - 2 * cellWidth(INDENT));
   const [title, tagline] = titleLines(version);
@@ -140,6 +143,7 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
         ? <Panel title="Agents" width={width} rows={Number(layout.cliHeader) + layout.cliRows} framed color={ACCENT_COLOR}>{cliTable}</Panel>
         : cliTable}
       {layout.sync && <Text dimColor wrap="truncate">{INDENT}{syncLine(sync, timeZone)}</Text>}
+      {layout.update && update && <Text color={ACCENT_COLOR} wrap="truncate">{INDENT}{updateLine(update)}</Text>}
       {layout.gaps && !layout.framed && <Text> </Text>}
       {layout.framed
         ? <Panel width={width} rows={layout.areaRows} framed color={ACCENT_COLOR}>{areaLines}</Panel>

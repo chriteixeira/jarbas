@@ -17,6 +17,8 @@ import { SETUP_ITEMS, SETUP_TEXTS } from "./tui/screens/setup/setup-items.js";
 import { TYPE_TEXTS, mcpTexts } from "./tui/screens/areas/mcp/mcp-texts.js";
 import { skillTexts } from "./tui/screens/areas/skills/skills-texts.js";
 import { SYNC_TEXTS } from "./tui/screens/home/sync-line.js";
+import { UPDATE_TEXTS } from "./tui/screens/home/home-lines.js";
+import { UPDATE_COMMANDS } from "./update/install-method.js";
 import { agentLabel } from "./tui/lib/row.js";
 import { CLI_NAMES, REFUSALS } from "./launch/command.js";
 import { ITERM_TEXTS } from "./launch/iterm.js";
@@ -71,6 +73,9 @@ const texts: [string, string][] = [
   ["SYNC_TEXTS.finished(23:59, 1 notice)", SYNC_TEXTS.finished("23:59", 1)],
   ["SYNC_TEXTS.finished(23:59, 999999 notices)", SYNC_TEXTS.finished("23:59", 999_999)],
   ...Object.entries(STATUS).map(([name, text]): [string, string] => [`STATUS.${name}`, text]),
+  // The update line on Home, with a version longer than any Jarbas will reach soon, alone and with each command.
+  ["UPDATE_TEXTS.available(999.999.999)", UPDATE_TEXTS.available("999.999.999")],
+  ...Object.values(UPDATE_COMMANDS).map((command): [string, string] => [`UPDATE_TEXTS.withCommand(999.999.999, ${command})`, UPDATE_TEXTS.withCommand("999.999.999", command)]),
   // The turn-on dialogs: the title, heading, each line, and question of every page, and the same words of the no-CLI page.
   ...Object.entries(TURN_ON_TEXTS).flatMap(([feature, { title, heading, lines, question }]): [string, string][] => [
     [`TURN_ON_TEXTS.${feature}.title`, title],
@@ -90,7 +95,7 @@ const texts: [string, string][] = [
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */
-const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT };
+const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, UPDATE_TEXTS };
 
 /** The path of every string and function in a table, such as `OPEN_TEXTS.sessionGone.codex` or `TMUX_TEXTS.opened`. */
 function textPaths(prefix: string, value: unknown): string[] {
@@ -162,9 +167,9 @@ describe("fixed status texts", () => {
       ...mcpRows,
     ];
 
-    it("has a text for every CLI of the catalog, the three features, Sync on start, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
+    it("has a text for every CLI of the catalog, the three features, Sync on start, Check for updates, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
       expect(items.map((item) => item.name)).toEqual([
-        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "sync-on-start", "area sessions", "area mcp", "area skills", "area settings",
+        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "sync-on-start", "check-updates", "area sessions", "area mcp", "area skills", "area settings",
         ...rows.map(({ name }) => name),
         ...mcpRows.map(({ name }) => name),
       ]);
@@ -237,6 +242,12 @@ describe("fixed status texts", () => {
       has(syncOnStart, [
         "asks every CLI that is checked for its session list each time it starts", "starts with the sessions it has stored", "syncs only when you press r",
         "no effect while Read sessions is unchecked", "MCP servers and skills are not part of it", "read each time their page opens", "`jarbas config sync-mode auto|manual`", "`jarbas list` syncs first",
+      ]);
+      const updates = SETUP_ITEMS.find((item) => item.kind === "check-updates")?.texts;
+      expect(updates?.short).toBe("Asks the npm registry, at most once a day, if a newer Jarbas is out.");
+      has(updates, [
+        "asks the npm registry for the version number", "at most once a day", "npm sees your IP address", "Nothing about your sessions, your projects, or your machine is sent",
+        "Only the version number is used", "update.json", "nothing is shown", "`jarbas list` never check", "CI or NO_UPDATE_NOTIFIER", "never updates itself", "`jarbas config update-check on|off`",
       ]);
     });
   });

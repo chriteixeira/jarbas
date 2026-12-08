@@ -55,7 +55,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
   - A lister's worst case (deadline plus graces) must stay below `LISTER_TIMEOUT_MS` in `src/discovery/sync.ts`, or the CLI can exit and leave a child running.
   - The OpenCode exists check's worst case must stay below `EXISTS_TIMEOUT_MS`.
   - If you change a timing constant, keep the budget tests green.
-- No background daemons. No server, no HTTP, no open port in Jarbas.
+- No background daemons. No server, no open port in Jarbas. No outbound request except the update check (see "Update check").
 - No edits to native CLI config files.
 - Never re-enable a permission bypass automatically.
 
@@ -70,7 +70,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 - Status lines, refusals, and result lines never carry a path or a session ID. Fixed status texts are at most 78 characters; add every new one to `src/status-texts.test.ts`.
 - Validation errors are one readable line (`parseValue`, `zodMessage` in `src/cli/context.ts`) and never carry the value.
 - An invalid `--path` gives a fixed text, never the typed value.
-- Version check results stay in memory for the run; never store them.
+- `--version` check results stay in memory for the run; never store them. (The update check's cache is the one stored result, see "Update check".)
 
 ### Storage
 
@@ -81,12 +81,13 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 
 ### Setup (the consent rule)
 
-- One rule, one helper: `allows(setup, action, provider)` in `src/config/setup.ts`. An action runs only when the setup was saved, its CLI is checked, and its feature is checked. The version check needs the CLI only.
+- One rule, one helper: `allows(setup, action, provider)` in `src/config/setup.ts`. An action runs only when the setup was saved, its CLI is checked, and its feature is checked. The version check needs the CLI only. The update check is not a CLI action and has its own rule (`updateCheckAllowed`, below).
 - New code that asks "may Jarbas start or read this?" calls `allows` (or `allowedProviders`) and nothing else.
 - Re-read the config each time a check, sync, or area read starts. A config that cannot be read, or a setup never saved, allows nothing.
 - Nothing runs before the first save: no sync, no version check, no config file read, no skill listing. Only PATH detection (no spawn) runs before it.
-- Defaults on first start: found `stable` CLIs, Read sessions, and Sync on start. Experimental CLIs, Read MCP servers, and Read skills start unchecked.
-- Sync on start is not a feature: it is `discovery.syncMode` (`auto` is checked, `manual` unchecked), shown as the last line of the Options panel. `allows`, `FEATURES`, the setup block, and the config version do not know it. The Setup screen's save writes the setup and the mode in one `updateConfig` call (`saveSetup(choice, syncOnStart)`); a turn-on from a page calls `saveSetup(choice)` and never touches the mode. It stays toggleable with Read sessions unchecked, where it has no effect.
+- Defaults on first start: found `stable` CLIs, Read sessions, Sync on start, and Check for updates. Experimental CLIs, Read MCP servers, and Read skills start unchecked.
+- Sync on start is not a feature: it is `discovery.syncMode` (`auto` is checked, `manual` unchecked), shown in the Options panel after the features. `allows`, `FEATURES`, the setup block, and the config version do not know it. The Setup screen's save writes the setup and the mode in one `updateConfig` call (`saveSetup(choice, syncOnStart)`); a turn-on from a page calls `saveSetup(choice)` and never touches the mode. It stays toggleable with Read sessions unchecked, where it has no effect.
+- Check for updates is not a feature either: it is the config's optional top-level `checkUpdates`, shown last in the Options panel, saved in the same `updateConfig` as the setup (`saveSetup(choice, syncOnStart, checkUpdates)`); a turn-on passes neither. Its one rule is `updateCheckAllowed` in `src/update/check.ts` (saved setup, `checkUpdates === true`, no `CI` or `NO_UPDATE_NOTIFIER`). An absent `checkUpdates` (a config from 0.0.1) is off and never forces the Setup screen; `checkUpdatesShown` pre-checks it only while no setup was saved. `jarbas config update-check on|off` writes only that field, like `sync-mode`, and does not save the setup.
 - Opening a session, the exists check before it, and the handoff are never gated by the setup.
 - Unchecking a CLI or feature stops future runs and deletes nothing.
 - `jarbas config cli <name> off --purge` also deletes entries discovery added for that CLI (`source: "discovered"`). Entries added by hand are kept. Native sessions are never touched. If the purge fails after the uncheck, say that the CLI was switched off and the entries kept.
@@ -95,6 +96,16 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 - `r` in the TUI syncs even in manual mode, but only the CLIs allowed for Read sessions. The start-up sync and the refresh after a save obey the mode (Sync on start).
 - Config version 1 or 2 reads as "not set up". Reading never writes.
 - Setup texts (welcome lines, CLI and feature details) must stay true to the code. Do not claim no conversation text is kept: a title can reflect it. Keep each CLI's stated facts: Home runs its `--version`; Codex may update `~/.codex`; OpenCode may upgrade its database and its titles cannot be checked against a first prompt.
+
+### Update check
+
+- The only network request Jarbas makes itself: one GET of `REGISTRY_URL` (`https://registry.npmjs.org/jarbas/latest`). `src/update/registry-fetch.ts` is the only module that calls `fetch`; everything else takes `FetchLatest` by injection (`CliDeps.fetchLatest`). `test/setup.ts` replaces that module and refuses any real `fetch` that leaves the process.
+- Keep the request bare: no headers, `redirect: "error"`, the caller's signal plus a 3 s timeout, a byte cap on the body, never a rejection, never error text.
+- Gate first: nothing is read or asked unless `updateCheckAllowed` holds on a config read when the check starts. On the first start (no saved setup) the App does not start it at all.
+- Only `version` is taken from the answer, and only a plain `major.minor.patch` of safe integers (`parseLatest`). Nothing else is shown, stored, or logged. Compare with `isNewer` against `JARBAS_VERSION` when showing, not when storing.
+- The cache is `update.json` next to the config file (it follows `--config`), written with `mutatePrivateFile`, holding only `checkedAt` and an optional `version` (a failed try stores the time too, so an offline start waits a day, and keeps the version of an earlier answer). A corrupt or unreadable file is absent. At most one request per `CHECK_INTERVAL_MS`; a future `checkedAt` is stale.
+- The update command comes from `updateCommand` over the real path of Jarbas's own code (`runningFile`): only the fixed label leaves it, never the path.
+- Only the TUI runs it, once, after the first draw, beside the start-up sync: never busy, never holding keys. Aborted on quit, before a handoff, and on unmount; a late answer draws nothing. One-shot commands (`list`, `sync`, `config`, ...) never run it.
 
 ### Claude Code
 
@@ -250,7 +261,8 @@ Skills:
 - A page with a table or a list (MCP servers, Skills, Sessions, Home, Settings) puts it in a green `Panel`: column header dim (`PANEL_HEADER_STYLE`, also in the unframed fallback; there is no bold cyan header any more), the selected row inverse with `RowMark` (a green `❯` in its first two columns; the other rows two spaces), and the count at the right of the top border through `countLabel` (`4 servers`, `1 server`). The panel is as tall as its rows, not stretched, and is drawn from column 0 at the full width (like the Sessions panel); state lines and notes go under it, outside it.
 - The area pages (`areaLayout`, a pure function of height, width, and size): the frame costs what the title line and the blank line under it cost (the top border is the title line, the bottom border takes the blank's place), so it appears at the height where that blank used to. It is never drawn without rows (a note alone, "No MCP servers found.") and not below `MIN_FRAMED_WIDTH` (40) columns: the page is then the unframed drawing (title line, blank, header, rows, with the new mark and dim header). As the height grows the rows beyond the third come before the frame (so a long list is framed too), and the borders are the first fixed part to go as it shrinks. Every line is cut to the width, never wrapped.
 - Home (`homeLayout`) has two panels, Agents (the CLI table: header dim, no mark, not selectable) and Areas (no title, a plain top border; the selectable lines `❯ 1 · Sessions`, `RowMark`, the count in parentheses, dim, one space after the label: `Sessions (15)`), both or neither. The `·` after the area number is in `DIVIDER_COLOR` (the amber second accent in `accent.ts`, used for nothing else), except on the selected row, where it stays plain because under the inverse it would be an amber block. `Panel`'s `title` is optional. The sync line stays one dim line under the Agents panel, outside it: it does not always fit in the top border (the skipped texts are up to 74 characters, the border has 65 at 80 columns). The panels are the last part `homeLayout` adds (all else, the bar included, must show, and `FRAME_EXTRA_LINES` lines be left), so they are the first thing to go as the height shrinks; they replace the blank line between the sync line and the areas. Below `MIN_FRAMED_WIDTH` columns or the height they need the page is today's unframed drawing with the new mark and the dim header.
-- Settings and the first-start Setup (`setupLayout`) have two panels, CLIs and Options (the three features, then Sync on start), in place of the two headings and the blank line between them; one selection runs across both (3 + 4 items). They are the last part added (after the welcome block and the art), cost one line more than the headings, and are dropped first. A checked box `[x]` is drawn whole in `ACCENT_COLOR`. The page title line above the panels (`Settings`, `Set up Jarbas`, and the turn-on dialogs' titles) is bold in no colour, the same everywhere; the green is for frames, marks, and checked boxes.
+  - The update line (a newer Jarbas, `updateLine`) is one line in `ACCENT_COLOR` directly under the sync line, outside the panels. `homeLayout` adds it right after the areas (`updateRows`, default 0), so it is the last thing dropped before an area, and the page without it is exactly the page as before.
+- Settings and the first-start Setup (`setupLayout`) have two panels, CLIs and Options (the three features, then Sync on start, then Check for updates), in place of the two headings and the blank line between them; one selection runs across both (3 + 5 items). They are the last part added (after the welcome block and the art), cost one line more than the headings, and are dropped first. A checked box `[x]` is drawn whole in `ACCENT_COLOR`. The page title line above the panels (`Settings`, `Set up Jarbas`, and the turn-on dialogs' titles) is bold in no colour, the same everywhere; the green is for frames, marks, checked boxes, and Home's update line.
 - The description bar (`DescriptionBar`, drawn by `ScreenFooter`) is one dim line directly above the hints; a failure takes its place in red, not dim. `BAR_ROWS` is 1. The blank line above it is the screen's flexible spacer: there when the height leaves a line over, never a row taken from the content. Every layout that has a bar (`areaLayout`, `homeLayout`, `setupLayout`) counts `barRows` lines for it.
 - Colour is never the only signal: every colour has a word or mark next to it.
 - `agentColor` and `providerStatus` are `Record<Provider, ...>` so a new provider fails to compile until it has both.
@@ -268,6 +280,7 @@ Skills:
 - `src/process/` - `runBounded`, `runDetached`, `guardChild`, `within`.
 - `src/inventory/` - Home's CLI table data, version checks, MCP readers (`mcp/`) and skills readers (`skills/`). `probe.ts` builds the probes; `probe-runner.ts` owns a run.
 - `src/storage/` - private files, atomic writes, lock, path helpers.
+- `src/update/` - the update check: `registry-fetch.ts` (the one network request), `latest.ts` (parse and compare), `cache.ts` (`update.json`), `install-method.ts` (the update command), `check.ts` (the gate and the run).
 - `src/tui/` - Ink screens. `app.tsx` is the shell and holds `openTarget`; `hooks/use-inventory-probe.ts` holds the runners.
   - Folders: `screens/` (`home`, `setup`, `sessions`, `areas` with `mcp` and `skills`), `components/` (shared drawing: `panel.tsx` with `border.ts` (the titled frame), `accent.ts` (the green), `row-mark.tsx` (the selected mark), `description-bar.tsx`, `card.tsx`, `options.tsx`, `confirm-dialog.tsx`, and the `turn-on-prompt.tsx` wrapper among it), `hooks/` (React hooks), `lib/` (shared pure helpers: `layout.ts`, `row.ts` for styles and colours, `count-label.ts`).
   - Import rule: a screen never imports another screen's folder (`areas/mcp` and `areas/skills` may import `areas/`); `components/`, `hooks/`, and `lib/` never import from `screens/`. Lint enforces it (`no-restricted-imports` in `eslint.config.js`).

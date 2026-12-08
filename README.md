@@ -26,7 +26,7 @@ jarbas
 
 The install is large (about 340 MB). The Claude Agent SDK dependency includes the native Claude Code binary, which Jarbas never runs.
 
-The first time, Jarbas asks what it may read: the CLIs, and the options Read sessions, Read MCP servers, and Read skills. A fourth option, Sync on start, is checked by default: Jarbas then syncs your sessions each time it starts, and with it unchecked only when you press `r`. Choose, then press Enter. Nothing runs before you save.
+The first time, Jarbas asks what it may do: the CLIs, and the options Read sessions, Read MCP servers, and Read skills. Two more options are checked by default. With Sync on start, Jarbas syncs your sessions each time it starts, and with it unchecked only when you press `r`. With Check for updates, Jarbas asks the npm registry at most once a day whether a newer Jarbas is out, and Home then shows the command to update. Choose, then press Enter. Nothing runs before you save.
 
 Jarbas starts on Home, where you pick an area: Sessions, MCP servers, Skills, or Settings. The keys of each screen are shown on its last line, and `?` explains the selected item.
 
@@ -59,6 +59,7 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 | `jarbas remove <id>` | Delete one entry. The native session is not touched. |
 | `jarbas config show` | Print the config as JSON. |
 | `jarbas config sync-mode <auto\|manual>` | Choose whether `list` syncs first and whether the UI syncs right after its first screen. Settings shows it as Sync on start. |
+| `jarbas config update-check <on\|off>` | Choose whether the UI asks npm, at most once a day, for a newer Jarbas. Settings shows it as Check for updates. Other commands never check. |
 | `jarbas config include\|exclude <add\|remove> <path>` | Import only some projects, or leave some out. Exclude wins. |
 | `jarbas config cli <name> <on\|off>` | Check or uncheck `claude-code`, `codex`, or `opencode`. |
 | `jarbas config feature <name> <on\|off>` | Check or uncheck `sync` (Read sessions), `mcp`, or `skills`. |
@@ -84,6 +85,7 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 - An action needs both its CLI and its feature checked. Opening a session always starts its CLI.
 - MCP servers reads names and types only, never commands, URLs, or secrets.
 - Skills lists folder names only and never opens a file.
+- Check for updates is the only time Jarbas itself uses the network: one request to the npm registry for the newest version number, at most once a day, in the UI only. npm sees your IP address. Nothing about your sessions or machine is sent.
 
 The full detail is in [docs/privacy.md](docs/privacy.md).
 
@@ -124,12 +126,13 @@ export TMUX_TMPDIR="$HOME/.tmux-sockets"
 
 ## Config files
 
-Jarbas keeps two files of its own, in `~/.jarbas/`. It never changes the files of a native CLI.
+Jarbas keeps three files of its own, in `~/.jarbas/`. It never changes the files of a native CLI.
 
 - `catalog.json`: the sessions Jarbas found, with your titles and notes. Metadata only.
-- `config.json`: what you allowed on the Setup screen, the sync mode, and the include and exclude lists.
+- `config.json`: what you allowed on the Setup screen, the sync mode, the update check, and the include and exclude lists.
+- `update.json`: the newest version npm reported and when it was asked. It is written only with Check for updates on, next to `config.json` (it follows `--config`).
 
-A `config.json` from an earlier version has no setup. Jarbas then shows the Setup screen first and replaces the file when you save.
+A `config.json` from an earlier version has no setup. Jarbas then shows the Setup screen first and replaces the file when you save. A `config.json` saved by version 0.0.1 has no answer for Check for updates: it counts as off until you check it in Settings.
 
 ## License
 

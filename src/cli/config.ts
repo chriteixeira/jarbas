@@ -44,7 +44,7 @@ async function purge(context: CliContext, command: Command, providers: readonly 
 }
 
 export function registerConfig(program: Command, context: CliContext): void {
-  const config = program.command("config").description("Show or change the setup (which CLIs and features Jarbas may use) and the discovery settings in the config file.");
+  const config = program.command("config").description("Show or change the setup (which CLIs and features Jarbas may use), the update check, and the discovery settings in the config file.");
 
   config.command("show").description("Print the effective config as JSON. Does not create the file.")
     .action(context.action(async (_opts: unknown, command: Command) => {
@@ -60,6 +60,18 @@ export function registerConfig(program: Command, context: CliContext): void {
         return true;
       });
       context.write(`syncMode: ${mode}\n`);
+    }));
+
+  config.command("update-check").description("Set whether the terminal UI asks the npm registry, at most once a day, for a newer Jarbas (on) or never (off). Settings shows it as Check for updates. Other commands never check.")
+    .addArgument(new Argument("<state>").choices(["on", "off"]))
+    .action(context.action(async (state: "on" | "off", _opts: unknown, command: Command) => {
+      const on = state === "on";
+      await context.config(command).updateConfig((current) => {
+        if (current.checkUpdates === on) return false;
+        current.checkUpdates = on;
+        return true;
+      });
+      context.write(`checkUpdates: ${state}\n`);
     }));
 
   for (const filter of ["include", "exclude"] as const) {

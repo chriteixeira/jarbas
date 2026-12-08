@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import type { Command } from "commander";
 import { canonicalProject, providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
-import { syncModeFor, syncsOnStart } from "../config/config.js";
+import { checkUpdatesShown, syncModeFor, syncsOnStart } from "../config/config.js";
 import { allowedProviders, savedSetup } from "../config/setup.js";
 import type { SetupChoice } from "../config/setup.js";
 import { readConfigFile } from "../inventory/mcp/config-file.js";
@@ -31,6 +31,13 @@ import type { ScopeStart } from "../tui/screens/sessions/scope.js";
 import { runTui } from "../tui/run.js";
 import type { CliContext } from "./context.js";
 import { runSync } from "./sync.js";
+import { readUpdateCache, updateFileFor, writeUpdateCache } from "../update/cache.js";
+import { checkForUpdate, updateCheckAllowed } from "../update/check.js";
+import type { UpdateCheck } from "../update/check.js";
+import { updateCommand } from "../update/install-method.js";
+import { fetchLatest } from "../update/registry-fetch.js";
+import { runningFile } from "../update/running-file.js";
+import { JARBAS_VERSION } from "../version.js";
 
 export const NOT_A_TERMINAL = "jarbas tui needs an interactive terminal";
 /** The not-set-up hint inside the TUI (a sync that finds the setup unsaved). `tui` has no --no-sync, so unlike the `list` hint it does not mention it. */
@@ -110,6 +117,27 @@ function createSkills(context: CliContext, command: Command, home: string): Area
   });
 }
 
+/**
+ * The update check of the terminal UI (the one-shot commands never run it). The config is read again when it starts: without a saved setup
+ * and a saved "Check for updates", or with `CI` or `NO_UPDATE_NOTIFIER` set, nothing is read and nothing is asked. The result of the last
+ * request is kept in `update.json` next to the config file (it follows `--config`), and a fresh one is used without a request.
+ */
+function createUpdates(context: CliContext, command: Command): UpdateCheck {
+  return (signal) => {
+    const config = context.config(command);
+    const file = updateFileFor(config.file);
+    return checkForUpdate({
+      allowed: async () => updateCheckAllowed(await config.read(), context.env),
+      readCache: () => readUpdateCache(file),
+      writeCache: (cache) => writeUpdateCache(file, cache, config.managedDirectory),
+      fetchLatest: context.deps.fetchLatest ?? fetchLatest,
+      now: () => context.deps.now?.() ?? new Date(),
+      current: JARBAS_VERSION,
+      command: async () => updateCommand(await runningFile()),
+    }, signal);
+  };
+}
+
 /** The CLIs found on PATH, for the Setup screen's `(not found)` and its defaults. Nothing is started: this is the lister's `detect()`. */
 async function detectInstalled(context: CliContext): Promise<Set<Provider>> {
   const timeoutMs = context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS;
@@ -119,17 +147,22 @@ async function detectInstalled(context: CliContext): Promise<Set<Provider>> {
 
 /**
  * What the config says about the setup: a saved choice, none saved yet, or a config that cannot be read. Each also carries "Sync on start" (the
- * sync mode `auto`), which the Setup screen shows beside the choice: true when the config cannot be read, as in the default config.
+ * sync mode `auto`) and "Check for updates" (`checkUpdatesShown`), which the Setup screen shows beside the choice: both true when the config cannot
+ * be read, as on a first start.
  */
-type SavedSetup = { state: "saved"; choice: SetupChoice; syncOnStart: boolean } | { state: "none"; syncOnStart: boolean } | { state: "unreadable"; syncOnStart: boolean };
+interface ScreenOptions {
+  syncOnStart: boolean;
+  checkUpdates: boolean;
+}
+type SavedSetup = ({ state: "saved"; choice: SetupChoice } | { state: "none" } | { state: "unreadable" }) & ScreenOptions;
 
 async function readSavedSetup(context: CliContext, command: Command): Promise<SavedSetup> {
   try {
-    const { setup, discovery } = await context.config(command).read();
-    const syncOnStart = syncsOnStart(discovery.syncMode);
-    return setup.saved ? { state: "saved", choice: { clis: setup.clis, features: setup.features }, syncOnStart } : { state: "none", syncOnStart };
+    const { setup, discovery, checkUpdates: stored } = await context.config(command).read();
+    const options = { syncOnStart: syncsOnStart(discovery.syncMode), checkUpdates: checkUpdatesShown(setup.saved, stored) };
+    return setup.saved ? { state: "saved", choice: { clis: setup.clis, features: setup.features }, ...options } : { state: "none", ...options };
   } catch {
-    return { state: "unreadable", syncOnStart: true };
+    return { state: "unreadable", syncOnStart: true, checkUpdates: true };
   }
 }
 
@@ -174,16 +207,17 @@ export function registerTui(program: Command, context: CliContext): void {
       const setup = saved.state === "saved" ? saved.choice : undefined;
       const stored = async (): Promise<TuiData> => ({ notices: [], sync: { kind: "nothing" }, entries: await context.catalog(command).list({ includeArchived: true }) });
       const initial: TuiData = saved.state === "unreadable" ? await load(false) : await stored();
-      // One write for the setup and, when the Setup screen asks, the sync mode. The setup always changes (its time moves), so the update always writes.
-      const saveSetup = async (choice: SetupChoice, syncOnStart?: boolean): Promise<void> => {
+      // One write for the setup and, when the Setup screen asks, the sync mode and the update check. The setup always changes (its time moves), so the update always writes.
+      const saveSetup = async (choice: SetupChoice, syncOnStart?: boolean, checkUpdates?: boolean): Promise<void> => {
         await context.config(command).updateConfig((current, now) => {
           current.setup = savedSetup(choice, now);
           if (syncOnStart !== undefined) current.discovery.syncMode = syncModeFor(syncOnStart);
+          if (checkUpdates !== undefined) current.checkUpdates = checkUpdates;
           return true;
         });
       };
       const result = await (context.deps.runTui ?? runTui)({
-        ...initial, setup, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
+        ...initial, setup, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, checkUpdates: saved.checkUpdates, updates: createUpdates(context, command), installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
         versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home),
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),

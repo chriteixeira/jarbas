@@ -75,8 +75,8 @@ describe("the details popup", () => {
   });
 
   it("scrolls when the text does not fit, says how many lines are hidden, and keeps the last page full", async () => {
-    const view = draw({ height: 16, first: false, initial: { clis: [], features: [], syncOnStart: true } });
-    await press(view.stdin, "j", "j", "?"); // OpenCode: the longest text. 16 lines hold seven options, the hint line, and 8 rows of popup.
+    const view = draw({ height: 17, first: false, initial: { clis: [], features: [], syncOnStart: true, checkUpdates: true } });
+    await press(view.stdin, "j", "j", "?"); // OpenCode: the longest text. 17 lines hold eight options, the hint line, and 8 rows of popup.
     await vi.waitFor(() => { expect(popupTitle(view)).toMatch(/^╭─ OpenCode ─+╮$/); });
     const all = SETUP_ITEMS[2]?.texts.details ?? [];
     const body = (): string[] => view.lines().filter((line) => line.startsWith("│ ")).map((line) => line.slice(2, -2).trimEnd());

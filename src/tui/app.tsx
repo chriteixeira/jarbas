@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useApp, useInput, useWindowSize } from "ink";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
+import { checkUpdatesShown } from "../config/config.js";
 import { defaultChoice } from "../config/setup.js";
 import type { Feature, SetupChoice, SetupDraft } from "../config/setup.js";
 import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch/open.js";
@@ -31,6 +32,7 @@ import { SETUP_TEXTS } from "./screens/setup/setup-items.js";
 import { SetupScreen } from "./screens/setup/setup-screen.js";
 import { syncState } from "./screens/home/sync-line.js";
 import type { SyncOutcome, SyncState } from "./screens/home/sync-line.js";
+import type { UpdateCheck, UpdateNotice } from "../update/check.js";
 import { useInventoryProbe } from "./hooks/use-inventory-probe.js";
 import { useLatest } from "./hooks/use-latest.js";
 
@@ -62,13 +64,21 @@ export interface TuiProps extends TuiData {
   syncOnMount?: boolean;
   /** The stored "Sync on start" (the sync mode `auto`), which the Setup screen shows. True when nothing is stored: the default mode is `auto`. It is not part of `setup`. */
   syncOnStart: boolean;
+  /** "Check for updates" as the Setup screen shows it (`checkUpdatesShown`): the stored answer, else checked on the first start. Absent reads as nothing stored. It is not part of `setup`. */
+  checkUpdates?: boolean;
+  /**
+   * Asks for a newer Jarbas, once, right after the first draw when a setup was saved before (never on the first start, before the save). It reads the
+   * config itself and does nothing unless "Check for updates" is saved as checked. Aborted on quit and before the terminal is handed over. Absent: no check.
+   */
+  updates?: UpdateCheck;
   /** The CLIs found on PATH when Jarbas started (nothing was started to find out). The Setup screen shows `(not found)` for the others and pre-checks the found stable ones. */
   installed: ReadonlySet<Provider>;
   /**
-   * Saves the setup, which the user confirmed, to the config. Rejects when it cannot be written. With `syncOnStart` the sync mode is written in the same
-   * update (`auto` when true); without it the mode is left as it is, which is what a turn-on from a page does.
+   * Saves the setup, which the user confirmed, to the config. Rejects when it cannot be written. With `syncOnStart` and `checkUpdates` (the Setup
+   * screen's save) the sync mode and the update check are written in the same update (`auto` when true); without them both are left as they are,
+   * which is what a turn-on from a page does.
    */
-  saveSetup: (choice: SetupChoice, syncOnStart?: boolean) => Promise<void>;
+  saveSetup: (choice: SetupChoice, syncOnStart?: boolean, checkUpdates?: boolean) => Promise<void>;
   /** Opens one session in its native CLI and returns one status line. */
   open: OpenSession;
   /** Runs the checks of an open without starting anything: for "Here, quit Jarbas after", which opens after the screen is gone. */
@@ -132,7 +142,7 @@ interface MenuState {
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Jarbas.
  */
-export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
@@ -154,6 +164,12 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const [saved, getSaved, setSaved] = useLatest(setup);
   // The sync mode as the Setup screen shows it (`auto` is checked): the stored one, then the one the last save wrote. A turn-on from a page never changes it.
   const [syncOnStart, , setSyncOnStart] = useLatest(storedSyncOnStart);
+  // "Check for updates" as the Setup screen shows it: the stored one, then the one the last save wrote.
+  const [checkUpdates, , setCheckUpdates] = useLatest(checkUpdatesShown(setup !== undefined, storedCheckUpdates));
+  // The newer Jarbas that Home shows, once the update check has found one.
+  const [update, setUpdate] = useState<UpdateNotice | undefined>(undefined);
+  // The update check that runs, if any: aborted on quit, before a handoff, and on unmount.
+  const updateCheck = useRef<AbortController | undefined>(undefined);
   // The failure text of a save that did not work, shown on the Setup screen.
   const [setupNotice, setSetupNotice] = useState<string | undefined>(undefined);
   // The failure text of a save from a page's turn-on prompt, shown on that prompt.
@@ -177,6 +193,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
    * a second quit does not wait.
    */
   function quit(): void {
+    updateCheck.current?.abort();
     const pending = reloading.current;
     if (quitting.current || !pending) {
       quitting.current = true;
@@ -212,6 +229,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
 
   const handoff: Handoff = async (run) => {
     if (quitting.current) throw new Error("Jarbas is quitting");
+    updateCheck.current?.abort(); // Nothing may draw while the native CLI has the terminal.
     await probe.stop(); // No version check may be alive when the terminal is handed over.
     if (quitting.current) throw new Error("Jarbas is quitting");
     await suspendTerminal(run);
@@ -251,6 +269,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   async function launch(id: Exclude<OpenTargetId, "here">, entry: CatalogEntry, prepared: LaunchRequest): Promise<boolean> {
     if (id === "here-quit") {
       // Leaves Ink with the command; the CLI starts it once the terminal is free.
+      updateCheck.current?.abort();
       await probe.stop(); // No version check may be alive when the terminal is handed over.
       if (quitting.current) return false;
       // Nothing may draw after this: Ink unmounts at once and the CLI takes the terminal.
@@ -320,6 +339,21 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   }, [startSync]);
 
   /**
+   * The update check, once, right after the first draw, beside whatever else runs: it never makes the shell busy and never holds a key. Only with a
+   * setup saved before this start: on the first start nothing runs before the save. Its result shows only while it was not aborted.
+   */
+  const startUpdateCheck = useEffectEvent(() => {
+    if (updates === undefined || setup === undefined || quitting.current) return;
+    const controller = new AbortController();
+    updateCheck.current = controller;
+    void updates(controller.signal).then((notice) => { if (!controller.signal.aborted && notice) setUpdate(notice); }, () => undefined);
+  });
+  useEffect(() => {
+    startUpdateCheck();
+    return () => { updateCheck.current?.abort(); };
+  }, []);
+
+  /**
    * `r`: syncs again. The version checks are aborted first, so none runs next to the sync (it starts provider programs of its own). On Home
    * they then start again from `checking` once the sync has ended, so what is installed is as fresh as the sessions. After a sync started in
    * the list the cells that were still being checked stay `unknown` until Home's `r`: the list's `r` only syncs.
@@ -346,9 +380,9 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     reloading.current = saveAndShow(draft);
   }
 
-  async function saveAndShow({ syncOnStart: mode, ...choice }: SetupDraft): Promise<void> {
+  async function saveAndShow({ syncOnStart: mode, checkUpdates: updatesOn, ...choice }: SetupDraft): Promise<void> {
     try {
-      await saveSetup(choice, mode);
+      await saveSetup(choice, mode, updatesOn);
     } catch {
       working.current = false;
       reloading.current = undefined;
@@ -359,6 +393,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     if (quitting.current) return;
     setSaved(choice);
     setSyncOnStart(mode);
+    setCheckUpdates(updatesOn);
     setSyncing({ kind: "running" });
     probe.abortVersions("checking");
     goTo("home");
@@ -446,6 +481,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         height={height ?? rows}
         width={width ?? columns}
         timeZone={timeZone}
+        update={update}
         active={busy === undefined}
         hidden={screen !== "home"}
         blocked={() => getScreen() !== "home" || working.current}
@@ -474,7 +510,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       />
       {screen === "settings" && (
         <SetupScreen
-          initial={{ ...(saved ?? defaultChoice(installed)), syncOnStart }} installed={installed} first={saved === undefined}
+          initial={{ ...(saved ?? defaultChoice(installed)), syncOnStart, checkUpdates }} installed={installed} first={saved === undefined}
           height={height ?? rows} width={width ?? columns} active={busy === undefined} notice={setupNotice}
           blocked={() => getScreen() !== "settings" || working.current}
           onSave={save} onLeave={() => { goTo("home"); }} onQuit={quit}

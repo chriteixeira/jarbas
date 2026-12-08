@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ConfigStore, defaultConfig, syncModeFor, syncsOnStart } from "./config.js";
+import { ConfigStore, checkUpdatesShown, defaultConfig, syncModeFor, syncsOnStart } from "./config.js";
 import { savedSetup } from "./setup.js";
 
 const NOW = "2026-11-18T12:00:00.000Z";
@@ -14,6 +14,18 @@ describe("Sync on start", () => {
     expect(syncsOnStart("auto")).toBe(true);
     expect(syncsOnStart("manual")).toBe(false);
     expect(syncsOnStart(defaultConfig().discovery.syncMode)).toBe(true);
+  });
+});
+
+describe("Check for updates", () => {
+  it.each([
+    ["first start, nothing stored: checked, like the screen's other defaults", false, undefined, true],
+    ["a setup saved by an earlier version, with no answer: unchecked", true, undefined, false],
+    ["saved as checked", true, true, true],
+    ["saved as unchecked", true, false, false],
+    ["unchecked from the command line before the first save", false, false, false],
+  ])("%s", (_name, saved, stored, expected) => {
+    expect(checkUpdatesShown(saved, stored)).toBe(expected);
   });
 });
 
@@ -63,6 +75,17 @@ describe("ConfigStore", () => {
       await fs.writeFile(file, JSON.stringify({ ...defaultConfig(), setup }));
       await expect(store.read()).rejects.toThrow("invalid or unsupported config");
     }
+  });
+
+  it("reads a config with no update answer (an earlier version) and one with it, and refuses one that is not a boolean", async () => {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    const saved = { ...defaultConfig(), setup: savedSetup({ clis: ["codex"], features: ["sync"] }, NOW) };
+    await fs.writeFile(file, JSON.stringify(saved));
+    expect((await store.read()).checkUpdates).toBeUndefined();
+    await fs.writeFile(file, JSON.stringify({ ...saved, checkUpdates: true }));
+    expect((await store.read()).checkUpdates).toBe(true);
+    await fs.writeFile(file, JSON.stringify({ ...saved, checkUpdates: "yes" }));
+    await expect(store.read()).rejects.toThrow("invalid or unsupported config");
   });
 
   it("writes nothing, not even a directory or lock, when the change reports none", async () => {

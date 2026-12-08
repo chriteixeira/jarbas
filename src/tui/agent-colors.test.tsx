@@ -234,7 +234,7 @@ describe("the Setup screen's colours", () => {
   const YELLOW = `${ESC}[33m`;
   const MAGENTA = `${ESC}[35m`;
   const RED = `${ESC}[31m`;
-  const draw = (notice?: string) => render(<SetupScreen initial={{ clis: ["claude-code"], features: ["sync"], syncOnStart: true }} installed={new Set(["claude-code", "codex"])} first height={24} width={80} active notice={notice} onSave={vi.fn()} onLeave={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "";
+  const draw = (notice?: string) => render(<SetupScreen initial={{ clis: ["claude-code"], features: ["sync"], syncOnStart: true, checkUpdates: false }} installed={new Set(["claude-code", "codex"])} first height={24} width={80} active notice={notice} onSave={vi.fn()} onLeave={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "";
 
   it("colours a checked box green, `(not found)` yellow, and `experimental` magenta, each only where it belongs, and leaves an unchecked box plain", () => {
     const frame = draw();
@@ -275,7 +275,7 @@ describe("the Setup screen's colours", () => {
 
 describe("code spans in the fixed texts", () => {
   const CYAN = `${ESC}[36m`;
-  const setup = (height = 24, width = 80) => render(<SetupScreen initial={{ clis: ["claude-code"], features: ["sync"], syncOnStart: true }} installed={new Set(["claude-code", "codex"])} first={false} height={height} width={width} active onSave={vi.fn()} onLeave={vi.fn()} onQuit={vi.fn()} />);
+  const setup = (height = 24, width = 80) => render(<SetupScreen initial={{ clis: ["claude-code"], features: ["sync"], syncOnStart: true, checkUpdates: true }} installed={new Set(["claude-code", "codex"])} first={false} height={height} width={width} active onSave={vi.fn()} onLeave={vi.fn()} onQuit={vi.fn()} />);
 
   it("draws a span between backticks in cyan, without the backticks, in the description bar", () => {
     const line = lineWith(setup().lastFrame() ?? "", "Claude Code sessions");

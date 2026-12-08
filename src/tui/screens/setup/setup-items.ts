@@ -5,13 +5,14 @@ import type { Feature } from "../../../config/setup.js";
 import type { ItemTexts } from "../../components/description.js";
 
 /**
- * One line of the Setup screen's two lists: a CLI to use, a feature to turn on, or the one option that is not a feature (`sync-on-start`, the
- * sync mode of the discovery settings). The texts are data next to the item.
+ * One line of the Setup screen's two lists: a CLI to use, a feature to turn on, or one of the two options that are not features (`sync-on-start`,
+ * the sync mode of the discovery settings, and `check-updates`, the config's `checkUpdates`). The texts are data next to the item.
  */
 export type SetupItem =
   | { kind: "cli"; provider: Provider; label: string; texts: ItemTexts }
   | { kind: "feature"; feature: Feature; label: string; texts: ItemTexts }
-  | { kind: "sync-on-start"; label: string; texts: ItemTexts };
+  | { kind: "sync-on-start"; label: string; texts: ItemTexts }
+  | { kind: "check-updates"; label: string; texts: ItemTexts };
 
 /**
  * The welcome block of the first start: the title line, then three lines about what Jarbas keeps. Each claim is true to the code: the catalog keeps
@@ -28,7 +29,7 @@ export const SETUP_TEXTS = {
   titleFirst: "Set up Jarbas",
   titleSettings: "Settings",
   welcomeTitle: "Welcome to Jarbas.",
-  welcomeChoose: "Before you start, choose what Jarbas may read.",
+  welcomeChoose: "Before you start, choose what Jarbas may do.",
   welcomeKeeps: "It keeps only session metadata, and shows MCP and skill names, never contents.",
   welcomeNever: "It never copies conversations, secrets, or tokens. Titles come from each CLI.",
   clis: "CLIs",
@@ -181,9 +182,30 @@ const SYNC_ON_START_TEXTS: ItemTexts = {
   ],
 };
 
-/** The Setup screen's items: first the CLIs in the order of the CLI table, then the features, then Sync on start. Focus moves through all of them as one list. */
+const CHECK_UPDATES_TEXTS: ItemTexts = {
+  short: "Asks the npm registry, at most once a day, if a newer Jarbas is out.",
+  details: [
+    "When this is checked, Jarbas asks the npm registry for the version number of",
+    "its newest release when the terminal UI starts, at most once a day. If it is",
+    "newer than the one you run, Home shows it with the command to update.",
+    "",
+    "npm sees your IP address, as any website you visit does. Nothing about your",
+    "sessions, your projects, or your machine is sent. Only the version number is",
+    "used from the answer. Jarbas keeps it, with the time of the check, in",
+    "update.json next to your config.",
+    "",
+    "If the check fails (offline, a timeout, a bad answer), nothing is shown.",
+    "Commands such as `jarbas list` never check. It is off while CI or",
+    "NO_UPDATE_NOTIFIER is set. It only tells you: Jarbas never updates itself.",
+    "",
+    "It is the same setting as `jarbas config update-check on|off`.",
+  ],
+};
+
+/** The Setup screen's items: first the CLIs in the order of the CLI table, then the features, then Sync on start and Check for updates. Focus moves through all of them as one list. */
 export const SETUP_ITEMS: readonly SetupItem[] = [
   ...providerSchema.options.map((provider): SetupItem => ({ kind: "cli", provider, label: CLI_LABELS[provider], texts: CLI_TEXTS[provider] })),
   ...FEATURES.map((feature): SetupItem => ({ kind: "feature", feature, label: FEATURE_LABELS[feature], texts: FEATURE_TEXTS[feature] })),
   { kind: "sync-on-start", label: "Sync on start", texts: SYNC_ON_START_TEXTS },
+  { kind: "check-updates", label: "Check for updates", texts: CHECK_UPDATES_TEXTS },
 ];

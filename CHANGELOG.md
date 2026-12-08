@@ -4,6 +4,10 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- Home says when a newer Jarbas is on npm, with the command to update. It checks at most once a day, and only with Check for updates on (`jarbas config update-check`).
+
 ## [0.0.1] - 2026-12-07
 
 First version of Jarbas, a terminal workspace for coding-agent sessions.

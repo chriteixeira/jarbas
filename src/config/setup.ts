@@ -30,11 +30,13 @@ export interface SetupChoice {
 }
 
 /**
- * What the Setup screen edits: the choice plus "Sync on start", which is the sync mode of the discovery settings (`auto` is checked), not a
- * feature. Only the screen and the TUI's save carry it; the saved setup block and `allows` never see it.
+ * What the Setup screen edits: the choice plus "Sync on start", which is the sync mode of the discovery settings (`auto` is checked), and "Check
+ * for updates" (the config's `checkUpdates`). Neither is a feature. Only the screen and the TUI's save carry them; the saved setup block and
+ * `allows` never see them.
  */
 export interface SetupDraft extends SetupChoice {
   syncOnStart: boolean;
+  checkUpdates: boolean;
 }
 
 export function defaultSetup(): Setup {

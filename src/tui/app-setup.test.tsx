@@ -61,9 +61,9 @@ describe("App on its first start (no saved setup)", () => {
   it("saves on Enter exactly what is checked, goes to Home, and only then starts the version checks and refreshes under the new choice, obeying the sync mode", async () => {
     const view = firstStart();
     await setupLive(view);
-    await press(view.stdin, "k", " "); // Read skills on.
+    await press(view.stdin, "k", "k", " "); // Read skills on.
     await press(view.stdin, ENTER);
-    await vi.waitFor(() => { expect(view.saveSetup).toHaveBeenCalledExactlyOnceWith({ clis: ["claude-code"], features: ["sync", "skills"] }, true); });
+    await vi.waitFor(() => { expect(view.saveSetup).toHaveBeenCalledExactlyOnceWith({ clis: ["claude-code"], features: ["sync", "skills"] }, true, true); });
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
     await vi.waitFor(() => { expect(view.reload).toHaveBeenCalledExactlyOnceWith(false); }); // Not explicit: a manual sync mode stays manual.
     await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledOnce(); });
@@ -73,17 +73,17 @@ describe("App on its first start (no saved setup)", () => {
 
   it("saves Sync on start unchecked with the choice in the same call, and checked again when it is toggled twice", async () => {
     const off = firstStart();
-    await setupLive(off); // The focus is on Sync on start.
-    await press(off.stdin, " ");
+    await setupLive(off); // The focus is on Check for updates, the last option.
+    await press(off.stdin, "k", " ");
     await vi.waitFor(() => { expect(option(off, "Sync on start")).toBe("❯ [ ] Sync on start"); });
     await press(off.stdin, ENTER);
-    await vi.waitFor(() => { expect(off.saveSetup).toHaveBeenCalledExactlyOnceWith({ clis: ["claude-code"], features: ["sync"] }, false); });
+    await vi.waitFor(() => { expect(off.saveSetup).toHaveBeenCalledExactlyOnceWith({ clis: ["claude-code"], features: ["sync"] }, false, true); });
     await vi.waitFor(() => { expect(off.reload).toHaveBeenCalledExactlyOnceWith(false); }); // Not explicit: the refresh obeys the mode that was saved.
     cleanup();
     const again = firstStart();
     await setupLive(again);
-    await press(again.stdin, " ", " ", ENTER);
-    await vi.waitFor(() => { expect(again.saveSetup).toHaveBeenCalledExactlyOnceWith({ clis: ["claude-code"], features: ["sync"] }, true); });
+    await press(again.stdin, "k", " ", " ", ENTER);
+    await vi.waitFor(() => { expect(again.saveSetup).toHaveBeenCalledExactlyOnceWith({ clis: ["claude-code"], features: ["sync"] }, true, true); });
   });
 
   it("stays on the screen with a fixed failure text, starts nothing, and saves on a second try, when the save fails", async () => {
@@ -134,7 +134,7 @@ describe("App, Settings on Home", () => {
   it("leaves on Escape without saving, and shows the saved choice again next time, whatever was toggled", async () => {
     const view = await openSettings();
     await setupLive(view);
-    await press(view.stdin, "k", " "); // Read skills on, not saved.
+    await press(view.stdin, "k", "k", " "); // Read skills on, not saved.
     await vi.waitFor(() => { expect(option(view, "Read skills")).toContain("[x]"); });
     await pressUntil(view.stdin, KITTY.escape, () => { expect(onHome(view)).toBe(true); });
     expect(view.saveSetup).not.toHaveBeenCalled();
@@ -149,7 +149,7 @@ describe("App, Settings on Home", () => {
     const view = await openSettings();
     await press(view.stdin, " "); // Claude Code on.
     await press(view.stdin, ENTER);
-    await vi.waitFor(() => { expect(view.saveSetup).toHaveBeenCalledExactlyOnceWith({ clis: ["claude-code", "codex"], features: ["sync"] }, true); });
+    await vi.waitFor(() => { expect(view.saveSetup).toHaveBeenCalledExactlyOnceWith({ clis: ["claude-code", "codex"], features: ["sync"] }, true, false); });
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
     await vi.waitFor(() => { expect(view.reload).toHaveBeenCalledExactlyOnceWith(false); });
     await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledTimes(2); });
@@ -163,7 +163,7 @@ describe("App, Settings on Home", () => {
     const view = await openSettings({ syncOnStart: false });
     expect(option(view, "Sync on start")).toBe("  [ ] Sync on start");
     await setupLive(view);
-    await press(view.stdin, " ");
+    await press(view.stdin, "k", " ");
     await vi.waitFor(() => { expect(option(view, "Sync on start")).toBe("❯ [x] Sync on start"); });
     await pressUntil(view.stdin, KITTY.escape, () => { expect(onHome(view)).toBe(true); });
     expect(view.saveSetup).not.toHaveBeenCalled();
@@ -176,10 +176,10 @@ describe("App, Settings on Home", () => {
   it("saves Sync on start unchecked in the same call as the choice, refreshes obeying the mode, and shows it unchecked the next time Settings opens", async () => {
     const view = await openSettings();
     await setupLive(view);
-    await press(view.stdin, " ");
+    await press(view.stdin, "k", " ");
     await vi.waitFor(() => { expect(option(view, "Sync on start")).toBe("❯ [ ] Sync on start"); });
     await press(view.stdin, ENTER);
-    await vi.waitFor(() => { expect(view.saveSetup).toHaveBeenCalledExactlyOnceWith({ clis: ["codex"], features: ["sync"] }, false); });
+    await vi.waitFor(() => { expect(view.saveSetup).toHaveBeenCalledExactlyOnceWith({ clis: ["codex"], features: ["sync"] }, false, false); });
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
     await vi.waitFor(() => { expect(view.reload).toHaveBeenCalledExactlyOnceWith(false); });
     await view.homeLive();

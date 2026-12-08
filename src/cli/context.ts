@@ -21,6 +21,7 @@ import type { TmuxSpawn } from "../launch/tmux.js";
 import type { SessionLister } from "../providers/types.js";
 import type { TuiProps } from "../tui/app.js";
 import type { TuiResult } from "../tui/screens/sessions/result.js";
+import type { FetchLatest } from "../update/registry-fetch.js";
 
 export interface CliDeps extends CatalogDeps {
   home?: string;
@@ -62,6 +63,8 @@ export interface CliDeps extends CatalogDeps {
   self?: SelfInvocation;
   /** True when the path is an existing regular file (osascript, node, the entry script). Defaults to the real file system. */
   isFile?: (file: string) => Promise<boolean>;
+  /** Asks the npm registry for Jarbas's newest release, for the update check of the terminal UI. Defaults to the one network module; tests inject a fake. */
+  fetchLatest?: FetchLatest;
   /** Sets the exit code of the process. Defaults to `process.exitCode`; tests inject a fake so the test process keeps its own. */
   setExitCode?: (code: number) => void;
 }

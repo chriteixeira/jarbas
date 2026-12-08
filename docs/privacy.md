@@ -10,6 +10,7 @@ This page says exactly what Jarbas reads, where it reads it, what it keeps, and 
   - The MCP servers screen needs the CLI and Read MCP servers.
   - The Skills screen needs the CLI and Read skills.
   - The version check on Home needs only the CLI.
+  - The update check needs Check for updates (see below). It is not tied to a CLI.
 - Opening a session is never gated by the setup. It always starts that session's CLI, because you asked for it.
 - Unchecking something stops future runs. It deletes nothing from the catalog.
 - `jarbas config cli <name> off` does the same from the command line. Add `--purge` to also delete the entries that discovery added for that CLI. Entries you added with `jarbas add` are kept. Native sessions are never touched.
@@ -32,6 +33,23 @@ Every program is started by its absolute path, with an argument list, without a 
 On Home, Jarbas runs `<program> --version` once for each CLI you checked and that it found. It does this when it starts (once the setup is saved) and again on `r`. The result is shown on Home and kept in memory only. Only the version number is used. Other output is dropped.
 
 A check that fails or runs past 2 seconds shows `unknown`. A CLI you did not check shows `not checked`, and nothing is started for it.
+
+## Update check
+
+This is the only network request Jarbas itself makes. With Check for updates checked, the terminal UI asks the npm registry for the newest version of Jarbas: one GET of `https://registry.npmjs.org/jarbas/latest`.
+
+- It runs only when the terminal UI starts, after Home is drawn, and at most once a day. Commands such as `jarbas list` or `jarbas sync` never check.
+- It never runs before you save the Setup screen. A config saved by version 0.0.1 has no answer for it, and that counts as off.
+- It does not run while the `CI` or `NO_UPDATE_NOTIFIER` environment variable is set.
+- Jarbas adds no header. Node.js sends only its standard ones, which name neither you nor your machine. npm sees your IP address, as any website does. Nothing about your sessions, projects, or CLIs is sent.
+- A redirect is refused, the request stops after 3 seconds, and quitting stops it.
+- Only the `version` field of the answer is used, and only when it is a plain release number such as `1.2.3`. Nothing else from the answer is shown, stored, or logged.
+- The version and the time of the check are kept in `update.json`, next to the config file. A failed check updates only the time, so Jarbas waits a day before it asks again. A damaged `update.json` is ignored.
+- When the version is newer than yours, Home shows one line with the command to update: `npm install -g jarbas@latest` or `pnpm add -g jarbas@latest`, depending on where Jarbas is installed. Run from a source clone, it shows the version only. To decide this, Jarbas looks at the path of its own code, and that path is never shown or stored.
+- A failure (offline, a timeout, a bad answer) shows nothing.
+- Jarbas never updates itself.
+
+Uncheck it in Settings, or run `jarbas config update-check off`.
 
 ## What a session entry keeps
 
@@ -111,16 +129,18 @@ The OpenCode check runs the same version check first. If OpenCode is older than 
 ## Stored files
 
 - `~/.jarbas/catalog.json` and `~/.jarbas/config.json`, or the paths you give with `--catalog` and `--config`.
+- `update.json` next to the config file, only with Check for updates checked: the newest version npm reported and the time of the check.
 - The default folder `~/.jarbas` is created with mode 0700, and its files with mode 0600.
 - With `--catalog` or `--config`, Jarbas does not change the permissions of a file or folder that already exists. But each save replaces that file with a new private file (mode 0600), and any missing folders on the way to it are created private (mode 0700).
 - A write is atomic and uses a lock file next to the target. Leftover temporary files older than 60 seconds are removed on the next write.
-- Version results, MCP servers, and skills are never stored.
+- The results of the `--version` checks, MCP servers, and skills are never stored.
 
 ## What Jarbas never does
 
 - It never copies conversations, prompts, previews, secrets, or tokens.
 - It never edits a native CLI's config or skills.
 - It never runs a server or a background daemon, and it leaves no port open.
+- It makes no network request of its own except the update check above.
 - It never sends a prompt or calls a model.
 - It never shows a path or a session ID on its status line.
 

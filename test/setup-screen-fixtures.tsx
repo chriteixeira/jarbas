@@ -4,7 +4,7 @@ import type { Provider } from "../src/catalog/catalog.js";
 import { SetupScreen } from "../src/tui/screens/setup/setup-screen.js";
 import type { SetupScreenProps } from "../src/tui/screens/setup/setup-screen.js";
 
-export const DEFAULTS = { clis: ["claude-code", "codex"] as Provider[], features: ["sync" as const], syncOnStart: true };
+export const DEFAULTS = { clis: ["claude-code", "codex"] as Provider[], features: ["sync" as const], syncOnStart: true, checkUpdates: true };
 const FOUND = new Set<Provider>(["claude-code", "codex"]);
 
 /** The line of an option (it has a checkbox), as `❯ [x] Codex` or `  [ ] Codex`: the panel's border (or the page's indent) and its padding are taken off. */

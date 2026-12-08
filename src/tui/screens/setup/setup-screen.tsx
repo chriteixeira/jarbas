@@ -22,7 +22,7 @@ import { useLatest } from "../../hooks/use-latest.js";
 import { scrollTop } from "../../lib/window.js";
 
 export interface SetupScreenProps {
-  /** The boxes that are checked when the screen opens: the saved choice and sync mode, or the defaults on the first start. */
+  /** The boxes that are checked when the screen opens: the saved choice, sync mode, and update check, or the defaults on the first start. */
   initial: SetupDraft;
   /** The CLIs found on PATH when Jarbas started. One that is not found shows `(not found)` and can still be checked. */
   installed: ReadonlySet<Provider>;
@@ -53,6 +53,7 @@ function isChecked(item: SetupItem, draft: SetupDraft): boolean {
     case "cli": return draft.clis.includes(item.provider);
     case "feature": return draft.features.includes(item.feature);
     case "sync-on-start": return draft.syncOnStart;
+    case "check-updates": return draft.checkUpdates;
   }
 }
 
@@ -67,6 +68,7 @@ function toggled(item: SetupItem, draft: SetupDraft, order: readonly Provider[])
     case "cli": return { ...draft, clis: flip(draft.clis, item.provider, order) };
     case "feature": return { ...draft, features: flip<Feature>(draft.features, item.feature, FEATURES) };
     case "sync-on-start": return { ...draft, syncOnStart: !draft.syncOnStart };
+    case "check-updates": return { ...draft, checkUpdates: !draft.checkUpdates };
   }
 }
 
@@ -87,7 +89,7 @@ function OptionLine({ item, checked, selected, found, margin }: { item: SetupIte
 }
 
 /**
- * The Setup screen: what Jarbas may do. Two lists, the CLIs to use and the options (the features to turn on, and Sync on start), each in a green panel titled with its name (`CLIs`,
+ * The Setup screen: what Jarbas may do. Two lists, the CLIs to use and the options (the features to turn on, Sync on start, and Check for updates), each in a green panel titled with its name (`CLIs`,
  * `Options`) when there is room for both, else under two headings (see `setupLayout`), as one list for the keys (up, down, `j`, `k`),
  * with checkboxes (space toggles; a checked box is green). Enter saves, `?` opens the details of the focused option, and Escape (from Home) or `q` (first start) leave (see the props). Nothing is
  * written until Enter. It is mounted fresh every time it opens, so an Escape without saving shows the saved choice again next time. Every line is one

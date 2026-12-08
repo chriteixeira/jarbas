@@ -33,7 +33,8 @@ describe("the framed Settings page colours", () => {
     expect(lineWith(lines, "Read sessions")).toContain(`${GREEN}[x]${ESC}[39m Read sessions`);
     expect(lineWith(lines, "Sync on start")).toContain(`${GREEN}[x]${ESC}[39m Sync on start`);
     expect(lineWith(lines, "Read skills")).not.toContain(`${GREEN}[`);
-    expect(lines.filter((line) => line.includes(`${GREEN}[x]`))).toHaveLength(4); // Claude Code, Codex, Read sessions, Sync on start.
+    expect(lineWith(lines, "Check for updates")).toContain(`${GREEN}[x]${ESC}[39m Check for updates`);
+    expect(lines.filter((line) => line.includes(`${GREEN}[x]`))).toHaveLength(5); // Claude Code, Codex, Read sessions, Sync on start, Check for updates.
     expect(lines.filter((line) => line.includes(`${GREEN}❯`))).toHaveLength(1);
   });
 
@@ -57,6 +58,6 @@ describe("the unframed Settings and first-start page colours", () => {
     const lines = draw().lines();
     expect(lineWith(lines, "╭─ CLIs").startsWith(GREEN)).toBe(true);
     expect(lineWith(lines, "Welcome to Jarbas.")).toBe(`${BOLD} Welcome to Jarbas.${ESC}[22m`);
-    expect(lineWith(lines, "Before you start")).toBe(" Before you start, choose what Jarbas may read.");
+    expect(lineWith(lines, "Before you start")).toBe(" Before you start, choose what Jarbas may do.");
   });
 });

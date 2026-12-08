@@ -1,4 +1,5 @@
 import type { Area } from "../../lib/areas.js";
+import type { UpdateNotice } from "../../../update/check.js";
 import { HOME_TAGLINE } from "../../components/terminal-art.js";
 import { cellWidth, fit } from "../../../text.js";
 
@@ -55,4 +56,15 @@ export function areaLine(area: Area, detail: string, width: number): AreaLine {
   const fits = cellWidth(lead) + DETAIL_GAP.length + cellWidth(detail) <= width;
   if (detail === "" || !fits) return { ...areaRuns(fit(lead, width, false), number.length), gap: "", detail: "" };
   return { ...areaRuns(lead, number.length), gap: DETAIL_GAP, detail };
+}
+
+/** The update line's words: the newer version, and the command that installs it when Jarbas knows how it was installed. Each is at most 78 characters for a realistic version. */
+export const UPDATE_TEXTS = {
+  available: (version: string): string => `Jarbas ${version} is available.`,
+  withCommand: (version: string, command: string): string => `Jarbas ${version} is available. Update: ${command}`,
+} as const;
+
+/** The update line on Home: `Jarbas 0.0.2 is available. Update: npm install -g jarbas@latest`, or the first sentence alone for a source clone. */
+export function updateLine(notice: UpdateNotice): string {
+  return notice.command === undefined ? UPDATE_TEXTS.available(notice.version) : UPDATE_TEXTS.withCommand(notice.version, notice.command);
 }

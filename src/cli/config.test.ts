@@ -23,6 +23,18 @@ describe("jarbas config", () => {
     expect((await show()).discovery.syncMode).toBe("manual");
   });
 
+  it("sets the update check without saving a setup, writes nothing for a repeat, and rejects another state", async () => {
+    expect(await harness.run(["config", "update-check", "off"])).toBe("checkUpdates: off\n");
+    expect(await show()).toMatchObject({ checkUpdates: false, setup: { saved: false } });
+    const before = await fs.readFile(harness.configFile, "utf8");
+    await harness.run(["config", "update-check", "off"]);
+    expect(await fs.readFile(harness.configFile, "utf8")).toBe(before);
+    expect(await harness.run(["config", "update-check", "on"])).toBe("checkUpdates: on\n");
+    expect(await show()).toMatchObject({ checkUpdates: true });
+    await expect(harness.run(["config", "update-check", "sometimes"])).rejects.toThrow();
+    expect(await show()).toMatchObject({ checkUpdates: true });
+  });
+
   const setup = async (): Promise<unknown> => (await show()).setup;
 
   it("checks and unchecks CLIs one at a time, with the time of the save, and keeps the others", async () => {

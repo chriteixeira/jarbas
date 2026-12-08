@@ -16,6 +16,11 @@ const configSchema = z.object({
   version: z.literal(3),
   discovery: discoveryConfigSchema,
   setup: setupSchema,
+  /**
+   * "Check for updates" of the Setup screen: whether the terminal UI may ask the npm registry for Jarbas's newest version. Like Sync on start it is
+   * not a feature and not part of the setup block. Absent (a config saved by an earlier version, or never saved) reads as unchecked.
+   */
+  checkUpdates: z.boolean().optional(),
 }).strict();
 
 /**
@@ -35,6 +40,14 @@ export function syncModeFor(syncOnStart: boolean): SyncMode {
 
 export function syncsOnStart(mode: SyncMode): boolean {
   return mode === "auto";
+}
+
+/**
+ * What the Setup screen's "Check for updates" box shows: the stored answer, else checked on the first start (nothing saved yet, as the screen's
+ * other defaults) and unchecked for a setup saved by an earlier version, which never said yes.
+ */
+export function checkUpdatesShown(saved: boolean, stored: boolean | undefined): boolean {
+  return stored ?? !saved;
 }
 
 export function defaultConfig(): Config {
@@ -59,6 +72,11 @@ export class ConfigStore {
   constructor(file: string, private readonly deps: ConfigDeps = {}) {
     visibleText.min(1).parse(file);
     this.file = path.resolve(deps.cwd ?? process.cwd(), file);
+  }
+
+  /** The data directory Jarbas owns when this is the default config file, else undefined. A file written next to the config (the update file) passes it on. */
+  get managedDirectory(): string | undefined {
+    return this.deps.managedDirectory;
   }
 
   private parse(text: string | undefined): Config {
