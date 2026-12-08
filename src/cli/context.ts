@@ -19,6 +19,7 @@ import type { OsascriptSpawn } from "../launch/iterm.js";
 import type { SelfInvocation } from "../launch/self-command.js";
 import type { TmuxSpawn } from "../launch/tmux.js";
 import type { SessionLister } from "../providers/types.js";
+import type { SpawnFn } from "../providers/codex/app-server.js";
 import type { TuiProps } from "../tui/app.js";
 import type { TuiResult } from "../tui/screens/sessions/result.js";
 
@@ -52,6 +53,10 @@ export interface CliDeps extends CatalogDeps {
   readConfigFile?: ReadConfigFile;
   /** Lists skill folders and checks the type of a path for the Skills area (it can read no file). Defaults to the real read-only listing; tests inject a fake or a temporary home. */
   skillFiles?: SkillFiles;
+  /** Starts `codex app-server` for the Codex overview's account read. Defaults to the one spawn module; tests inject a fake. */
+  codexSpawn?: SpawnFn;
+  /** Overrides the time the account read may take, in milliseconds (tests). */
+  accountTimeoutMs?: number;
   /** The environment: `PATH` for finding tmux, `TMUX` and `TMUX_PANE` for the tmux targets. Defaults to `process.env`; tests inject their own. */
   env?: NodeJS.ProcessEnv;
   /** Starts osascript for the iTerm2 open targets. Defaults to `spawnOsascript`; tests inject a fake. */

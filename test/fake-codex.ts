@@ -80,3 +80,53 @@ export function scriptedServer(pages: (params: Message, call: number) => Message
   };
   return child;
 }
+
+/** One scripted reply: a result, an error object, or no answer at all (the request then waits until the deadline). */
+export type Reply = { result: unknown } | { error: unknown } | "none";
+
+/**
+ * Answers `initialize`, then each method from `replies` (called with the request's params, undefined when the request had no `params` key). A method
+ * the script does not name gets a "method not found" error, so an unexpected call fails the read and shows in `received`.
+ */
+export function methodServer(replies: Record<string, (params: Message | undefined) => Reply>): FakeChild {
+  const child = new FakeChild();
+  child.onMessage = (message, self) => {
+    if (typeof message.method !== "string" || message.id === undefined) return; // A notification (`initialized`) or a reply.
+    if (message.method === "initialize") { self.send({ id: message.id, result: { userAgent: "fake" } }); return; }
+    const script = replies[message.method];
+    const reply: Reply = script === undefined ? { error: { code: -32601, message: "no such method" } } : script(message.params as Message | undefined);
+    if (reply !== "none") self.send({ id: message.id, ...reply });
+  };
+  return child;
+}
+
+/** Text planted in fields Jarbas must never read: if it reaches a result, a page, or an error, the whitelist leaked. */
+export const ACCOUNT_JUNK = "junk-SECRET@leak.example";
+
+/** An `account/read` result of a ChatGPT login as upstream sends it, with fields Jarbas must ignore. */
+export const CHATGPT_ACCOUNT = {
+  account: { type: "chatgpt", email: "name@example.com", planType: "plus", workspaceName: "Workspace name", userId: ACCOUNT_JUNK, accountId: ACCOUNT_JUNK },
+  userId: ACCOUNT_JUNK,
+  requiresOpenaiAuth: true,
+  workspaceRouting: { chatgptAccountId: ACCOUNT_JUNK, backendOrigin: `https://${ACCOUNT_JUNK}`, accountRoutingOverride: "us" },
+};
+
+/** An `account/rateLimits/read` result with both windows, as upstream sends it (absent values are null), with fields Jarbas must ignore. */
+export const RATE_LIMITS = {
+  ordinaryUsageAllowed: true,
+  rateLimits: {
+    limitId: ACCOUNT_JUNK, limitName: ACCOUNT_JUNK, normalModelSlug: null,
+    primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1_796_747_400, note: ACCOUNT_JUNK },
+    secondary: { usedPercent: 17, windowDurationMins: 10080, resetsAt: 1_797_066_000 },
+    credits: { hasCredits: true, unlimited: false, balance: ACCOUNT_JUNK }, individualLimit: null, spendControlReached: null, planType: "plus", rateLimitReachedType: null,
+  },
+  rateLimitsByLimitId: { codex: { limitId: ACCOUNT_JUNK, primary: { usedPercent: 99 } } },
+  rateLimitResetCredits: { availableCount: 1, credits: [{ id: ACCOUNT_JUNK }] },
+  accountId: ACCOUNT_JUNK,
+  rateLimitUpsell: { title: ACCOUNT_JUNK },
+};
+
+/** A Codex app-server that answers the two account reads with these results (by default a ChatGPT login with both windows). */
+export function accountServer(account: Reply = { result: CHATGPT_ACCOUNT }, rateLimits: Reply = { result: RATE_LIMITS }): FakeChild {
+  return methodServer({ "account/read": () => account, "account/rateLimits/read": () => rateLimits });
+}

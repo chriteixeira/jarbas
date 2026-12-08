@@ -11,6 +11,7 @@ This page says exactly what Jarbas reads, where it reads it, what it keeps, and 
   - The Skills screen needs the CLI and Read skills.
   - An agent's overview (Enter on its row on Home) counts its MCP servers and skills under these same two rules, for that one CLI, each time it opens.
   - The version check on Home needs only the CLI.
+  - Codex's overview asks Codex for your account, plan, and usage limits. It needs only the Codex CLI.
 - Opening a session is never gated by the setup. It always starts that session's CLI, because you asked for it.
 - Unchecking something stops future runs. It deletes nothing from the catalog.
 - `jarbas config cli <name> off` does the same from the command line. Add `--purge` to also delete the entries that discovery added for that CLI. Entries you added with `jarbas add` are kept. Native sessions are never touched.
@@ -35,6 +36,24 @@ On Home, Jarbas runs `<program> --version` once for each CLI you checked and tha
 Before that, Jarbas looks for every CLI on your `PATH`, checked or not, and follows the links of each program it finds to tell how it was installed (Homebrew, npm, nvm, or a native installer). This starts nothing, and only that label is kept and shown, never the path.
 
 A check that fails or runs past 2 seconds shows `unknown`. A CLI you did not check shows `not checked`, and nothing is started for it.
+
+## Codex account and usage limits
+
+Each time you open Codex's overview (Enter on its row on Home), Jarbas starts `codex app-server` with plugins switched off and asks it for the account (`account/read`). For a ChatGPT login it then asks for the usage limits (`account/rateLimits/read`). Codex contacts OpenAI over the network to answer. No prompt is sent and no model is called. This happens only when Codex is checked in Settings, once per opening. It is never repeated while the page is open, and it stops when you leave the page.
+
+Jarbas takes only these things from the answers:
+
+- the account type (a ChatGPT login, an API key, or another kind)
+- for a ChatGPT login: the email, the workspace name, and the plan
+- for each of the two usage windows: how much is used, how long the window is, and when it resets
+
+It ignores user and account IDs, credits, and everything else. It never asks Codex to refresh your login, and it calls nothing else.
+
+The page shows the email, the workspace name, the plan, and a bar with the share used for each window. An email or workspace name with a terminal control character, or longer than 80 characters, is left out. With an API key there are no plan limits, so the page shows only `API key`.
+
+These values stay in memory while the page is open, and are dropped when you leave it. They are never stored in the catalog or the config, never logged, and never shown anywhere else.
+
+If the read fails for any reason (Codex is missing, does not answer in time, is not logged in, or the network is down), the page shows one line at the top: "The account and usage limits could not be read." It never shows what Codex said. The other lines of the page show as usual.
 
 ## What a session entry keeps
 
@@ -99,7 +118,7 @@ Limits:
 
 ## Programs Jarbas starts
 
-- The native CLI: to open a session, to list sessions (`codex app-server`, `opencode api`), or to read its version (`--version`).
+- The native CLI: to open a session, to list sessions (`codex app-server`, `opencode api`), to read its version (`--version`), or to read the Codex account on its overview (`codex app-server`).
 - `tmux`, for the tmux targets.
 - `/usr/bin/osascript`, for the iTerm2 targets.
 
@@ -117,7 +136,7 @@ The OpenCode check runs the same version check first. If OpenCode is older than 
 - The default folder `~/.jarbas` is created with mode 0700, and its files with mode 0600.
 - With `--catalog` or `--config`, Jarbas does not change the permissions of a file or folder that already exists. But each save replaces that file with a new private file (mode 0600), and any missing folders on the way to it are created private (mode 0700).
 - A write is atomic and uses a lock file next to the target. Leftover temporary files older than 60 seconds are removed on the next write.
-- Version results, MCP servers, and skills are never stored.
+- Version results, MCP servers, skills, and the Codex account and usage limits are never stored.
 
 ## What Jarbas never does
 

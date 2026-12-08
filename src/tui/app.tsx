@@ -12,6 +12,7 @@ import type { McpResult } from "../inventory/mcp/mcp-read.js";
 import { mcpView } from "../inventory/mcp/mcp-view.js";
 import type { SkillsResult } from "../inventory/skills/skills-read.js";
 import { skillsView } from "../inventory/skills/skills-view.js";
+import type { AccountResult } from "../inventory/account/account-read.js";
 import { inventoryRows } from "../inventory/rows.js";
 import type { AreaRead, VersionProbe } from "../inventory/probe.js";
 import type { AreaId, Screen } from "./lib/areas.js";
@@ -89,6 +90,11 @@ export interface TuiProps extends TuiData {
   mcp: AreaRead<McpResult>;
   /** Lists the skill folders and returns the result. Called every time the Skills area or an agent's overview opens (then for that one CLI), never on Home. Never rejects. */
   skills: AreaRead<SkillsResult>;
+  /**
+   * Asks Codex for its account, plan, and usage limits. Called every time Codex's overview opens while Codex is checked in Settings, never anywhere
+   * else; its result is dropped when the page closes. Never rejects.
+   */
+  account: AreaRead<AccountResult>;
   /** Rows to draw. Defaults to the terminal height; tests pass a small number. */
   height?: number;
   /** Columns to draw. Defaults to the terminal width; tests pass a number. */
@@ -134,7 +140,7 @@ interface MenuState {
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Jarbas.
  */
-export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, account, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
@@ -166,7 +172,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const [syncing, setSyncing] = useState<SyncState>(() => (startSync ? { kind: "running" } : syncState(sync, notices)));
   // The version checks (from the first paint, or after the start-up sync, again on `r` at Home) and the MCP servers and Skills reads (when their area, or an agent's overview, opens). See `useInventoryProbe`.
   // No version check runs next to the start-up sync: they start when it has ended (`reloadAndShow`).
-  const probe = useInventoryProbe(versions, { mcp, skills }, setup !== undefined && !startSync);
+  const probe = useInventoryProbe(versions, { mcp, skills, account }, setup !== undefined && !startSync);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
   // Set and checked synchronously by open and sync. `active` only changes after a render, so two
@@ -507,7 +513,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       ))}
       {screen === "agent" && agentRow !== undefined && (
         <AgentScreen
-          overview={agentOverview({ row: agentRow, saved, mcp: probe.state.mcp, skills: probe.state.skills, timeZone })}
+          overview={agentOverview({ row: agentRow, saved, mcp: probe.state.mcp, skills: probe.state.skills, account: probe.state.account, timeZone })}
           height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "agent"} onClose={() => { goTo("home"); }}
         />
       )}

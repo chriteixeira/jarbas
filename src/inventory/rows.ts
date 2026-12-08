@@ -4,6 +4,8 @@ import { MCP_UNREADABLE } from "./mcp/mcp-read.js";
 import type { McpResult } from "./mcp/mcp-read.js";
 import { SKILLS_PROVIDERS, skillsFailed } from "./skills/skills-read.js";
 import type { SkillsResult } from "./skills/skills-read.js";
+import { ACCOUNT_FAILED } from "./account/account-read.js";
+import type { AccountResult } from "./account/account-read.js";
 import type { VersionUpdate, VersionResult } from "./probe.js";
 import type { InstallMethod } from "../providers/install-method.js";
 
@@ -15,10 +17,14 @@ interface ProviderProbe {
   version?: VersionResult;
 }
 
-/** The results of the areas that read on open, by area (a result that is not set yet means the area is still being checked). */
+/**
+ * The results of the areas that read on open, by area (a result that is not set yet means the area is still being checked). `account` is read only by
+ * Codex's overview, and is dropped when that page closes (see `useInventoryProbe`).
+ */
 export interface AreaResults {
   mcp: McpResult;
   skills: SkillsResult;
+  account: AccountResult;
 }
 export type AreaKey = keyof AreaResults;
 
@@ -83,6 +89,7 @@ export function withArea<K extends AreaKey>(state: ProbeState, area: K, result: 
 const AREA_FAILED: AreaResults = {
   mcp: { state: "read", ...MCP_UNREADABLE },
   skills: { state: "read", ...skillsFailed(new Set(SKILLS_PROVIDERS)) },
+  account: { state: "read", ...ACCOUNT_FAILED },
 };
 
 /** The state when an area's read itself failed: an area that is still being checked becomes `unreadable`, and a result is kept. */

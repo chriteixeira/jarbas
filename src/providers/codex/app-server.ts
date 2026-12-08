@@ -23,6 +23,8 @@ export const GRACE_MS = 300;
 export const WORST_CASE_MS = DEADLINE_MS + 3 * GRACE_MS;
 const MAX_LINE_CHARS = 16 * 1024 * 1024;
 const METHOD_NOT_FOUND = -32601;
+/** JSON-RPC "invalid request": the code of the one structured error the client tells apart (see `isUsageUnavailable`). */
+const INVALID_REQUEST = -32600;
 
 /** The part of a child process that the client uses. A real child process satisfies it. */
 export interface AppServerProcess {
@@ -35,14 +37,16 @@ export interface AppServerProcess {
 }
 export type SpawnFn = (command: string, args: string[]) => AppServerProcess;
 
-type AppServerErrorCode = "E_SPAWN" | "E_EXIT" | "E_TIMEOUT" | "E_SERVER_ERROR" | "E_PROTOCOL" | "E_CLOSED";
+type AppServerErrorCode = "E_SPAWN" | "E_EXIT" | "E_TIMEOUT" | "E_SERVER_ERROR" | "E_UNAVAILABLE" | "E_PROTOCOL" | "E_CLOSED" | "E_ABORTED";
 const MESSAGES: Record<AppServerErrorCode, string> = {
   E_SPAWN: "codex app-server could not be started",
   E_EXIT: "codex app-server exited before it answered",
   E_TIMEOUT: "codex app-server did not answer in time",
   E_SERVER_ERROR: "codex app-server returned an error",
+  E_UNAVAILABLE: "codex app-server has no usage for this account",
   E_PROTOCOL: "codex app-server sent an unusable reply",
   E_CLOSED: "codex app-server client was already closed",
+  E_ABORTED: "codex app-server was stopped because its result is no longer needed",
 };
 
 /**
@@ -66,6 +70,11 @@ export interface AppServerOptions {
   graceMs?: number;
   /** Where the handlers that kill a live child (exit, SIGHUP, SIGTERM) are registered (default: process). */
   processHook?: GuardHook;
+  /**
+   * Stops the conversation when it is aborted: pending requests fail with `E_ABORTED` and the child is stopped at once, as after a failure.
+   * Already aborted, nothing is started.
+   */
+  signal?: AbortSignal;
 }
 
 interface Pending {
@@ -75,6 +84,15 @@ interface Pending {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The one error reply the client tells apart from the others: `account/rateLimits/read` for a provider that has no usage, which upstream documents as
+ * code -32600 with `error.data.reason` "usageUnavailable". Only the code and that fixed reason are compared; the message is never read.
+ */
+function isUsageUnavailable(error: unknown): boolean {
+  if (!isRecord(error) || error.code !== INVALID_REQUEST || !isRecord(error.data)) return false;
+  return error.data.reason === "usageUnavailable";
 }
 
 function parseLine(line: string): Record<string, unknown> | undefined {
@@ -103,10 +121,18 @@ export class AppServerClient {
   private readonly graceMs: number;
   /** Removes the handlers that kill the child when Jarbas exits or is signalled. Synchronous, because "exit" handlers cannot wait. */
   private readonly releaseGuard: () => void;
+  /** Removes the abort listener of `options.signal`, if any. */
+  private releaseSignal: () => void = () => undefined;
 
   private constructor(private readonly child: AppServerProcess, options: AppServerOptions) {
     this.graceMs = options.graceMs ?? GRACE_MS;
     this.releaseGuard = guardChild(child, options.processHook ?? process);
+    const { signal } = options;
+    if (signal !== undefined) {
+      const onAbort = (): void => { this.abort(new AppServerError("E_ABORTED")); };
+      signal.addEventListener("abort", onAbort, { once: true });
+      this.releaseSignal = () => { signal.removeEventListener("abort", onAbort); };
+    }
     this.deadline = setTimeout(() => { this.abort(new AppServerError("E_TIMEOUT")); }, options.deadlineMs ?? DEADLINE_MS);
     child.stdout.on("data", (chunk: Buffer) => { this.receive(this.decoder.write(chunk)); });
     child.stdout.on("error", () => undefined);
@@ -121,6 +147,7 @@ export class AppServerClient {
 
   /** Starts `codex app-server` from `options.command`. Throws ProviderUnavailableError when that program does not exist. */
   static start(options: AppServerOptions): AppServerClient {
+    if (options.signal?.aborted) throw new AppServerError("E_ABORTED");
     let child: AppServerProcess;
     try {
       child = (options.spawnProcess ?? spawnCodex)(options.command, [...ARGS]);
@@ -130,14 +157,17 @@ export class AppServerClient {
     return new AppServerClient(child, options);
   }
 
-  /** Sends a request and resolves with its `result`. Rejects on an error reply, exit, the deadline, or a closed client. */
-  request(method: string, params: Record<string, unknown>): Promise<unknown> {
+  /**
+   * Sends a request and resolves with its `result`. Rejects on an error reply, exit, the deadline, an abort, or a closed client. Without `params`
+   * the message has no `params` key, as upstream sends a request whose params are optional.
+   */
+  request(method: string, params?: Record<string, unknown>): Promise<unknown> {
     if (this.failure) return Promise.reject(this.failure);
     if (this.closing) return Promise.reject(new AppServerError("E_CLOSED"));
     const id = this.nextId++;
     return new Promise<unknown>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      this.send({ id, method, params });
+      this.send(params === undefined ? { id, method } : { id, method, params });
     });
   }
 
@@ -199,7 +229,7 @@ export class AppServerClient {
     const waiting = this.pending.get(id);
     if (!waiting) return;
     this.pending.delete(id);
-    if (message.error !== undefined && message.error !== null) waiting.reject(new AppServerError("E_SERVER_ERROR"));
+    if (message.error !== undefined && message.error !== null) waiting.reject(new AppServerError(isUsageUnavailable(message.error) ? "E_UNAVAILABLE" : "E_SERVER_ERROR"));
     else waiting.resolve(message.result);
   }
 
@@ -224,6 +254,7 @@ export class AppServerClient {
   private markExited(): void {
     this.exited = true;
     this.releaseGuard(); // The child is gone, so nothing is left to kill.
+    this.releaseSignal();
     for (const wake of this.exitWaiters) wake();
     this.exitWaiters.clear();
   }

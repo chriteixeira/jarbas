@@ -74,6 +74,10 @@ const CLI_TEXTS: Record<Provider, ItemTexts> = {
       "The Home screen starts `codex` once with --version each time Jarbas starts",
       "and when you press r, to show its version. Opening a session in this CLI",
       "always starts it, whatever this box says.",
+      "",
+      "Opening Codex's overview on Home asks Codex for your account, plan, and",
+      "usage limits. Codex contacts OpenAI over the network for this. No prompt is",
+      "sent and no model is called. Jarbas shows them and keeps nothing.",
     ],
   },
   opencode: {

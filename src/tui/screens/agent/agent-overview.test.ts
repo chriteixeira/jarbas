@@ -37,7 +37,9 @@ describe("agentOverview", () => {
       ["Installed", "yes, native installer"], ["Version", "2.1.150"], ["Sessions", "6, last used 07/12/26 11:41"],
       ["MCP servers", "2"], ["Skills", "2"], ["Config", "~/.claude.json"],
     ]);
-    expect(pairs(overview({ row: { ...CLAUDE, provider: "codex" } })).slice(3)).toEqual([["MCP servers", "no config file"], ["Skills", "unreadable"], ["Config", "~/.codex/config.toml"]]);
+    expect(pairs(overview({ row: { ...CLAUDE, provider: "codex" } })).slice(2)).toEqual([
+      ["Account", "reading"], ["Sessions", "6, last used 07/12/26 11:41"], ["MCP servers", "no config file"], ["Skills", "unreadable"], ["Config", "~/.codex/config.toml"],
+    ]);
   });
 
   it.each([
@@ -119,10 +121,13 @@ describe("the path of a CLI, from detection to the page", () => {
 describe("overviewReads", () => {
   it.each<[string, SetupChoice | undefined, Provider, string[]]>([
     ["both for a checked Claude Code with both features", ALL, "claude-code", ["mcp", "skills"]],
-    ["both for a checked Codex with both features", ALL, "codex", ["mcp", "skills"]],
+    ["both and the account for a checked Codex with both features", ALL, "codex", ["mcp", "skills", "account"]],
+    ["the account for a checked Codex with no feature on", { clis: ["codex"], features: [] }, "codex", ["account"]],
+    ["no account for a Codex that is not checked", { clis: ["claude-code"], features: ALL.features }, "codex", []],
+    ["no account before the first save", undefined, "codex", []],
     ["none for OpenCode, which has no reader", ALL, "opencode", []],
     ["none for a CLI that is not checked", { clis: ["codex"], features: ALL.features }, "claude-code", []],
-    ["only the feature that is on", { clis: ALL.clis, features: ["skills"] }, "codex", ["skills"]],
+    ["only the feature that is on", { clis: ALL.clis, features: ["skills"] }, "claude-code", ["skills"]],
     ["none with no feature on", { clis: ALL.clis, features: ["sync"] }, "claude-code", []],
     ["none before the first save", undefined, "claude-code", []],
   ])("starts %s", (_name, saved, provider, reads) => {

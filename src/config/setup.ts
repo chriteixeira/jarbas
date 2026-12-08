@@ -41,17 +41,20 @@ export function defaultSetup(): Setup {
   return { saved: false, clis: [], features: [] };
 }
 
-/** What a program can be asked to do: list sessions (`sync`), have its MCP config read (`mcp`), have its skill folders listed (`skills`), or be started once with `--version` (`version`). */
-export type Action = Feature | "version";
+/**
+ * What a program can be asked to do: list sessions (`sync`), have its MCP config read (`mcp`), have its skill folders listed (`skills`), be started once
+ * with `--version` (`version`), or be asked for its account, plan, and usage limits while its overview is open (`account`, Codex only).
+ */
+export type Action = Feature | "version" | "account";
 
 /**
  * The one rule: an action runs only when the setup was saved, its CLI is checked, and its feature is checked. The version check
- * needs the CLI only. Every reader of what Jarbas may do goes through this function. Opening a session is not an action of the
+ * and the account read need the CLI only. Every reader of what Jarbas may do goes through this function. Opening a session is not an action of the
  * setup: it is never gated by it.
  */
 export function allows(setup: Setup, action: Action, provider: Provider): boolean {
   if (!setup.saved || !setup.clis.includes(provider)) return false;
-  return action === "version" || setup.features.includes(action);
+  return action === "version" || action === "account" || setup.features.includes(action);
 }
 
 /** The providers, of `providers`, for which `action` is allowed, in the order given. */

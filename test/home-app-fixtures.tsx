@@ -7,6 +7,7 @@ import type { OpenSession, PrepareOpen } from "../src/launch/open.js";
 import type { McpResult } from "../src/inventory/mcp/mcp-read.js";
 import type { AreaRead, VersionProbe, VersionUpdate } from "../src/inventory/probe.js";
 import type { SkillsResult } from "../src/inventory/skills/skills-read.js";
+import type { AccountResult } from "../src/inventory/account/account-read.js";
 import { App } from "../src/tui/app.js";
 import type { TuiData, TuiProps } from "../src/tui/app.js";
 import { SAVED_SETUP, enterArea, entry, pressUntil } from "./tui-fixtures.js";
@@ -35,14 +36,15 @@ function fakeArea<T>(unused: T) {
 }
 
 /**
- * The whole app over fakes, on Home: 24 rows, 80 columns, the folder `FOLDER` as `--path` scope, and no tmux or iTerm2. `versions`, `mcp`, and `skills`
- * are the three fake probes the test drives. `entries` is the catalog the app starts with and the one a reload returns (unless `reload` is passed).
+ * The whole app over fakes, on Home: 24 rows, 80 columns, the folder `FOLDER` as `--path` scope, and no tmux or iTerm2. `versions`, `mcp`, `skills`,
+ * and `account` are the fake probes the test drives. `entries` is the catalog the app starts with and the one a reload returns (unless `reload` is passed).
  * A suite that wants another size, scope, or probe passes it as a prop.
  */
 export function drawApp(props: Partial<TuiProps> = {}) {
   const versions = fakeProbe();
   const mcp = fakeArea<McpResult>({ state: "not-checked" });
   const skills = fakeArea<SkillsResult>({ state: "not-checked" });
+  const account = fakeArea<AccountResult>({ state: "not-checked" });
   const open = vi.fn<OpenSession>(async () => "opened");
   const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "the test did not expect a check" }));
   const openTmux = vi.fn<OpenInTmux>(async () => "the test did not expect a tmux open");
@@ -53,7 +55,7 @@ export function drawApp(props: Partial<TuiProps> = {}) {
       {...SAVED_SETUP} entries={[]} notices={[]} reload={reload} open={open} prepare={prepare}
       tmux={{ available: false, reason: "not inside tmux" }} openTmux={openTmux}
       iterm={{ available: false, reason: "not in iTerm2" }} openIterm={openIterm}
-      versions={versions.probe} mcp={mcp.probe} skills={skills.probe} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }} {...props}
+      versions={versions.probe} mcp={mcp.probe} skills={skills.probe} account={account.probe} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }} {...props}
     />
   );
   const view = render(tree);
@@ -75,7 +77,7 @@ export function drawApp(props: Partial<TuiProps> = {}) {
     await vi.waitFor(() => { expect(skills.runs.length).toBeGreaterThan(0); }); // The run starts when the area opens.
     await liveBy({ frame }, () => { skills.emit(skills.runs.length - 1, { state: "not-checked" }); }, /Skills: not checked/);
   };
-  return { ...view, tree, versions, mcp, skills, open, prepare, openTmux, openIterm, reload, frame, lines, selected, homeLive, mcpLive, skillsLive, running: () => view.stdin.listenerCount("readable") > 0 };
+  return { ...view, tree, versions, mcp, skills, account, open, prepare, openTmux, openIterm, reload, frame, lines, selected, homeLive, mcpLive, skillsLive, running: () => view.stdin.listenerCount("readable") > 0 };
 }
 
 /** `drawApp`, then the real `1` key into the Sessions area: the session list as most tests want it, ready for keys. */

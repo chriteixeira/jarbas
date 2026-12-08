@@ -9,29 +9,51 @@ import { MCP_TEXTS, mergeServers } from "../../../inventory/mcp/mcp-view.js";
 import { SKILLS_PROVIDERS } from "../../../inventory/skills/skills-read.js";
 import type { SkillsProvider, SkillsResult } from "../../../inventory/skills/skills-read.js";
 import { SKILLS_TEXTS, mergeSkills } from "../../../inventory/skills/skills-view.js";
-import { formatDate } from "../../lib/date.js";
+import type { AccountResult } from "../../../inventory/account/account-read.js";
+import type { CodexAccount, UsageWindow } from "../../../providers/codex/account.js";
+import { DATE_WIDTH, formatDate, formatTime } from "../../lib/date.js";
 import { cliName } from "../../lib/row.js";
 import { printable } from "../../../text.js";
 import { OVERVIEW_TEXTS } from "./agent-texts.js";
 
 /**
- * The fields of an overview, in the order they are drawn. Slices 2 and 3 add `account`, `plan`, and `limits` (the usage limits) here, read only behind
- * a new Settings option that `allows` gates; until then nothing reads them and no line stands in for them.
+ * The fields of an overview, in the order they are drawn. `account`, `plan`, and the two usage windows (`primary`, `secondary`) are Codex's, read from
+ * `codex app-server` each time its overview opens when Codex is checked in Settings (the `account` action of `allows`), and kept only while it is open.
  */
-export type OverviewField = "installed" | "version" | "sessions" | "mcp" | "skills" | "config";
+export type OverviewField = "installed" | "version" | "account" | "plan" | "primary" | "secondary" | "sessions" | "mcp" | "skills" | "config";
 
-/** One line of the overview: a label and its value, both fixed texts or numbers. Never a path but the fixed config file names. */
+/** How full a usage limit is, for the colour of its bar: below 80%, from 80%, and from 95%. The percent is always written next to it. */
+export type LimitLevel = "low" | "high" | "critical";
+
+/** The parts of a usage limit line, so the layout can drop the bar first and then the reset time when the width is short. */
+export interface LimitParts {
+  /** Rounded, 0..100. */
+  percent: number;
+  level: LimitLevel;
+  /** The reset time or date, already formatted, when Codex gave one. */
+  reset?: string;
+}
+
+/**
+ * One line of the overview: a label and its value, both fixed texts or numbers, or the Codex account's email, workspace, and plan, which passed the
+ * visible-text check. Never a path but the fixed config file names. A usage limit also carries its parts (`limit`): `value` is then its full text.
+ */
 export interface OverviewLine {
   field: OverviewField;
   label: string;
   value: string;
+  limit?: LimitParts;
 }
 
-/** What the overview page draws: its title (the CLI's full name), its lines, and the one note of a CLI that is not checked in Settings. */
+/**
+ * What the overview page draws: its title (the CLI's full name), its lines, the one note of a CLI that is not checked in Settings, and the one alert
+ * line of an account read that failed (drawn at the top, in red).
+ */
 export interface AgentOverview {
   title: string;
   lines: OverviewLine[];
   note?: string;
+  alert?: string;
 }
 
 /** What the overview is built from: the agent's row of the Home table, the saved setup, and the results of the reads its page started. */
@@ -40,8 +62,12 @@ export interface OverviewInput {
   saved: SetupChoice | undefined;
   mcp: McpResult | undefined;
   skills: SkillsResult | undefined;
-  /** Time zone of the last-used date. Defaults to the system zone; tests pass one. */
+  /** The Codex account read, which only Codex's overview starts. */
+  account?: AccountResult;
+  /** Time zone of the last-used date and the reset times. Defaults to the system zone; tests pass one. */
   timeZone?: string;
+  /** The moment the page is drawn, to show a reset time today as a time and another as a date. Defaults to now; tests pass one. */
+  now?: Date;
 }
 
 /** The saved choice as the one rule (`allows`) reads it. No saved choice allows nothing. */
@@ -52,12 +78,19 @@ function setupOf(saved: SetupChoice | undefined): Setup {
 const hasMcp = (provider: Provider): provider is McpProvider => (MCP_PROVIDERS as readonly Provider[]).includes(provider);
 const hasSkills = (provider: Provider): provider is SkillsProvider => (SKILLS_PROVIDERS as readonly Provider[]).includes(provider);
 
-/** The areas whose read an agent's overview may start when it opens: the CLI and the feature both checked, and a reader for that CLI. OpenCode has none. */
+/** Whether an overview has the account lines: Codex, checked in Settings. Decided from the saved setup before any result. */
+const hasAccount = (provider: Provider, setup: Setup): boolean => provider === "codex" && allows(setup, "account", provider);
+
+/**
+ * The areas whose read an agent's overview may start when it opens: the CLI and the feature both checked, and a reader for that CLI. OpenCode has none.
+ * The account read is Codex's only, and needs the CLI only.
+ */
 export function overviewReads(saved: SetupChoice | undefined, provider: Provider): AreaKey[] {
   const setup = setupOf(saved);
   return [
     ...(hasMcp(provider) && allows(setup, "mcp", provider) ? ["mcp" as const] : []),
     ...(hasSkills(provider) && allows(setup, "skills", provider) ? ["skills" as const] : []),
+    ...(hasAccount(provider, setup) ? ["account" as const] : []),
   ];
 }
 
@@ -95,15 +128,88 @@ function skillsValue(provider: SkillsProvider, setup: Setup, result: SkillsResul
   return count === 0 ? SKILLS_TEXTS.unreadable : OVERVIEW_TEXTS.skillsPartly(count);
 }
 
-const line = (field: OverviewField, value: string): OverviewLine => ({ field, label: OVERVIEW_TEXTS.labels[field], value });
+type FixedField = keyof typeof OVERVIEW_TEXTS.labels;
+const line = (field: FixedField, value: string): OverviewLine => ({ field, label: OVERVIEW_TEXTS.labels[field], value });
+
+const MINUTES_PER_HOUR = 60;
+const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
+const MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY;
+
+/** The label of a usage window: `Weekly` for a week, else whole days or whole hours, else its position (`Limit 1`, `Limit 2`). */
+export function windowLabel(minutes: number | undefined, position: 1 | 2): string {
+  const words = OVERVIEW_TEXTS.windows;
+  if (minutes === undefined) return words.position(position);
+  if (minutes === MINUTES_PER_WEEK) return words.weekly;
+  if (minutes % MINUTES_PER_DAY === 0) return words.days(minutes / MINUTES_PER_DAY);
+  if (minutes % MINUTES_PER_HOUR === 0) return words.hours(minutes / MINUTES_PER_HOUR);
+  return words.position(position);
+}
+
+/** The bar's colour level: amber from 80%, red from 95%. */
+export function limitLevel(percent: number): LimitLevel {
+  if (percent >= 95) return "critical";
+  if (percent >= 80) return "high";
+  return "low";
+}
+
+/** When a window resets, in the app's time zone: the time when it is the same day as `now`, else the day and month. Undefined when it cannot be shown. */
+export function resetText(seconds: number | undefined, now: Date, timeZone: string | undefined): string | undefined {
+  if (seconds === undefined) return undefined;
+  const moment = new Date(seconds * 1000);
+  if (Number.isNaN(moment.getTime()) || Number.isNaN(now.getTime())) return undefined;
+  const date = formatDate(moment.toISOString(), timeZone);
+  const today = formatDate(now.toISOString(), timeZone);
+  if (date.trim() === "" || today.trim() === "") return undefined;
+  const day = (text: string): string => text.slice(0, DATE_WIDTH - " HH:mm".length); // dd/MM/yy
+  return day(date) === day(today) ? formatTime(moment.toISOString(), timeZone) : date.slice(0, "dd/MM".length);
+}
+
+function limitLine(field: "primary" | "secondary", window: UsageWindow, now: Date, timeZone: string | undefined): OverviewLine {
+  const percent = Math.min(100, Math.max(0, Math.round(window.usedPercent)));
+  const reset = resetText(window.resetsAt, now, timeZone);
+  return {
+    field, label: windowLabel(window.windowDurationMins, field === "primary" ? 1 : 2), value: OVERVIEW_TEXTS.usage(percent, reset),
+    limit: { percent, level: limitLevel(percent), ...(reset === undefined ? {} : { reset }) },
+  };
+}
+
+/** The plan as shown: its first letter capital (`plus` is `Plus`). The reader already refused control characters and cut it. */
+const planValue = (plan: string): string => plan.charAt(0).toUpperCase() + plan.slice(1);
+
+/** The lines of an account that was read. A type Jarbas does not know shows nothing; a login with no plan limits shows its kind only. */
+function accountLines(account: CodexAccount, now: Date, timeZone: string | undefined): OverviewLine[] {
+  if (account.type === "other") return [];
+  if (account.type !== "chatgpt") return [line("account", OVERVIEW_TEXTS.accountKinds[account.type])];
+  const identity = account.email === undefined && account.workspaceName === undefined ? OVERVIEW_TEXTS.chatgpt : OVERVIEW_TEXTS.identity(account.email, account.workspaceName);
+  const { primary, secondary } = account.limits ?? {};
+  return [
+    line("account", identity),
+    ...(account.planType === undefined ? [] : [line("plan", planValue(account.planType))]),
+    ...(primary === undefined ? [] : [limitLine("primary", primary, now, timeZone)]),
+    ...(secondary === undefined ? [] : [limitLine("secondary", secondary, now, timeZone)]),
+  ];
+}
+
+/**
+ * The account part of Codex's overview: nothing for another CLI or a Codex that is not checked (decided from the saved setup, before any result);
+ * `reading` while the read runs; the alert, and no line, when it failed; nothing when the read found Codex not checked after all.
+ */
+function accountPart(provider: Provider, setup: Setup, result: AccountResult | undefined, now: Date, timeZone: string | undefined): { lines: OverviewLine[]; alert?: string } {
+  if (!hasAccount(provider, setup)) return { lines: [] };
+  if (result === undefined) return { lines: [line("account", OVERVIEW_TEXTS.reading)] };
+  if (result.state === "not-checked") return { lines: [] };
+  if (result.outcome === "failed") return { lines: [], alert: OVERVIEW_TEXTS.accountFailed };
+  return { lines: accountLines(result.account, now, timeZone) };
+}
 
 /**
  * The overview of one agent. Installed and Sessions need no setup and are always there. Everything else is there only when the CLI is checked in
  * Settings, and a note says so when it is not: the version (none for a program that was not found), the MCP servers and the skills (none for a CLI
  * Jarbas has no reader for; `off` when the feature is not checked, decided from the saved setup before any result, so an earlier page's result is
- * never shown), and the config file's fixed name. Built from fixed texts, numbers, and the Home table's date: never a path.
+ * never shown), the config file's fixed name, and for Codex its account, plan, and usage limits (or one alert line when they could not be read). Built
+ * from fixed texts, numbers, the Home table's date, and the account's whitelisted texts: never a path.
  */
-export function agentOverview({ row, saved, mcp, skills, timeZone }: OverviewInput): AgentOverview {
+export function agentOverview({ row, saved, mcp, skills, account, timeZone, now = new Date() }: OverviewInput): AgentOverview {
   const { provider } = row;
   const setup = setupOf(saved);
   const title = cliName(provider);
@@ -111,11 +217,14 @@ export function agentOverview({ row, saved, mcp, skills, timeZone }: OverviewInp
   const sessions = line("sessions", sessionsValue(row, timeZone));
   if (!allows(setup, "version", provider)) return { title, lines: [installed, sessions], note: OVERVIEW_TEXTS.notChecked(title) };
   const config = provider === "opencode" ? undefined : OVERVIEW_TEXTS.config[provider];
+  const part = accountPart(provider, setup, account, now, timeZone);
   return {
     title,
+    ...(part.alert === undefined ? {} : { alert: part.alert }),
     lines: [
       installed,
       ...(row.version === "" ? [] : [line("version", printable(row.version))]),
+      ...part.lines,
       sessions,
       ...(hasMcp(provider) ? [line("mcp", mcpValue(provider, setup, mcp))] : []),
       ...(hasSkills(provider) ? [line("skills", skillsValue(provider, setup, skills))] : []),

@@ -7,14 +7,31 @@ import type { InstallMethod } from "../../../providers/install-method.js";
  */
 export const OVERVIEW_TEXTS = {
   /** The label of each line, in the order they are drawn. */
-  labels: { installed: "Installed", version: "Version", sessions: "Sessions", mcp: "MCP servers", skills: "Skills", config: "Config" },
+  labels: { installed: "Installed", version: "Version", account: "Account", plan: "Plan", sessions: "Sessions", mcp: "MCP servers", skills: "Skills", config: "Config" },
   /** The Installed value of a found program, by how it was installed. `unknown` says only that it is there. */
   installed: { homebrew: "yes, with Homebrew", npm: "yes, with npm", nvm: "yes, with nvm", native: "yes, native installer", unknown: "yes" } satisfies Record<InstallMethod, string>,
   notFound: "not found",
   /** Installed while detection has not answered. */
   checking: "checking",
-  /** MCP servers or Skills while their read runs. */
+  /** MCP servers, Skills, or the Codex account while their read runs. */
   reading: "reading",
+  /** The one alert line at the top of Codex's overview when its account read failed, whatever the reason. Never the provider's text. */
+  accountFailed: "The account and usage limits could not be read.",
+  /** The Account value of a login that has no plan limits. */
+  accountKinds: { apiKey: "API key", amazonBedrock: "Amazon Bedrock", gcp: "Google Cloud" },
+  /** The Account value of a ChatGPT login that gave no email and no workspace name that may be shown. */
+  chatgpt: "ChatGPT",
+  /** The Account value of a ChatGPT login: the email, and the workspace name in parentheses when there is one. */
+  identity: (email: string | undefined, workspace: string | undefined): string => [email, workspace === undefined ? undefined : `(${workspace})`].filter((part) => part !== undefined).join(" "),
+  /** The label of a usage limit, from the window's length: a week by name (300 minutes is `5-hour`), others by hours or days, and by position when there is no length. */
+  windows: {
+    weekly: "Weekly",
+    hours: (hours: number): string => `${String(hours)}-hour`,
+    days: (days: number): string => `${String(days)}-day`,
+    position: (position: 1 | 2): string => `Limit ${String(position)}`,
+  },
+  /** The text of a usage limit: the share used and, when Codex gave it, when it resets (a time today, else a date). */
+  usage: (percent: number, reset: string | undefined): string => (reset === undefined ? `${String(percent)}% used` : `${String(percent)}% used, resets ${reset}`),
   mcpOff: "off (turn on Read MCP servers in Settings)",
   skillsOff: "off (turn on Read skills in Settings)",
   /** Skills found while a folder that exists could not be listed. */

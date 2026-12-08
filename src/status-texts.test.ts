@@ -24,6 +24,7 @@ import { UPGRADE_NOTICE } from "./providers/opencode/version.js";
 import { OPEN_TEXTS, describeOutcome } from "./launch/open.js";
 import { TMUX_TEXTS } from "./launch/tmux.js";
 import { OVERVIEW_TEXTS } from "./tui/screens/agent/agent-texts.js";
+import { BAR_CELLS } from "./tui/screens/agent/agent-layout.js";
 import { AGENTS, agentTexts } from "./tui/lib/agents.js";
 import { cliName } from "./tui/lib/row.js";
 
@@ -105,6 +106,12 @@ const texts: [string, string][] = [
   ["OVERVIEW_TEXTS.skillsPartly(999999)", overviewValue(OVERVIEW_TEXTS.skillsPartly(999_999))],
   ["OVERVIEW_TEXTS.sessions(999999, 31/12/26 23:59)", overviewValue(OVERVIEW_TEXTS.sessions(999_999, "31/12/26 23:59"))],
   ...AGENTS.map((provider): [string, string] => [`OVERVIEW_TEXTS.notChecked(${provider})`, OVERVIEW_TEXTS.notChecked(cliName(provider))]),
+  // The Codex account: the identity is data (cut to the width when drawn), measured here with a common size; a limit line with its bar is the widest fixed part.
+  ["OVERVIEW_TEXTS.identity(email, workspace)", overviewValue(OVERVIEW_TEXTS.identity("first.last@example.com", "Example workspace"))],
+  ["OVERVIEW_TEXTS.windows.hours(23)", OVERVIEW_TEXTS.windows.hours(23)],
+  ["OVERVIEW_TEXTS.windows.days(366)", OVERVIEW_TEXTS.windows.days(366)],
+  ["OVERVIEW_TEXTS.windows.position(2)", OVERVIEW_TEXTS.windows.position(2)],
+  ["OVERVIEW_TEXTS.usage(100, 23:59) with its bar", overviewValue(`${"█".repeat(BAR_CELLS)}  ${OVERVIEW_TEXTS.usage(100, "23:59")}`)],
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */

@@ -28,20 +28,25 @@ function beginVersions(runner: ProbeRunner, probe: VersionProbe, setState: SetSt
   runner.start(probe, (update) => { setState((current) => applyUpdate(current, update)); }, () => { setState(failVersions); });
 }
 
+/** The areas whose result is dropped when their page closes, so it lives in memory only while the page is open: the account (its email and workspace). */
+const FORGET_ON_LEAVE: ReadonlySet<AreaKey> = new Set(["account"]);
+
 /**
  * One area's read. Entering it shows `checking` again and starts the read; its one result goes into the area's field, and a failure of the read
- * (it should not happen) settles the area as `unreadable`. The runner drops a result that arrives after the area closed.
+ * (it should not happen) settles the area as `unreadable`. The runner drops a result that arrives after the area closed. The result of an area of
+ * `FORGET_ON_LEAVE` is also dropped from the state when it closes or stops.
  */
 function areaSlot<K extends AreaKey>(area: K, reads: AreaReads, setState: SetState): AreaSlot {
   const read: AreaRead<AreaResults[K]> = reads[area];
   const runner = createProbeRunner();
+  const forget = (): void => { if (FORGET_ON_LEAVE.has(area)) setState((current) => (current[area] === undefined ? current : withArea(current, area, undefined))); };
   return {
     enter(only) {
       setState((current) => withArea(current, area, undefined));
       runner.startRead((signal) => read(signal, only), (result) => { setState((current) => withArea(current, area, result)); }, () => { setState((current) => failArea(current, area)); });
     },
-    leave() { runner.abort(); },
-    stop: () => runner.stop(),
+    leave() { runner.abort(); forget(); },
+    async stop() { await runner.stop(); forget(); },
   };
 }
 
@@ -54,7 +59,8 @@ function areaSlot<K extends AreaKey>(area: K, reads: AreaReads, setState: SetSta
  *   handoff), and a restart do;
  * - an area that reads (the MCP servers, the Skills) starts its read when the area opens (`enter`) and aborts it when it closes (`leave`), the same way for each:
  *   nothing reads a config file or lists a skill folder on Home. The screens with no read (Home, Sessions, Settings) do nothing on `enter` and `leave`;
- * - an agent's overview (`agent`) starts the reads the app names for it (`enterAgent`, narrowed to that one CLI) when it opens, and `leave("agent")` aborts both.
+ * - an agent's overview (`agent`) starts the reads the app names for it (`enterAgent`, narrowed to that one CLI) when it opens, and `leave("agent")` aborts
+ *   them all. Only Codex's overview starts the account read (`account`); its result is dropped from the state when the page closes.
  *
  * A sync and every open abort the version checks first (`abortVersions`, no wait), so no version check runs next to the programs they start. `stop` aborts every runner and waits, bounded, for them to end: no `--version` child started by Jarbas may be alive when the terminal is handed
  * over. A version that was still being checked then shows `unknown` (see `failVersions`), so no cell stays on `checking` for good.
@@ -64,7 +70,7 @@ export function useInventoryProbe(versionProbe: VersionProbe, reads: AreaReads, 
   const [probes] = useState(() => ({ versions: versionProbe, start: startVersions }));
   const [versionRunner] = useState(() => createProbeRunner());
   const [state, setState] = useState<ProbeState>(NO_PROBE);
-  const [areas] = useState(() => new Map<Screen, AreaSlot>((Object.keys(reads) as AreaKey[]).map((area) => [area, areaSlot(area, reads, setState)])));
+  const [areas] = useState(() => new Map<Screen | AreaKey, AreaSlot>((Object.keys(reads) as AreaKey[]).map((area) => [area, areaSlot(area, reads, setState)])));
 
   // The first run starts with the first paint, unless nothing was saved yet. Unmounting (quit) aborts what is still running, so no check outlives the screen.
   useEffect(() => {

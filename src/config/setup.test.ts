@@ -21,6 +21,9 @@ describe("allows: an action runs only when its CLI and its feature are both chec
     ["the feature is not checked: skills", saved(["codex"], ["sync", "mcp"]), "skills", false],
     ["the version check needs the CLI only", saved(["codex"], []), "version", true],
     ["the version check of an unchecked CLI", saved(["claude-code"], ["sync", "mcp"]), "version", false],
+    ["the account read needs the CLI only", saved(["codex"], []), "account", true],
+    ["the account read of an unchecked CLI", saved(["claude-code"], ["sync", "mcp", "skills"]), "account", false],
+    ["the account read, nothing saved", { ...saved(["codex"], ["sync"]), saved: false }, "account", false],
   ];
   it.each(cases)("%s", (_name, setup, action, expected) => {
     expect(allows(setup, action, "codex")).toBe(expected);
