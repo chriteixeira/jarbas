@@ -1,5 +1,4 @@
-import type { Feature } from "../../config/setup.js";
-import type { PromptKind } from "../lib/turn-on.js";
+import type { PageFeature, PromptKind } from "../lib/turn-on.js";
 import { ConfirmDialog } from "./confirm-dialog.js";
 import type { DialogOption } from "./confirm-dialog.js";
 import { NO_CLI_TEXT, TURN_ON_TEXTS } from "./turn-on-texts.js";
@@ -9,7 +8,7 @@ const OPTIONS: readonly DialogOption[] = [{ id: "yes", label: "Yes", key: "y" },
 
 export interface TurnOnPromptProps {
   /** The feature the page needs: it gives the title and the texts. */
-  feature: Feature;
+  feature: PageFeature;
   /** `turn-on` asks to turn the feature on; `no-cli` says that no CLI is checked, and Yes opens Settings. */
   kind: PromptKind;
   /** Rows the whole screen may use. */

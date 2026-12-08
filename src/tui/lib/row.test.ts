@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { entry } from "../../../test/tui-fixtures.js";
-import { AGENT_WIDTH, ARCHIVED_MARK, CLAUDE_ORANGE, CODEX_GREEN, HEADER_PARTS, OPENCODE_GREY, PANEL_HEADER_STYLE, agentColor, agentLabel, columnWidths, longestProject, rowCells, rowParts, rowStyle } from "./row.js";
+import { AGENT_WIDTH, ARCHIVED_MARK, CLAUDE_ORANGE, CODEX_GREEN, HEADER_PARTS, OPENCODE_GREY, PANEL_HEADER_STYLE, RUNNING_MARKS, agentColor, agentLabel, columnWidths, longestProject, rowCells, rowParts, rowStyle, runningColor } from "./row.js";
+import { ACCENT_COLOR, DIVIDER_COLOR, RUNNING_ACTIVE_COLOR } from "../components/accent.js";
+import type { RunningStatus } from "../../providers/running.js";
 
 const parts = (overrides: Parameters<typeof entry>[0] = {}) => rowParts(entry(overrides), "UTC");
 
@@ -161,5 +163,79 @@ describe("colour", () => {
 
   it("draws the selected row inverted with nothing dimmed, the same for both agents", () => {
     expect(rowStyle(true)).toEqual({ inverse: true, dimProject: false });
+  });
+});
+
+describe("the running marks", () => {
+  /** The title cell (and its mark) of a row whose title column is exactly `titleWidth` cells, found by widening the row. */
+  function titleOf(titleWidth: number, title: string, archived: boolean, running?: RunningStatus) {
+    const width = Array.from({ length: 300 }, (_, index) => index).find((candidate) => columnWidths(candidate, 0).title === titleWidth);
+    if (width === undefined) throw new Error(`no row width gives a title of ${String(titleWidth)}`);
+    const cells = rowCells(rowParts(entry({ title, archived }), "UTC", running), width, 0);
+    expect(cells.title, `title cell at ${String(titleWidth)}`).toHaveLength(titleWidth);
+    return cells;
+  }
+
+  it("has one word per status, in brackets like the archived mark", () => {
+    expect(RUNNING_MARKS).toEqual({ idle: " [idle]", busy: " [busy]", waiting: " [waiting]" });
+  });
+
+  it("puts the status in the row's words, and only when there is one", () => {
+    expect(rowParts(entry(), "UTC", "busy").running).toBe("busy");
+    expect(rowParts(entry(), "UTC")).not.toHaveProperty("running");
+  });
+
+  it.each<RunningStatus>(["idle", "busy", "waiting"])("ends the title cell with the whole [%s] mark, after the padded title, and names it for its colour", (status) => {
+    const cells = titleOf(30, "Fix login", false, status);
+    expect(cells.title).toBe(`Fix login${" ".repeat(30 - 9 - RUNNING_MARKS[status].length)}${RUNNING_MARKS[status]}`);
+    expect(cells.mark).toEqual({ text: RUNNING_MARKS[status], status });
+  });
+
+  it("has no mark for a session that is not running", () => {
+    expect(titleOf(30, "Fix login", false)).not.toHaveProperty("mark");
+    expect(titleOf(30, "Fix login", true)).not.toHaveProperty("mark");
+  });
+
+  it("keeps the running mark whole after a cut title, as the archived one", () => {
+    const cells = titleOf(20, "x".repeat(100), false, "waiting");
+    expect(cells.title).toBe(`${"x".repeat(9)}…${RUNNING_MARKS.waiting}`);
+    expect(cells.mark?.status).toBe("waiting");
+  });
+
+  it("keeps the mark whole down to a title of four cells beside it, and cuts it with the title one cell below", () => {
+    const edge = RUNNING_MARKS.busy.length + 4;
+    expect(titleOf(edge, "Fix login", false, "busy").title).toBe("Fix… [busy]");
+    const cut = titleOf(edge - 1, "Fix login", false, "busy");
+    expect(cut.title).toBe("Fix login…");
+    expect(cut).not.toHaveProperty("mark"); // A cut mark is plain text: no colour on half a word.
+  });
+
+  describe("an archived session that runs", () => {
+    it("shows the archived mark, then the running mark, both whole, when the column leaves the title four cells beside them", () => {
+      const both = ARCHIVED_MARK.length + RUNNING_MARKS.idle.length;
+      expect(titleOf(40, "Fix login", true, "idle").title).toBe(`Fix login${" ".repeat(40 - 9 - both)} [archived] [idle]`);
+      expect(titleOf(both + 4, "Fix login", true, "idle").title).toBe("Fix… [archived] [idle]");
+    });
+
+    it("keeps the running mark whole and cuts the archived mark with the title when both do not fit: what happens now comes first", () => {
+      const both = ARCHIVED_MARK.length + RUNNING_MARKS.idle.length;
+      const cells = titleOf(both + 3, "Fix login", true, "idle");
+      expect(cells.title).toBe(`Fix login [ar…${RUNNING_MARKS.idle}`);
+      expect(cells.mark?.status).toBe("idle");
+      expect(titleOf(20, "x".repeat(100), true, "waiting").title).toBe(`${"x".repeat(9)}…${RUNNING_MARKS.waiting}`); // A long title leaves no room for the archived mark at all.
+    });
+
+    it("cuts everything as one text when not even the running mark fits whole", () => {
+      const cells = titleOf(RUNNING_MARKS.busy.length + 3, "Fix login", true, "busy");
+      expect(cells.title).toBe("Fix login…");
+      expect(cells).not.toHaveProperty("mark");
+    });
+  });
+
+  it("colours idle in the Jarbas green, and busy and waiting in the amber, the same value as the divider under its own name", () => {
+    expect(runningColor("idle")).toBe(ACCENT_COLOR);
+    expect(runningColor("busy")).toBe(RUNNING_ACTIVE_COLOR);
+    expect(runningColor("waiting")).toBe(RUNNING_ACTIVE_COLOR);
+    expect(RUNNING_ACTIVE_COLOR).toBe(DIVIDER_COLOR);
   });
 });

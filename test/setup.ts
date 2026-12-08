@@ -5,6 +5,7 @@ import { spawnVersion } from "../src/inventory/spawn.js";
 import { spawnOsascript } from "../src/launch/osascript-spawn.js";
 import { spawnNative } from "../src/launch/spawn.js";
 import { spawnTmux } from "../src/launch/tmux-spawn.js";
+import { spawnClaudeAgents } from "../src/providers/claude/agents-spawn.js";
 import { spawnCodex } from "../src/providers/codex/spawn.js";
 import { spawnOpencode } from "../src/providers/opencode/spawn.js";
 import { fetchLatest } from "../src/update/registry-fetch.js";
@@ -91,6 +92,14 @@ vi.mock("../src/inventory/spawn.js", () => ({
   }),
 }));
 
+// And for the running sessions: the one module that starts `claude agents --json` is replaced, so a test that forgets to inject a fake running
+// spawn fails before any real `claude` can start.
+vi.mock("../src/providers/claude/agents-spawn.js", () => ({
+  spawnClaudeAgents: vi.fn(() => {
+    throw new Error("Tests must inject a fake running spawn: a real claude agents --json is never started.");
+  }),
+}));
+
 // And for the MCP servers screen: the one module that opens the native CLIs' config files (`~/.claude.json`, `~/.codex/config.toml`,
 // which hold secrets and account data) is replaced, so a test that forgets to inject a fake read fails before any real file is opened.
 vi.mock("../src/inventory/mcp/config-file.js", () => ({
@@ -149,6 +158,7 @@ afterEach(() => {
   expect(vi.mocked(spawnTmux), "a test reached the real tmux spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnOsascript), "a test reached the real osascript spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnVersion), "a test reached the real version spawn").not.toHaveBeenCalled();
+  expect(vi.mocked(spawnClaudeAgents), "a test reached the real claude agents spawn").not.toHaveBeenCalled();
   expect(vi.mocked(readConfigFile), "a test reached the real config file read").not.toHaveBeenCalled();
   expect(vi.mocked(realSkillFiles.list), "a test reached the real skill folder listing").not.toHaveBeenCalled();
   expect(vi.mocked(realSkillFiles.kind), "a test reached the real skill path check").not.toHaveBeenCalled();

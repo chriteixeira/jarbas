@@ -4,7 +4,7 @@ import type { Provider } from "../catalog/catalog.js";
 import { providerStatus } from "../providers/status.js";
 
 /** What Jarbas may do besides starting a CLI to show its version: the features of the Setup screen. A saved setup that lacks a feature reads as having it unchecked. */
-export const FEATURES = ["sync", "mcp", "skills"] as const;
+export const FEATURES = ["sync", "mcp", "skills", "running"] as const;
 export type Feature = (typeof FEATURES)[number];
 
 const unique = <T>(items: readonly T[]): boolean => new Set(items).size === items.length;
@@ -43,7 +43,10 @@ export function defaultSetup(): Setup {
   return { saved: false, clis: [], features: [] };
 }
 
-/** What a program can be asked to do: list sessions (`sync`), have its MCP config read (`mcp`), have its skill folders listed (`skills`), or be started once with `--version` (`version`). */
+/**
+ * What a program can be asked to do: list sessions (`sync`), have its MCP config read (`mcp`), have its skill folders listed (`skills`), say which of
+ * its sessions run right now (`running`, Claude Code only, in the terminal UI only), or be started once with `--version` (`version`).
+ */
 export type Action = Feature | "version";
 
 /**
@@ -90,9 +93,10 @@ export function withFeature(setup: Setup, feature: Feature, on: boolean, now: st
 }
 
 /**
- * What the Setup screen starts with when nothing was saved: the CLIs that were found and are stable, and Read sessions. An experimental
- * CLI and the Read features start unchecked: reading files and starting an unproven program are things the user turns on.
+ * What the Setup screen starts with when nothing was saved: the CLIs that were found and are stable, Read sessions, and Show running sessions. An
+ * experimental CLI and the other Read features start unchecked: reading files and starting an unproven program are things the user turns on. A
+ * saved setup from an earlier version has no `running` and so reads as having it unchecked.
  */
 export function defaultChoice(found: ReadonlySet<Provider>): SetupChoice {
-  return { clis: providerSchema.options.filter((provider) => found.has(provider) && providerStatus(provider) === "stable"), features: ["sync"] };
+  return { clis: providerSchema.options.filter((provider) => found.has(provider) && providerStatus(provider) === "stable"), features: ["sync", "running"] };
 }

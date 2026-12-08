@@ -27,7 +27,7 @@ describe("the details popup", () => {
 
   it("opens the details of Sync on start, which say what the box does and name the command that is the same setting", async () => {
     const view = draw({ first: false, height: 30 });
-    await press(view.stdin, "j", "j", "j", "j", "j", "j", "?");
+    await press(view.stdin, "j", "j", "j", "j", "j", "j", "j", "?");
     await vi.waitFor(() => { expect(popupTitle(view)).toMatch(/^╭─ Sync on start ─+╮$/); });
     const text = view.lines().join("\n");
     expect(text).toContain("When this is checked, Jarbas asks every CLI that is checked for its session");
@@ -75,8 +75,8 @@ describe("the details popup", () => {
   });
 
   it("scrolls when the text does not fit, says how many lines are hidden, and keeps the last page full", async () => {
-    const view = draw({ height: 17, first: false, initial: { clis: [], features: [], syncOnStart: true, checkUpdates: true } });
-    await press(view.stdin, "j", "j", "?"); // OpenCode: the longest text. 17 lines hold eight options, the hint line, and 8 rows of popup.
+    const view = draw({ height: 18, first: false, initial: { clis: [], features: [], syncOnStart: true, checkUpdates: true } });
+    await press(view.stdin, "j", "j", "?"); // OpenCode: the longest text. 18 lines hold nine options, the hint line, and 8 rows of popup.
     await vi.waitFor(() => { expect(popupTitle(view)).toMatch(/^╭─ OpenCode ─+╮$/); });
     const all = SETUP_ITEMS[2]?.texts.details ?? [];
     const body = (): string[] => view.lines().filter((line) => line.startsWith("│ ")).map((line) => line.slice(2, -2).trimEnd());
@@ -93,7 +93,7 @@ describe("the details popup", () => {
 
   it("keeps the focused option on screen when the height is tight, and covers the whole screen only when even that leaves too few lines", async () => {
     const tight = draw({ height: 9, first: false });
-    await press(tight.stdin, "j", "j", "j", "j", "j", "j", "?"); // Focus on the last option.
+    await press(tight.stdin, "j", "j", "j", "j", "j", "j", "j", "?"); // Focus on Sync on start, the option before the last.
     await vi.waitFor(() => { expect(popupTitle(tight)).toMatch(/^╭─ Sync on start ─+╮$/); });
     expect(tight.lines()).toHaveLength(9);
     expect(opt(tight, "Sync on start")).toBe("❯ [x] Sync on start");

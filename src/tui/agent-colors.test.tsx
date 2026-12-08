@@ -253,7 +253,7 @@ describe("the Setup screen's colours", () => {
   it("reads the same without colour: every box, label, and word is text", () => {
     const lines = strip(draw()).split("\n");
     const top = lines.findIndex((line) => line.startsWith("╭─ CLIs "));
-    expect(lines.slice(top + 1, top + 10)).toEqual([
+    expect(lines.slice(top + 1, top + 11)).toEqual([
       "│ ❯ [x] Claude Code                                                            │",
       "│   [ ] Codex                                                                  │",
       "│   [ ] OpenCode  experimental  (not found)                                    │",
@@ -262,6 +262,7 @@ describe("the Setup screen's colours", () => {
       "│   [x] Read sessions                                                          │",
       "│   [ ] Read MCP servers                                                       │",
       "│   [ ] Read skills                                                            │",
+      "│   [ ] Show running sessions                                                  │",
       "│   [x] Sync on start                                                          │",
     ]);
   });

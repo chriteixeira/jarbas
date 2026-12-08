@@ -29,6 +29,8 @@ export interface HomeScreenProps {
   rows: InventoryRow[];
   /** The sessions in the catalog that are not marked missing: the detail of the Sessions area. */
   sessionCount: number;
+  /** How many of those run right now (Claude Code only). Absent or 0: the detail does not mention it. */
+  runningCount?: number;
   sync: SyncState;
   /** Rows the whole screen may use. */
   height: number;
@@ -57,8 +59,8 @@ export interface HomeScreenProps {
 }
 
 /** The detail after the label of an area line. Only Sessions has one: nothing is read for the MCP servers on Home. */
-function detailOf(area: Area, sessionCount: number): string {
-  return area.id === "sessions" ? sessionsDetail(sessionCount) : "";
+function detailOf(area: Area, sessionCount: number, runningCount: number): string {
+  return area.id === "sessions" ? sessionsDetail(sessionCount, runningCount) : "";
 }
 
 /**
@@ -66,7 +68,7 @@ function detailOf(area: Area, sessionCount: number): string {
  * open, and a line under the sync line when a newer Jarbas is out. It owns its selection and its keys, and stays mounted (hidden) while an area is open, so the selection is kept. Every line is
  * one line of the width, cut and never wrapped. The art is the first thing dropped when the screen is small (see `homeLayout`).
  */
-export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, version = JARBAS_VERSION, update, active, hidden = false, blocked, onOpenArea, onReload, onQuit }: HomeScreenProps) {
+export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height, width, timeZone, version = JARBAS_VERSION, update, active, hidden = false, blocked, onOpenArea, onReload, onQuit }: HomeScreenProps) {
   const [selected, getSelected, setSelected] = useLatest(0);
   const focused = AREAS[selected];
   // `?` opens the details of the focused area in place of Home.
@@ -123,7 +125,7 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
   const areaLines = AREAS.slice(top, top + layout.areaRows).map((area, offset) => {
     const isSelected = top + offset === selected;
     // The divider dot is amber, but not on the selected row: under its inverse an amber dot would be an amber block, so it stays plain there.
-    const line = areaLine(area, detailOf(area, sessionCount), Math.max(0, inner - ROW_MARK_WIDTH));
+    const line = areaLine(area, detailOf(area, sessionCount, runningCount), Math.max(0, inner - ROW_MARK_WIDTH));
     return (
       <Text key={area.id} wrap="truncate">
         {margin}<Text inverse={isSelected}><RowMark selected={isSelected} />{line.head}<Text color={isSelected ? undefined : DIVIDER_COLOR}>{line.divider}</Text>{line.tail}</Text>{line.gap}<Text dimColor>{line.detail}</Text>

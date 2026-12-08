@@ -13,6 +13,7 @@ import { createOpencodeLister } from "../providers/opencode/lister.js";
 import type { ResumeCommand } from "../launch/command.js";
 import type { ChildOutcome } from "../launch/spawn.js";
 import type { VersionSpawn } from "../inventory/check.js";
+import type { SpawnFn } from "../process/run-bounded.js";
 import type { ReadConfigFile } from "../inventory/mcp/config-file.js";
 import type { SkillFiles } from "../inventory/skills/skills-read.js";
 import type { OsascriptSpawn } from "../launch/iterm.js";
@@ -49,6 +50,8 @@ export interface CliDeps extends CatalogDeps {
   tmuxSpawn?: TmuxSpawn;
   /** Starts `<program> --version` for the version checks on Home. Defaults to the inventory's spawn module; tests inject a fake. */
   versionSpawn?: VersionSpawn;
+  /** Starts `claude agents --json` for the running sessions of the terminal UI. Defaults to the one module that starts it; tests inject a fake. */
+  runningSpawn?: SpawnFn;
   /** Reads one of the two config files for the MCP servers screen. Defaults to the real read-only file read; tests inject a fake or a temporary home. */
   readConfigFile?: ReadConfigFile;
   /** Lists skill folders and checks the type of a path for the Skills area (it can read no file). Defaults to the real read-only listing; tests inject a fake or a temporary home. */

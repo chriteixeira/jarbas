@@ -57,6 +57,9 @@ const CLI_TEXTS: Record<Provider, ItemTexts> = {
       "The Home screen starts the local `claude` program once with --version each",
       "time Jarbas starts and when you press r, to show its version. Opening a",
       "session in this CLI always starts it, whatever this box says.",
+      "",
+      "With Show running sessions checked, Jarbas also starts `claude` with",
+      "`agents --json` to see which sessions run (see that option).",
     ],
   },
   codex: {
@@ -110,7 +113,7 @@ const CLI_TEXTS: Record<Provider, ItemTexts> = {
   },
 };
 
-const FEATURE_LABELS: Record<Feature, string> = { sync: "Read sessions", mcp: "Read MCP servers", skills: "Read skills" };
+const FEATURE_LABELS: Record<Feature, string> = { sync: "Read sessions", mcp: "Read MCP servers", skills: "Read skills", running: "Show running sessions" };
 
 const FEATURE_TEXTS: Record<Feature, ItemTexts> = {
   sync: {
@@ -158,6 +161,23 @@ const FEATURE_TEXTS: Record<Feature, ItemTexts> = {
       "",
       "It only lists folders and checks that a SKILL.md is there. It never opens a",
       "skill file, so it shows no description, and it never changes anything.",
+    ],
+  },
+  running: {
+    short: "Starts `claude agents --json` to mark the Claude Code sessions running now.",
+    details: [
+      "Marks the Claude Code sessions that are running right now in the Sessions",
+      "list, with their status: idle, busy, or waiting. Claude Code only for now.",
+      "",
+      "To ask which sessions run, Jarbas starts the local `claude` program with",
+      "`agents --json` when the terminal UI starts, each time you open Sessions",
+      "from Home, and when you press r. No prompt is sent and no model is called.",
+      "",
+      "Jarbas uses only the session ID, the process ID, and the status from the",
+      "answer, and drops the rest, such as the folder and the session name.",
+      "Nothing is stored: the marks live in memory while Jarbas runs.",
+      "",
+      "Commands such as `jarbas list` never ask. It needs Claude Code checked.",
     ],
   },
 };

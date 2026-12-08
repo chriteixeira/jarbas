@@ -26,7 +26,7 @@ jarbas
 
 The install is large (about 340 MB). The Claude Agent SDK dependency includes the native Claude Code binary, which Jarbas never runs.
 
-The first time, Jarbas asks what it may do: the CLIs, and the options Read sessions, Read MCP servers, and Read skills. Two more options are checked by default. With Sync on start, Jarbas syncs your sessions each time it starts, and with it unchecked only when you press `r`. With Check for updates, Jarbas asks the npm registry at most once a day whether a newer Jarbas is out, and Home then shows the command to update. Choose, then press Enter. Nothing runs before you save.
+The first time, Jarbas asks what it may do: the CLIs, and the options Read sessions, Read MCP servers, Read skills, and Show running sessions. Show running sessions is checked by default: Jarbas then asks Claude Code which of its sessions run right now (`claude agents --json`) and marks them in Sessions as idle, busy, or waiting. Sync on start and Check for updates are checked by default too. With Sync on start, Jarbas syncs your sessions each time it starts, and with it unchecked only when you press `r`. With Check for updates, Jarbas asks the npm registry at most once a day whether a newer Jarbas is out, and Home then shows the command to update. Choose, then press Enter. Nothing runs before you save.
 
 Jarbas starts on Home, where you pick an area: Sessions, MCP servers, Skills, or Settings. The keys of each screen are shown on its last line, and `?` explains the selected item.
 
@@ -62,7 +62,7 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 | `jarbas config update-check <on\|off>` | Choose whether the UI asks npm, at most once a day, for a newer Jarbas. Settings shows it as Check for updates. Other commands never check. |
 | `jarbas config include\|exclude <add\|remove> <path>` | Import only some projects, or leave some out. Exclude wins. |
 | `jarbas config cli <name> <on\|off>` | Check or uncheck `claude-code`, `codex`, or `opencode`. |
-| `jarbas config feature <name> <on\|off>` | Check or uncheck `sync` (Read sessions), `mcp`, or `skills`. |
+| `jarbas config feature <name> <on\|off>` | Check or uncheck `sync` (Read sessions), `mcp`, `skills`, or `running` (Show running sessions). |
 
 ## Options
 
@@ -85,6 +85,7 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 - An action needs both its CLI and its feature checked. Opening a session always starts its CLI.
 - MCP servers reads names and types only, never commands, URLs, or secrets.
 - Skills lists folder names only and never opens a file.
+- Show running sessions starts `claude agents --json` in the UI only, when it starts, when you open Sessions, and on `r`. It uses the session ID, the process ID, and the status, keeps them in memory only, and sends no prompt. Claude Code only for now.
 - Check for updates is the only time Jarbas itself uses the network: one request to the npm registry for the newest version number, at most once a day, in the UI only. npm sees your IP address. Nothing about your sessions or machine is sent.
 
 The full detail is in [docs/privacy.md](docs/privacy.md).

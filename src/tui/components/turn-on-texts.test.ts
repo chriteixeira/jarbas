@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FEATURES } from "../../config/setup.js";
+import { PAGE_FEATURES } from "../lib/turn-on.js";
 import { CARD_TEXT_MAX, NO_CLI_TEXT, TURN_ON_TEXTS } from "./turn-on-texts.js";
 
-const dialogs = [...FEATURES.map((feature) => ({ name: feature, text: TURN_ON_TEXTS[feature] })), { name: "no CLI", text: NO_CLI_TEXT }];
+const dialogs = [...PAGE_FEATURES.map((feature) => ({ name: feature, text: TURN_ON_TEXTS[feature] })), { name: "no CLI", text: NO_CLI_TEXT }];
 
 describe("the turn-on texts", () => {
-  it("has a dialog for every feature, with the page's title", () => {
-    expect(FEATURES.map((feature) => TURN_ON_TEXTS[feature].title)).toEqual(["Sessions", "MCP servers", "Skills"]);
+  it("has a dialog for every feature of a page, with the page's title (Show running sessions has no page)", () => {
+    expect(PAGE_FEATURES.map((feature) => TURN_ON_TEXTS[feature].title)).toEqual(["Sessions", "MCP servers", "Skills"]);
   });
 
   it("fits every heading, line, and question in the card at 80 columns (66 characters), so Ink never has to cut one", () => {

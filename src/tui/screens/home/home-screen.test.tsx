@@ -94,6 +94,19 @@ describe("HomeScreen", () => {
     expect(draw({ sync }).lines()[10]).toBe(` ${text}`);
   });
 
+  it("says in the Sessions detail how many sessions run, inside the Areas panel, and nothing about it when none does", () => {
+    const lines = draw({ sessionCount: 15, runningCount: 3 }).lines();
+    expect(lines.slice(11, 17)).toEqual([
+      "╭──────────────────────────────────────────────────────────────────────────────╮",
+      "│ ❯ 1 · Sessions (15, 3 running)                                               │",
+      "│   2 · MCP servers                                                            │",
+      "│   3 · Skills                                                                 │",
+      "│   4 · Settings                                                               │",
+      "╰──────────────────────────────────────────────────────────────────────────────╯",
+    ]);
+    expect(draw({ sessionCount: 15, runningCount: 0 }).lines()[12]).toBe("│ ❯ 1 · Sessions (15)                                                          │");
+  });
+
   it("drops the detail of the Sessions area before it cuts the label, and counts one session the same way", () => {
     expect(draw({ sessionCount: 1 }).lines()[12]).toBe("│ ❯ 1 · Sessions (1)                                                           │");
     expect(draw({ width: 20, height: 24 }).lines().find((line) => line.includes("Sessions") && line.includes("❯"))).toBe(" ❯ 1 · Sessions");

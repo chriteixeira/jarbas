@@ -16,7 +16,7 @@ let counter = 0;
  * with these starts on Home, as most tests want. A test of the first start passes `setup: undefined` over them.
  */
 export const SAVED_SETUP: Pick<TuiProps, "setup" | "syncOnStart" | "installed" | "saveSetup"> = {
-  setup: { clis: ["claude-code", "codex", "opencode"], features: ["sync", "mcp", "skills"] },
+  setup: { clis: ["claude-code", "codex", "opencode"], features: ["sync", "mcp", "skills", "running"] },
   syncOnStart: true,
   installed: new Set(["claude-code", "codex", "opencode"]),
   saveSetup: async () => undefined,

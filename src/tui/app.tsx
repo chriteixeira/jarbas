@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useApp, useInput, useWindowSize } from "ink";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 import { checkUpdatesShown } from "../config/config.js";
-import { defaultChoice } from "../config/setup.js";
+import { allows, defaultChoice } from "../config/setup.js";
 import type { Feature, SetupChoice, SetupDraft } from "../config/setup.js";
 import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch/open.js";
 import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
@@ -15,6 +15,7 @@ import type { SkillsResult } from "../inventory/skills/skills-read.js";
 import { skillsView } from "../inventory/skills/skills-view.js";
 import { inventoryRows } from "../inventory/rows.js";
 import type { AreaRead, VersionProbe } from "../inventory/probe.js";
+import type { RunningRead } from "../providers/running.js";
 import type { AreaId, Screen } from "./lib/areas.js";
 import { FEATURE_OF_AREA, promptKind, withFeatureOn } from "./lib/turn-on.js";
 import type { PromptKind } from "./lib/turn-on.js";
@@ -35,6 +36,8 @@ import type { SyncOutcome, SyncState } from "./screens/home/sync-line.js";
 import type { UpdateCheck, UpdateNotice } from "../update/check.js";
 import { useInventoryProbe } from "./hooks/use-inventory-probe.js";
 import { useLatest } from "./hooks/use-latest.js";
+import { useRunning } from "./hooks/use-running.js";
+import { runningByEntry } from "./lib/running.js";
 
 /** What the screen shows: the catalog entries and the notices from the sync that loaded them. */
 export interface TuiData {
@@ -97,6 +100,13 @@ export interface TuiProps extends TuiData {
   mcp: AreaRead<McpResult>;
   /** Lists the skill folders and returns the result. Called every time the Skills area opens, never on Home. Never rejects. */
   skills: AreaRead<SkillsResult>;
+  /**
+   * Asks which sessions run right now (Claude Code only), for the marks of the Sessions list and the count on Home. It reads the config itself and
+   * starts nothing unless Show running sessions is saved as checked. Called after the first draw when a setup was saved, each time Sessions opens
+   * from Home, and on `r`, beside the sync: never busy, never holding a key, no timer. Aborted on quit and before the terminal is handed over.
+   * The answer stays in memory. Absent: no read, no mark.
+   */
+  running?: RunningRead;
   /** Rows to draw. Defaults to the terminal height; tests pass a small number. */
   height?: number;
   /** Columns to draw. Defaults to the terminal width; tests pass a number. */
@@ -129,6 +139,9 @@ export const STATUS = {
 
 const joinNotices = (notices: string[]): string => notices.join("  ");
 
+/** No running mark: before the first answer, and while the saved choice does not allow the read. */
+const NO_MARKS: ReadonlyMap<string, never> = new Map<string, never>();
+
 /** The open "Open in" menu: the session it is for and its targets. */
 interface MenuState {
   entry: CatalogEntry;
@@ -142,7 +155,7 @@ interface MenuState {
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Jarbas.
  */
-export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, running, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
@@ -179,6 +192,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   // The version checks (from the first paint, or after the start-up sync, again on `r` at Home) and the MCP read (when its area opens). See `useInventoryProbe`.
   // No version check runs next to the start-up sync: they start when it has ended (`reloadAndShow`).
   const probe = useInventoryProbe(versions, { mcp, skills }, setup !== undefined && !startSync);
+  // The sessions that run right now, as the last read reported them (`readRunning`).
+  const runningReads = useRunning(running);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
   // Set and checked synchronously by open and sync. `active` only changes after a render, so two
@@ -194,6 +209,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
    */
   function quit(): void {
     updateCheck.current?.abort();
+    runningReads.abort();
     const pending = reloading.current;
     if (quitting.current || !pending) {
       quitting.current = true;
@@ -218,9 +234,20 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     probe.enter(next);
   }
 
-  /** Home's Enter or digit. Off while the shell is busy, and (through its `blocked`) once Home is no longer the screen. */
+  /**
+   * Asks again which sessions run, beside whatever else runs. Never before the first save (nothing runs then), never once Jarbas is quitting. A read
+   * still in flight is aborted and its answer dropped.
+   */
+  function readRunning(): void {
+    if (getSaved() === undefined || quitting.current) return;
+    runningReads.refresh();
+  }
+
+  /** Home's Enter or digit. Off while the shell is busy, and (through its `blocked`) once Home is no longer the screen. Opening Sessions reads which sessions run. */
   function openArea(id: AreaId): void {
-    if (!working.current) goTo(id);
+    if (working.current) return;
+    if (id === "sessions" && getScreen() !== "sessions") readRunning();
+    goTo(id);
   }
 
   useInput((input, key) => {
@@ -230,7 +257,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const handoff: Handoff = async (run) => {
     if (quitting.current) throw new Error("Jarbas is quitting");
     updateCheck.current?.abort(); // Nothing may draw while the native CLI has the terminal.
-    await probe.stop(); // No version check may be alive when the terminal is handed over.
+    await Promise.all([probe.stop(), runningReads.stop()]); // No version check or running read may be alive when the terminal is handed over.
     if (quitting.current) throw new Error("Jarbas is quitting");
     await suspendTerminal(run);
   };
@@ -270,7 +297,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     if (id === "here-quit") {
       // Leaves Ink with the command; the CLI starts it once the terminal is free.
       updateCheck.current?.abort();
-      await probe.stop(); // No version check may be alive when the terminal is handed over.
+      await Promise.all([probe.stop(), runningReads.stop()]); // No version check or running read may be alive when the terminal is handed over.
       if (quitting.current) return false;
       // Nothing may draw after this: Ink unmounts at once and the CLI takes the terminal.
       quitting.current = true;
@@ -353,6 +380,10 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     return () => { updateCheck.current?.abort(); };
   }, []);
 
+  /** The running read, once, right after the first draw, beside the start-up sync (`readRunning`: only with a saved setup). Unmounting aborts it (`useRunning`). */
+  const startRunning = useEffectEvent(() => { readRunning(); });
+  useEffect(() => { startRunning(); }, []);
+
   /**
    * `r`: syncs again. The version checks are aborted first, so none runs next to the sync (it starts provider programs of its own). On Home
    * they then start again from `checking` once the sync has ended, so what is installed is as fresh as the sessions. After a sync started in
@@ -364,6 +395,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     setBusy(STATUS.syncing);
     setSyncing({ kind: "running" });
     probe.abortVersions(rerunVersions ? "checking" : "unknown");
+    readRunning(); // Beside the sync, not after it: the marks do not wait for the listing.
     reloading.current = reloadAndShow(rerunVersions, true);
   }
 
@@ -465,6 +497,11 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     );
   }
 
+  // Derived on every render from the catalog and the last read, so a sync that adds or removes an entry moves its mark at once. A save that unchecks
+  // Show running sessions (or Claude Code) hides the marks at once, without a read: the consent rule decides what is shown too.
+  const runningShown = saved !== undefined && allows({ saved: true, clis: saved.clis, features: saved.features }, "running", "claude-code");
+  const runningMarks = runningShown ? runningByEntry(entries, runningReads.sessions) : NO_MARKS;
+
   const kinds = {
     mcp: promptKind(saved, "mcp"),
     skills: promptKind(saved, "skills"),
@@ -477,6 +514,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       <HomeScreen
         rows={inventoryRows(entries, probe.state)}
         sessionCount={entries.filter((entry) => !entry.missing).length}
+        runningCount={runningMarks.size}
         sync={syncing}
         height={height ?? rows}
         width={width ?? columns}
@@ -491,6 +529,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       />
       <SessionList
         entries={entries}
+        running={runningMarks}
         scope={{ folder: scope.folder, global: view.global }}
         height={height ?? rows}
         width={width ?? columns}
