@@ -4,6 +4,10 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- Home: select a CLI and press Enter to see its overview: how it is installed, its version, sessions, MCP servers, and skills.
+
 ## [0.0.1] - 2026-12-07
 
 First version of Jarbas, a terminal workspace for coding-agent sessions.

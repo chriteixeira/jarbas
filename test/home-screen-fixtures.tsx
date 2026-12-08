@@ -14,9 +14,10 @@ export const SYNC = { kind: "finished", at: "2026-12-01T10:05:00.000Z", notices:
 /** The Home screen over fakes: 24 rows, 80 columns, with the lines of the last frame. */
 export function draw(props: Partial<HomeScreenProps> = {}) {
   const onOpenArea = vi.fn();
+  const onOpenAgent = vi.fn();
   const onReload = vi.fn();
   const onQuit = vi.fn();
-  const view = render(<HomeScreen rows={ROWS} sessionCount={15} sync={SYNC} height={24} width={80} timeZone="UTC" version="0.0.0" active onOpenArea={onOpenArea} onReload={onReload} onQuit={onQuit} {...props} />);
+  const view = render(<HomeScreen rows={ROWS} sessionCount={15} sync={SYNC} height={24} width={80} timeZone="UTC" version="0.0.0" active onOpenArea={onOpenArea} onOpenAgent={onOpenAgent} onReload={onReload} onQuit={onQuit} {...props} />);
   const lines = (): string[] => (view.lastFrame() ?? "").split("\n");
-  return { ...view, onOpenArea, onReload, onQuit, lines };
+  return { ...view, onOpenArea, onOpenAgent, onReload, onQuit, lines };
 }

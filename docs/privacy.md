@@ -9,6 +9,7 @@ This page says exactly what Jarbas reads, where it reads it, what it keeps, and 
   - Sync needs the CLI and Read sessions.
   - The MCP servers screen needs the CLI and Read MCP servers.
   - The Skills screen needs the CLI and Read skills.
+  - An agent's overview (Enter on its row on Home) counts its MCP servers and skills under these same two rules, for that one CLI, each time it opens.
   - The version check on Home needs only the CLI.
 - Opening a session is never gated by the setup. It always starts that session's CLI, because you asked for it.
 - Unchecking something stops future runs. It deletes nothing from the catalog.
@@ -31,6 +32,8 @@ Every program is started by its absolute path, with an argument list, without a 
 
 On Home, Jarbas runs `<program> --version` once for each CLI you checked and that it found. It does this when it starts (once the setup is saved) and again on `r`. The result is shown on Home and kept in memory only. Only the version number is used. Other output is dropped.
 
+Before that, Jarbas looks for every CLI on your `PATH`, checked or not, and follows the links of each program it finds to tell how it was installed (Homebrew, npm, nvm, or a native installer). This starts nothing, and only that label is kept and shown, never the path.
+
 A check that fails or runs past 2 seconds shows `unknown`. A CLI you did not check shows `not checked`, and nothing is started for it.
 
 ## What a session entry keeps
@@ -50,7 +53,7 @@ Titles come from the CLI. A title can be generated from the conversation, so it 
 
 ## MCP servers
 
-Jarbas opens these files only when the MCP servers screen opens, never on Home, and only for a CLI that is checked, with Read MCP servers checked:
+Jarbas opens these files only when the MCP servers screen opens, or an agent's overview (then only that agent's file), never on Home, and only for a CLI that is checked, with Read MCP servers checked:
 
 - `~/.claude.json`, or `.claude.json` inside the folder `CLAUDE_CONFIG_DIR` names
 - `~/.codex/config.toml`, or `config.toml` inside the folder `CODEX_HOME` names
@@ -75,7 +78,7 @@ Limits:
 
 ## Skills
 
-Jarbas lists these folders only when the Skills screen opens, never on Home, and only for a CLI that is checked, with Read skills checked:
+Jarbas lists these folders only when the Skills screen opens, or an agent's overview (then only that agent's folders), never on Home, and only for a CLI that is checked, with Read skills checked:
 
 - Claude Code: `~/.claude/skills`, and `~/.claude/skills/synced` for skills that claude.ai syncs. `CLAUDE_CONFIG_DIR` moves them when it is an absolute path.
 - Codex: `~/.agents/skills`, `~/.codex/skills`, and `~/.codex/skills/.system` for the skills Codex bundles. `CODEX_HOME` moves the last two when it is an absolute path.

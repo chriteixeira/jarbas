@@ -23,6 +23,9 @@ import { ITERM_TEXTS } from "./launch/iterm.js";
 import { UPGRADE_NOTICE } from "./providers/opencode/version.js";
 import { OPEN_TEXTS, describeOutcome } from "./launch/open.js";
 import { TMUX_TEXTS } from "./launch/tmux.js";
+import { OVERVIEW_TEXTS } from "./tui/screens/agent/agent-texts.js";
+import { AGENTS, agentTexts } from "./tui/lib/agents.js";
+import { cliName } from "./tui/lib/row.js";
 
 /**
  * The status line is one line of the terminal, and the screen is meant to work at 80 columns. A longer
@@ -33,6 +36,16 @@ const MAX_STATUS_WIDTH = 78;
 
 const providerNames = Object.values(CLI_NAMES);
 const signals = ["SIGHUP", "SIGINT", "SIGQUIT", "SIGTERM", "SIGKILL", "SIGWINCH", "SIGVTALRM", "SIGPROF"] as const;
+
+/** An overview line as it is drawn: the label column (as wide as the widest label) and two spaces, then the value. */
+const overviewWidth = Math.max(...Object.values(OVERVIEW_TEXTS.labels).map((label) => label.length));
+const overviewValue = (value: string): string => `${"MCP servers".padEnd(overviewWidth)}  ${value}`;
+/** Every string of the overview table, by its path, each as it is drawn: a value with the label column before it. */
+const overviewStrings = (prefix: string, value: unknown): [string, string][] => {
+  if (typeof value === "string") return [[prefix, prefix.startsWith("OVERVIEW_TEXTS.labels.") ? value : overviewValue(value)]];
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, inner]) => overviewStrings(`${prefix}.${key}`, inner));
+};
 
 const texts: [string, string][] = [
   ...Object.entries(REFUSALS).map(([name, text]): [string, string] => [`REFUSALS.${name}`, text]),
@@ -87,10 +100,15 @@ const texts: [string, string][] = [
   ...Object.entries(SKILLS_TEXTS).map(([name, text]): [string, string] => [`SKILLS_TEXTS.${name}`, text]),
   // The per-CLI lines of the Skills area: the agent label, a colon, and the fixed state.
   ...SKILLS_PROVIDERS.flatMap((provider): [string, string][] => (["unreadable", "off"] as const).map((state): [string, string] => [`Skills state line (${provider}, ${state})`, `${agentLabel(provider)}: ${SKILLS_TEXTS[state]}`])),
+  // An agent's overview: every fixed value with the label column before it, the counts no machine reaches, and the note of each CLI.
+  ...overviewStrings("OVERVIEW_TEXTS", OVERVIEW_TEXTS),
+  ["OVERVIEW_TEXTS.skillsPartly(999999)", overviewValue(OVERVIEW_TEXTS.skillsPartly(999_999))],
+  ["OVERVIEW_TEXTS.sessions(999999, 31/12/26 23:59)", overviewValue(OVERVIEW_TEXTS.sessions(999_999, "31/12/26 23:59"))],
+  ...AGENTS.map((provider): [string, string] => [`OVERVIEW_TEXTS.notChecked(${provider})`, OVERVIEW_TEXTS.notChecked(cliName(provider))]),
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */
-const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT };
+const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, OVERVIEW_TEXTS };
 
 /** The path of every string and function in a table, such as `OPEN_TEXTS.sessionGone.codex` or `TMUX_TEXTS.opened`. */
 function textPaths(prefix: string, value: unknown): string[] {
@@ -130,6 +148,17 @@ describe("fixed status texts", () => {
     for (const text of Object.values(SYNC_ERROR_TEXTS)) expect(text).not.toMatch(/[/~\\]/);
   });
 
+  it("names no path in an agent's overview but the two config files the MCP servers texts already name", () => {
+    const allowed = new Set(["~/.claude.json", "~/.codex/config.toml"]);
+    const overview = texts.filter(([name]) => name.startsWith("OVERVIEW_TEXTS"));
+    expect(overview.length).toBeGreaterThan(20);
+    for (const [name, text] of overview) {
+      for (const found of text.match(/~\/[^\s,;)]*/g) ?? []) expect(allowed.has(found), `${name}: ${found}`).toBe(true);
+      expect(text.replace(/~\/\S+/g, ""), name).not.toMatch(/\/[A-Za-z._]|\\/);
+    }
+    expect(Object.values(OVERVIEW_TEXTS.config)).toEqual(["~/.claude.json", "~/.codex/config.toml"]);
+  });
+
   it("fits an 80 column status line, for every text", () => {
     for (const [name, text] of texts) expect(text.length, name).toBeLessThanOrEqual(MAX_STATUS_WIDTH);
   });
@@ -158,6 +187,7 @@ describe("fixed status texts", () => {
     const items = [
       ...SETUP_ITEMS.map((item) => ({ name: item.kind === "cli" ? `cli ${item.provider}` : item.kind === "feature" ? `feature ${item.feature}` : item.kind, texts: item.texts })),
       ...AREAS.map((area) => ({ name: `area ${area.id}`, texts: area.texts })),
+      ...AGENTS.map((provider) => ({ name: `agent ${provider}`, texts: agentTexts(provider) })),
       ...rows.map(({ name, row }) => ({ name, texts: skillTexts(row) })),
       ...mcpRows,
     ];
@@ -165,6 +195,7 @@ describe("fixed status texts", () => {
     it("has a text for every CLI of the catalog, the three features, Sync on start, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
       expect(items.map((item) => item.name)).toEqual([
         "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "sync-on-start", "area sessions", "area mcp", "area skills", "area settings",
+        "agent claude-code", "agent codex", "agent opencode",
         ...rows.map(({ name }) => name),
         ...mcpRows.map(({ name }) => name),
       ]);
@@ -236,7 +267,7 @@ describe("fixed status texts", () => {
       expect(syncOnStart?.short).toBe("Syncs your sessions every time Jarbas starts. Off: sync only when you press r.");
       has(syncOnStart, [
         "asks every CLI that is checked for its session list each time it starts", "starts with the sessions it has stored", "syncs only when you press r",
-        "no effect while Read sessions is unchecked", "MCP servers and skills are not part of it", "read each time their page opens", "`jarbas config sync-mode auto|manual`", "`jarbas list` syncs first",
+        "no effect while Read sessions is unchecked", "MCP servers and skills are not part of it", "read each time their", "page or an agent's overview opens", "`jarbas config sync-mode auto|manual`", "`jarbas list` syncs first",
       ]);
     });
   });

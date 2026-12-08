@@ -28,7 +28,7 @@ The install is large (about 340 MB). The Claude Agent SDK dependency includes th
 
 The first time, Jarbas asks what it may read: the CLIs, and the options Read sessions, Read MCP servers, and Read skills. A fourth option, Sync on start, is checked by default: Jarbas then syncs your sessions each time it starts, and with it unchecked only when you press `r`. Choose, then press Enter. Nothing runs before you save.
 
-Jarbas starts on Home, where you pick an area: Sessions, MCP servers, Skills, or Settings. The keys of each screen are shown on its last line, and `?` explains the selected item.
+Jarbas starts on Home, where you pick an area: Sessions, MCP servers, Skills, or Settings. You can also select an agent (Claude, Codex, or OpenCode) and press Enter for its overview: how it is installed, its version, its sessions, and its MCP servers and skills. The keys of each screen are shown on its last line, and `?` explains the selected item.
 
 ### From source
 

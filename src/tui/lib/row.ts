@@ -45,6 +45,14 @@ export function agentLabel(provider: Provider): string {
   return AGENT_LABELS[provider];
 }
 
+/** The full name of each CLI, as Settings and an agent's overview say it. */
+const CLI_NAMES: Record<Provider, string> = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode" };
+
+/** The full name of a CLI (`Claude Code`), where the short agent label (`Claude`) is not enough: Settings, and the title of an agent's overview. */
+export function cliName(provider: Provider): string {
+  return CLI_NAMES[provider];
+}
+
 /**
  * The words of one row: last activity date (in `timeZone`), agent label, display
  * title, and project. Provider text passes through `printable`, so nothing in it can control the terminal.

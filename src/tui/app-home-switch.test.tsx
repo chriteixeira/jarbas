@@ -96,6 +96,41 @@ describe("App Home, a key in the same tick as a screen switch", () => {
   });
 });
 
+describe("App Home, a key in the same tick as a switch to or from an agent's overview", () => {
+  const onCodex = (view: { lines: () => string[] }): boolean => view.lines().some((line) => line.startsWith("╭─ Codex ─"));
+
+  it("does not reach Home, nor the overview, after Enter on an agent row: the selection on Home is as it was", async () => {
+    const view = drawApp();
+    await view.homeLive();
+    await pressUntil(view.stdin, "k", () => { expect(view.selected()).toMatch(/^│ ❯ OpenCode /); });
+    await press(view.stdin, "k");
+    await vi.waitFor(() => { expect(view.selected()).toMatch(/^│ ❯ Codex /); });
+    // One ordered write: if the `k` reached Home it would select Claude there; `2` would open the MCP servers area.
+    for (const key of [ENTER, "k", "2"]) view.stdin.write(key);
+    await vi.waitFor(() => { expect(onCodex(view)).toBe(true); });
+    view.rerender(view.tree);
+    await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); }); // The overview takes keys.
+    expect(view.selected()).toMatch(/^│ ❯ Codex /);
+    expect(view.mcp.probe).toHaveBeenCalledOnce(); // Only the overview's own read, of Codex.
+    expect(view.mcp.probe.mock.calls[0]?.[1]).toBe("codex");
+  });
+
+  it("does not reach Home after Escape on the overview: a `q` and a digit right behind it neither quit nor open an area", async () => {
+    const view = drawApp();
+    await view.homeLive();
+    await pressUntil(view.stdin, "k", () => { expect(view.selected()).toMatch(/^│ ❯ OpenCode /); });
+    await press(view.stdin, "k", ENTER);
+    await vi.waitFor(() => { expect(onCodex(view)).toBe(true); });
+    view.rerender(view.tree);
+    for (const key of [KITTY.escape, "q", "3"]) view.stdin.write(key); // The kitty form: a lone legacy Escape is held back by Ink for 20 ms.
+    await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
+    await view.homeLive();
+    expect(view.running()).toBe(true);
+    expect(view.skills.probe).toHaveBeenCalledOnce(); // The overview's own read; `3` opened no Skills area.
+    expect(onSkills(view)).toBe(false);
+  });
+});
+
 describe("App Home, a key in the same tick as a switch to or from a turn-on prompt", () => {
   const CLIS: SetupChoice["clis"] = ["claude-code", "codex"];
 

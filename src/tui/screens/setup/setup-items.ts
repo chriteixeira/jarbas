@@ -3,6 +3,7 @@ import { providerSchema } from "../../../catalog/catalog.js";
 import { FEATURES } from "../../../config/setup.js";
 import type { Feature } from "../../../config/setup.js";
 import type { ItemTexts } from "../../components/description.js";
+import { cliName } from "../../lib/row.js";
 
 /**
  * One line of the Setup screen's two lists: a CLI to use, a feature to turn on, or the one option that is not a feature (`sync-on-start`, the
@@ -37,7 +38,6 @@ export const SETUP_TEXTS = {
   saveFailed: "The setup could not be saved: the config file could not be used.",
 } as const;
 
-const CLI_LABELS: Record<Provider, string> = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode" };
 
 const CLI_TEXTS: Record<Provider, ItemTexts> = {
   "claude-code": {
@@ -133,10 +133,10 @@ const FEATURE_TEXTS: Record<Feature, ItemTexts> = {
   mcp: {
     short: "Reads ~/.claude.json and ~/.codex/config.toml: names and types only.",
     details: [
-      "Shows the MCP servers of Claude Code and Codex on the MCP servers screen.",
-      "Jarbas reads ~/.claude.json and ~/.codex/config.toml each time that screen",
-      "opens, and only for a CLI that is checked. CLAUDE_CONFIG_DIR and CODEX_HOME",
-      "move those files.",
+      "Shows the MCP servers of Claude Code and Codex on the MCP servers screen,",
+      "and how many each has on its overview. Jarbas reads ~/.claude.json and",
+      "~/.codex/config.toml each time one of those pages opens, and only for a CLI",
+      "that is checked. CLAUDE_CONFIG_DIR and CODEX_HOME move those files.",
       "",
       "It takes only server names and types. It never shows or stores commands,",
       "URLs, or secrets, and never changes those files.",
@@ -145,9 +145,9 @@ const FEATURE_TEXTS: Record<Feature, ItemTexts> = {
   skills: {
     short: "Lists the names of your skill folders. It opens no skill file.",
     details: [
-      "Shows the skills of Claude Code and Codex on the Skills screen. Jarbas",
-      "lists skill folders each time that screen opens, and only for a CLI that is",
-      "checked.",
+      "Shows the skills of Claude Code and Codex on the Skills screen, and how",
+      "many each has on its overview. Jarbas lists skill folders each time one of",
+      "those pages opens, and only for a CLI that is checked.",
       "",
       "Claude Code: ~/.claude/skills, and ~/.claude/skills/synced for the skills",
       "that claude.ai syncs. CLAUDE_CONFIG_DIR moves them.",
@@ -174,7 +174,7 @@ const SYNC_ON_START_TEXTS: ItemTexts = {
     "asked for its sessions.",
     "",
     "MCP servers and skills are not part of it: they are read each time their",
-    "page opens.",
+    "page or an agent's overview opens.",
     "",
     "It is the same setting as `jarbas config sync-mode auto|manual`, which also",
     "decides whether `jarbas list` syncs first.",
@@ -183,7 +183,7 @@ const SYNC_ON_START_TEXTS: ItemTexts = {
 
 /** The Setup screen's items: first the CLIs in the order of the CLI table, then the features, then Sync on start. Focus moves through all of them as one list. */
 export const SETUP_ITEMS: readonly SetupItem[] = [
-  ...providerSchema.options.map((provider): SetupItem => ({ kind: "cli", provider, label: CLI_LABELS[provider], texts: CLI_TEXTS[provider] })),
+  ...providerSchema.options.map((provider): SetupItem => ({ kind: "cli", provider, label: cliName(provider), texts: CLI_TEXTS[provider] })),
   ...FEATURES.map((feature): SetupItem => ({ kind: "feature", feature, label: FEATURE_LABELS[feature], texts: FEATURE_TEXTS[feature] })),
   { kind: "sync-on-start", label: "Sync on start", texts: SYNC_ON_START_TEXTS },
 ];

@@ -1,6 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { Provider } from "../catalog/catalog.js";
 import { within } from "../process/within.js";
+import { installMethod } from "./install-method.js";
+import type { InstallMethod } from "./install-method.js";
 import type { CliDetection, SessionLister } from "./types.js";
 
 /** One detection may take this long. A slower one counts as not found, as before `list`. */
@@ -58,4 +61,17 @@ export async function findCli(lister: SessionLister | undefined, timeoutMs: numb
   if (!lister) return undefined;
   const detection = await detectWithTimeout(() => lister.detect(), timeoutMs);
   return detection.cli === "found" && detection.path !== undefined && path.isAbsolute(detection.path) ? detection.path : undefined;
+}
+
+/** Resolves links in a path to the real file (default: `fs.realpath`). Injected in tests. */
+export type RealPath = (file: string) => Promise<string>;
+
+/**
+ * How `provider`'s program at `program` (the absolute path detection found) was installed: its links are resolved with `realpath` (nothing is
+ * started, only the file system's links are followed) and the real path is mapped to a fixed label (`installMethod`). Only the label leaves this
+ * function: the real path is never returned, stored, logged, or printed. A failure or a lookup longer than `timeoutMs` is `unknown`. Never rejects.
+ */
+export async function resolveInstallMethod(provider: Provider, program: string, timeoutMs: number, realpath: RealPath = fs.realpath): Promise<InstallMethod> {
+  const method = await within(async () => installMethod(provider, await realpath(program)), timeoutMs);
+  return method ?? "unknown";
 }

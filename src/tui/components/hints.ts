@@ -147,3 +147,8 @@ export function confirmHintItems(active: boolean): HintItem[] {
     { keys: "esc", label: "home" },
   ];
 }
+
+/** The hints of an agent's overview: its lines are not selectable, so Escape back to Home is the one key. */
+export function agentHintItems(): HintItem[] {
+  return [{ keys: "esc", label: "home" }];
+}

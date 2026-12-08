@@ -87,7 +87,7 @@ function createVersions(context: CliContext, command: Command): VersionProbe {
 }
 
 /**
- * The MCP servers read, started every time the MCP servers area opens and never on Home. The setup, read from the config every time, allows
+ * The MCP servers read, started every time the MCP servers area or an agent's overview opens (then for that one CLI) and never on Home. The setup, read from the config every time, allows
  * a CLI's file when the CLI and Read MCP servers are both checked. A config that cannot be read allows nothing: no file is opened.
  */
 function createMcp(context: CliContext, command: Command, home: string): AreaRead<McpResult> {
@@ -99,7 +99,7 @@ function createMcp(context: CliContext, command: Command, home: string): AreaRea
 }
 
 /**
- * The Skills area's folder listing, started every time the area opens and never on Home. The setup, read from the config every time, allows a CLI's
+ * The Skills area's folder listing, started every time the area or an agent's overview opens (then for that one CLI) and never on Home. The setup, read from the config every time, allows a CLI's
  * folders when the CLI and Read skills are both checked. A config that cannot be read allows nothing: no folder is listed. Nothing is read from a file.
  */
 function createSkills(context: CliContext, command: Command, home: string): AreaRead<SkillsResult> {

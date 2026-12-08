@@ -3,6 +3,9 @@ import { JARBAS_VERSION } from "../../../version.js";
 import type { InventoryRow } from "../../../inventory/rows.js";
 import { AREAS, areaForDigit } from "../../lib/areas.js";
 import type { Area, AreaId } from "../../lib/areas.js";
+import { AGENTS, agentItem } from "../../lib/agents.js";
+import type { Provider } from "../../../catalog/catalog.js";
+import type { DetailsItem } from "../../components/description.js";
 import { headerLine, rowSegments } from "./cli-table.js";
 import { ArtHeader } from "../../components/art-header.js";
 import { DetailsView } from "../../components/details-view.js";
@@ -43,14 +46,30 @@ export interface HomeScreenProps {
   hidden?: boolean;
   /**
    * True while another owner has taken the keys in the same tick, before this screen has re-rendered with `hidden` (the shell sets a ref
-   * when it opens an area, or starts a sync). Read at the top of every key.
+   * when it opens an area or an agent's overview, or starts a sync). Read at the top of every key.
    */
   blocked?: () => boolean;
   /** Enter or a digit: the user wants this area. */
   onOpenArea: (id: AreaId) => void;
+  /** Enter on an agent row: the user wants that agent's overview. */
+  onOpenAgent: (provider: Provider) => void;
   /** `r`: sync again and run the version checks again. */
   onReload: () => void;
   onQuit: () => void;
+}
+
+/**
+ * One focus list across both panels: the agent rows first (index 0 to `AGENTS.length - 1`), then the areas. The start selection is the first area,
+ * Sessions, so Enter right after the start still opens Sessions.
+ */
+type Focus = { kind: "agent"; provider: Provider } | { kind: "area"; area: Area };
+const FOCUS: readonly Focus[] = [...AGENTS.map((provider): Focus => ({ kind: "agent", provider })), ...AREAS.map((area): Focus => ({ kind: "area", area }))];
+const FIRST_AREA = AGENTS.length;
+
+/** What the description bar and the details show for a focus. */
+function itemOf(focus: Focus | undefined): DetailsItem | undefined {
+  if (focus === undefined) return undefined;
+  return focus.kind === "agent" ? agentItem(focus.provider) : focus.area;
 }
 
 /** The detail after the label of an area line. Only Sessions has one: nothing is read for the MCP servers on Home. */
@@ -63,20 +82,29 @@ function detailOf(area: Area, sessionCount: number): string {
  * open. It owns its selection and its keys, and stays mounted (hidden) while an area is open, so the selection is kept. Every line is
  * one line of the width, cut and never wrapped. The art is the first thing dropped when the screen is small (see `homeLayout`).
  */
-export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, version = JARBAS_VERSION, active, hidden = false, blocked, onOpenArea, onReload, onQuit }: HomeScreenProps) {
-  const [selected, getSelected, setSelected] = useLatest(0);
-  const focused = AREAS[selected];
-  // `?` opens the details of the focused area in place of Home.
-  const details = useDetails({ item: focused, height, keep: AREAS.length, now: () => AREAS[getSelected()] });
+export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, version = JARBAS_VERSION, active, hidden = false, blocked, onOpenArea, onOpenAgent, onReload, onQuit }: HomeScreenProps) {
+  const [chosen, getChosen, setChosen] = useLatest(FIRST_AREA);
+  // An agent row that the height leaves undrawn (the areas come first as the height grows) cannot be selected: the selection is then the first area.
+  const firstShown = (cliRows: number): number => (cliRows > 0 ? 0 : FIRST_AREA);
+  const shownAt = (index: number, cliRows: number): number => Math.max(firstShown(cliRows), index);
+  // The selection as last drawn: `?` and the bar follow it. The layout below needs the bar, so the agents' room is taken from the height alone first.
+  const plain = homeLayout(height, width, version, AREAS.length, 1);
+  const selected = shownAt(chosen, plain.cliRows);
+  const focused = FOCUS[selected];
+  // `?` opens the details of the focused row in place of Home. With an agent focused the popup keeps the agent rows as well as the areas.
+  const details = useDetails({ item: itemOf(focused), height, keep: AREAS.length + (focused?.kind === "agent" ? AGENTS.length : 0), now: () => itemOf(FOCUS[shownAt(getChosen(), plain.cliRows)]) });
 
   function move(delta: number): void {
-    setSelected(moveSelection(getSelected(), delta, AREAS.length));
+    const from = shownAt(getChosen(), plain.cliRows);
+    setChosen(Math.max(firstShown(plain.cliRows), moveSelection(from, delta, FOCUS.length)));
   }
 
   /** Enter. Shift+Enter, which a terminal with the kitty keyboard protocol tells from Enter, is the list's open-in-a-new-tab key and means nothing here. */
   function openSelected(shift: boolean): void {
-    const area = AREAS[getSelected()];
-    if (area && !shift) onOpenArea(area.id);
+    const focus = FOCUS[shownAt(getChosen(), plain.cliRows)];
+    if (focus === undefined || shift) return;
+    if (focus.kind === "agent") onOpenAgent(focus.provider);
+    else onOpenArea(focus.area.id);
   }
 
   useInput((input, key) => {
@@ -101,24 +129,35 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
 
   // After every hook: the selection stays alive while an area covers Home.
   if (hidden) return null;
-  if (details.geometry?.mode === "full" && focused) return <DetailsView title={focused.label} details={focused.texts.details} scroll={details.scroll} height={height} width={width} />;
+  const item = itemOf(focused);
+  if (details.geometry?.mode === "full" && item) return <DetailsView title={item.label} details={item.texts.details} scroll={details.scroll} height={height} width={width} />;
   // With the popup open it takes the place of the description bar, and what is left of the height is laid out as usual: the art goes first.
   const layout = homeLayout(height - details.popupRows, width, version, AREAS.length, details.bar);
   const margin = layout.framed ? "" : INDENT;
   const inner = Math.max(0, layout.framed ? width - PANEL_FRAME_WIDTH : width - 2 * cellWidth(INDENT));
   const [title, tagline] = titleLines(version);
-  const top = scrollTop(0, selected, layout.areaRows, AREAS.length);
+  const areaSelected = selected - FIRST_AREA;
+  // Each panel's window follows the selection when it is in that panel, and otherwise starts at its first row.
+  const top = scrollTop(0, Math.max(0, areaSelected), layout.areaRows, AREAS.length);
+  const cliTop = scrollTop(0, focused?.kind === "agent" ? selected : 0, layout.cliRows, rows.length);
+  const tableWidth = Math.max(0, inner - ROW_MARK_WIDTH);
   const cliTable = (
     <>
-      {layout.cliHeader && <Text {...PANEL_HEADER_STYLE} wrap="truncate">{margin}{headerLine(inner)}</Text>}
-      {rows.slice(0, layout.cliRows).map((row) => {
-        const { agent, status, rest } = rowSegments(row, inner, timeZone);
-        return <Text key={row.provider} wrap="truncate">{margin}<Text color={agentColor(row.provider)}>{agent}</Text>{status.trim() === "" ? status : <Text color={EXPERIMENTAL_COLOR}>{status}</Text>}{rest}</Text>;
+      {layout.cliHeader && <Text {...PANEL_HEADER_STYLE} wrap="truncate">{margin}{"  "}{headerLine(tableWidth)}</Text>}
+      {rows.slice(cliTop, cliTop + layout.cliRows).map((row) => {
+        const isSelected = FOCUS[selected]?.kind === "agent" && AGENTS[selected] === row.provider;
+        const { agent, status, rest } = rowSegments(row, tableWidth, timeZone);
+        // The selected row is inverse with no agent colour and no status colour, as the session list draws its selected row: a colour under the inverse would be a coloured block.
+        return (
+          <Text key={row.provider} wrap="truncate">
+            {margin}<Text inverse={isSelected}><RowMark selected={isSelected} /><Text color={isSelected ? undefined : agentColor(row.provider)}>{agent}</Text>{status.trim() === "" || isSelected ? status : <Text color={EXPERIMENTAL_COLOR}>{status}</Text>}{rest}</Text>
+          </Text>
+        );
       })}
     </>
   );
   const areaLines = AREAS.slice(top, top + layout.areaRows).map((area, offset) => {
-    const isSelected = top + offset === selected;
+    const isSelected = top + offset === areaSelected;
     // The divider dot is amber, but not on the selected row: under its inverse an amber dot would be an amber block, so it stays plain there.
     const line = areaLine(area, detailOf(area, sessionCount), Math.max(0, inner - ROW_MARK_WIDTH));
     return (
@@ -145,7 +184,7 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
         ? <Panel width={width} rows={layout.areaRows} framed color={ACCENT_COLOR}>{areaLines}</Panel>
         : areaLines}
       <Box flexGrow={1} />
-      <ScreenFooter details={details} item={focused} width={width} bar={layout.bar} hints={layout.hints} items={homeHintItems(active)} />
+      <ScreenFooter details={details} item={item} width={width} bar={layout.bar} hints={layout.hints} items={homeHintItems(active)} />
     </Box>
   );
 }

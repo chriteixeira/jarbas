@@ -1,7 +1,9 @@
 import { providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
 import { within } from "../process/within.js";
-import { findCli } from "../providers/cli-detect.js";
+import { findCli, resolveInstallMethod } from "../providers/cli-detect.js";
+import type { RealPath } from "../providers/cli-detect.js";
+import type { InstallMethod } from "../providers/install-method.js";
 import type { SessionLister } from "../providers/types.js";
 
 /**
@@ -18,9 +20,12 @@ export type VersionResult =
   | { state: "not-checked" }
   | { state: "none" };
 
-/** One finished step of the version probe: whether the program was found, or what its version check came to. */
+/**
+ * One finished step of the version probe: whether the program was found (with how it was installed, a fixed label, when it was), or what its
+ * version check came to. Never a path.
+ */
 export type VersionUpdate =
-  | { provider: Provider; installed: boolean }
+  | { provider: Provider; installed: boolean; method?: InstallMethod }
   | { provider: Provider; version: VersionResult };
 
 /**
@@ -37,9 +42,10 @@ export type AreaResult<R> = { state: "not-checked" } | ({ state: "read" } & R);
 
 /**
  * An area's read, run when the area opens: its one result. It never rejects (every step is bounded, and the runner repairs the state if it does).
- * After `signal` is aborted the value is not used: the runner drops it.
+ * After `signal` is aborted the value is not used: the runner drops it. `only` narrows the read to one CLI (an agent's overview): every other CLI is
+ * then treated as not allowed and is not touched.
  */
-export type AreaRead<T> = (signal: AbortSignal) => Promise<T>;
+export type AreaRead<T> = (signal: AbortSignal, only?: Provider) => Promise<T>;
 
 /** What the version checks need. */
 export interface VersionDeps {
@@ -53,6 +59,8 @@ export interface VersionDeps {
   checkVersion: (command: string, signal: AbortSignal) => Promise<string | undefined>;
   /** The most a config read may take, in milliseconds (default `READ_TIMEOUT_MS`; tests pass a small one). */
   readTimeoutMs?: number;
+  /** Resolves a found program's links for its install method (default `fs.realpath`). Nothing is started. Tests pass a fake. */
+  realpath?: RealPath;
 }
 
 /** What an area's read needs (the MCP servers, the skills): the same four things for both. */
@@ -70,7 +78,8 @@ export interface AreaDeps<R> {
 type Emit = (update: VersionUpdate) => void;
 
 /**
- * One provider, in order: detect (no process), then the version check, which starts the program only
+ * One provider, in order: detect (no process) and, when found, how it was installed (its links resolved, no process, only the label kept; for every
+ * found CLI, checked or not), then the version check, which starts the program only
  * when it was found and its CLI is checked in the saved setup. Always ends with a `version` update, so a cell
  * never stays on `checking`, unless the run was aborted: it then ends without reporting more and starts nothing.
  * The signal is checked after detection and after the setup is read, the two places where time passes before a start.
@@ -79,8 +88,14 @@ async function probeProvider(deps: VersionDeps, provider: Provider, allowed: Pro
   const lister = deps.listers.find((candidate) => candidate.provider === provider);
   const program = await findCli(lister, deps.detectTimeoutMs);
   if (signal.aborted) return; // The user left: nothing is reported and nothing is started.
-  emit({ provider, installed: program !== undefined });
-  if (program === undefined) { emit({ provider, version: { state: "none" } }); return; }
+  if (program === undefined) {
+    emit({ provider, installed: false });
+    emit({ provider, version: { state: "none" } });
+    return;
+  }
+  const method = await resolveInstallMethod(provider, program, deps.detectTimeoutMs, deps.realpath);
+  if (signal.aborted) return;
+  emit({ provider, installed: true, method });
   const checked = (await allowed).has(provider);
   if (signal.aborted) return;
   if (!checked) { emit({ provider, version: { state: "not-checked" } }); return; }
@@ -127,12 +142,13 @@ export function createVersionProbe(deps: VersionDeps): VersionProbe {
  * (`not-checked`), then reads those. Both steps are bounded (`READ_TIMEOUT_MS`): a setup that cannot be read in time allows nothing, and a read that fails or
  * cannot finish in time is `deps.failed(allowed)`. The reader gets a signal of its own, aborted when the step ends however it ends (done, timed out, or the run
  * aborted), so a walk nobody waits for any more reads nothing more. The run's `signal` is checked before and after each step, so nothing is read once the run was aborted and `failed` is not asked for an aborted run (its value is dropped by the runner anyway).
- * It starts no program and never runs on Home.
+ * With `only` it reads that CLI alone, and only when the setup allows it. It starts no program and never runs on Home.
  */
 export function createAreaRead<R>(deps: AreaDeps<R>): AreaRead<AreaResult<R>> {
-  return async (signal) => {
+  return async (signal, only) => {
     if (signal.aborted) return { state: "not-checked" };
-    const allowed = await bounded(deps, signal, deps.allowed);
+    const granted = await bounded(deps, signal, deps.allowed);
+    const allowed = only === undefined || granted === undefined ? granted : new Set([...granted].filter((provider) => provider === only));
     if (signal.aborted || allowed === undefined || allowed.size === 0) return { state: "not-checked" };
     const walk = new AbortController();
     const read = await bounded(deps, signal, () => deps.read(allowed, walk.signal)).finally(() => { walk.abort(); });

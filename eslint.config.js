@@ -23,12 +23,13 @@ export default tseslint.config(
   // The TUI folders: shared code never imports a screen, and a screen never imports another screen (see AGENTS.md, module map).
   ...[
     { files: ["src/tui/{components,hooks,lib}/**/*.{ts,tsx}"], group: ["**/screens/**"] },
-    { files: ["src/tui/screens/home/**/*.{ts,tsx}"], group: ["../setup/**", "../sessions/**", "../areas/**"] },
-    { files: ["src/tui/screens/setup/**/*.{ts,tsx}"], group: ["../home/**", "../sessions/**", "../areas/**"] },
-    { files: ["src/tui/screens/sessions/**/*.{ts,tsx}"], group: ["../home/**", "../setup/**", "../areas/**"] },
-    { files: ["src/tui/screens/areas/*.{ts,tsx}"], group: ["../home/**", "../setup/**", "../sessions/**", "./mcp/**", "./skills/**"] },
-    { files: ["src/tui/screens/areas/mcp/**/*.{ts,tsx}"], group: ["../../home/**", "../../setup/**", "../../sessions/**", "../skills/**"] },
-    { files: ["src/tui/screens/areas/skills/**/*.{ts,tsx}"], group: ["../../home/**", "../../setup/**", "../../sessions/**", "../mcp/**"] },
+    { files: ["src/tui/screens/home/**/*.{ts,tsx}"], group: ["../setup/**", "../sessions/**", "../areas/**", "../agent/**"] },
+    { files: ["src/tui/screens/setup/**/*.{ts,tsx}"], group: ["../home/**", "../sessions/**", "../areas/**", "../agent/**"] },
+    { files: ["src/tui/screens/sessions/**/*.{ts,tsx}"], group: ["../home/**", "../setup/**", "../areas/**", "../agent/**"] },
+    { files: ["src/tui/screens/agent/**/*.{ts,tsx}"], group: ["../home/**", "../setup/**", "../sessions/**", "../areas/**"] },
+    { files: ["src/tui/screens/areas/*.{ts,tsx}"], group: ["../home/**", "../setup/**", "../sessions/**", "../agent/**", "./mcp/**", "./skills/**"] },
+    { files: ["src/tui/screens/areas/mcp/**/*.{ts,tsx}"], group: ["../../home/**", "../../setup/**", "../../sessions/**", "../../agent/**", "../skills/**"] },
+    { files: ["src/tui/screens/areas/skills/**/*.{ts,tsx}"], group: ["../../home/**", "../../setup/**", "../../sessions/**", "../../agent/**", "../mcp/**"] },
   ].map(({ files, group }) => ({
     files,
     rules: {
