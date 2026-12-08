@@ -91,7 +91,7 @@ export interface TuiProps extends TuiData {
   /** Lists the skill folders and returns the result. Called every time the Skills area or an agent's overview opens (then for that one CLI), never on Home. Never rejects. */
   skills: AreaRead<SkillsResult>;
   /**
-   * Asks Codex for its account, plan, and usage limits. Called every time Codex's overview opens while Codex is checked in Settings, never anywhere
+   * Asks Claude Code or Codex for its account, plan, and usage limits. Called every time that CLI's overview opens while it is checked in Settings, never anywhere
    * else; its result is dropped when the page closes. Never rejects.
    */
   account: AreaRead<AccountResult>;

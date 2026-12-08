@@ -81,7 +81,7 @@ describe("overviewLine", () => {
     }
   });
 
-  const limit: OverviewLine = { field: "primary", label: "5-hour", value: "42% used, resets 16:30", limit: { percent: 42, level: "low", reset: "16:30" } };
+  const limit: OverviewLine = { field: "limit-1", label: "5-hour", value: "42% used, resets 16:30", limit: { percent: 42, level: "low", reset: "16:30" } };
 
   it("draws a usage limit as a 20-cell bar, filled to the rounded share, two spaces, and the text", () => {
     const drawn = overviewLine(limit, 11, 76);

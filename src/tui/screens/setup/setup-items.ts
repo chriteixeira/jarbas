@@ -56,6 +56,13 @@ const CLI_TEXTS: Record<Provider, ItemTexts> = {
       "The Home screen starts the local `claude` program once with --version each",
       "time Jarbas starts and when you press r, to show its version. Opening a",
       "session in this CLI always starts it, whatever this box says.",
+      "",
+      "Opening Claude Code's overview on Home starts the `claude` program to ask",
+      "for your account, plan, and usage limits. Claude Code contacts Anthropic",
+      "over the network for this. No prompt is sent and no model is called. Your",
+      "own settings, hooks, and MCP servers are not loaded for it. Claude Code",
+      "may update its own files when it starts; Jarbas has not checked this.",
+      "Jarbas shows the result and keeps nothing.",
     ],
   },
   codex: {

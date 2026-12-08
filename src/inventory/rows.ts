@@ -19,7 +19,7 @@ interface ProviderProbe {
 
 /**
  * The results of the areas that read on open, by area (a result that is not set yet means the area is still being checked). `account` is read only by
- * Codex's overview, and is dropped when that page closes (see `useInventoryProbe`).
+ * Claude Code's and Codex's overviews, and is dropped when that page closes (see `useInventoryProbe`).
  */
 export interface AreaResults {
   mcp: McpResult;

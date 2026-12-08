@@ -8,7 +8,7 @@ import { useInventoryProbe } from "./use-inventory-probe.js";
 
 afterEach(() => { cleanup(); });
 
-const ACCOUNT: AccountResult = { state: "read", outcome: "read", account: { type: "chatgpt", email: "name@example.com", workspaceName: "Workspace name" } };
+const ACCOUNT: AccountResult = { state: "read", outcome: "read", account: { type: "subscription", service: "chatgpt", email: "name@example.com", organization: "Workspace name" } };
 const MCP: McpResult = { state: "read", "claude-code": { state: "off" }, codex: { state: "no-file" } };
 const SKILLS: SkillsResult = { state: "not-checked" };
 

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ACCOUNT_JUNK, CHATGPT_ACCOUNT, RATE_LIMITS, FakeChild, accountServer, fakeSpawn } from "../../../test/fake-codex.js";
 import type { Message, Reply } from "../../../test/fake-codex.js";
-import { ACCOUNT_TEXT_MAX, PLAN_TEXT_MAX, readCodexAccount, visibleText } from "./account.js";
-import type { CodexAccount } from "./account.js";
+import { ACCOUNT_TEXT_MAX, PLAN_TEXT_MAX, visibleText } from "../account.js";
+import type { Account } from "../account.js";
+import { readCodexAccount } from "./account.js";
 import { AppServerError } from "./app-server.js";
 
 const CODEX = "/opt/jarbas-test/bin/codex";
@@ -27,9 +28,9 @@ describe("readCodexAccount", () => {
     const { account, error, calls, methods } = await read(accountServer());
     expect(error).toBeUndefined();
     expect(account).toEqual({
-      type: "chatgpt", email: "name@example.com", workspaceName: "Workspace name", planType: "plus",
-      limits: { primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1_796_747_400 }, secondary: { usedPercent: 17, windowDurationMins: 10080, resetsAt: 1_797_066_000 } },
-    } satisfies CodexAccount);
+      type: "subscription", service: "chatgpt", email: "name@example.com", organization: "Workspace name", plan: "plus",
+      limits: [{ usedPercent: 42, windowDurationMins: 300, resetsAt: 1_796_747_400 }, { usedPercent: 17, windowDurationMins: 10080, resetsAt: 1_797_066_000 }],
+    } satisfies Account);
     expect(JSON.stringify(account)).not.toContain(ACCOUNT_JUNK);
     expect(calls).toEqual([{ command: CODEX, args: ["app-server", "-c", "features.plugins=false"] }]);
     expect(methods).toEqual(["initialize", "initialized", "account/read", "account/rateLimits/read"]);
@@ -45,9 +46,9 @@ describe("readCodexAccount", () => {
   });
 
   it("asks for no rate limits for a login that has none: API key, Amazon Bedrock, Google Cloud, and a type it does not know", async () => {
-    for (const [type, expected] of [["apiKey", "apiKey"], ["amazonBedrock", "amazonBedrock"], ["gcp", "gcp"], ["somethingNew", "other"]] as const) {
+    for (const [type, expected] of [["apiKey", { type: "kind", kind: "apiKey" }], ["amazonBedrock", { type: "kind", kind: "amazonBedrock" }], ["gcp", { type: "kind", kind: "googleCloud" }], ["somethingNew", { type: "other" }], ["toString", { type: "other" }]] as const) {
       const { account, methods } = await read(accountServer({ result: { account: { type, email: ACCOUNT_JUNK }, requiresOpenaiAuth: false } }));
-      expect(account, type).toEqual({ type: expected });
+      expect(account, type).toEqual(expected);
       expect(methods, type).not.toContain("account/rateLimits/read");
     }
   });
@@ -79,7 +80,7 @@ describe("readCodexAccount", () => {
   it("treats upstream's `usageUnavailable` error of the rate limits as no limits, not as a failure", async () => {
     const { account, error } = await read(accountServer(undefined, { error: { code: -32600, message: PROVIDER_TEXT, data: { reason: "usageUnavailable" } } }));
     expect(error).toBeUndefined();
-    expect(account).toEqual({ type: "chatgpt", email: "name@example.com", workspaceName: "Workspace name", planType: "plus" });
+    expect(account).toEqual({ type: "subscription", service: "chatgpt", email: "name@example.com", organization: "Workspace name", plan: "plus" });
     // The same code with another reason is a failure.
     expect((await read(accountServer(undefined, { error: { code: -32600, message: "x", data: { reason: "other" } } }))).error).toEqual(new AppServerError("E_SERVER_ERROR"));
   });
@@ -99,14 +100,14 @@ describe("readCodexAccount", () => {
 
   it("keeps a usable window when the other is not, and checks each field on its own", async () => {
     const { account } = await withWindows({ primary: { usedPercent: 120.4, windowDurationMins: -5, resetsAt: null }, secondary: { usedPercent: "a lot" } });
-    expect(account).toMatchObject({ limits: { primary: { usedPercent: 100 } } });
-    expect(account).not.toHaveProperty("limits.secondary");
-    expect(account).not.toHaveProperty("limits.primary.windowDurationMins");
-    expect(account).not.toHaveProperty("limits.primary.resetsAt");
+    expect(account).toMatchObject({ limits: [{ usedPercent: 100 }] });
+    expect(account).not.toHaveProperty("limits.1");
+    expect(account).not.toHaveProperty("limits.0.windowDurationMins");
+    expect(account).not.toHaveProperty("limits.0.resetsAt");
     const rounded = await withWindows({ primary: { usedPercent: -3, windowDurationMins: 90.5, resetsAt: 0 }, secondary: { usedPercent: 49.5, windowDurationMins: 60, resetsAt: 1.5 } });
-    expect(rounded.account).toMatchObject({ limits: { primary: { usedPercent: 0 }, secondary: { usedPercent: 50, windowDurationMins: 60 } } });
-    expect(rounded.account).not.toHaveProperty("limits.primary.windowDurationMins");
-    expect(rounded.account).not.toHaveProperty("limits.secondary.resetsAt");
+    expect(rounded.account).toMatchObject({ limits: [{ usedPercent: 0 }, { usedPercent: 50, windowDurationMins: 60 }] });
+    expect(rounded.account).not.toHaveProperty("limits.0.windowDurationMins");
+    expect(rounded.account).not.toHaveProperty("limits.1.resetsAt");
   });
 
   it("leaves out an email or workspace name that is not text, is empty, has a control character, or is too long; never repairs one", async () => {
@@ -114,14 +115,14 @@ describe("readCodexAccount", () => {
       const { account, error } = await chatgpt({ email: bad, workspaceName: bad });
       expect(error, JSON.stringify(bad)).toBeUndefined();
       expect(account, JSON.stringify(bad)).not.toHaveProperty("email");
-      expect(account, JSON.stringify(bad)).not.toHaveProperty("workspaceName");
+      expect(account, JSON.stringify(bad)).not.toHaveProperty("organization");
     }
     expect((await chatgpt({ email: "x".repeat(ACCOUNT_TEXT_MAX) })).account).toHaveProperty("email", "x".repeat(ACCOUNT_TEXT_MAX));
   });
 
   it("cuts a long plan, refuses one with a control character, and leaves out upstream's catch-all `unknown`", async () => {
-    expect((await chatgpt({ planType: "self_serve_business_usage_based" })).account).toHaveProperty("planType", `${"self_serve_business_usage_based".slice(0, PLAN_TEXT_MAX - 1)}…`);
-    for (const plan of ["unknown", "plus\u001b[2J", null, 3]) expect((await chatgpt({ planType: plan })).account, JSON.stringify(plan)).not.toHaveProperty("planType");
+    expect((await chatgpt({ planType: "self_serve_business_usage_based" })).account).toHaveProperty("plan", `${"self_serve_business_usage_based".slice(0, PLAN_TEXT_MAX - 1)}…`);
+    for (const plan of ["unknown", "plus\u001b[2J", null, 3]) expect((await chatgpt({ planType: plan })).account, JSON.stringify(plan)).not.toHaveProperty("plan");
   });
 
   it("is checked with `search`, not the global pattern's `test`, so one value cannot change the answer for the next", () => {

@@ -43,7 +43,7 @@ export function defaultSetup(): Setup {
 
 /**
  * What a program can be asked to do: list sessions (`sync`), have its MCP config read (`mcp`), have its skill folders listed (`skills`), be started once
- * with `--version` (`version`), or be asked for its account, plan, and usage limits while its overview is open (`account`, Codex only).
+ * with `--version` (`version`), or be asked for its account, plan, and usage limits while its overview is open (`account`, Claude Code and Codex).
  */
 export type Action = Feature | "version" | "account";
 

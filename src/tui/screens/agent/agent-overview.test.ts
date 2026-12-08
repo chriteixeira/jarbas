@@ -26,7 +26,8 @@ const SKILLS: SkillsResult = {
 
 /** The overview as label and value pairs, the way the page reads. */
 const pairs = (overview: AgentOverview): [string, string][] => overview.lines.map((line) => [line.label, line.value]);
-const overview = (input: Partial<OverviewInput> = {}): AgentOverview => agentOverview({ row: CLAUDE, saved: ALL, mcp: MCP, skills: SKILLS, timeZone: "UTC", ...input });
+/** The account part has its own tests (`agent-overview-account.test.ts`): here the read found nothing to show, so only the shared rows are drawn. */
+const overview = (input: Partial<OverviewInput> = {}): AgentOverview => agentOverview({ row: CLAUDE, saved: ALL, mcp: MCP, skills: SKILLS, account: { state: "not-checked" }, timeZone: "UTC", ...input });
 
 describe("agentOverview", () => {
   it("shows everything for a checked CLI: how it was installed, the version, the sessions with the last use, the MCP servers and skills counted by name, and the config file's fixed name", () => {
@@ -37,7 +38,7 @@ describe("agentOverview", () => {
       ["Installed", "yes, native installer"], ["Version", "2.1.150"], ["Sessions", "6, last used 07/12/26 11:41"],
       ["MCP servers", "2"], ["Skills", "2"], ["Config", "~/.claude.json"],
     ]);
-    expect(pairs(overview({ row: { ...CLAUDE, provider: "codex" } })).slice(2)).toEqual([
+    expect(pairs(overview({ row: { ...CLAUDE, provider: "codex" }, account: undefined })).slice(2)).toEqual([
       ["Account", "reading"], ["Sessions", "6, last used 07/12/26 11:41"], ["MCP servers", "no config file"], ["Skills", "unreadable"], ["Config", "~/.codex/config.toml"],
     ]);
   });
@@ -120,15 +121,15 @@ describe("the path of a CLI, from detection to the page", () => {
 
 describe("overviewReads", () => {
   it.each<[string, SetupChoice | undefined, Provider, string[]]>([
-    ["both for a checked Claude Code with both features", ALL, "claude-code", ["mcp", "skills"]],
+    ["both and the account for a checked Claude Code with both features", ALL, "claude-code", ["mcp", "skills", "account"]],
     ["both and the account for a checked Codex with both features", ALL, "codex", ["mcp", "skills", "account"]],
     ["the account for a checked Codex with no feature on", { clis: ["codex"], features: [] }, "codex", ["account"]],
     ["no account for a Codex that is not checked", { clis: ["claude-code"], features: ALL.features }, "codex", []],
     ["no account before the first save", undefined, "codex", []],
     ["none for OpenCode, which has no reader", ALL, "opencode", []],
     ["none for a CLI that is not checked", { clis: ["codex"], features: ALL.features }, "claude-code", []],
-    ["only the feature that is on", { clis: ALL.clis, features: ["skills"] }, "claude-code", ["skills"]],
-    ["none with no feature on", { clis: ALL.clis, features: ["sync"] }, "claude-code", []],
+    ["only the feature that is on, and the account", { clis: ALL.clis, features: ["skills"] }, "claude-code", ["skills", "account"]],
+    ["the account alone with no feature on", { clis: ALL.clis, features: ["sync"] }, "claude-code", ["account"]],
     ["none before the first save", undefined, "claude-code", []],
   ])("starts %s", (_name, saved, provider, reads) => {
     expect(overviewReads(saved, provider)).toEqual(reads);

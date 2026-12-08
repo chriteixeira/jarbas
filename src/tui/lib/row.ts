@@ -132,7 +132,7 @@ export const CYAN = "cyan";
 
 /**
  * What the colours mean, in the Setup screen and Home's CLI table. Every one is also a word or a mark on screen, so nothing needs colour to read:
- * `(not found)` is yellow, `experimental` magenta, and red is only for a failure and for a usage limit from 95% (Codex's overview). A checked box is in the Jarbas green (`ACCENT_COLOR`).
+ * `(not found)` is yellow, `experimental` magenta, and red is only for a failure and for a usage limit from 95% (Claude Code's and Codex's overviews). A checked box is in the Jarbas green (`ACCENT_COLOR`).
  */
 export const NOT_FOUND_COLOR = "yellow";
 export const EXPERIMENTAL_COLOR = "magenta";

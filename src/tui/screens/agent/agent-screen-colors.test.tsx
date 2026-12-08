@@ -16,7 +16,7 @@ const RED = `${ESC}[31m`;
 const DIM = `${ESC}[2m`;
 const strip = (text: string): string => text.replace(/\u001B\[[0-9;]*m/g, "");
 
-const limit = (percent: number, level: LimitLevel): AgentOverview["lines"][number] => ({ field: "primary", label: "5-hour", value: `${String(percent)}% used`, limit: { percent, level } });
+const limit = (percent: number, level: LimitLevel): AgentOverview["lines"][number] => ({ field: "limit-1", label: "5-hour", value: `${String(percent)}% used`, limit: { percent, level } });
 const frame = (overview: AgentOverview): string => render(<AgentScreen overview={overview} height={10} width={80} onClose={vi.fn()} />).lastFrame() ?? "";
 const lineWith = (text: string, drawn: string): string => drawn.split("\n").find((line) => strip(line).includes(text)) ?? "";
 

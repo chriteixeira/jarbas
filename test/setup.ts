@@ -5,6 +5,8 @@ import { spawnVersion } from "../src/inventory/spawn.js";
 import { spawnOsascript } from "../src/launch/osascript-spawn.js";
 import { spawnNative } from "../src/launch/spawn.js";
 import { spawnTmux } from "../src/launch/tmux-spawn.js";
+import { query } from "@anthropic-ai/claude-agent-sdk";
+import { spawnClaude } from "../src/providers/claude/spawn.js";
 import { spawnCodex } from "../src/providers/codex/spawn.js";
 import { spawnOpencode } from "../src/providers/opencode/spawn.js";
 
@@ -33,13 +35,24 @@ for (const key of stripped) {
 }
 
 // A test that forgets to inject a lister must fail loudly instead of reading the real
-// ~/.claude through the SDK. Tests that exercise the default lister use this mock.
+// ~/.claude through the SDK. Tests that exercise the default lister use this mock. The same for `query`,
+// which the account read of Claude Code's overview uses: a test that forgets to inject a fake fails before any `claude` can start.
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
   listSessions: vi.fn(async () => {
     throw new Error("Tests must inject a fake lister: the real Claude SDK listing is never called.");
   }),
   getSessionInfo: vi.fn(async () => {
     throw new Error("Tests must inject a fake lookup: the real Claude SDK lookup is never called.");
+  }),
+  query: vi.fn(() => {
+    throw new Error("Tests must inject a fake query: the real Claude SDK query is never called.");
+  }),
+}));
+
+// And for the account read of Claude Code's overview: the one module that starts `claude` for it is replaced.
+vi.mock("../src/providers/claude/spawn.js", () => ({
+  spawnClaude: vi.fn(() => {
+    throw new Error("Tests must inject a fake spawn: a real claude process is never started.");
   }),
 }));
 
@@ -119,6 +132,8 @@ const waitFor = vi.waitFor.bind(vi);
 vi.waitFor = ((callback, options) => waitFor(callback, typeof options === "number" ? options : { timeout: WAIT_FOR_TIMEOUT_MS, ...options })) as typeof vi.waitFor;
 
 afterEach(() => {
+  expect(vi.mocked(query), "a test reached the real Claude SDK query").not.toHaveBeenCalled();
+  expect(vi.mocked(spawnClaude), "a test reached the real claude spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnCodex), "a test reached the real codex spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnOpencode), "a test reached the real opencode spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnNative), "a test reached the real launch spawn").not.toHaveBeenCalled();

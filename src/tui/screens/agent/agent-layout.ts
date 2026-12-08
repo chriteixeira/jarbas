@@ -14,7 +14,7 @@ interface AgentSize {
 /** What the overview draws at one height and width. */
 export interface AgentLayout {
   hints: boolean;
-  /** The alert line at the top (the Codex account could not be read). */
+  /** The alert line at the top (the account could not be read). */
   alert: boolean;
   /** The note under the lines (a CLI not checked in Settings). */
   note: boolean;

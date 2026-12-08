@@ -1,5 +1,9 @@
 import type { Provider } from "../../../catalog/catalog.js";
 import type { InstallMethod } from "../../../providers/install-method.js";
+import type { AccountKind, AccountService, LimitModel } from "../../../providers/account.js";
+
+/** The model names of a usage window of one model. */
+const OVERVIEW_MODELS = { opus: "Opus", sonnet: "Sonnet" } as const satisfies Record<LimitModel, string>;
 
 /**
  * The fixed words of an agent's overview. Each is at most 78 characters (`status-texts.test.ts`), the values with their label in front too. No path but
@@ -13,24 +17,29 @@ export const OVERVIEW_TEXTS = {
   notFound: "not found",
   /** Installed while detection has not answered. */
   checking: "checking",
-  /** MCP servers, Skills, or the Codex account while their read runs. */
+  /** MCP servers, Skills, or the account while their read runs. */
   reading: "reading",
-  /** The one alert line at the top of Codex's overview when its account read failed, whatever the reason. Never the provider's text. */
+  /** The one alert line at the top of Claude Code's or Codex's overview when its account read failed, whatever the reason. Never the provider's text. */
   accountFailed: "The account and usage limits could not be read.",
   /** The Account value of a login that has no plan limits. */
-  accountKinds: { apiKey: "API key", amazonBedrock: "Amazon Bedrock", gcp: "Google Cloud" },
-  /** The Account value of a ChatGPT login that gave no email and no workspace name that may be shown. */
-  chatgpt: "ChatGPT",
-  /** The Account value of a ChatGPT login: the email, and the workspace name in parentheses when there is one. */
+  accountKinds: { apiKey: "API key", amazonBedrock: "Amazon Bedrock", googleCloud: "Google Cloud", googleVertex: "Google Vertex AI" } satisfies Record<AccountKind, string>,
+  /** The Account value of a subscription that gave no email and no organisation that may be shown. */
+  services: { chatgpt: "ChatGPT", claude: "Claude account" } satisfies Record<AccountService, string>,
+  /** The Account value of a subscription: the email, and the organisation (Codex: the workspace) in parentheses when there is one. */
   identity: (email: string | undefined, workspace: string | undefined): string => [email, workspace === undefined ? undefined : `(${workspace})`].filter((part) => part !== undefined).join(" "),
-  /** The label of a usage limit, from the window's length: a week by name (300 minutes is `5-hour`), others by hours or days, and by position when there is no length. */
+  /**
+   * The label of a usage limit, from the window's length: a week by name (300 minutes is `5-hour`), others by hours or days, and by position when
+   * there is no length. A window of one model has the model's name after it (`Weekly Opus`).
+   */
   windows: {
     weekly: "Weekly",
     hours: (hours: number): string => `${String(hours)}-hour`,
     days: (days: number): string => `${String(days)}-day`,
-    position: (position: 1 | 2): string => `Limit ${String(position)}`,
+    position: (position: number): string => `Limit ${String(position)}`,
+    models: OVERVIEW_MODELS,
+    model: (label: string, model: LimitModel): string => `${label} ${OVERVIEW_MODELS[model]}`,
   },
-  /** The text of a usage limit: the share used and, when Codex gave it, when it resets (a time today, else a date). */
+  /** The text of a usage limit: the share used and, when the CLI gave it, when it resets (a time today, else a date). */
   usage: (percent: number, reset: string | undefined): string => (reset === undefined ? `${String(percent)}% used` : `${String(percent)}% used, resets ${reset}`),
   mcpOff: "off (turn on Read MCP servers in Settings)",
   skillsOff: "off (turn on Read skills in Settings)",

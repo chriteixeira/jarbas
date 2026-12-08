@@ -84,7 +84,7 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 - An action needs both its CLI and its feature checked. Opening a session always starts its CLI.
 - MCP servers reads names and types only, never commands, URLs, or secrets.
 - Skills lists folder names only and never opens a file.
-- Codex's overview asks Codex for your account, plan, and usage limits each time it opens. Jarbas shows them on that page only and keeps nothing.
+- Claude Code's and Codex's overviews ask that CLI for your account, plan, and usage limits each time they open. Jarbas shows them on that page only and keeps nothing. For Claude Code this uses an experimental SDK method, with your settings, hooks, and MCP servers not loaded.
 
 The full detail is in [docs/privacy.md](docs/privacy.md).
 

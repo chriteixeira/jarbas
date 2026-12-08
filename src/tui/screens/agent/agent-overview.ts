@@ -10,17 +10,21 @@ import { SKILLS_PROVIDERS } from "../../../inventory/skills/skills-read.js";
 import type { SkillsProvider, SkillsResult } from "../../../inventory/skills/skills-read.js";
 import { SKILLS_TEXTS, mergeSkills } from "../../../inventory/skills/skills-view.js";
 import type { AccountResult } from "../../../inventory/account/account-read.js";
-import type { CodexAccount, UsageWindow } from "../../../providers/codex/account.js";
+import { hasAccountReader } from "../../../providers/account.js";
+import type { Account, UsageWindow } from "../../../providers/account.js";
 import { DATE_WIDTH, formatDate, formatTime } from "../../lib/date.js";
 import { cliName } from "../../lib/row.js";
 import { printable } from "../../../text.js";
 import { OVERVIEW_TEXTS } from "./agent-texts.js";
 
+/** The field of a usage window: `limit-1` for the first one shown, and so on. Each is its own field, so each line has its own key. */
+export type LimitField = `limit-${string}`;
+
 /**
- * The fields of an overview, in the order they are drawn. `account`, `plan`, and the two usage windows (`primary`, `secondary`) are Codex's, read from
- * `codex app-server` each time its overview opens when Codex is checked in Settings (the `account` action of `allows`), and kept only while it is open.
+ * The fields of an overview, in the order they are drawn. `account`, `plan`, and the usage windows (`limit-1`, `limit-2`, ...) are Claude Code's and
+ * Codex's, read each time their overview opens when that CLI is checked in Settings (the `account` action of `allows`), and kept only while it is open.
  */
-export type OverviewField = "installed" | "version" | "account" | "plan" | "primary" | "secondary" | "sessions" | "mcp" | "skills" | "config";
+export type OverviewField = "installed" | "version" | "account" | "plan" | LimitField | "sessions" | "mcp" | "skills" | "config";
 
 /** How full a usage limit is, for the colour of its bar: below 80%, from 80%, and from 95%. The percent is always written next to it. */
 export type LimitLevel = "low" | "high" | "critical";
@@ -30,12 +34,12 @@ export interface LimitParts {
   /** Rounded, 0..100. */
   percent: number;
   level: LimitLevel;
-  /** The reset time or date, already formatted, when Codex gave one. */
+  /** The reset time or date, already formatted, when the CLI gave one. */
   reset?: string;
 }
 
 /**
- * One line of the overview: a label and its value, both fixed texts or numbers, or the Codex account's email, workspace, and plan, which passed the
+ * One line of the overview: a label and its value, both fixed texts or numbers, or the account's email, organisation, and plan, which passed the
  * visible-text check. Never a path but the fixed config file names. A usage limit also carries its parts (`limit`): `value` is then its full text.
  */
 export interface OverviewLine {
@@ -62,7 +66,7 @@ export interface OverviewInput {
   saved: SetupChoice | undefined;
   mcp: McpResult | undefined;
   skills: SkillsResult | undefined;
-  /** The Codex account read, which only Codex's overview starts. */
+  /** The account read, which only Claude Code's and Codex's overviews start. */
   account?: AccountResult;
   /** Time zone of the last-used date and the reset times. Defaults to the system zone; tests pass one. */
   timeZone?: string;
@@ -78,12 +82,12 @@ function setupOf(saved: SetupChoice | undefined): Setup {
 const hasMcp = (provider: Provider): provider is McpProvider => (MCP_PROVIDERS as readonly Provider[]).includes(provider);
 const hasSkills = (provider: Provider): provider is SkillsProvider => (SKILLS_PROVIDERS as readonly Provider[]).includes(provider);
 
-/** Whether an overview has the account lines: Codex, checked in Settings. Decided from the saved setup before any result. */
-const hasAccount = (provider: Provider, setup: Setup): boolean => provider === "codex" && allows(setup, "account", provider);
+/** Whether an overview has the account lines: a CLI with an account reader (Claude Code, Codex), checked in Settings. Decided from the saved setup before any result. */
+const hasAccount = (provider: Provider, setup: Setup): boolean => hasAccountReader(provider) && allows(setup, "account", provider);
 
 /**
  * The areas whose read an agent's overview may start when it opens: the CLI and the feature both checked, and a reader for that CLI. OpenCode has none.
- * The account read is Codex's only, and needs the CLI only.
+ * The account read is Claude Code's and Codex's only, and needs the CLI only.
  */
 export function overviewReads(saved: SetupChoice | undefined, provider: Provider): AreaKey[] {
   const setup = setupOf(saved);
@@ -136,7 +140,7 @@ const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
 const MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY;
 
 /** The label of a usage window: `Weekly` for a week, else whole days or whole hours, else its position (`Limit 1`, `Limit 2`). */
-export function windowLabel(minutes: number | undefined, position: 1 | 2): string {
+export function windowLabel(minutes: number | undefined, position: number): string {
   const words = OVERVIEW_TEXTS.windows;
   if (minutes === undefined) return words.position(position);
   if (minutes === MINUTES_PER_WEEK) return words.weekly;
@@ -164,11 +168,18 @@ export function resetText(seconds: number | undefined, now: Date, timeZone: stri
   return day(date) === day(today) ? formatTime(moment.toISOString(), timeZone) : date.slice(0, "dd/MM".length);
 }
 
-function limitLine(field: "primary" | "secondary", window: UsageWindow, now: Date, timeZone: string | undefined): OverviewLine {
+/** The label of a usage window as shown: its length's label, and the model after it for a window of one model (`Weekly Opus`). */
+function limitLabel(window: UsageWindow, position: number): string {
+  const label = windowLabel(window.windowDurationMins, position);
+  return window.model === undefined ? label : OVERVIEW_TEXTS.windows.model(label, window.model);
+}
+
+/** The line of the usage window at `position` (from 1). */
+function limitLine(window: UsageWindow, position: number, now: Date, timeZone: string | undefined): OverviewLine {
   const percent = Math.min(100, Math.max(0, Math.round(window.usedPercent)));
   const reset = resetText(window.resetsAt, now, timeZone);
   return {
-    field, label: windowLabel(window.windowDurationMins, field === "primary" ? 1 : 2), value: OVERVIEW_TEXTS.usage(percent, reset),
+    field: `limit-${String(position)}`, label: limitLabel(window, position), value: OVERVIEW_TEXTS.usage(percent, reset),
     limit: { percent, level: limitLevel(percent), ...(reset === undefined ? {} : { reset }) },
   };
 }
@@ -176,23 +187,24 @@ function limitLine(field: "primary" | "secondary", window: UsageWindow, now: Dat
 /** The plan as shown: its first letter capital (`plus` is `Plus`). The reader already refused control characters and cut it. */
 const planValue = (plan: string): string => plan.charAt(0).toUpperCase() + plan.slice(1);
 
-/** The lines of an account that was read. A type Jarbas does not know shows nothing; a login with no plan limits shows its kind only. */
-function accountLines(account: CodexAccount, now: Date, timeZone: string | undefined): OverviewLine[] {
-  if (account.type === "other") return [];
-  if (account.type !== "chatgpt") return [line("account", OVERVIEW_TEXTS.accountKinds[account.type])];
-  const identity = account.email === undefined && account.workspaceName === undefined ? OVERVIEW_TEXTS.chatgpt : OVERVIEW_TEXTS.identity(account.email, account.workspaceName);
-  const { primary, secondary } = account.limits ?? {};
+/**
+ * The lines of an account that was read, whichever CLI it came from. A login with no plan limits shows its kind only; a login Jarbas cannot name
+ * shows its email, or nothing; a subscription shows its email and organisation (or the service's name), its plan, and its usage windows in order.
+ */
+function accountLines(account: Account, now: Date, timeZone: string | undefined): OverviewLine[] {
+  if (account.type === "kind") return [line("account", OVERVIEW_TEXTS.accountKinds[account.kind])];
+  if (account.type === "other") return account.email === undefined ? [] : [line("account", account.email)];
+  const identity = account.email === undefined && account.organization === undefined ? OVERVIEW_TEXTS.services[account.service] : OVERVIEW_TEXTS.identity(account.email, account.organization);
   return [
     line("account", identity),
-    ...(account.planType === undefined ? [] : [line("plan", planValue(account.planType))]),
-    ...(primary === undefined ? [] : [limitLine("primary", primary, now, timeZone)]),
-    ...(secondary === undefined ? [] : [limitLine("secondary", secondary, now, timeZone)]),
+    ...(account.plan === undefined ? [] : [line("plan", planValue(account.plan))]),
+    ...(account.limits ?? []).map((window, index) => limitLine(window, index + 1, now, timeZone)),
   ];
 }
 
 /**
- * The account part of Codex's overview: nothing for another CLI or a Codex that is not checked (decided from the saved setup, before any result);
- * `reading` while the read runs; the alert, and no line, when it failed; nothing when the read found Codex not checked after all.
+ * The account part of Claude Code's and Codex's overviews: nothing for another CLI or one that is not checked (decided from the saved setup, before
+ * any result); `reading` while the read runs; the alert, and no line, when it failed; nothing when the read found the CLI not checked after all.
  */
 function accountPart(provider: Provider, setup: Setup, result: AccountResult | undefined, now: Date, timeZone: string | undefined): { lines: OverviewLine[]; alert?: string } {
   if (!hasAccount(provider, setup)) return { lines: [] };
@@ -206,7 +218,7 @@ function accountPart(provider: Provider, setup: Setup, result: AccountResult | u
  * The overview of one agent. Installed and Sessions need no setup and are always there. Everything else is there only when the CLI is checked in
  * Settings, and a note says so when it is not: the version (none for a program that was not found), the MCP servers and the skills (none for a CLI
  * Jarbas has no reader for; `off` when the feature is not checked, decided from the saved setup before any result, so an earlier page's result is
- * never shown), the config file's fixed name, and for Codex its account, plan, and usage limits (or one alert line when they could not be read). Built
+ * never shown), the config file's fixed name, and for Claude Code and Codex the account, plan, and usage limits (or one alert line when they could not be read). Built
  * from fixed texts, numbers, the Home table's date, and the account's whitelisted texts: never a path.
  */
 export function agentOverview({ row, saved, mcp, skills, account, timeZone, now = new Date() }: OverviewInput): AgentOverview {

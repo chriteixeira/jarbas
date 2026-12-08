@@ -1,6 +1,6 @@
 /**
  * The Jarbas green, the one accent colour of the terminal frame: the border and title of a framed panel, the card of a question, the selected
- * mark, the wordmark, and the used part of a usage limit's bar below 80% on Codex's overview. It is the only place the value is written; `WORDMARK_COLOR` and `CARD_COLOR` are this constant under their old names.
+ * mark, the wordmark, and the used part of a usage limit's bar below 80% on Claude Code's and Codex's overviews. It is the only place the value is written; `WORDMARK_COLOR` and `CARD_COLOR` are this constant under their old names.
  * Colour is never the only signal: every use has a word or a mark next to it.
  */
 export const ACCENT_COLOR = "#6FA86A";
@@ -11,5 +11,5 @@ export const ACCENT_COLOR = "#6FA86A";
  */
 export const DIVIDER_COLOR = "#E5C07B";
 
-/** The used part of a usage limit's bar from 80% (and below 95%) on Codex's overview: the amber, under a name that says what it marks. The percent is written next to it. */
+/** The used part of a usage limit's bar from 80% (and below 95%) on Claude Code's and Codex's overviews: the amber, under a name that says what it marks. The percent is written next to it. */
 export const LIMIT_HIGH_COLOR = DIVIDER_COLOR;

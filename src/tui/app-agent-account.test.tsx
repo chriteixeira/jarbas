@@ -14,7 +14,7 @@ const value = (view: { lines: () => string[] }, label: string): string => {
 };
 const CHATGPT: AccountResult = {
   state: "read", outcome: "read",
-  account: { type: "chatgpt", email: "name@example.com", workspaceName: "Workspace name", planType: "plus", limits: { primary: { usedPercent: 42, windowDurationMins: 300 } } },
+  account: { type: "subscription", service: "chatgpt", email: "name@example.com", organization: "Workspace name", plan: "plus", limits: [{ usedPercent: 42, windowDurationMins: 300 }] },
 };
 const ALERT = " The account and usage limits could not be read.";
 
@@ -33,7 +33,7 @@ async function drawCodex(props: Parameters<typeof drawApp>[0] = {}) {
   return view;
 }
 
-describe("App, the Codex overview's account", () => {
+describe("App, the account on an overview", () => {
   it("asks for Codex's account when its overview opens, says `reading`, then shows the rows", async () => {
     const view = await drawCodex();
     await vi.waitFor(() => { expect(view.account.probe).toHaveBeenCalledOnce(); });
@@ -72,12 +72,18 @@ describe("App, the Codex overview's account", () => {
     expect(value(view, "Account")).toBe("reading");
   });
 
-  it("asks nothing for another agent's page, for a Codex that is not checked, or before a setup is saved", async () => {
+  it("asks for Claude Code's own account on its page, never Codex's, and nothing for a Codex that is not checked or before a setup is saved", async () => {
     const claude = drawApp();
     await onRow(claude, "claude-code");
     await press(claude.stdin, ENTER);
-    await vi.waitFor(() => { expect(claude.mcp.probe).toHaveBeenCalledOnce(); }); // The marker: the page opened and started its reads.
-    expect(claude.account.probe).not.toHaveBeenCalled();
+    await vi.waitFor(() => { expect(claude.account.probe).toHaveBeenCalledOnce(); });
+    expect(claude.account.probe.mock.calls[0]?.[1]).toBe("claude-code");
+    claude.account.emit(0, { state: "read", outcome: "read", account: { type: "subscription", service: "claude", email: "name@example.com", plan: "max", limits: [{ usedPercent: 81, windowDurationMins: 10080, model: "opus" }] } });
+    await vi.waitFor(() => { expect(value(claude, "Account")).toBe("name@example.com"); });
+    expect(value(claude, "Plan")).toBe("Max");
+    expect(value(claude, "Weekly Opus")).toBe("████████████████░░░░  81% used");
+    await pressUntil(claude.stdin, ESCAPE, () => { expect(onHome(claude)).toBe(true); });
+    expect(claude.frame()).not.toContain("example.com"); // Dropped when the page is left.
     cleanup();
 
     const unchecked = await drawCodex({ setup: { clis: ["claude-code"], features: ["sync", "mcp", "skills"] } });

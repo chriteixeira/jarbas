@@ -28,7 +28,7 @@ function beginVersions(runner: ProbeRunner, probe: VersionProbe, setState: SetSt
   runner.start(probe, (update) => { setState((current) => applyUpdate(current, update)); }, () => { setState(failVersions); });
 }
 
-/** The areas whose result is dropped when their page closes, so it lives in memory only while the page is open: the account (its email and workspace). */
+/** The areas whose result is dropped when their page closes, so it lives in memory only while the page is open: the account (its email and organisation). */
 const FORGET_ON_LEAVE: ReadonlySet<AreaKey> = new Set(["account"]);
 
 /**
@@ -60,7 +60,7 @@ function areaSlot<K extends AreaKey>(area: K, reads: AreaReads, setState: SetSta
  * - an area that reads (the MCP servers, the Skills) starts its read when the area opens (`enter`) and aborts it when it closes (`leave`), the same way for each:
  *   nothing reads a config file or lists a skill folder on Home. The screens with no read (Home, Sessions, Settings) do nothing on `enter` and `leave`;
  * - an agent's overview (`agent`) starts the reads the app names for it (`enterAgent`, narrowed to that one CLI) when it opens, and `leave("agent")` aborts
- *   them all. Only Codex's overview starts the account read (`account`); its result is dropped from the state when the page closes.
+ *   them all. Only Claude Code's and Codex's overviews start the account read (`account`); its result is dropped from the state when the page closes.
  *
  * A sync and every open abort the version checks first (`abortVersions`, no wait), so no version check runs next to the programs they start. `stop` aborts every runner and waits, bounded, for them to end: no `--version` child started by Jarbas may be alive when the terminal is handed
  * over. A version that was still being checked then shows `unknown` (see `failVersions`), so no cell stays on `checking` for good.

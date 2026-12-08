@@ -20,6 +20,8 @@ import type { SelfInvocation } from "../launch/self-command.js";
 import type { TmuxSpawn } from "../launch/tmux.js";
 import type { SessionLister } from "../providers/types.js";
 import type { SpawnFn } from "../providers/codex/app-server.js";
+import type { QueryFn } from "../providers/claude/account.js";
+import type { ClaudeSpawn } from "../providers/claude/spawn.js";
 import type { TuiProps } from "../tui/app.js";
 import type { TuiResult } from "../tui/screens/sessions/result.js";
 
@@ -55,6 +57,10 @@ export interface CliDeps extends CatalogDeps {
   skillFiles?: SkillFiles;
   /** Starts `codex app-server` for the Codex overview's account read. Defaults to the one spawn module; tests inject a fake. */
   codexSpawn?: SpawnFn;
+  /** The Claude Agent SDK's `query`, for Claude Code's overview's account read. Defaults to the real one; tests inject a fake. */
+  claudeQuery?: QueryFn;
+  /** Starts `claude` for Claude Code's overview's account read. Defaults to the one spawn module; tests inject a fake. */
+  claudeSpawn?: ClaudeSpawn;
   /** Overrides the time the account read may take, in milliseconds (tests). */
   accountTimeoutMs?: number;
   /** The environment: `PATH` for finding tmux, `TMUX` and `TMUX_PANE` for the tmux targets. Defaults to `process.env`; tests inject their own. */
