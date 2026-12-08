@@ -27,6 +27,8 @@ import { OVERVIEW_TEXTS } from "./tui/screens/agent/agent-texts.js";
 import { BAR_CELLS } from "./tui/screens/agent/agent-layout.js";
 import { AGENTS, agentTexts } from "./tui/lib/agents.js";
 import { cliName } from "./tui/lib/row.js";
+import { SPINNER_FRAMES } from "./tui/hooks/use-spinner.js";
+import { ACCOUNT_PROVIDERS } from "./providers/account.js";
 
 /**
  * The status line is one line of the terminal, and the screen is meant to work at 80 columns. A longer
@@ -106,6 +108,10 @@ const texts: [string, string][] = [
   ["OVERVIEW_TEXTS.skillsPartly(999999)", overviewValue(OVERVIEW_TEXTS.skillsPartly(999_999))],
   ["OVERVIEW_TEXTS.sessions(999999, 31/12/26 23:59)", overviewValue(OVERVIEW_TEXTS.sessions(999_999, "31/12/26 23:59"))],
   ...AGENTS.map((provider): [string, string] => [`OVERVIEW_TEXTS.notChecked(${provider})`, OVERVIEW_TEXTS.notChecked(cliName(provider))]),
+  // The overview's status line: the spinner and a space before each text that runs, and the failure on its own.
+  ...Object.entries(OVERVIEW_TEXTS.status).filter(([, text]) => typeof text === "string").map(([name, text]): [string, string] => [`OVERVIEW_TEXTS.status.${name} with its spinner`, `${SPINNER_FRAMES[0]} ${String(text)}`]),
+  ...ACCOUNT_PROVIDERS.map((provider): [string, string] => [`OVERVIEW_TEXTS.status.account(${provider}) with its spinner`, `${SPINNER_FRAMES[0]} ${OVERVIEW_TEXTS.status.account(cliName(provider))}`]),
+  ["OVERVIEW_TEXTS.accountFailed on the status line", OVERVIEW_TEXTS.accountFailed],
   // The account (Claude Code, Codex): the identity is data (cut to the width when drawn), measured here with a common size; a limit line with its bar is the widest fixed part.
   ["OVERVIEW_TEXTS.identity(email, workspace)", overviewValue(OVERVIEW_TEXTS.identity("first.last@example.com", "Example workspace"))],
   ["OVERVIEW_TEXTS.windows.hours(23)", OVERVIEW_TEXTS.windows.hours(23)],

@@ -5,49 +5,60 @@ import type { OverviewLine } from "./agent-overview.js";
 import { MIN_FRAMED_WIDTH } from "../../components/confirm-layout.js";
 import { cellWidth } from "../../../text.js";
 
-/** Lines a layout takes: the title line is the top border when framed, and the blank under it is the bottom border. */
-const used = (layout: AgentLayout): number => Number(layout.hints) + Number(layout.alert) + Number(layout.note) + layout.lines + Number(layout.title) + Number(layout.gap) + Number(layout.framed);
+/** Lines a layout takes: the title line is the top border when framed, the blank under it the bottom border, and each panel after the first costs two more. */
+const used = (layout: AgentLayout, sections: number): number => Number(layout.hints) + Number(layout.status) + Number(layout.note) + layout.lines + Number(layout.title)
+  + Number(layout.gap) + Number(layout.frames !== "none") + (layout.breaks ? sections - 1 : 0) + (layout.frames === "each" ? 2 * (sections - 1) : 0);
+const ORDER = { none: 0, one: 1, each: 2 } as const;
 
 describe("agentLayout", () => {
-  it("adds the parts in order as the height grows: the hint, the note, the first line, the title, the other lines, and last the line that closes the title (the frame)", () => {
-    const at = (height: number): AgentLayout => agentLayout(height, 80, { lines: 6, note: true });
-    expect(at(0)).toEqual({ hints: false, alert: false, note: false, lines: 0, title: false, gap: false, framed: false });
-    expect(at(1)).toEqual({ hints: true, alert: false, note: false, lines: 0, title: false, gap: false, framed: false });
-    expect(at(2)).toMatchObject({ note: true, lines: 0 });
-    expect(at(3)).toMatchObject({ lines: 1, title: false });
-    expect(at(4)).toMatchObject({ lines: 1, title: true });
-    expect(at(5)).toMatchObject({ lines: 2 });
-    expect(at(9)).toEqual({ hints: true, alert: false, note: true, lines: 6, title: true, gap: false, framed: false });
-    expect(at(10)).toEqual({ hints: true, alert: false, note: true, lines: 6, title: true, gap: false, framed: true }); // The frame takes the title line and one more.
-    expect(at(24)).toEqual(at(10));
+  it("adds the parts in order as the height grows: the hint, the status line, the note, the first line, the title, the other lines, and last the frame", () => {
+    const at = (height: number): AgentLayout => agentLayout(height, 80, { sections: [6], note: true });
+    expect(at(0)).toEqual({ hints: false, status: false, note: false, lines: 0, title: false, gap: false, breaks: false, frames: "none" });
+    expect(at(1)).toEqual({ hints: true, status: false, note: false, lines: 0, title: false, gap: false, breaks: false, frames: "none" });
+    expect(at(2)).toMatchObject({ status: true, note: false, lines: 0 });
+    expect(at(3)).toMatchObject({ note: true, lines: 0 });
+    expect(at(4)).toMatchObject({ lines: 1, title: false });
+    expect(at(5)).toMatchObject({ lines: 1, title: true });
+    expect(at(6)).toMatchObject({ lines: 2 });
+    expect(at(10)).toEqual({ hints: true, status: true, note: true, lines: 6, title: true, gap: false, breaks: false, frames: "none" });
+    expect(at(11)).toEqual({ hints: true, status: true, note: true, lines: 6, title: true, gap: false, breaks: false, frames: "each" }); // One section: its panel takes the title line and one more.
+    expect(at(24)).toEqual(at(11));
   });
 
-  it("adds the alert right after the hint, before the note and the lines, so a failed read is said first", () => {
-    const at = (height: number): AgentLayout => agentLayout(height, 80, { lines: 8, note: false, alert: true });
-    expect(at(1)).toMatchObject({ hints: true, alert: false, lines: 0 });
-    expect(at(2)).toMatchObject({ hints: true, alert: true, lines: 0 });
-    expect(at(3)).toMatchObject({ alert: true, lines: 1, title: false });
-    expect(at(12)).toEqual({ hints: true, alert: true, note: false, lines: 8, title: true, gap: false, framed: true });
-    expect(agentLayout(24, 80, { lines: 8, note: false })).toMatchObject({ alert: false }); // No alert to draw.
+  it("draws three sections in one frame, a blank line between them, before it has room for a panel each; the later sections are cut first", () => {
+    const at = (height: number): AgentLayout => agentLayout(height, 80, { sections: [6, 2, 4], note: false });
+    expect(at(10)).toMatchObject({ lines: 7, title: true, frames: "none" }); // The hint, the status line, the title, and the first seven lines.
+    expect(at(15)).toEqual({ hints: true, status: true, note: false, lines: 12, title: true, gap: false, breaks: false, frames: "none" });
+    expect(at(16)).toEqual({ hints: true, status: true, note: false, lines: 12, title: true, gap: true, breaks: false, frames: "none" });
+    expect(at(17)).toMatchObject({ gap: true, breaks: false, frames: "none" }); // One line short of the two blanks between the sections.
+    expect(at(18)).toEqual({ hints: true, status: true, note: false, lines: 12, title: true, gap: false, breaks: true, frames: "one" });
+    expect(at(19)).toMatchObject({ frames: "one" });
+    expect(at(20)).toEqual({ hints: true, status: true, note: false, lines: 12, title: true, gap: false, breaks: false, frames: "each" }); // 12 lines and two borders a panel.
+    expect(at(40)).toEqual(at(20));
+    expect(agentLayout(13, 80, { sections: [6, 2], note: false })).toMatchObject({ frames: "one", breaks: true });
+    expect(agentLayout(14, 80, { sections: [6, 2], note: false })).toMatchObject({ frames: "each", breaks: false });
   });
 
-  it("is the unframed drawing (the title, a blank line, the lines) below the width the border needs, at every height", () => {
-    expect(agentLayout(24, MIN_FRAMED_WIDTH - 1, { lines: 6, note: false })).toEqual({ hints: true, alert: false, note: false, lines: 6, title: true, gap: true, framed: false });
-    expect(agentLayout(24, MIN_FRAMED_WIDTH, { lines: 6, note: false })).toMatchObject({ gap: false, framed: true });
-    expect(agentLayout(7, 20, { lines: 2, note: true })).toEqual({ hints: true, alert: false, note: true, lines: 2, title: true, gap: true, framed: false });
+  it("is unframed below the width the border needs, at every height: the title, a blank line, and the lines, with the blanks between the sections when they fit", () => {
+    expect(agentLayout(24, MIN_FRAMED_WIDTH - 1, { sections: [6], note: false })).toEqual({ hints: true, status: true, note: false, lines: 6, title: true, gap: true, breaks: false, frames: "none" });
+    expect(agentLayout(24, MIN_FRAMED_WIDTH, { sections: [6], note: false })).toMatchObject({ gap: false, frames: "each" });
+    expect(agentLayout(24, MIN_FRAMED_WIDTH - 1, { sections: [6, 2, 4], note: false })).toEqual({ hints: true, status: true, note: false, lines: 12, title: true, gap: true, breaks: true, frames: "none" });
+    expect(agentLayout(8, 20, { sections: [2], note: true })).toEqual({ hints: true, status: true, note: true, lines: 2, title: true, gap: true, breaks: false, frames: "none" });
   });
 
   it("never uses more lines than it has, and never hides at a greater height what it shows at a smaller one", () => {
     for (const width of [80, MIN_FRAMED_WIDTH, MIN_FRAMED_WIDTH - 1, 20]) {
-      for (const size of [{ lines: 6, note: false }, { lines: 2, note: true }, { lines: 5, note: false }, { lines: 4, note: false, alert: true }, { lines: 10, note: false, alert: true }]) {
+      for (const size of [{ sections: [6], note: false }, { sections: [2], note: true }, { sections: [6, 2, 1], note: false }, { sections: [6, 2, 4], note: false }, { sections: [5, 2], note: false }]) {
         let before = agentLayout(0, width, size);
         for (let height = 0; height <= 30; height += 1) {
           const layout = agentLayout(height, width, size);
-          const name = `${String(width)} x ${String(height)}`;
-          expect(used(layout), name).toBeLessThanOrEqual(height);
+          const name = `${String(width)} x ${String(height)} ${JSON.stringify(size.sections)}`;
+          expect(used(layout, size.sections.length), name).toBeLessThanOrEqual(height);
           expect(layout.lines, name).toBeGreaterThanOrEqual(before.lines);
-          for (const part of ["hints", "alert", "note", "title"] as const) if (before[part]) expect(layout[part], `${name} ${part}`).toBe(true);
-          if (before.framed || before.gap) expect(layout.framed || layout.gap, name).toBe(true);
+          for (const part of ["hints", "status", "note", "title"] as const) if (before[part]) expect(layout[part], `${name} ${part}`).toBe(true);
+          expect(ORDER[layout.frames], name).toBeGreaterThanOrEqual(ORDER[before.frames]);
+          if (before.frames !== "none" || before.gap) expect(layout.frames !== "none" || layout.gap, name).toBe(true);
+          if (before.breaks && layout.frames !== "each") expect(layout.breaks, name).toBe(true);
           before = layout;
         }
       }
@@ -55,9 +66,10 @@ describe("agentLayout", () => {
   });
 
   it("takes a height that is not a whole number of lines, or less than none, as the lines it can use", () => {
-    expect(agentLayout(Number.NaN, 80, { lines: 6, note: false })).toEqual(agentLayout(0, 80, { lines: 6, note: false }));
-    expect(agentLayout(-3, 80, { lines: 6, note: false })).toEqual(agentLayout(0, 80, { lines: 6, note: false }));
-    expect(agentLayout(9.7, 80, { lines: 6, note: false })).toEqual(agentLayout(9, 80, { lines: 6, note: false }));
+    const size = { sections: [6, 2, 4], note: false };
+    expect(agentLayout(Number.NaN, 80, size)).toEqual(agentLayout(0, 80, size));
+    expect(agentLayout(-3, 80, size)).toEqual(agentLayout(0, 80, size));
+    expect(agentLayout(18.7, 80, size)).toEqual(agentLayout(18, 80, size));
   });
 });
 
@@ -68,6 +80,13 @@ describe("overviewLine", () => {
   it("pads the label to the widest label and two spaces, so the values line up", () => {
     expect(labelWidth([INSTALLED, mcp])).toBe(11);
     expect(overviewLine(INSTALLED, 11, 76)).toEqual({ label: "Installed    ", value: "yes, native installer" });
+  });
+
+  it("draws a line with no label from the left, with no label column, cut to the width", () => {
+    const placeholder: OverviewLine = { field: "limits", label: "", value: "reading", dim: true };
+    expect(labelWidth([INSTALLED, placeholder])).toBe(9);
+    expect(overviewLine(placeholder, 11, 76)).toEqual({ label: "", value: "reading" });
+    expect(overviewLine(placeholder, 11, 4)).toEqual({ label: "", value: "rea…" });
   });
 
   it("cuts the value first and then the label, never wider than the width, and never wraps", () => {

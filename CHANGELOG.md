@@ -7,7 +7,7 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 ### Added
 
 - Home: select a CLI and press Enter to see its overview: how it is installed, its version, sessions, MCP servers, and skills.
-- The Codex and Claude Code overviews show your account, plan, and usage limits.
+- The Codex and Claude Code overviews show your account, plan, and usage limits in their own panels, filled in as they are read, with a status line while they load.
 
 ## [0.0.1] - 2026-12-07
 

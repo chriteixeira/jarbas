@@ -10,16 +10,24 @@ const OVERVIEW_MODELS = { opus: "Opus", sonnet: "Sonnet" } as const satisfies Re
  * the two fixed config file names that the MCP servers texts already name.
  */
 export const OVERVIEW_TEXTS = {
-  /** The label of each line, in the order they are drawn. */
+  /** The label of each line with a label of its own: the CLI panel's, then the Account panel's. */
   labels: { installed: "Installed", version: "Version", account: "Account", plan: "Plan", sessions: "Sessions", mcp: "MCP servers", skills: "Skills", config: "Config" },
   /** The Installed value of a found program, by how it was installed. `unknown` says only that it is there. */
   installed: { homebrew: "yes, with Homebrew", npm: "yes, with npm", nvm: "yes, with nvm", native: "yes, native installer", unknown: "yes" } satisfies Record<InstallMethod, string>,
   notFound: "not found",
-  /** Installed while detection has not answered. */
-  checking: "checking",
-  /** MCP servers, Skills, or the account while their read runs. */
+  /** The value of a field that has not been read yet, or that the read did not give. Drawn dim. */
+  empty: "-",
+  /** The one dim line of the Usage limits panel while the account read runs: which windows there are is not known before the answer. */
   reading: "reading",
-  /** The one alert line at the top of Claude Code's or Codex's overview when its account read failed, whatever the reason. Never the provider's text. */
+  /** The titles of the panels under the CLI's own panel (Claude Code's and Codex's overviews). */
+  sections: { account: "Account", limits: "Usage limits" },
+  /** The status line above the hints while something runs, the first of these that is pending. A spinner is drawn before it. */
+  status: {
+    checking: "Checking the installation...",
+    reading: "Reading MCP servers and skills...",
+    account: (name: string): string => `Reading the ${name} account and limits...`,
+  },
+  /** The status line of Claude Code's or Codex's overview when its account read failed, whatever the reason, in red, until the page is left. Never the provider's text. */
   accountFailed: "The account and usage limits could not be read.",
   /** The Account value of a login that has no plan limits. */
   accountKinds: { apiKey: "API key", amazonBedrock: "Amazon Bedrock", googleCloud: "Google Cloud", googleVertex: "Google Vertex AI" } satisfies Record<AccountKind, string>,

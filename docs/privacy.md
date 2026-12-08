@@ -53,13 +53,13 @@ The page shows the email, the workspace name, the plan, and a bar with the share
 
 These values stay in memory while the page is open, and are dropped when you leave it. They are never stored in the catalog or the config, never logged, and never shown anywhere else.
 
-If the read fails for any reason (Codex is missing, does not answer in time, is not logged in, or the network is down), the page shows one line at the top: "The account and usage limits could not be read." It never shows what Codex said. The other lines of the page show as usual.
+If the read fails for any reason (Codex is missing, does not answer in time, is not logged in, or the network is down), the account fields stay empty (`-`) and the status line at the bottom of the page says: "The account and usage limits could not be read." It never shows what Codex said. The other lines of the page show as usual.
 
 ## Claude Code account and usage limits
 
 Each time you open Claude Code's overview (Enter on its row on Home), Jarbas starts the `claude` program that it found on your `PATH`, through the official Claude Agent SDK. It never starts the program bundled with the SDK. It asks for the account (`accountInfo`) and then, unless the account uses Amazon Bedrock, Google Vertex AI, or another cloud provider, for the usage limits. Claude Code contacts Anthropic over the network to answer. No prompt is sent and no model is called. This happens only when Claude Code is checked in Settings, once per opening. It is never repeated while the page is open, and it stops when you leave the page.
 
-The usage request is an experimental method of the SDK. It may change or stop working in a later version of the SDK or of Claude Code. The page then shows the alert line below.
+The usage request is an experimental method of the SDK. It may change or stop working in a later version of the SDK or of Claude Code. The page then shows the failure line below.
 
 Claude Code is started so that it runs nothing of yours:
 
@@ -82,9 +82,9 @@ Jarbas takes only these things from the answers:
 
 It ignores the token and key sources, session costs, other usage windows, extra usage credits, and everything else.
 
-The page shows these the same way as for Codex, with the same length and control character rules. An API key, Amazon Bedrock, or Google Vertex AI shows only that name. Another kind of login shows only its email, when there is one. A subscription whose limits Claude Code cannot give shows the account and the plan with no limit rows. These values stay in memory while the page is open, and are dropped when you leave it. They are never stored, never logged, and never shown anywhere else.
+The page shows these the same way as for Codex, with the same length and control character rules. An API key, Amazon Bedrock, or Google Vertex AI shows only that name. Another kind of login shows only its email, when there is one. A subscription whose limits Claude Code cannot give shows the account and the plan, and `-` for the usage limits. These values stay in memory while the page is open, and are dropped when you leave it. They are never stored, never logged, and never shown anywhere else.
 
-If the read fails for any reason (Claude Code is missing, does not answer within 5 seconds, is not logged in, does not know the usage request, or the network is down), the page shows the same one line at the top, and never what Claude Code said.
+If the read fails for any reason (Claude Code is missing, does not answer within 5 seconds, is not logged in, does not know the usage request, or the network is down), the page shows the same line at the bottom, and never what Claude Code said.
 
 ## What a session entry keeps
 

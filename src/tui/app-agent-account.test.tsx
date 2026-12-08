@@ -16,7 +16,9 @@ const CHATGPT: AccountResult = {
   state: "read", outcome: "read",
   account: { type: "subscription", service: "chatgpt", email: "name@example.com", organization: "Workspace name", plan: "plus", limits: [{ usedPercent: 42, windowDurationMins: 300 }] },
 };
-const ALERT = " The account and usage limits could not be read.";
+const FAILED = " The account and usage limits could not be read.";
+/** The status line above the hints, with the spinner's frame (it turns with real time) taken out. */
+const status = (view: { lines: () => string[] }): string => (view.lines().at(-2) ?? "").replace(/^ [^ ] /, " ");
 
 /** Home, with `provider`'s row selected by the real Up key, ready for the Enter that opens its overview. */
 async function onRow(view: ReturnType<typeof drawApp>, provider: keyof typeof ROW): Promise<void> {
@@ -34,31 +36,40 @@ async function drawCodex(props: Parameters<typeof drawApp>[0] = {}) {
 }
 
 describe("App, the account on an overview", () => {
-  it("asks for Codex's account when its overview opens, says `reading`, then shows the rows", async () => {
+  it("asks for Codex's account when its overview opens, draws the fields empty and says so, then fills them", async () => {
     const view = await drawCodex();
     await vi.waitFor(() => { expect(view.account.probe).toHaveBeenCalledOnce(); });
     expect(view.account.probe.mock.calls[0]?.[1]).toBe("codex");
-    expect(value(view, "Account")).toBe("reading");
+    expect(value(view, "Account")).toBe("-");
+    expect(value(view, "Plan")).toBe("-");
+    expect(view.lines()).toContain("│ reading                                                                      │");
+    view.versions.emit(0, { provider: "codex", installed: true, method: "homebrew" });
+    view.versions.emit(0, { provider: "codex", version: { state: "version", version: "0.167.2" } });
+    view.mcp.emit(0, { state: "read", "claude-code": { state: "off" }, codex: { state: "no-file" } });
+    view.skills.emit(0, { state: "read", "claude-code": { state: "off" }, codex: { state: "read", unreadable: false, skills: [] } });
+    await vi.waitFor(() => { expect(status(view)).toBe(" Reading the Codex account and limits..."); });
     view.account.emit(0, CHATGPT);
     await vi.waitFor(() => { expect(value(view, "Account")).toBe("name@example.com (Workspace name)"); });
     expect(value(view, "Plan")).toBe("Plus");
     expect(value(view, "5-hour")).toBe("████████░░░░░░░░░░░░  42% used");
+    expect(view.lines().at(-2)).toBe(""); // Nothing runs: the status line is blank.
     // Read once per opening, never again while the page is open: a later update of the page asks nothing more.
-    view.versions.emit(0, { provider: "codex", version: { state: "version", version: "0.167.2" } });
-    await vi.waitFor(() => { expect(value(view, "Version")).toBe("0.167.2"); });
+    view.versions.emit(0, { provider: "codex", installed: true, method: "npm" });
+    await vi.waitFor(() => { expect(value(view, "Installed")).toBe("yes, with npm"); });
     expect(view.account.probe).toHaveBeenCalledOnce();
   });
 
-  it("shows the one alert line at the top on a failure, and the other rows as usual", async () => {
+  it("says on the status line that the read failed, keeps the fields `-`, and the other rows as usual", async () => {
     const view = await drawCodex();
     await vi.waitFor(() => { expect(view.account.probe).toHaveBeenCalledOnce(); });
     view.account.emit(0, { state: "read", outcome: "failed" });
-    await vi.waitFor(() => { expect(view.lines()[0]).toBe(ALERT); });
-    expect(view.frame()).not.toMatch(/Account|Plan/);
+    await vi.waitFor(() => { expect(view.lines().at(-2)).toBe(FAILED); });
+    expect(view.lines()[0]).toMatch(/^╭─ Codex ─/); // No line at the top.
+    expect([value(view, "Account"), value(view, "Plan")]).toEqual(["-", "-"]);
     expect(value(view, "Sessions")).toBe("0");
   });
 
-  it("stops the read on Escape, and asks again, from `reading`, the next time the page opens", async () => {
+  it("stops the read on Escape, and asks again, from the empty fields, the next time the page opens", async () => {
     const view = await drawCodex();
     await vi.waitFor(() => { expect(view.account.probe).toHaveBeenCalledOnce(); });
     view.account.emit(0, CHATGPT);
@@ -69,7 +80,7 @@ describe("App, the account on an overview", () => {
     await view.homeLive();
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(view.account.probe).toHaveBeenCalledTimes(2); });
-    expect(value(view, "Account")).toBe("reading");
+    expect(value(view, "Account")).toBe("-");
   });
 
   it("asks for Claude Code's own account on its page, never Codex's, and nothing for a Codex that is not checked or before a setup is saved", async () => {

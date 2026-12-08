@@ -20,6 +20,9 @@ const value = (view: { lines: () => string[] }, label: string): string => {
   return line === undefined ? "" : line.slice(2 + label.length).replace(/│$/, "").trim();
 };
 
+/** The text of the status line above the hints, without the spinner's frame (it turns with real time). */
+const status = (view: { lines: () => string[] }): string => (view.lines().at(-2) ?? "").replace(/^ [^ ] /, "").trim();
+
 /** The app on Home, with `provider`'s row selected by the real Up key and opened with the real Enter, ready for keys. */
 async function drawAgent(provider: Provider, props: Parameters<typeof drawApp>[0] = {}) {
   const view = drawApp(props);
@@ -32,30 +35,37 @@ async function drawAgent(provider: Provider, props: Parameters<typeof drawApp>[0
 }
 
 describe("App, an agent's overview", () => {
-  it("opens on Enter on an agent row, reads that one CLI's MCP servers and skills, and shows `reading` until they answer", async () => {
+  it("opens on Enter on an agent row, reads that one CLI's MCP servers and skills, and shows `-` and the status line until they answer", async () => {
     const view = await drawAgent("claude-code");
     await vi.waitFor(() => { expect(view.mcp.probe).toHaveBeenCalledOnce(); });
     expect(view.mcp.probe.mock.calls[0]?.[1]).toBe("claude-code");
     expect(view.skills.probe).toHaveBeenCalledOnce();
     expect(view.skills.probe.mock.calls[0]?.[1]).toBe("claude-code");
-    expect(value(view, "MCP servers")).toBe("reading");
-    expect(value(view, "Skills")).toBe("reading");
+    expect(value(view, "MCP servers")).toBe("-");
+    expect(value(view, "Skills")).toBe("-");
+    view.versions.emit(0, { provider: "claude-code", installed: true, method: "native" });
+    view.versions.emit(0, { provider: "claude-code", version: { state: "version", version: "2.1.150" } });
+    await vi.waitFor(() => { expect(status(view)).toBe("Reading MCP servers and skills..."); }); // Detection has answered; the reads still run.
     expect(value(view, "Config")).toBe("~/.claude.json");
     view.mcp.emit(0, { state: "read", "claude-code": { state: "servers", servers: [{ provider: "claude-code", name: "docs", type: "stdio", disabled: false }] }, codex: { state: "off" } });
     view.skills.emit(0, { state: "read", "claude-code": { state: "read", unreadable: false, skills: [] }, codex: { state: "off" } });
     await vi.waitFor(() => { expect(value(view, "MCP servers")).toBe("1"); });
     expect(value(view, "Skills")).toBe("0");
+    await vi.waitFor(() => { expect(status(view)).toBe("Reading the Claude Code account and limits..."); });
     expect(view.lines().at(-1)).toBe(" esc home");
   });
 
   it("shows how the program was installed and its version from the checks Home runs, as they arrive", async () => {
     const view = await drawAgent("codex");
-    expect(value(view, "Installed")).toBe("checking");
+    expect(value(view, "Installed")).toBe("-");
+    expect(status(view)).toBe("Checking the installation...");
     view.versions.emit(0, { provider: "codex", installed: true, method: "homebrew" });
     await vi.waitFor(() => { expect(value(view, "Installed")).toBe("yes, with Homebrew"); });
-    expect(value(view, "Version")).toBe("checking");
+    expect(value(view, "Version")).toBe("-");
+    expect(status(view)).toBe("Checking the installation...");
     view.versions.emit(0, { provider: "codex", version: { state: "version", version: "0.167.2" } });
     await vi.waitFor(() => { expect(value(view, "Version")).toBe("0.167.2"); });
+    expect(status(view)).toBe("Reading MCP servers and skills...");
   });
 
   it("goes back to Home on Escape with the agent row still selected, and stops the reads it started", async () => {
