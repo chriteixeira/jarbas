@@ -2,6 +2,8 @@ import path from "node:path";
 import { z } from "zod";
 import { providerSchema, visibleText } from "../catalog/catalog.js";
 import { mutatePrivateFile, readPrivateFile } from "../storage/private-file.js";
+import { isObject, unknownKeys } from "../storage/unknown-keys.js";
+import type { JsonObject } from "../storage/unknown-keys.js";
 import { FEATURES, defaultSetup, setupSchema } from "./setup.js";
 
 const absolutePath = z.string().min(1)
@@ -66,17 +68,6 @@ function isOldFormat(value: unknown): boolean {
 
 function parseConfig(value: unknown): Config {
   return isOldFormat(value) ? defaultConfig() : configSchema.parse(value);
-}
-
-type JsonObject = Record<string, unknown>;
-
-function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** The entries of `value` whose key is not one of `known`. Built with `Object.fromEntries`, so a `__proto__` key stays a plain key. */
-function unknownKeys(value: unknown, known: readonly string[]): JsonObject {
-  return isObject(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => !known.includes(key))) : {};
 }
 
 /** The strings of the list `value` that are not one of `known`, in their order. */

@@ -13,7 +13,7 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 ### Changed
 
-- A `config.json` written by a newer Jarbas no longer stops this one: settings it does not know are ignored, and kept when it saves.
+- A `config.json` or `catalog.json` written by a newer Jarbas no longer stops this one: settings, fields, and sessions of CLIs it does not know are ignored, and kept when it saves.
 
 ### Fixed
 

@@ -195,8 +195,11 @@ describe("SessionCatalog", () => {
 
   it.each([
     "not json, private transcript must not be echoed",
-    JSON.stringify({ version: 3, entries: [] }),
-    JSON.stringify({ version: 2, entries: [], future: true }),
+    JSON.stringify({ version: 3 }),
+    JSON.stringify({ version: "2", entries: [] }),
+    JSON.stringify({ version: 3, entries: {} }),
+    JSON.stringify({ version: 3, entries: ["not an entry"] }),
+    JSON.stringify({ version: 3, entries: [{ provider: 7 }] }),
     JSON.stringify({ version: 1, entries: [], future: true }),
     JSON.stringify({ version: 1, entries: [{ title: "partial" }] }),
   ])("preserves invalid/unsupported catalog bytes and releases the lock", async (content) => {
@@ -208,12 +211,12 @@ describe("SessionCatalog", () => {
     expect(await fs.readdir(path.dirname(file))).toEqual(["catalog.json"]);
   });
 
-  it.each(["duplicate-id", "duplicate-native", "unknown-entry-field", "unsafe-title", "invalid-timestamp"])("rejects stored %s without silently rewriting", async (variant) => {
+  it.each(["duplicate-id", "duplicate-native", "wrong-type-field", "unsafe-title", "invalid-timestamp"])("rejects stored %s without silently rewriting", async (variant) => {
     const entry = await catalog.add(input);
     const other = { ...entry, id: OTHER_ID, nativeSessionId: "other" };
     const entries = variant === "duplicate-id" ? [entry, { ...other, id: ID }]
       : variant === "duplicate-native" ? [entry, { ...other, nativeSessionId: entry.nativeSessionId }]
-        : variant === "unknown-entry-field" ? [{ ...entry, future: "keep" }]
+        : variant === "wrong-type-field" ? [{ ...entry, archived: "yes", future: "keep" }]
           : variant === "unsafe-title" ? [{ ...entry, title: "unsafe\u001b" }]
             : [{ ...entry, updatedAt: "yesterday" }];
     const content = JSON.stringify({ version: 2, entries });
@@ -404,7 +407,6 @@ describe("SessionCatalog version 2", () => {
     ["a version 1 entry with a version 2 field", { version: 1, entries: [{ ...v1Entry(ID, "a"), source: "manual" }] }],
     ["a version 1 entry without a title", { version: 1, entries: [{ ...v1Entry(ID, "a"), title: undefined }] }],
     ["duplicate version 1 entries", { version: 1, entries: [v1Entry(ID, "a"), v1Entry(OTHER_ID, "a")] }],
-    ["an unknown native field", { version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, extra: 1 })] }],
     ["an unsafe native title", { version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, title: "bad\u001b[31m" })] }],
     ["a native title over 200 characters", { version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, title: "x".repeat(201) })] }],
     ["a negative size", { version: 2, entries: [discovered(ID, "a", { updatedAt: INITIAL_TIME, sizeBytes: -1 })] }],

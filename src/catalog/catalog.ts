@@ -3,6 +3,8 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { mutatePrivateFile, readPrivateFile } from "../storage/private-file.js";
+import { isObject, unknownKeys } from "../storage/unknown-keys.js";
+import type { JsonObject } from "../storage/unknown-keys.js";
 
 /** Rejects terminal controls, invisible formatting, and line separators. Shared with the config path check. */
 export const visibleText = z.string().refine((value) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value), "control characters are not allowed");
@@ -46,6 +48,10 @@ export const catalogIdSchema = z.uuid();
 export const projectPathSchema = projectPath;
 const sourceSchema = z.enum(["manual", "discovered"]);
 
+// A catalog written by a newer version must not break this one. No object here is strict: a key this version does not know is ignored
+// on read and kept on a write (`withUnknown`). An entry of a provider this version does not know is left out of what the program sees
+// and kept as it is on a write. A known key with a wrong type or value is still an error, and fails the whole catalog.
+
 /** Provider-reported fields, refreshed on every sync. Never holds the first prompt or conversation content. */
 export const nativeSchema = z.object({
   title: nativeText.optional(),
@@ -54,7 +60,7 @@ export const nativeSchema = z.object({
   gitBranch: nativeText.optional(),
   /** Size of the native session file in bytes. Optional, so files written before it existed stay valid. */
   sizeBytes: z.int().nonnegative().optional(),
-}).strict();
+});
 
 export const catalogEntrySchema = z.object({
   id: z.uuid(),
@@ -70,7 +76,7 @@ export const catalogEntrySchema = z.object({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   archived: z.boolean(),
-}).strict();
+});
 
 const entryV1Schema = z.object({
   id: z.uuid(),
@@ -98,11 +104,23 @@ function rejectDuplicates({ entries }: { entries: { id: string; provider: string
 }
 
 const catalogSchema = z.object({
-  version: z.literal(2),
+  /** 2, or higher when a newer version wrote the file: its known parts are read with the same rules, and a write keeps its number. */
+  version: z.int().min(2),
   entries: z.array(catalogEntrySchema),
-}).strict().superRefine(rejectDuplicates);
+}).superRefine(rejectDuplicates);
 
-// Version 1 catalogs are accepted on read and become version 2 on the next write.
+/** True for an entry a newer version wrote for a provider this one does not know: an object whose `provider` is another string. */
+function isForeignEntry(value: unknown): boolean {
+  return isObject(value) && typeof value.provider === "string" && !providerSchema.safeParse(value.provider).success;
+}
+
+/** The stored catalog as the program sees it: the entries of unknown providers left out before the known ones are checked. */
+const storedCatalogSchema = z.object({
+  version: z.int().min(2),
+  entries: z.array(z.unknown()).transform((entries) => entries.filter((entry) => !isForeignEntry(entry))),
+}).pipe(catalogSchema);
+
+// Version 1 catalogs (written before this rule, never by a newer version) stay strict. They are accepted on read and become version 2 on the next write.
 const catalogV1Schema = z.object({
   version: z.literal(1),
   entries: z.array(entryV1Schema),
@@ -111,7 +129,7 @@ const catalogV1Schema = z.object({
   entries: catalog.entries.map((entry) => ({ ...entry, source: "manual" as const, missing: false })),
 }));
 
-const readableCatalogSchema = z.union([catalogSchema, catalogV1Schema]);
+const readableCatalogSchema = z.union([storedCatalogSchema, catalogV1Schema]);
 
 export type CatalogEntry = z.infer<typeof catalogEntrySchema>;
 export type Provider = z.infer<typeof providerSchema>;
@@ -140,6 +158,47 @@ interface CatalogFilter {
 
 export function displayTitle(entry: CatalogEntry): string {
   return entry.title ?? entry.native?.title ?? "Untitled";
+}
+
+const CATALOG_KEYS = Object.keys(catalogSchema.shape);
+const ENTRY_KEYS = Object.keys(catalogEntrySchema.shape);
+const NATIVE_KEYS = Object.keys(nativeSchema.shape);
+
+/** `entry` as stored: a fresh object with the keys this version does not know from its stored form `raw`, also inside `native`. */
+function storedEntry(entry: CatalogEntry, raw: JsonObject): JsonObject {
+  const stored: JsonObject = { ...entry, ...unknownKeys(raw, ENTRY_KEYS) };
+  if (entry.native !== undefined && isObject(raw.native)) stored.native = { ...entry.native, ...unknownKeys(raw.native, NATIVE_KEYS) };
+  return stored;
+}
+
+/**
+ * The entries as stored, in the order of the file: an unknown provider's entry as it was, a known one with its unknown keys, a removed
+ * one left out. Entries that are not in the file yet (just added) go last, in their order.
+ */
+function storedEntries(rawEntries: unknown[], entries: CatalogEntry[]): unknown[] {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const placed = new Set<string>();
+  const stored: unknown[] = [];
+  for (const raw of rawEntries) {
+    if (isForeignEntry(raw)) {
+      stored.push(raw);
+      continue;
+    }
+    const entry = isObject(raw) && typeof raw.id === "string" ? byId.get(raw.id) : undefined;
+    if (entry === undefined || !isObject(raw)) continue; // removed by this write
+    stored.push(storedEntry(entry, raw));
+    placed.add(entry.id);
+  }
+  return [...stored, ...entries.filter((entry) => !placed.has(entry.id))];
+}
+
+/**
+ * `catalog` as stored: with what a newer version wrote in `file` that this one does not know (top-level keys, entry keys, and the
+ * entries of unknown providers), so going back and forth between versions loses nothing. Nothing is kept from version 1.
+ */
+function withUnknown(file: unknown, catalog: Catalog): JsonObject {
+  if (!isObject(file) || file.version === 1 || !Array.isArray(file.entries)) return catalog;
+  return { ...catalog, ...unknownKeys(file, CATALOG_KEYS), entries: storedEntries(file.entries, catalog.entries) };
 }
 
 function lastActivity(entry: CatalogEntry): number {
@@ -317,7 +376,8 @@ export class SessionCatalog {
       const { result, changed } = change(catalog);
       if (!changed) return { result };
       catalogSchema.parse(catalog);
-      return { result, next: `${JSON.stringify(catalog, null, 2)}\n` };
+      const stored = text === undefined ? catalog : withUnknown(JSON.parse(text), catalog);
+      return { result, next: `${JSON.stringify(stored, null, 2)}\n` };
     }, { managedDirectory: this.deps.managedDirectory });
   }
 }

@@ -78,6 +78,17 @@ describe("jarbas tui", () => {
     expect(props.entries.map((entry) => entry.title).sort()).toEqual(["First", "Second"]);
   });
 
+  it("leaves an unknown provider's entry, written by a newer version, out of what the screen shows and counts", async () => {
+    await run({}, "add", "--provider", "codex", "--session-id", fakeId("s-1", "codex"), "--project", ".", "--title", "First");
+    const catalog = (await harness.readJson(harness.catalogFile)) as { entries: unknown[] };
+    const foreign = { id: "00000000-0000-4000-8000-0000000000f1", provider: "gemini", title: "Foreign" };
+    await fs.writeFile(harness.catalogFile, JSON.stringify({ ...catalog, version: 3, entries: [foreign, ...catalog.entries] }));
+
+    const props = await openTui();
+    expect(props.entries.map((entry) => entry.title)).toEqual(["First"]);
+    expect((await props.reload(true)).entries.map((entry) => entry.title)).toEqual(["First"]);
+  });
+
   it("reads the catalog named by --catalog before the command", async () => {
     await run({}, "--catalog", "other.json", "add", "--provider", "codex", "--session-id", fakeId("s-1", "codex"), "--project", ".", "--title", "Elsewhere");
     expect((await openTui({}, "--catalog", "other.json")).entries.map((entry) => entry.title)).toEqual(["Elsewhere"]);
