@@ -14,6 +14,7 @@ import { visibleText } from "./tui/components/code-spans.js";
 import { DETAILS_MAX_WIDTH, TEXT_MAX_WIDTH } from "./tui/components/description.js";
 import { CARD_TEXT_MAX, NO_CLI_TEXT, TURN_ON_TEXTS } from "./tui/components/turn-on-texts.js";
 import { ALREADY_RUNNING_OPTIONS, ALREADY_RUNNING_TEXT } from "./tui/screens/sessions/running-texts.js";
+import { JUMP_LABEL } from "./tui/screens/sessions/open-targets.js";
 import { SETUP_ITEMS, SETUP_TEXTS } from "./tui/screens/setup/setup-items.js";
 import { TYPE_TEXTS, mcpTexts } from "./tui/screens/areas/mcp/mcp-texts.js";
 import { skillTexts } from "./tui/screens/areas/skills/skills-texts.js";
@@ -104,6 +105,7 @@ const texts: [string, string][] = [
   ...NO_CLI_TEXT.lines.map((line, index): [string, string] => [`NO_CLI_TEXT.lines.${index}`, line]),
   ["NO_CLI_TEXT.question", NO_CLI_TEXT.question],
   // The question before a second copy of a running session opens: the title, heading, each line, and question.
+  ["JUMP_LABEL", JUMP_LABEL],
   ["ALREADY_RUNNING_TEXT.title", ALREADY_RUNNING_TEXT.title],
   ["ALREADY_RUNNING_TEXT.heading", ALREADY_RUNNING_TEXT.heading],
   ...ALREADY_RUNNING_TEXT.lines.map((line, index): [string, string] => [`ALREADY_RUNNING_TEXT.lines.${index}`, line]),
@@ -188,6 +190,10 @@ describe("fixed status texts", () => {
   it("has the fixed texts of Enter on a running session: the two results of the switch, and the question in the card at 80 columns", () => {
     expect(STATUS.switched).toBe("Switched to the running session.");
     expect(STATUS.switchFailed).toBe("Cannot switch to the running session.");
+    expect(STATUS.notRunning).toBe("This session is no longer running.");
+    expect(STATUS.cannotSwitch).toBe("Jarbas cannot switch to the terminal where it runs.");
+    expect(STATUS.cannotSwitch).toBe(ALREADY_RUNNING_TEXT.lines[0]);
+    expect(JUMP_LABEL).toBe("Session already running. Jump to it");
     expect(ALREADY_RUNNING_TEXT.question).toBe("This session is already running. Open another copy?");
     expect(ALREADY_RUNNING_OPTIONS.map((option) => option.label)).toEqual(["Yes", "No"]);
     for (const line of [ALREADY_RUNNING_TEXT.heading, ...ALREADY_RUNNING_TEXT.lines, ALREADY_RUNNING_TEXT.question]) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ItermAvailability } from "../../../launch/iterm.js";
 import type { TmuxAvailability } from "../../../launch/tmux.js";
-import { NEW_TAB_SHORTCUT, QUIT_SHORTCUT, newTabTarget, openTargets } from "./open-targets.js";
+import { JUMP_LABEL, NEW_TAB_SHORTCUT, QUIT_SHORTCUT, newTabTarget, openTargets, withJump } from "./open-targets.js";
 import type { OpenTarget } from "./open-targets.js";
 
 const READY: TmuxAvailability = { available: true, tmuxPath: "/opt/jarbas-test/bin/tmux", pane: "%7" };
@@ -95,5 +95,23 @@ describe("newTabTarget", () => {
     ["the order of the list does not matter", [target("iterm-tab", true), target("tmux-window", true)], "tmux-window"],
   ])("picks %s", (_name, targets, expected) => {
     expect(newTabTarget(targets)?.id).toBe(expected);
+  });
+});
+
+describe("withJump", () => {
+  it("puts the jump row first, available and with the fixed label, and keeps the targets after it as they were", () => {
+    const targets = openTargets(READY, ITERM);
+    const items = withJump(targets);
+    expect(items[0]).toEqual({ id: "jump", label: "Session already running. Jump to it", available: true });
+    expect(JUMP_LABEL).toBe("Session already running. Jump to it");
+    expect(items.slice(1)).toEqual(targets);
+  });
+
+  it("is pure: the targets it was given are not changed, and openTargets never has the jump row", () => {
+    const targets = openTargets(OUTSIDE, NO_ITERM);
+    const before = structuredClone(targets);
+    withJump(targets);
+    expect(targets).toEqual(before);
+    expect(openTargets(OUTSIDE, NO_ITERM).some((target) => target.id === ("jump" as string))).toBe(false);
   });
 });

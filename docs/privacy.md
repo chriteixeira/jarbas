@@ -45,7 +45,7 @@ A check that fails or runs past 2 seconds shows `unknown`. A CLI you did not che
 With Claude Code and Show running sessions checked, the terminal UI asks Claude Code which of its sessions are running right now, and Sessions marks them as `[idle]`, `[busy]`, or `[waiting]`. Home adds the count to the Sessions line, such as `(15, 3 running)`.
 
 - Jarbas starts the `claude` it found with `agents --json`, a documented Claude Code command that prints the running sessions and exits. No prompt is sent and no model is called.
-- It runs only in the terminal UI: once after the first screen is drawn, each time you open Sessions from Home, on `r`, and when you press Enter on a running session (see below), never twice at once. There is no timer. Commands such as `jarbas list` or `jarbas sync` never ask.
+- It runs only in the terminal UI: once after the first screen is drawn, each time you open Sessions from Home, on `r`, when you press Enter on a running session, and when you pick the jump row of the `o` menu (see below), never twice at once. There is no timer. Commands such as `jarbas list` or `jarbas sync` never ask.
 - From the answer Jarbas uses only the session ID, the process ID, and the status. The folder, the session name, and everything else are dropped as they are read.
 - Nothing is stored. The answer lives in memory while Jarbas runs, and the next answer replaces it. The process ID is not shown.
 - A running session that is not in the catalog is ignored.
@@ -60,7 +60,7 @@ When you press Enter (or Ctrl+Enter, or Shift+Enter) on a session marked as runn
 - Otherwise, in iTerm2, Jarbas runs one fixed AppleScript with `/usr/bin/osascript`. It looks through the iTerm2 windows, tabs, and splits for the one on that terminal, selects it, and brings iTerm2 to the front. The terminal name and the ID of the iTerm2 session Jarbas runs in (from `ITERM_SESSION_ID`) are passed as arguments, so they are visible in the process list to other users of the machine while it runs, as for the iTerm2 targets. The script prints one fixed word, and nothing else it prints is read. The first time, macOS may ask you to allow Automation for iTerm2.
 - Where it cannot switch (no pane or iTerm2 tab found, the pane or tab Jarbas runs in, or a session in tmux when Jarbas is not in that tmux), Jarbas asks before it opens a second copy of the session.
 - The process ID, the terminal name, the pane ID, and the iTerm2 session ID are used for that one action and then dropped. Nothing is stored, logged, or shown, and what `ps`, tmux, and `osascript` print besides that is not kept.
-- The `o` menu does none of this: it opens the session where you choose, as before.
+- The `o` menu of a session marked as running has a first row, "Session already running. Jump to it". Picking it does the same fresh read and switch, but never asks and never opens a copy: where it cannot switch, it says so. Its other rows do none of this: they open the session where you choose, as before, without asking.
 - With Show running sessions or Claude Code unchecked, Enter opens as before and neither `ps`, tmux, nor `osascript` is asked.
 
 Uncheck it in Settings, or run `jarbas config feature running off`.

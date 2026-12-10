@@ -101,8 +101,8 @@ This file holds the rules the code and tests do not show. `README.md` holds usag
 - Keep only (`parseRunning`): `sessionId` (through `isNativeId("claude-code", ...)`), `pid` (positive safe integer), `status` (`idle`, `busy`, `waiting`). Skip an element that does not fit. Never keep, store, log, or show `cwd`, `name`, or any other field. Build each `RunningSession` from scratch.
 - Memory only: never in the catalog, a file, or JSON output. The `pid` is used only by the jump and never shown.
 - Any failure (old CLI, non-zero exit, timeout, bad JSON, too much output) is an empty list: no text, no stderr, no path.
-- TUI only: after the first draw (saved setup), when Sessions opens from Home, on `r`, and for Enter on a running session. No timer, no polling. One-shot commands never run it.
-- Never two reads at once (`useRunning().isReading()`, a getter). Only the fresh read of Enter is busy. `abort` and `stop` end `reading` too. Aborted on quit and unmount; stopped before a handoff and `exit({ launch })`.
+- TUI only: after the first draw (saved setup), when Sessions opens from Home, on `r`, for Enter on a running session, and for the menu's jump row. No timer, no polling. One-shot commands never run it.
+- Never two reads at once (`useRunning().isReading()`, a getter). Only the fresh read of Enter and of the jump row is busy. `abort` and `stop` end `reading` too. Aborted on quit and unmount; stopped before a handoff and `exit({ launch })`.
 
 ### Codex
 
@@ -215,8 +215,8 @@ Skills:
 
 ### Jump to a running session
 
-- Flow (`openChecked`, `decide` in `src/tui/app.tsx`): only when marks are shown and the entry has one; fresh read (`useRunning().fresh()`, `working` set in the same tick); then `RunningJump` (`src/launch/jump.ts`) re-checks the `running` gate and runs `locateRunning` only if tmux or iTerm2 is reachable. A failed or empty read opens as usual.
-- Order: tmux pane (inside tmux), then iTerm2, then `unreachable` (asks with `ConfirmDialog`, No selected first). The `o` menu never asks or reads.
+- Flow (`openChecked`, `decide` in `src/tui/app.tsx`; the shared `readThenJump` and `whileReading`): only when marks are shown and the entry has one; fresh read (`useRunning().fresh()`, `working` set in the same tick); then `RunningJump` (`src/launch/jump.ts`) re-checks the `running` gate and runs `locateRunning` only if tmux or iTerm2 is reachable. A failed or empty read opens as usual.
+- Order: tmux pane (inside tmux), then iTerm2, then `unreachable` (asks with `ConfirmDialog`, No selected first). The `o` menu opens a copy without asking or reading, except its first row "Jump to it", shown only when the entry has a mark as `o` is pressed: the same fresh read and jump (`jumpFromMenu`), but it never asks and opens nothing (`unreachable` is a status).
 - Never target Jarbas's own pane (`TMUX_PANE`) or own iTerm2 session (`itermSessionId`; the script prints `self`).
 - `locateRunning` (`src/launch/locate.ts`) stays provider-neutral, free of UI imports, and changes nothing. Exact arguments, through `runBounded`, exit 0 only: `ps` `["-o", "tty=", "-p", String(pid)]`; tmux `["list-panes", "-a", "-F", "#{pane_tty} #{pane_id}"]`; switch `[tmuxPath, "switch-client", "-t", pane]` via `spawnTmux`.
 - iTerm2 select (`selectItermSession`): constant `ITERM_SELECT_SCRIPT`, `spawnOsascriptSelect` only. `/dev/<tty>` and the own session ID travel only as arguments (`itermSelectArgs` rechecks both); never build script source from them. Stdout must be exactly `found`, `missing`, or `self` (`parseItermSelect`); anything else is `failed`. It never starts iTerm2.

@@ -17,6 +17,24 @@ export interface OpenTarget {
   shortcut?: string;
 }
 
+/**
+ * The first row of the menu for a session that runs: it jumps to the running session. It is not an `OpenTargetId` (it opens nothing), so `openTarget` and
+ * `launch` never see it. It is always available.
+ */
+export interface JumpItem {
+  id: "jump";
+  label: string;
+  available: true;
+  reasonUnavailable?: undefined;
+  shortcut?: undefined;
+}
+
+/** One row of the "Open in" menu: a way to open a copy, or the jump to the running session. */
+export type MenuItem = OpenTarget | JumpItem;
+
+/** The text of the jump row. The words carry its meaning, as its colour is only a help. */
+export const JUMP_LABEL = "Session already running. Jump to it";
+
 /** The direct key of "Here, quit Jarbas after". */
 export const QUIT_SHORTCUT = "ctrl+enter";
 /** The direct key of a new tab: the first available target of `NEW_TAB_ORDER`. */
@@ -53,4 +71,9 @@ export function openTargets(tmux: TmuxAvailability, iterm: ItermAvailability): O
   ];
   const newTab = newTabTarget(targets);
   return targets.map((target) => (target === newTab ? { ...target, shortcut: NEW_TAB_SHORTCUT } : target));
+}
+
+/** The menu rows for a session that runs: the jump row first, then the targets as they are. Pure. */
+export function withJump(targets: readonly OpenTarget[]): MenuItem[] {
+  return [{ id: "jump", label: JUMP_LABEL, available: true }, ...targets];
 }

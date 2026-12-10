@@ -3,6 +3,7 @@ import { cleanup, render } from "ink-testing-library";
 import { ARROW_DOWN, CTRL_C, ENTER, ESCAPE, KITTY, press } from "../../../../test/tui-fixtures.js";
 import { OpenMenu } from "./open-menu.js";
 import type { OpenMenuProps } from "./open-menu.js";
+import { JUMP_LABEL, withJump } from "./open-targets.js";
 import type { OpenTarget } from "./open-targets.js";
 import { cellWidth } from "../../../text.js";
 
@@ -180,5 +181,39 @@ describe("OpenMenu shortcuts", () => {
     await vi.waitFor(() => { expect(view.selected()).toContain("2 Here, quit"); });
     expect(view.onClose).not.toHaveBeenCalled();
     expect(view.onPick).not.toHaveBeenCalled();
+  });
+});
+
+describe("OpenMenu with the jump row", () => {
+  const targets = withJump([HERE, QUIT]);
+
+  it("draws the jump row first with the usual selection mark, selected when the menu opens, the usual rows renumbered after it", () => {
+    expect(draw({ targets, rows: 3 }).lines()).toEqual([
+      `╭─ Open in ${"─".repeat(38)}╮`,
+      `│ > 1 ${JUMP_LABEL}${" ".repeat(46 - 4 - JUMP_LABEL.length)} │`,
+      `│   2 Here, return to Jarbas after${" ".repeat(14)} │`,
+      `│   3 Here, quit Jarbas after${" ".repeat(19)} │`,
+      `╰${"─".repeat(48)}╯`,
+    ]);
+  });
+
+  it("confirms the jump row on Enter and on its digit, as an item that is not an open target", async () => {
+    const view = draw({ targets, rows: 3 });
+    await press(view.stdin, ENTER);
+    await vi.waitFor(() => { expect(view.onPick).toHaveBeenCalledExactlyOnceWith(targets[0]); });
+    await press(view.stdin, "j", "1");
+    await vi.waitFor(() => { expect(view.onPick).toHaveBeenCalledTimes(2); });
+    expect(view.onPick).toHaveBeenLastCalledWith(targets[0]);
+    await press(view.stdin, "2");
+    await vi.waitFor(() => { expect(view.onPick).toHaveBeenLastCalledWith(HERE); });
+  });
+
+  it("is the first row to scroll back to, and no line is wider than the width", async () => {
+    const view = draw({ targets, rows: 2, framed: false, width: 30 });
+    for (const line of view.lines()) expect(cellWidth(line)).toBeLessThanOrEqual(30);
+    await press(view.stdin, "j", "j");
+    await vi.waitFor(() => { expect(view.lines()[1]).toContain("> 3 Here, quit"); });
+    await press(view.stdin, "k", "k");
+    await vi.waitFor(() => { expect(view.lines()[0]).toContain("> 1 Session already"); });
   });
 });

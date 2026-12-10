@@ -7,7 +7,7 @@ import type { Feature, SetupChoice, SetupDraft } from "../config/setup.js";
 import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch/open.js";
 import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
 import type { OpenInTmux, TmuxAvailability } from "../launch/tmux.js";
-import type { RunningJump } from "../launch/jump.js";
+import type { JumpOutcome, RunningJump } from "../launch/jump.js";
 import { within } from "../process/within.js";
 import type { McpResult } from "../inventory/mcp/mcp-read.js";
 import { mcpView } from "../inventory/mcp/mcp-view.js";
@@ -23,8 +23,8 @@ import type { PromptKind } from "./lib/turn-on.js";
 import { TurnOnPrompt } from "./components/turn-on-prompt.js";
 import { HomeScreen } from "./screens/home/home-screen.js";
 import { McpScreen } from "./screens/areas/mcp/mcp-screen.js";
-import { newTabTarget, openTargets } from "./screens/sessions/open-targets.js";
-import type { OpenTarget, OpenTargetId } from "./screens/sessions/open-targets.js";
+import { newTabTarget, openTargets, withJump } from "./screens/sessions/open-targets.js";
+import type { MenuItem, OpenTargetId } from "./screens/sessions/open-targets.js";
 import type { TuiResult } from "./screens/sessions/result.js";
 import { startingView } from "./screens/sessions/scope.js";
 import type { ScopeStart } from "./screens/sessions/scope.js";
@@ -157,6 +157,9 @@ export const STATUS = {
   noneHere: "No sessions in this folder, so all sessions are shown.",
   switched: "Switched to the running session.",
   switchFailed: "Cannot switch to the running session.",
+  notRunning: "This session is no longer running.",
+  // The same words as the question's first line: the menu's jump says them as a status, as it asks nothing.
+  cannotSwitch: ALREADY_RUNNING_TEXT.lines[0],
 } as const;
 
 const joinNotices = (notices: string[]): string => notices.join("  ");
@@ -164,10 +167,10 @@ const joinNotices = (notices: string[]): string => notices.join("  ");
 /** No running mark: before the first answer, and while the saved choice does not allow the read. */
 const NO_MARKS: ReadonlyMap<string, never> = new Map<string, never>();
 
-/** The open "Open in" menu: the session it is for and its targets. */
+/** The open "Open in" menu: the session it is for and its rows (the jump row first when the session had a running mark as the menu opened). */
 interface MenuState {
   entry: CatalogEntry;
-  targets: OpenTarget[];
+  targets: MenuItem[];
 }
 
 /** An open that waits for the answer to "This session is already running. Open another copy?": the target it was asked for and the session. */
@@ -226,7 +229,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const runningReads = useRunning(running);
   // The question asked before a second copy of a running session opens, while it is shown. The list is hidden under it. Key handlers read the getter.
   const [confirm, getConfirm, setConfirm] = useLatest<PendingOpen | undefined>(undefined);
-  // The decision that runs for Enter on a running session (the fresh read, then the jump), if any: aborted on quit.
+  // The decision that runs for Enter on a running session, or for the menu's jump row (the fresh read, then the jump), if any: aborted on quit.
   const deciding = useRef<AbortController | undefined>(undefined);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
@@ -362,11 +365,20 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     return false;
   }
 
-  function pick(target: OpenTarget): void {
+  /** A menu row was confirmed: the menu closes, then the jump row jumps (after a fresh read) and every other row opens a copy. */
+  function pick(item: MenuItem): void {
     const open = getMenu();
     if (!open) return;
     showMenu(undefined);
-    void openTarget(target.id, open.entry);
+    if (item.id === "jump") void jumpFromMenu(open.entry);
+    else void openTarget(item.id, open.entry);
+  }
+
+  /** `o`: the menu for `entry`, with the jump row first when it has a running mark right now. Only the jump row reads or jumps; the others open a copy as ever. */
+  function openMenu(entry: CatalogEntry): void {
+    if (blocked() || working.current) return;
+    const targets = openTargets(tmux, iterm);
+    showMenu({ entry, targets: markedRunning(entry) ? withJump(targets) : targets });
   }
 
   /** Shift+Enter: the first available new-tab target (through the running check, as Enter), or a fixed status when there is none. */
@@ -385,7 +397,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
 
   /**
    * Enter, Ctrl+Enter, and Shift+Enter in the list. A session without a running mark opens as it always did. One with a mark is decided first
-   * (`decide`). The `o` menu never comes here: it stays the way to open another copy on purpose.
+   * (`decide`). The `o` menu never comes here: its rows open a copy without asking on purpose, and its jump row (only for a session with a mark) has its own flow (`jumpFromMenu`), which never asks.
    */
   function openChecked(id: OpenTargetId, entry: CatalogEntry): void {
     if (blocked() || working.current) return;
@@ -394,19 +406,17 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   }
 
   /**
-   * Enter on a session marked as running. Busy from the first moment (`working` is set in the same tick, so a second Enter does nothing), with the
-   * reading status and its spinner. One fresh read first: when the session no longer runs (or the read fails), it opens as before. When it runs,
-   * the jump switches to it where Jarbas can reach it (the status says how that went, and Jarbas stays where it is); otherwise the question asks
-   * before a second copy opens. Nothing goes on after a quit.
+   * Runs `step` busy from the first moment (`working` is set in the same tick, so a second key does nothing), with the reading status and its spinner,
+   * and gives it the signal that quit aborts. It gives back what `step` returns, or undefined when Jarbas quit meanwhile: nothing goes on after a quit.
    */
-  async function decide(id: OpenTargetId, entry: CatalogEntry): Promise<void> {
+  async function whileReading<T>(step: (signal: AbortSignal) => Promise<T | undefined>): Promise<T | undefined> {
     working.current = true;
     setBusy(STATUS.reading);
     const controller = new AbortController();
     deciding.current = controller;
-    let next: "open" | "ask" | undefined;
+    let result: T | undefined;
     try {
-      next = await decideRunning(entry, controller.signal);
+      result = await step(controller.signal);
     } finally {
       deciding.current = undefined;
       if (!quitting.current) {
@@ -414,22 +424,56 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         setBusy(undefined);
       }
     }
-    if (quitting.current) return;
+    return quitting.current ? undefined : result;
+  }
+
+  /**
+   * Enter on a session marked as running. Busy with the reading status (`whileReading`). One fresh read first: when the session no longer runs (or the read
+   * fails), it opens as before. When it runs, the jump switches to it where Jarbas can reach it (the status says how that went, and Jarbas stays where it
+   * is); otherwise the question asks before a second copy opens. Nothing goes on after a quit.
+   */
+  async function decide(id: OpenTargetId, entry: CatalogEntry): Promise<void> {
+    const next = await whileReading((signal) => decideRunning(entry, signal));
     if (next === "open") void openTarget(id, entry);
     else if (next === "ask") setConfirm({ id, entry });
   }
 
-  /** What Enter on a running session comes to: open as before, ask first, or nothing more (switched, failed, or quitting). The process ID lives only here. */
-  async function decideRunning(entry: CatalogEntry, signal: AbortSignal): Promise<"open" | "ask" | undefined> {
+  /**
+   * The read and the jump that Enter and the menu's jump row share: one fresh read, then, when the session still runs, the jump. `gone` is a session that
+   * no longer runs or a read that failed. Undefined when Jarbas quit meanwhile. The process ID lives only here.
+   */
+  async function readThenJump(entry: CatalogEntry, signal: AbortSignal): Promise<"gone" | JumpOutcome | undefined> {
     const fresh = await runningReads.fresh();
     if (quitting.current) return undefined;
     const pid = fresh === undefined ? undefined : runningPid(entry, fresh);
-    if (pid === undefined) return "open";
+    if (pid === undefined) return "gone";
     const outcome = jump === undefined ? "unreachable" : await jump(pid, signal);
-    if (quitting.current) return undefined;
-    if (outcome === "unreachable") return "ask";
-    setStatus(outcome === "switched" ? STATUS.switched : STATUS.switchFailed);
+    return quitting.current ? undefined : outcome;
+  }
+
+  /** The status for a jump that ended: switched or failed. */
+  const jumpStatus = (outcome: "switched" | "failed"): string => (outcome === "switched" ? STATUS.switched : STATUS.switchFailed);
+
+  /** What Enter on a running session comes to: open as before, ask first, or nothing more (switched, failed, or quitting). */
+  async function decideRunning(entry: CatalogEntry, signal: AbortSignal): Promise<"open" | "ask" | undefined> {
+    const result = await readThenJump(entry, signal);
+    if (result === undefined) return undefined;
+    if (result === "gone") return "open";
+    if (result === "unreachable") return "ask";
+    setStatus(jumpStatus(result));
     return undefined;
+  }
+
+  /**
+   * The menu's jump row: the same read and jump as Enter (`readThenJump`), but it only ever says what happened, as a status: it opens nothing and asks nothing
+   * (the other rows are the way to open a copy). A session that no longer runs, and a place Jarbas cannot reach, have a status of their own.
+   */
+  async function jumpFromMenu(entry: CatalogEntry): Promise<void> {
+    const result = await whileReading((signal) => readThenJump(entry, signal));
+    if (result === undefined) return;
+    if (result === "gone") setStatus(STATUS.notRunning);
+    else if (result === "unreachable") setStatus(STATUS.cannotSwitch);
+    else setStatus(jumpStatus(result));
   }
 
   /** The answer to the running question: Yes opens as Enter did before; No does nothing. Off while the shell is busy or the question is gone. */
@@ -663,7 +707,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         hidden={screen !== "sessions" || kinds.sessions !== undefined || confirm !== undefined}
         blocked={() => blocked() || working.current}
         onOpen={(entry) => { openChecked("here", entry); }}
-        onOpenMenu={(entry) => { if (!blocked() && !working.current) showMenu({ entry, targets: openTargets(tmux, iterm) }); }}
+        onOpenMenu={openMenu}
         onOpenAndQuit={(entry) => { openChecked("here-quit", entry); }}
         onOpenNewTab={openNewTab}
         onHome={() => { if (!blocked()) goTo("home"); }}

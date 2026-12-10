@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Text, useInput } from "ink";
 import type { Key } from "ink";
-import type { OpenTarget } from "./open-targets.js";
+import type { MenuItem } from "./open-targets.js";
+import { JUMP_COLOR } from "../../components/accent.js";
 import { PANEL_FRAME_WIDTH, Panel } from "../../components/panel.js";
 import { cellWidth, fit, printable } from "../../../text.js";
 import { scrollTop } from "../../lib/window.js";
 
 export interface OpenMenuProps {
-  targets: OpenTarget[];
+  targets: MenuItem[];
   /** Lines of content that fit (the layout decides). Fewer than the targets: the menu scrolls to keep the selection visible. */
   rows: number;
   /** Whether the titled rounded frame is drawn around the content. */
@@ -17,7 +18,7 @@ export interface OpenMenuProps {
   /** False while the shell is busy: the menu then ignores keys. */
   active: boolean;
   /** An available target was confirmed (Enter, or its digit). */
-  onPick: (target: OpenTarget) => void;
+  onPick: (target: MenuItem) => void;
   /** The menu was closed without opening anything. */
   onClose: () => void;
 }
@@ -25,11 +26,11 @@ export interface OpenMenuProps {
 const MENU_TITLE = "Open in";
 
 /** The row of the first target that can be used, or 0. */
-function firstAvailable(targets: OpenTarget[]): number {
+function firstAvailable(targets: MenuItem[]): number {
   return Math.max(0, targets.findIndex((target) => target.available));
 }
 
-function lineText(target: OpenTarget, index: number, selected: boolean): string {
+function lineText(target: MenuItem, index: number, selected: boolean): string {
   const reason = !target.available && target.reasonUnavailable !== undefined ? ` (${target.reasonUnavailable})` : "";
   return `${selected ? "> " : "  "}${index + 1} ${printable(target.label)}${printable(reason)}`;
 }
@@ -47,11 +48,11 @@ function shortcutFits(text: string, shortcut: string | undefined, width: number)
 }
 
 /** One menu row: the text, and the shortcut dim and right-aligned when it fits. */
-function Row({ target, index, selected, width }: { target: OpenTarget; index: number; selected: boolean; width: number }) {
+function Row({ target, index, selected, width }: { target: MenuItem; index: number; selected: boolean; width: number }) {
   const text = lineText(target, index, selected);
   const shortcut = shortcutFits(text, target.shortcut, width);
   return (
-    <Text inverse={selected} dimColor={!target.available} wrap="truncate">
+    <Text inverse={selected} dimColor={!target.available} color={target.id === "jump" ? JUMP_COLOR : undefined} wrap="truncate">
       {fit(text, shortcut === undefined ? width : width - cellWidth(shortcut))}
       {shortcut !== undefined && <Text dimColor>{shortcut}</Text>}
     </Text>
@@ -62,7 +63,7 @@ function Row({ target, index, selected, width }: { target: OpenTarget; index: nu
  * The "Open in" menu: its own keys, its own selection. Up and Down or `j` and `k` move, Enter confirms,
  * a digit picks that item directly, and Escape, `o`, or `q` closes it (it never quits Jarbas).
  * Ctrl+C is left to the shell. An unavailable target is shown dim with its reason and is never confirmed.
- * A target with a direct key in the list shows it dim at the right of its row when there is room.
+ * A target with a direct key in the list shows it dim at the right of its row when there is room. The jump row (first, for a session that runs) is drawn in the amber.
  */
 export function OpenMenu({ targets, rows, framed, width, active, onPick, onClose }: OpenMenuProps) {
   const [selected, setSelected] = useState(() => firstAvailable(targets));

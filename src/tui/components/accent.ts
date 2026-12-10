@@ -7,7 +7,7 @@ export const ACCENT_COLOR = "#6FA86A";
 
 /**
  * The second accent, an amber: the divider dot after an area's number on Home. It marks structure only (the number and the label carry the meaning),
- * is never used for a border or a selection, and is not the Claude orange of the agent colours. Its three other names below are the only other uses.
+ * is never used for a border or a selection, and is not the Claude orange of the agent colours. Its four other names below are the only other uses.
  */
 export const DIVIDER_COLOR = "#E5C07B";
 
@@ -19,3 +19,6 @@ export const LIMIT_HIGH_COLOR = DIVIDER_COLOR;
 
 /** The amber on a running session that works or waits for you: the `[busy]` and `[waiting]` marks of the Sessions list (`[idle]` is in the green). The word carries the meaning. */
 export const RUNNING_ACTIVE_COLOR = DIVIDER_COLOR;
+
+/** The amber on the first row of the "Open in" menu for a session that runs ("Session already running. Jump to it"). The words carry the meaning; the row keeps the menu's selection mark. */
+export const JUMP_COLOR = DIVIDER_COLOR;

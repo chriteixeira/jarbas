@@ -15,7 +15,7 @@ import { appendTyped, deleteLast } from "./query.js";
 import { DetailsContent } from "./details-box.js";
 import { screenLayout } from "../../lib/layout.js";
 import { OpenMenu } from "./open-menu.js";
-import type { OpenTarget } from "./open-targets.js";
+import type { MenuItem } from "./open-targets.js";
 import { PANEL_FRAME_WIDTH, Panel } from "../../components/panel.js";
 import { ACCENT_COLOR } from "../../components/accent.js";
 import { RowMark } from "../../components/row-mark.js";
@@ -25,8 +25,8 @@ import { scrollTop } from "../../lib/window.js";
 
 /** The "Open in" menu while it is open. Its presence turns the list's keys off and shows the menu where the Details box would be. */
 interface MenuView {
-  targets: OpenTarget[];
-  onPick: (target: OpenTarget) => void;
+  targets: MenuItem[];
+  onPick: (target: MenuItem) => void;
   onClose: () => void;
 }
 

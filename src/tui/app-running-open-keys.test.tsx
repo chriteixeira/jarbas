@@ -84,11 +84,11 @@ describe("App, Enter on a running session: keys, quit, and what stays as before"
     expect(view.open).not.toHaveBeenCalled();
   });
 
-  it("leaves the o menu as it was: no read, no jump, and its targets open another copy", async () => {
+  it("leaves the other o menu rows as they were: no read, no jump, and they open another copy (the jump row has its own tests)", async () => {
     const view = await markedList();
     await press(view.stdin, "o");
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
-    await press(view.stdin, ENTER); // The first target: here.
+    await press(view.stdin, "2"); // The row after the jump row: here.
     await vi.waitFor(() => { expect(view.open).toHaveBeenCalledOnce(); });
     expect(view.running.read).toHaveBeenCalledTimes(2);
     expect(view.held.jump).not.toHaveBeenCalled();
