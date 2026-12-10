@@ -4,6 +4,8 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-10
+
 ### Added
 
 - Home says when a newer Jarbas is on npm, with the command to update. It checks at most once a day, and only with Check for updates on (`jarbas config update-check`).
