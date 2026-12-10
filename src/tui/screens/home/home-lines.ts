@@ -16,9 +16,12 @@ export function titleLines(version: string): readonly [string, string] {
   return [titleText(version), HOME_TAGLINE];
 }
 
-/** The dim detail of the Sessions area: how many sessions the catalog holds that are not marked missing, in parentheses: `(15)`. */
-export function sessionsDetail(count: number): string {
-  return `(${String(count)})`;
+/**
+ * The dim detail of the Sessions area: how many sessions the catalog holds that are not marked missing, in parentheses: `(15)`. When at least one of
+ * them runs right now it says how many too: `(15, 3 running)`.
+ */
+export function sessionsDetail(count: number, running = 0): string {
+  return running > 0 ? `(${String(count)}, ${String(running)} running)` : `(${String(count)})`;
 }
 
 /** The divider between an area's number and its label: drawn in `DIVIDER_COLOR`, the only part of the line with its own colour besides the dim detail. */

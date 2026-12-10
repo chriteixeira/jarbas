@@ -139,16 +139,16 @@ describe("jarbas config", () => {
 
   it("shows only what this version knows from a newer config, keeps the rest on disk, and refuses an unknown name typed on the command line", async () => {
     const known = { version: 4, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: { saved: true, clis: ["codex"], features: ["sync"], savedAt: NOW } };
-    const newer = { ...known, theme: "dark", setup: { ...known.setup, clis: ["codex", "gemini"], features: ["sync", "running"] } };
+    const newer = { ...known, theme: "dark", setup: { ...known.setup, clis: ["codex", "gemini"], features: ["sync", "voice"] } };
     await fs.mkdir(path.dirname(harness.configFile), { recursive: true });
     await fs.writeFile(harness.configFile, JSON.stringify(newer));
     const shown = await harness.run(["config", "show"]);
     expect(JSON.parse(shown)).toEqual(known);
-    for (const unknown of ["theme", "gemini", "running"]) expect(shown).not.toContain(unknown);
-    await expect(harness.run(["config", "feature", "running", "on"])).rejects.toThrow("skills");
+    for (const unknown of ["theme", "gemini", "voice"]) expect(shown).not.toContain(unknown);
+    await expect(harness.run(["config", "feature", "voice", "on"])).rejects.toThrow("skills");
     await expect(harness.run(["config", "cli", "gemini", "on"])).rejects.toThrow("opencode");
     await harness.run(["config", "feature", "mcp", "on"]);
-    expect(await harness.readJson(harness.configFile)).toEqual({ ...newer, setup: { ...newer.setup, features: ["sync", "mcp", "running"] } });
+    expect(await harness.readJson(harness.configFile)).toEqual({ ...newer, setup: { ...newer.setup, features: ["sync", "mcp", "voice"] } });
   });
 
   it("refuses to read an invalid config and leaves it unchanged", async () => {

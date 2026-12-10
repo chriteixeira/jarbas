@@ -3,7 +3,7 @@ import type { Command } from "commander";
 import { canonicalProject, providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
 import { checkUpdatesShown, syncModeFor, syncsOnStart } from "../config/config.js";
-import { allowedProviders, savedSetup } from "../config/setup.js";
+import { allowedProviders, allows, savedSetup } from "../config/setup.js";
 import type { SetupChoice } from "../config/setup.js";
 import { readConfigFile } from "../inventory/mcp/config-file.js";
 import { runVersionCheck } from "../inventory/check.js";
@@ -27,6 +27,9 @@ import { spawnNative } from "../launch/spawn.js";
 import { TMUX_PROGRAM, createTmuxOpener, detectTmux } from "../launch/tmux.js";
 import { spawnTmux } from "../launch/tmux-spawn.js";
 import { DETECT_TIMEOUT_MS, detectCli, findCli } from "../providers/cli-detect.js";
+import { readClaudeRunning } from "../providers/claude/running.js";
+import { createRunningRead } from "../providers/running.js";
+import type { RunningRead } from "../providers/running.js";
 import { canonicalIfExists } from "../storage/paths.js";
 import type { TuiData } from "../tui/app.js";
 import type { SyncOutcome } from "../tui/screens/home/sync-line.js";
@@ -117,6 +120,19 @@ function createSkills(context: CliContext, command: Command, home: string): Area
     allowed: async () => new Set(allowedProviders((await context.config(command).read()).setup, "skills", SKILLS_PROVIDERS)),
     read: (allowed, signal) => readSkillFolders({ home, env: context.env, files: context.deps.skillFiles ?? realSkillFiles, allowed, signal }),
     failed: skillsFailed,
+  });
+}
+
+/**
+ * The running sessions of the terminal UI (the one-shot commands never ask), Claude Code only. The setup, read from the config every time, allows
+ * the read when the Claude Code CLI and Show running sessions are both checked; only then is `claude` looked for on PATH and started once with
+ * `agents --json`. A config that cannot be read, a `claude` that is not found, and any failure of the run are an empty list. Nothing is stored.
+ */
+function createRunning(context: CliContext, command: Command): RunningRead {
+  return createRunningRead({
+    allowed: async () => allows((await context.config(command).read()).setup, "running", "claude-code"),
+    program: () => findCli(context.listers.find((lister) => lister.provider === "claude-code"), context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS),
+    read: (program, signal) => readClaudeRunning(program, { spawnProcess: context.deps.runningSpawn, signal }),
   });
 }
 
@@ -242,7 +258,7 @@ export function registerTui(program: Command, context: CliContext): void {
         });
       };
       const result = await (context.deps.runTui ?? runTui)({
-        ...initial, setup, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, checkUpdates: saved.checkUpdates, updates: createUpdates(context, command), installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
+        ...initial, setup, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, checkUpdates: saved.checkUpdates, updates: createUpdates(context, command), running: createRunning(context, command), installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
         versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home), account: createAccount(context, command, home),
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),

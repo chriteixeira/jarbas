@@ -1,13 +1,15 @@
 import { Box, Text, useInput } from "ink";
 import type { Key } from "ink";
 import type { CatalogEntry } from "../../../catalog/catalog.js";
+import type { RunningStatus } from "../../../providers/running.js";
 import { visibleEntries } from "./filter.js";
-import { HEADER_PARTS, PANEL_HEADER_STYLE, GAP, agentColor, longestProject, rowCells, rowParts, rowStyle } from "../../lib/row.js";
+import { HEADER_PARTS, PANEL_HEADER_STYLE, GAP, agentColor, longestProject, rowCells, rowParts, rowStyle, runningColor } from "../../lib/row.js";
 import type { RowCells } from "../../lib/row.js";
 import { moveSelection, resolveSelection } from "../../lib/selection.js";
 import type { Selection } from "../../lib/selection.js";
 import { fitHints, hintItems } from "../../components/hints.js";
 import { HintLine } from "../../components/hint-line.js";
+import { StatusLine } from "../../components/status-line.js";
 import { printable } from "../../../text.js";
 import { appendTyped, deleteLast } from "./query.js";
 import { DetailsContent } from "./details-box.js";
@@ -39,6 +41,8 @@ interface ScopeView {
 export interface SessionListProps {
   /** Every catalog entry. The screen decides which ones to show. */
   entries: CatalogEntry[];
+  /** The status of each entry that runs right now, by catalog ID (`runningByEntry`). Absent or empty: no running mark. */
+  running?: ReadonlyMap<string, RunningStatus>;
   scope: ScopeView;
   /** Rows the whole screen may use: the Sessions and Details boxes, the status line, and the key hints. */
   height: number;
@@ -50,6 +54,10 @@ export interface SessionListProps {
   timeZone?: string;
   /** One line from the shell: a sync notice or the result of the last open. */
   status: string;
+  /** What runs while the shell waits for it (the sync, or the running read): drawn with a spinner on the status line, in place of `status`. */
+  progress?: string;
+  /** True while a refresh runs (the running read): `r` is then not listed. The shell ignores it then. */
+  refreshing?: boolean;
   /** False while the shell is busy (syncing, opening): the screen then ignores keys. */
   active: boolean;
   /** Present while the "Open in" menu is open. */
@@ -90,11 +98,16 @@ function borderRight(selected: number, count: number, showArchived: boolean, que
   return [filter, showArchived ? "archived shown" : "", position].filter((part) => part !== "").join("  ");
 }
 
-/** The cells of a row, in order, with the gap between them. The selection marker comes before. */
-function Cells({ cells, agentTint, projectDim }: { cells: RowCells; agentTint?: string; projectDim: boolean }) {
+/**
+ * The cells of a row, in order, with the gap between them. The selection marker comes before. A whole running mark at the end of the title is in
+ * its colour (`tint`), except on the selected row, where a colour under the inverse would not read (as for the agent).
+ */
+function Cells({ cells, agentTint, projectDim, tint = true }: { cells: RowCells; agentTint?: string; projectDim: boolean; tint?: boolean }) {
+  const mark = cells.mark;
+  const title = mark === undefined ? cells.title : cells.title.slice(0, cells.title.length - mark.text.length);
   return (
     <>
-      {cells.date}{GAP}<Text color={agentTint}>{cells.agent}</Text>{GAP}{cells.title}{GAP}<Text dimColor={projectDim}>{cells.project}</Text>
+      {cells.date}{GAP}<Text color={agentTint}>{cells.agent}</Text>{GAP}{title}{mark && <Text color={tint ? runningColor(mark.status) : undefined}>{mark.text}</Text>}{GAP}<Text dimColor={projectDim}>{cells.project}</Text>
     </>
   );
 }
@@ -103,7 +116,7 @@ function Cells({ cells, agentTint, projectDim }: { cells: RowCells; agentTint?: 
  * The session list screen. It owns its selection, its scroll window, its search, and its keys.
  * Only the rows that fit are drawn, and every row is exactly one line.
  */
-export function SessionList({ entries, scope, height, width, home, timeZone, status, active, menu, hidden = false, blocked, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onHome, onReload }: SessionListProps) {
+export function SessionList({ entries, running, scope, height, width, home, timeZone, status, progress, refreshing = false, active, menu, hidden = false, blocked, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onHome, onReload }: SessionListProps) {
   const [searching, getSearching, setSearching] = useLatest(false);
   const [query, getQuery, setQuery] = useLatest("");
   const [showArchived, getShowArchived, setShowArchived] = useLatest(false);
@@ -221,7 +234,7 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
 
   // After every hook: the state above stays alive while another screen covers the list.
   if (hidden) return null;
-  const rows = items.slice(top, top + listHeight).map((entry) => ({ entry, parts: rowParts(entry, timeZone) }));
+  const rows = items.slice(top, top + listHeight).map((entry) => ({ entry, parts: rowParts(entry, timeZone, running?.get(entry.id)) }));
   const longest = longestProject(rows.map((row) => row.parts));
   const right = printable(borderRight(selected, items.length, showArchived, query, searching));
   return (
@@ -235,7 +248,7 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
           const style = rowStyle(isSelected);
           return (
             <Text key={entry.id} inverse={style.inverse} wrap="truncate">
-              <RowMark selected={isSelected} /><Cells cells={rowCells(parts, inner, longest)} agentTint={isSelected ? undefined : agentColor(parts.provider)} projectDim={style.dimProject} />
+              <RowMark selected={isSelected} /><Cells cells={rowCells(parts, inner, longest)} agentTint={isSelected ? undefined : agentColor(parts.provider)} projectDim={style.dimProject} tint={!isSelected} />
             </Text>
           );
         })}
@@ -248,8 +261,10 @@ export function SessionList({ entries, scope, height, width, home, timeZone, sta
           <DetailsContent entry={items[selected]} home={home} width={inner} timeZone={timeZone} />
         </Panel>
       )}
-      {layout.status && <Text wrap="truncate" dimColor={!searching}>{searching ? `/${printable(query)}_` : printable(status) || " "}</Text>}
-      {layout.hints && <HintLine items={fitHints(hintItems({ active, menu: menu !== undefined, searching, query, showArchived, scoped: !global }), width)} />}
+      {layout.status && (!searching && progress !== undefined
+        ? <StatusLine status={{ text: printable(progress), busy: true }} width={width} />
+        : <Text wrap="truncate" dimColor={!searching}>{searching ? `/${printable(query)}_` : printable(status) || " "}</Text>)}
+      {layout.hints && <HintLine items={fitHints(hintItems({ active, menu: menu !== undefined, searching, query, showArchived, scoped: !global, refreshing }), width)} />}
     </Box>
   );
 }

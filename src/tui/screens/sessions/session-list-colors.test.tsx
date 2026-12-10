@@ -6,6 +6,7 @@ vi.hoisted(() => { process.env.FORCE_COLOR = "3"; });
 
 import { cleanup } from "ink-testing-library";
 import { draw, sessions } from "../../../../test/session-list-fixtures.js";
+import type { RunningStatus } from "../../../providers/running.js";
 
 afterEach(() => { cleanup(); });
 
@@ -14,6 +15,7 @@ const GREEN = `${ESC}[38;2;111;168;106m`;
 const BOLD = `${ESC}[1m`;
 const DIM = `${ESC}[2m`;
 const INVERSE = `${ESC}[7m`;
+const AMBER = `${ESC}[38;2;229;192;123m`;
 const strip = (text: string): string => text.replace(/\u001B\[[0-9;]*m/g, "");
 const lineWith = (lines: string[], text: string): string => lines.find((line) => strip(line).includes(text)) ?? "";
 
@@ -47,5 +49,28 @@ describe("the Sessions page colours", () => {
     const short = draw({ entries: sessions(3), height: 4, width: 80 }).lines();
     expect(short[0]).toContain(`${INVERSE}${GREEN}❯${ESC}[39m 17/11/26`);
     expect(strip(short.join("\n"))).not.toMatch(/[╭│╰]/);
+  });
+
+  describe("the running marks", () => {
+    const entries = sessions(4);
+    const statuses: RunningStatus[] = ["idle", "busy", "waiting"];
+    const running = new Map(statuses.map((status, index): [string, RunningStatus] => [entries[index + 1]?.id ?? "", status]));
+    const marked = draw({ entries, running, height: 24, width: 80 }).lines();
+
+    it("draws [idle] in the Jarbas green and [busy] and [waiting] in the amber, only the mark, on rows that are not selected", () => {
+      expect(lineWith(marked, "Session 02")).toContain(`${GREEN} [idle]${ESC}[39m`);
+      expect(lineWith(marked, "Session 03")).toContain(`${AMBER} [busy]${ESC}[39m`);
+      expect(lineWith(marked, "Session 04")).toContain(`${AMBER} [waiting]${ESC}[39m`);
+      expect(lineWith(marked, "Session 03")).not.toContain(`${AMBER}Session`);
+    });
+
+    it("draws the mark of the selected row without a colour under its inverse: the word alone carries it", () => {
+      const selected = draw({ entries, running: new Map([[entries[0]?.id ?? "", "busy"]]), height: 24, width: 80 }).lines();
+      const line = lineWith(selected, "Session 01");
+      expect(line).toContain(INVERSE);
+      expect(strip(line)).toContain(" [busy]");
+      expect(line).not.toContain(AMBER);
+      expect(line).toMatch(/Session 01 +\[busy\]/); // No colour code between the title and the mark.
+    });
   });
 });

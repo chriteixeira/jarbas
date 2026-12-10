@@ -1,4 +1,4 @@
-import type { Feature } from "../../config/setup.js";
+import type { PageFeature } from "../lib/turn-on.js";
 
 /** The words of one dialog: its heading, the explanation lines (hand-broken), and the question under them. */
 interface DialogText {
@@ -20,7 +20,7 @@ export const CARD_TEXT_MAX = 66;
  * names and types only, the skills reader folder names only, and the catalog keeps session metadata only (titles included, which can reflect a
  * conversation), never a transcript. Every line is at most `CARD_TEXT_MAX` characters, so it is never cut at 80 columns.
  */
-export const TURN_ON_TEXTS: Record<Feature, TurnOnText> = {
+export const TURN_ON_TEXTS: Record<PageFeature, TurnOnText> = {
   mcp: {
     title: "MCP servers",
     heading: "Reading MCP servers is off",

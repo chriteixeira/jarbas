@@ -37,6 +37,12 @@ describe("sessionsDetail", () => {
     expect(sessionsDetail(1)).toBe("(1)");
     expect(sessionsDetail(142)).toBe("(142)");
   });
+
+  it("adds how many run right now, only when at least one does", () => {
+    expect(sessionsDetail(15, 3)).toBe("(15, 3 running)");
+    expect(sessionsDetail(15, 1)).toBe("(15, 1 running)");
+    expect(sessionsDetail(15, 0)).toBe("(15)");
+  });
 });
 
 describe("areaLine", () => {

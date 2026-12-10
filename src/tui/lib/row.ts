@@ -1,6 +1,8 @@
 import path from "node:path";
 import { displayTitle } from "../../catalog/catalog.js";
 import type { CatalogEntry, Provider } from "../../catalog/catalog.js";
+import type { RunningStatus } from "../../providers/running.js";
+import { ACCENT_COLOR, RUNNING_ACTIVE_COLOR } from "../components/accent.js";
 import { DATE_WIDTH, formatDate } from "./date.js";
 import { cellWidth, fit, printable } from "../../text.js";
 
@@ -13,13 +15,23 @@ interface RowParts {
   /** Folder name only, shown under the label `Folder`. The branch is in the Details box and the search. */
   project: string;
   archived: boolean;
+  /** What the session does when it runs right now (Claude Code only); absent when it does not run or Jarbas does not know. */
+  running?: RunningStatus;
 }
 
-/** One padded or cut cell per column. The title cell already holds the archived mark. */
+/** The running mark at the end of a title cell, drawn whole: its text and the status it stands for, so the screen can colour it. */
+export interface RunningMarkCell {
+  text: string;
+  status: RunningStatus;
+}
+
+/** One padded or cut cell per column. The title cell already holds the archived and running marks. */
 export interface RowCells {
   date: string;
   agent: string;
   title: string;
+  /** Present when the title cell ends with a whole running mark: `title` ends with `mark.text`. A mark that had to be cut is plain text in `title`. */
+  mark?: RunningMarkCell;
   project: string;
 }
 
@@ -30,6 +42,10 @@ export const CLI_DISPLAY_NAMES: Record<Provider, string> = { "claude-code": "Cla
 /** The width of the Agent column: the longest label, so none is cut. */
 export const AGENT_WIDTH = Math.max(...Object.values(AGENT_LABELS).map((label) => label.length));
 export const ARCHIVED_MARK = " [archived]";
+/** The mark of a running session, by status. The word carries the meaning; the colour (`runningColor`) only repeats it. */
+export const RUNNING_MARKS: Record<RunningStatus, string> = { idle: " [idle]", busy: " [busy]", waiting: " [waiting]" };
+/** The title keeps at least this many cells before a mark that is drawn whole. */
+const TITLE_BEFORE_MARK = 4;
 export const GAP = "  ";
 /** Columns taken by the selection marker, the date, the agent, and the gaps after them and before the project. */
 const FIXED_WIDTH = 2 + DATE_WIDTH + GAP.length + AGENT_WIDTH + GAP.length * 2;
@@ -56,7 +72,7 @@ export function cliName(provider: Provider): string {
  * The words of one row: last activity date (in `timeZone`), agent label, display
  * title, and project. Provider text passes through `printable`, so nothing in it can control the terminal.
  */
-export function rowParts(entry: CatalogEntry, timeZone?: string): RowParts {
+export function rowParts(entry: CatalogEntry, timeZone?: string, running?: RunningStatus): RowParts {
   return {
     provider: entry.provider,
     date: formatDate(entry.native?.updatedAt ?? entry.updatedAt, timeZone),
@@ -64,6 +80,7 @@ export function rowParts(entry: CatalogEntry, timeZone?: string): RowParts {
     title: printable(displayTitle(entry)),
     project: printable(path.basename(entry.projectPath)),
     archived: entry.archived,
+    ...(running === undefined ? {} : { running }),
   };
 }
 
@@ -86,11 +103,25 @@ export function longestProject(rows: Pick<RowParts, "project">[]): number {
   return rows.reduce((longest, row) => Math.max(longest, cellWidth(row.project)), 0);
 }
 
-/** The title cut to its column. The archived mark is kept whole when the column is wide enough for it. */
-function titleCell(parts: Omit<RowParts, "provider">, width: number): string {
-  if (!parts.archived) return fit(parts.title, width);
-  if (width < cellWidth(ARCHIVED_MARK) + 4) return fit(`${parts.title}${ARCHIVED_MARK}`, width);
-  return fit(parts.title, width - cellWidth(ARCHIVED_MARK)) + ARCHIVED_MARK;
+/**
+ * The title cut to its column, with its marks: the archived mark, then the running mark (`Fix login [archived] [busy]`). A mark is kept whole when the
+ * column leaves the title at least `TITLE_BEFORE_MARK` cells beside it. When both do not fit whole, the running mark is the one kept whole (it says
+ * what happens now) and the archived mark is cut with the title; when not even that fits, the whole text is cut as one.
+ */
+function titleCell(parts: Omit<RowParts, "provider">, width: number): Pick<RowCells, "title" | "mark"> {
+  const archived = parts.archived ? ARCHIVED_MARK : "";
+  const running = parts.running === undefined ? "" : RUNNING_MARKS[parts.running];
+  const mark = parts.running === undefined ? {} : { mark: { text: running, status: parts.running } };
+  const whole = (suffix: string): boolean => width >= cellWidth(suffix) + TITLE_BEFORE_MARK;
+  if (archived === "" && running === "") return { title: fit(parts.title, width) };
+  if (whole(archived + running)) return { title: fit(parts.title, width - cellWidth(archived + running)) + archived + running, ...mark };
+  if (running !== "" && whole(running)) return { title: fit(`${parts.title}${archived}`, width - cellWidth(running)) + running, ...mark };
+  return { title: fit(`${parts.title}${archived}${running}`, width) };
+}
+
+/** The colour of a running mark: the Jarbas green for `idle`, the amber for `busy` and `waiting`. Never the only signal: the word is next to it. */
+export function runningColor(status: RunningStatus): string {
+  return status === "idle" ? ACCENT_COLOR : RUNNING_ACTIVE_COLOR;
 }
 
 /**
@@ -102,7 +133,7 @@ export function rowCells(parts: Omit<RowParts, "provider">, width: number, longe
   return {
     date: fit(parts.date, DATE_WIDTH),
     agent: fit(parts.agent, AGENT_WIDTH),
-    title: titleCell(parts, widths.title),
+    ...titleCell(parts, widths.title),
     project: fit(parts.project, widths.project, false),
   };
 }

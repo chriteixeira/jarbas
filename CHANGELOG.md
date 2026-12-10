@@ -9,6 +9,7 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 - Home says when a newer Jarbas is on npm, with the command to update. It checks at most once a day, and only with Check for updates on (`jarbas config update-check`).
 - Home: select a CLI and press Enter to see its overview: how it is installed, its version, sessions, MCP servers, and skills.
 - The Codex and Claude Code overviews show your account, plan, and usage limits in their own panels, filled in as they are read, with a status line while they load.
+- Sessions marks the Claude Code sessions running right now as idle, busy, or waiting, and Home counts them. While Jarbas asks, a spinner says so and `r` waits. Turn it off with Show running sessions.
 
 ### Changed
 

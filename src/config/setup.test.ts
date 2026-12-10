@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedProviders, allows, defaultChoice, defaultSetup, savedSetup, withCli, withFeature } from "./setup.js";
+import { allowedProviders, allows, defaultChoice, defaultSetup, savedSetup, setupSchema, withCli, withFeature } from "./setup.js";
 import type { Action, Setup } from "./setup.js";
 import { providerSchema } from "../catalog/catalog.js";
 
@@ -19,6 +19,10 @@ describe("allows: an action runs only when its CLI and its feature are both chec
     ["both checked: skills", saved(["codex"], ["skills"]), "skills", true],
     ["the CLI is not checked: skills", saved(["claude-code"], ["skills"]), "skills", false],
     ["the feature is not checked: skills", saved(["codex"], ["sync", "mcp"]), "skills", false],
+    ["both checked: running", saved(["codex"], ["running"]), "running", true],
+    ["the CLI is not checked: running", saved(["claude-code"], ["running"]), "running", false],
+    ["the feature is not checked: running", saved(["codex"], ["sync", "mcp", "skills"]), "running", false],
+    ["nothing is saved: running", { ...saved(["codex"], ["running"]), saved: false }, "running", false],
     ["the version check needs the CLI only", saved(["codex"], []), "version", true],
     ["the version check of an unchecked CLI", saved(["claude-code"], ["sync", "mcp"]), "version", false],
     ["the account read needs the CLI only", saved(["codex"], []), "account", true],
@@ -33,16 +37,22 @@ describe("allows: an action runs only when its CLI and its feature are both chec
     expect(allowedProviders(saved(["opencode", "claude-code"], ["sync"]), "sync", providerSchema.options)).toEqual(["claude-code", "opencode"]);
     expect(allowedProviders(defaultSetup(), "version", providerSchema.options)).toEqual([]);
   });
+
+  it("reads a setup saved by an earlier version, which has no running feature, as valid and with Show running sessions off", () => {
+    const earlier = setupSchema.parse({ saved: true, clis: ["claude-code"], features: ["sync", "mcp", "skills"], savedAt: NOW });
+    expect(allows(earlier, "running", "claude-code")).toBe(false);
+    expect(allows(earlier, "sync", "claude-code")).toBe(true);
+  });
 });
 
 describe("defaultChoice", () => {
-  it("checks the found stable CLIs and Read sessions, and leaves an experimental CLI and the Read features unchecked", () => {
-    expect(defaultChoice(new Set(["claude-code", "codex", "opencode"]))).toEqual({ clis: ["claude-code", "codex"], features: ["sync"] });
+  it("checks the found stable CLIs, Read sessions, and Show running sessions, and leaves an experimental CLI and the other Read features unchecked", () => {
+    expect(defaultChoice(new Set(["claude-code", "codex", "opencode"]))).toEqual({ clis: ["claude-code", "codex"], features: ["sync", "running"] });
   });
 
   it("leaves a CLI that was not found unchecked", () => {
-    expect(defaultChoice(new Set(["codex"]))).toEqual({ clis: ["codex"], features: ["sync"] });
-    expect(defaultChoice(new Set())).toEqual({ clis: [], features: ["sync"] });
+    expect(defaultChoice(new Set(["codex"]))).toEqual({ clis: ["codex"], features: ["sync", "running"] });
+    expect(defaultChoice(new Set())).toEqual({ clis: [], features: ["sync", "running"] });
   });
 });
 

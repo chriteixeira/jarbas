@@ -212,9 +212,9 @@ describe("fixed status texts", () => {
       ...mcpRows,
     ];
 
-    it("has a text for every CLI of the catalog, the three features, Sync on start, Check for updates, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
+    it("has a text for every CLI of the catalog, the four features, Sync on start, Check for updates, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
       expect(items.map((item) => item.name)).toEqual([
-        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "sync-on-start", "check-updates", "area sessions", "area mcp", "area skills", "area settings",
+        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "feature running", "sync-on-start", "check-updates", "area sessions", "area mcp", "area skills", "area settings",
         "agent claude-code", "agent codex", "agent opencode",
         ...rows.map(({ name }) => name),
         ...mcpRows.map(({ name }) => name),
@@ -283,6 +283,12 @@ describe("fixed status texts", () => {
       const skills = SETUP_ITEMS.find((item) => item.kind === "feature" && item.feature === "skills")?.texts;
       has(skills, ["~/.claude/skills", "~/.claude/skills/synced", "~/.agents/skills", "~/.codex/skills", "~/.codex/skills/.system", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "only lists folders", "SKILL.md", "never opens a skill file", "never changes anything"]);
       expect(skills?.short).toContain("opens no skill file");
+      const running = SETUP_ITEMS.find((item) => item.kind === "feature" && item.feature === "running")?.texts;
+      expect(running?.short).toBe("Starts `claude agents --json` to mark the Claude Code sessions running now.");
+      has(running, [
+        "Claude Code only for now", "starts the local `claude` program with `agents --json`", "when the terminal UI starts", "each time you open Sessions from Home",
+        "when you press r", "No prompt is sent and no model is called", "uses only the session ID, the process ID, and the status", "Nothing is stored", "`jarbas list` never ask",
+      ]);
       const syncOnStart = SETUP_ITEMS.find((item) => item.kind === "sync-on-start")?.texts;
       expect(syncOnStart?.short).toBe("Syncs your sessions every time Jarbas starts. Off: sync only when you press r.");
       has(syncOnStart, [

@@ -1,11 +1,18 @@
+import { FEATURES } from "../../config/setup.js";
 import type { Feature, SetupChoice } from "../../config/setup.js";
 import type { AreaId } from "./areas.js";
 
 /** What a page shows in place of its content: the question to turn its feature on, or the note that no CLI is checked. */
 export type PromptKind = "turn-on" | "no-cli";
 
+/** A feature that a page needs and can ask to turn on. Show running sessions has no page of its own: it only adds a mark to the Sessions list. */
+export type PageFeature = Exclude<Feature, "running">;
+
+/** The page features, in the order of `FEATURES`. */
+export const PAGE_FEATURES: readonly PageFeature[] = FEATURES.filter((feature): feature is PageFeature => feature !== "running");
+
 /** The feature each page needs, by area. Settings needs none. */
-export const FEATURE_OF_AREA: Partial<Record<AreaId, Feature>> = { sessions: "sync", mcp: "mcp", skills: "skills" };
+export const FEATURE_OF_AREA: Partial<Record<AreaId, PageFeature>> = { sessions: "sync", mcp: "mcp", skills: "skills" };
 
 /**
  * What a page that needs `feature` shows under the saved choice. With no CLI checked nothing can run, so the page says so (and points to

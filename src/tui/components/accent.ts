@@ -6,8 +6,8 @@
 export const ACCENT_COLOR = "#6FA86A";
 
 /**
- * The second accent, an amber: the divider dot after an area's number on Home, Home's line about a newer Jarbas (as `WARN_COLOR`), and a usage limit's bar from 80% (as `LIMIT_HIGH_COLOR`). It is never
- * used for a border or a selection, and is not the Claude orange of the agent colours. Next to it there is always a word or a number that carries the meaning.
+ * The second accent, an amber: the divider dot after an area's number on Home. It marks structure only (the number and the label carry the meaning),
+ * is never used for a border or a selection, and is not the Claude orange of the agent colours. Its three other names below are the only other uses.
  */
 export const DIVIDER_COLOR = "#E5C07B";
 
@@ -16,3 +16,6 @@ export const WARN_COLOR = DIVIDER_COLOR;
 
 /** The used part of a usage limit's bar from 80% (and below 95%) on Claude Code's and Codex's overviews: the amber, under a name that says what it marks. The percent is written next to it. */
 export const LIMIT_HIGH_COLOR = DIVIDER_COLOR;
+
+/** The amber on a running session that works or waits for you: the `[busy]` and `[waiting]` marks of the Sessions list (`[idle]` is in the green). The word carries the meaning. */
+export const RUNNING_ACTIVE_COLOR = DIVIDER_COLOR;

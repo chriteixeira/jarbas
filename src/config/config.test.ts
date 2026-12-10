@@ -71,7 +71,7 @@ describe("ConfigStore", () => {
   it("refuses a setup with a repeated CLI or feature (known or not), a name that is not a string, or a bad time, and leaves the file unchanged", async () => {
     await fs.mkdir(path.dirname(file), { recursive: true });
     const base = { saved: true, clis: ["codex"], features: ["sync"] };
-    for (const setup of [{ ...base, clis: ["codex", "codex"] }, { ...base, features: ["sync", "sync"] }, { ...base, features: ["running", "running"] }, { ...base, clis: [5] }, { ...base, features: "sync" }, { ...base, savedAt: "yesterday" }, { saved: "yes", clis: [], features: [] }]) {
+    for (const setup of [{ ...base, clis: ["codex", "codex"] }, { ...base, features: ["sync", "sync"] }, { ...base, features: ["voice", "voice"] }, { ...base, clis: [5] }, { ...base, features: "sync" }, { ...base, savedAt: "yesterday" }, { saved: "yes", clis: [], features: [] }]) {
       await fs.writeFile(file, JSON.stringify({ ...defaultConfig(), setup }));
       await expect(store.read()).rejects.toThrow("invalid or unsupported config");
     }
@@ -126,13 +126,13 @@ describe("ConfigStore", () => {
       version: 4,
       theme: { name: "dark" },
       discovery: { ...SAVED.discovery, depth: 3 },
-      setup: { ...SAVED.setup, clis: ["gemini", "codex"], features: ["running", "sync"], profile: "work" },
+      setup: { ...SAVED.setup, clis: ["gemini", "codex"], features: ["voice", "sync"], profile: "work" },
     };
 
     it("reads its known parts and ignores an unknown feature, CLI, or key at any level, and a higher version", async () => {
       await fs.mkdir(path.dirname(file));
       const cases: [string, unknown][] = [
-        ["unknown feature", { ...SAVED, setup: { ...SAVED.setup, features: ["running", "sync"] } }],
+        ["unknown feature", { ...SAVED, setup: { ...SAVED.setup, features: ["voice", "sync"] } }],
         ["unknown CLI", { ...SAVED, setup: { ...SAVED.setup, clis: ["gemini", "codex"] } }],
         ["unknown top-level key", { ...SAVED, theme: "dark" }],
         ["unknown discovery key", { ...SAVED, discovery: { ...SAVED.discovery, depth: 3 } }],
@@ -154,7 +154,7 @@ describe("ConfigStore", () => {
       expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual({
         ...NEWER,
         discovery: { ...NEWER.discovery, syncMode: "manual" },
-        setup: { saved: true, clis: ["claude-code", "gemini"], features: ["mcp", "running"], savedAt: NOW, profile: "work" },
+        setup: { saved: true, clis: ["claude-code", "gemini"], features: ["mcp", "voice"], savedAt: NOW, profile: "work" },
       });
       expect(await store.read()).toEqual({ ...SAVED, version: 4, discovery: { ...SAVED.discovery, syncMode: "manual" }, setup: { saved: true, clis: ["claude-code"], features: ["mcp"], savedAt: NOW } });
     });

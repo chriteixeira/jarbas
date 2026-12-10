@@ -4,6 +4,7 @@ import { ENTER, KITTY, press } from "../../../../test/tui-fixtures.js";
 import { draw } from "../../../../test/home-screen-fixtures.js";
 import { artLineWidth } from "../../components/terminal-art.js";
 import { cellWidth } from "../../../text.js";
+import { SPINNER_FRAMES } from "../../hooks/use-spinner.js";
 
 afterEach(() => { cleanup(); });
 
@@ -87,11 +88,24 @@ describe("HomeScreen", () => {
   });
 
   it.each([
-    ["running", { kind: "running" } as const, "Sync: running"],
+    ["running", { kind: "running" } as const, `${SPINNER_FRAMES[0]} Sync: running`], // A running sync turns a spinner (`home-screen-status.test.tsx`).
     ["manual", { kind: "manual" } as const, "Sync: manual (press r)"],
     ["skipped", { kind: "skipped", text: "Sync skipped: the catalog or config is locked. Run jarbas sync to see why." } as const, "Sync skipped: the catalog or config is locked. Run jarbas sync to see why."],
   ])("draws the sync line for a sync that is %s", (_name, sync, text) => {
     expect(draw({ sync }).lines()[10]).toBe(` ${text}`);
+  });
+
+  it("says in the Sessions detail how many sessions run, inside the Areas panel, and nothing about it when none does", () => {
+    const lines = draw({ sessionCount: 15, runningCount: 3 }).lines();
+    expect(lines.slice(11, 17)).toEqual([
+      "╭──────────────────────────────────────────────────────────────────────────────╮",
+      "│ ❯ 1 · Sessions (15, 3 running)                                               │",
+      "│   2 · MCP servers                                                            │",
+      "│   3 · Skills                                                                 │",
+      "│   4 · Settings                                                               │",
+      "╰──────────────────────────────────────────────────────────────────────────────╯",
+    ]);
+    expect(draw({ sessionCount: 15, runningCount: 0 }).lines()[12]).toBe("│ ❯ 1 · Sessions (15)                                                          │");
   });
 
   it("drops the detail of the Sessions area before it cuts the label, and counts one session the same way", () => {

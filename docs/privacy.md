@@ -10,6 +10,7 @@ This page says exactly what Jarbas reads, where it reads it, what it keeps, and 
   - The MCP servers screen needs the CLI and Read MCP servers.
   - The Skills screen needs the CLI and Read skills.
   - An agent's overview (Enter on its row on Home) counts its MCP servers and skills under these same two rules, for that one CLI, each time it opens.
+  - The running marks in Sessions need Claude Code and Show running sessions.
   - The version check on Home needs only the CLI.
   - Claude Code's and Codex's overviews ask that CLI for your account, plan, and usage limits. Each needs only its CLI.
   - The update check needs Check for updates (see below). It is not tied to a CLI.
@@ -37,6 +38,21 @@ On Home, Jarbas runs `<program> --version` once for each CLI you checked and tha
 Before that, Jarbas looks for every CLI on your `PATH`, checked or not, and follows the links of each program it finds to tell how it was installed (Homebrew, npm, nvm, or a native installer). This starts nothing, and only that label is kept and shown, never the path.
 
 A check that fails or runs past 2 seconds shows `unknown`. A CLI you did not check shows `not checked`, and nothing is started for it.
+
+## Running sessions
+
+With Claude Code and Show running sessions checked, the terminal UI asks Claude Code which of its sessions are running right now, and Sessions marks them as `[idle]`, `[busy]`, or `[waiting]`. Home adds the count to the Sessions line, such as `(15, 3 running)`.
+
+- Jarbas starts the `claude` it found with `agents --json`, a documented Claude Code command that prints the running sessions and exits. No prompt is sent and no model is called.
+- It runs only in the terminal UI: once after the first screen is drawn, each time you open Sessions from Home, and on `r`, never twice at once. There is no timer. Commands such as `jarbas list` or `jarbas sync` never ask.
+- From the answer Jarbas uses only the session ID, the process ID, and the status. The folder, the session name, and everything else are dropped as they are read.
+- Nothing is stored. The answer lives in memory while Jarbas runs, and the next answer replaces it. The process ID is not shown.
+- A running session that is not in the catalog is ignored.
+- An older Claude Code without the command, an error, a bad answer, or a run past 5 seconds shows no mark and no message. Quitting stops it.
+- A config saved by an earlier version has no answer for it, and that counts as off.
+- OpenCode and Codex are not covered yet.
+
+Uncheck it in Settings, or run `jarbas config feature running off`.
 
 ## Update check
 
@@ -167,7 +183,7 @@ Limits:
 
 ## Programs Jarbas starts
 
-- The native CLI: to open a session, to list sessions (`codex app-server`, `opencode api`), to read its version (`--version`), or to read the account on its overview (`claude` through the Claude Agent SDK, `codex app-server`).
+- The native CLI: to open a session, to list sessions (`codex app-server`, `opencode api`), to read its version (`--version`), to read the account on its overview (`claude` through the Claude Agent SDK, `codex app-server`), or to ask which Claude Code sessions run (`claude agents --json`).
 - `tmux`, for the tmux targets.
 - `/usr/bin/osascript`, for the iTerm2 targets.
 
@@ -186,7 +202,7 @@ The OpenCode check runs the same version check first. If OpenCode is older than 
 - The default folder `~/.jarbas` is created with mode 0700, and its files with mode 0600.
 - With `--catalog` or `--config`, Jarbas does not change the permissions of a file or folder that already exists. But each save replaces that file with a new private file (mode 0600), and any missing folders on the way to it are created private (mode 0700).
 - A write is atomic and uses a lock file next to the target. Leftover temporary files older than 60 seconds are removed on the next write.
-- The results of the `--version` checks, MCP servers, skills, and the account and usage limits are never stored.
+- The results of the `--version` checks, the running sessions, MCP servers, skills, and the account and usage limits are never stored.
 
 ## What Jarbas never does
 

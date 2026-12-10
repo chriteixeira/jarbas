@@ -66,7 +66,7 @@ describe("App, turning on Sessions", () => {
     await enterArea(view, view.tree, "4"); // Home takes the key once the sync has ended.
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });
     await setupLive(view); // The focus is on the last option, Check for updates.
-    await press(view.stdin, "k", "k", "k", "k", " "); // Read sessions off.
+    await press(view.stdin, "k", "k", "k", "k", "k", " "); // Read sessions off.
     await vi.waitFor(() => { expect(view.lines().find((line) => line.includes("Read sessions"))).toContain("[ ]"); });
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(saveSetup).toHaveBeenCalledExactlyOnceWith({ clis: CLIS, features: [] }, true, false); });

@@ -22,6 +22,7 @@ import { syncLine } from "./sync-line.js";
 import type { SyncState } from "./sync-line.js";
 import { cellWidth } from "../../../text.js";
 import { ScreenFooter } from "../../components/screen-footer.js";
+import { StatusLine } from "../../components/status-line.js";
 import { moveSelection } from "../../lib/selection.js";
 import { useDetails } from "../../hooks/use-details.js";
 import { useLatest } from "../../hooks/use-latest.js";
@@ -32,6 +33,8 @@ export interface HomeScreenProps {
   rows: InventoryRow[];
   /** The sessions in the catalog that are not marked missing: the detail of the Sessions area. */
   sessionCount: number;
+  /** How many of those run right now (Claude Code only). Absent or 0: the detail does not mention it. */
+  runningCount?: number;
   sync: SyncState;
   /** Rows the whole screen may use. */
   height: number;
@@ -43,6 +46,10 @@ export interface HomeScreenProps {
   version?: string;
   /** A newer Jarbas, shown as one amber line under the title block. Absent: no line, and the page is laid out as without it. */
   update?: UpdateNotice;
+  /** What runs beside Home (the running read), drawn with a spinner on the sync line while no sync runs. Absent: the sync line as it is. */
+  reading?: string;
+  /** True while a refresh runs (the running read): `r` is then not listed. The shell ignores it then. */
+  refreshing?: boolean;
   /** False while the shell is busy (a sync runs): the screen then ignores keys. */
   active: boolean;
   /** True while another screen covers Home: it draws nothing and ignores keys, but keeps its selection. */
@@ -76,8 +83,15 @@ function itemOf(focus: Focus | undefined): DetailsItem | undefined {
 }
 
 /** The detail after the label of an area line. Only Sessions has one: nothing is read for the MCP servers on Home. */
-function detailOf(area: Area, sessionCount: number): string {
-  return area.id === "sessions" ? sessionsDetail(sessionCount) : "";
+function detailOf(area: Area, sessionCount: number, runningCount: number): string {
+  return area.id === "sessions" ? sessionsDetail(sessionCount, runningCount) : "";
+}
+
+/** The sync line: a running sync, else a running read, with a spinner; else what the last sync came to, dim, as before. */
+function SyncLine({ sync, reading, width, timeZone }: { sync: SyncState; reading: string | undefined; width: number; timeZone: string | undefined }) {
+  const progress = sync.kind === "running" ? syncLine(sync, timeZone) : reading;
+  if (progress !== undefined) return <StatusLine status={{ text: progress, busy: true }} width={width} />;
+  return <Text dimColor wrap="truncate">{INDENT}{syncLine(sync, timeZone)}</Text>;
 }
 
 /**
@@ -85,7 +99,7 @@ function detailOf(area: Area, sessionCount: number): string {
  * open, and a line under the title block when a newer Jarbas is out. It owns its selection and its keys, and stays mounted (hidden) while an area is open, so the selection is kept. Every line is
  * one line of the width, cut and never wrapped. The art is the first thing dropped when the screen is small (see `homeLayout`).
  */
-export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, version = JARBAS_VERSION, update, active, hidden = false, blocked, onOpenArea, onOpenAgent, onReload, onQuit }: HomeScreenProps) {
+export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height, width, timeZone, version = JARBAS_VERSION, update, reading, refreshing = false, active, hidden = false, blocked, onOpenArea, onOpenAgent, onReload, onQuit }: HomeScreenProps) {
   const [chosen, getChosen, setChosen] = useLatest(FIRST_AREA);
   // An agent row that the height leaves undrawn (the areas come first as the height grows) cannot be selected: the selection is then the first area.
   const firstShown = (cliRows: number): number => (cliRows > 0 ? 0 : FIRST_AREA);
@@ -163,7 +177,7 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
   const areaLines = AREAS.slice(top, top + layout.areaRows).map((area, offset) => {
     const isSelected = top + offset === areaSelected;
     // The divider dot is amber, but not on the selected row: under its inverse an amber dot would be an amber block, so it stays plain there.
-    const line = areaLine(area, detailOf(area, sessionCount), Math.max(0, inner - ROW_MARK_WIDTH));
+    const line = areaLine(area, detailOf(area, sessionCount, runningCount), Math.max(0, inner - ROW_MARK_WIDTH));
     return (
       <Text key={area.id} wrap="truncate">
         {margin}<Text inverse={isSelected}><RowMark selected={isSelected} />{line.head}<Text color={isSelected ? undefined : DIVIDER_COLOR}>{line.divider}</Text>{line.tail}</Text>{line.gap}<Text dimColor>{line.detail}</Text>
@@ -183,13 +197,13 @@ export function HomeScreen({ rows, sessionCount, sync, height, width, timeZone, 
       {layout.framed
         ? <Panel title="Agents" width={width} rows={Number(layout.cliHeader) + layout.cliRows} framed color={ACCENT_COLOR}>{cliTable}</Panel>
         : cliTable}
-      {layout.sync && <Text dimColor wrap="truncate">{INDENT}{syncLine(sync, timeZone)}</Text>}
+      {layout.sync && <SyncLine sync={sync} reading={reading} width={width} timeZone={timeZone} />}
       {layout.gaps && !layout.framed && <Text> </Text>}
       {layout.framed
         ? <Panel width={width} rows={layout.areaRows} framed color={ACCENT_COLOR}>{areaLines}</Panel>
         : areaLines}
       <Box flexGrow={1} />
-      <ScreenFooter details={details} item={item} width={width} bar={layout.bar} hints={layout.hints} items={homeHintItems(active)} />
+      <ScreenFooter details={details} item={item} width={width} bar={layout.bar} hints={layout.hints} items={homeHintItems(active, refreshing)} />
     </Box>
   );
 }

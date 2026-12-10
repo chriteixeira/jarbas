@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
-import { FEATURES } from "../../config/setup.js";
+import { PAGE_FEATURES } from "../lib/turn-on.js";
 import { ENTER, ESCAPE, LEFT_ARROW, RIGHT_ARROW, press } from "../../../test/tui-fixtures.js";
 import { TurnOnPrompt } from "./turn-on-prompt.js";
 import type { TurnOnPromptProps } from "./turn-on-prompt.js";
@@ -99,7 +99,7 @@ describe("TurnOnPrompt", () => {
   });
 
   it("draws the no-CLI page under the title of every page", () => {
-    for (const feature of FEATURES) {
+    for (const feature of PAGE_FEATURES) {
       expect(draw({ feature, kind: "no-cli" }).lines().slice(0, 4), feature).toEqual([` ${TURN_ON_TEXTS[feature].title}`, "", " ╭──────────────────────────────────────────────────────────────────────╮", " │  No CLI is checked                                                   │"]);
       cleanup();
     }
