@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { nativeIdSchema, projectPathSchema } from "../../catalog/catalog.js";
-import { detectCli } from "../cli-detect.js";
+import { CLI_NAMES, detectCli } from "../cli-detect.js";
 import type { CliLookup } from "../cli-detect.js";
 import { cleanText, cleanTitle, isoFromMilliseconds } from "../title.js";
 import { JARBAS_VERSION } from "../../version.js";
@@ -162,9 +162,9 @@ export function createCodexLister(deps: CodexListerDeps = {}): SessionLister {
   return {
     provider: "codex",
     needsCli: true,
-    detect: () => detectCli("codex", cli),
+    detect: () => detectCli(CLI_NAMES.codex, cli),
     async list() {
-      const detection = await detectCli("codex", cli);
+      const detection = await detectCli(CLI_NAMES.codex, cli);
       if (detection.cli !== "found" || detection.path === undefined) throw new ProviderUnavailableError();
       return withAppServer({ ...options, command: detection.path }, async (client) => {
         await client.initialize(JARBAS_VERSION);

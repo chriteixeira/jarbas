@@ -1,7 +1,14 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { Provider } from "../catalog/catalog.js";
 import { within } from "../process/within.js";
 import type { CliDetection, SessionLister } from "./types.js";
+
+/**
+ * The program name each provider's CLI is found under on PATH. Fixed text, safe to show. The one map: the listers detect by it, and
+ * `src/launch/command.ts` re-exports it for the open checks and `open-native`.
+ */
+export const CLI_NAMES: Record<Provider, string> = { "claude-code": "claude", codex: "codex", opencode: "opencode" };
 
 /** One detection may take this long. A slower one counts as not found, as before `list`. */
 export const DETECT_TIMEOUT_MS = 2000;

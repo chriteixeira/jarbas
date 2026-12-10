@@ -4,8 +4,8 @@ import { homedir } from "node:os";
 import type { Command } from "commander";
 import { ZodError } from "zod";
 import type { ZodType } from "zod";
-import { SessionCatalog } from "../catalog/catalog.js";
-import type { CatalogDeps } from "../catalog/catalog.js";
+import { SessionCatalog, providerSchema } from "../catalog/catalog.js";
+import type { CatalogDeps, Provider } from "../catalog/catalog.js";
 import { ConfigStore } from "../config/config.js";
 import { createClaudeLister } from "../providers/claude/lister.js";
 import { createCodexLister } from "../providers/codex/lister.js";
@@ -18,6 +18,7 @@ import type { SkillFiles } from "../inventory/skills/skills-read.js";
 import type { OsascriptSpawn } from "../launch/iterm.js";
 import type { SelfInvocation } from "../launch/self-command.js";
 import type { TmuxSpawn } from "../launch/tmux.js";
+import type { CliLookup } from "../providers/cli-detect.js";
 import type { SessionLister } from "../providers/types.js";
 import type { TuiProps } from "../tui/app.js";
 import type { TuiResult } from "../tui/screens/sessions/result.js";
@@ -87,6 +88,13 @@ export interface CliContext {
   action: <T extends unknown[]>(handler: (...args: T) => Promise<void>) => (...args: T) => Promise<void>;
 }
 
+/** The default lister of each provider, given where to look for its program. A `Record`, so a new provider fails to compile until it has one. */
+const DEFAULT_LISTERS: Record<Provider, (cli: CliLookup) => SessionLister> = {
+  "claude-code": (cli) => createClaudeLister(undefined, cli),
+  codex: (cli) => createCodexLister({ cli }),
+  opencode: (cli) => createOpencodeLister({ cli }),
+};
+
 /** The real terminal check behind `isTerminal`. Shared with the entry point, which decides what bare `jarbas` does. */
 export function stdioIsTerminal(): boolean {
   return Boolean(process.stdin.isTTY && process.stdout.isTTY);
@@ -147,7 +155,7 @@ export function createContext(program: Command, deps: CliDeps): CliContext {
 
   return {
     deps, cwd, env,
-    listers: deps.listers ?? [createClaudeLister(undefined, cli), createCodexLister({ cli }), createOpencodeLister({ cli })],
+    listers: deps.listers ?? providerSchema.options.map((provider) => DEFAULT_LISTERS[provider](cli)),
     write: deps.write ?? ((output) => { process.stdout.write(output); }),
     writeError: deps.writeError ?? ((output) => { process.stderr.write(output); }),
     isTerminal: deps.isTerminal ?? stdioIsTerminal,

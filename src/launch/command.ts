@@ -19,8 +19,8 @@ export interface ResumeCommand {
 /** The parts of a catalog entry that a resume command needs. A whole entry fits, and so does a request rebuilt by `open-native`. */
 type ResumeTarget = Pick<CatalogEntry, "provider" | "nativeSessionId" | "projectPath" | "missing">;
 
-/** The program name each provider's CLI is found under on PATH. Fixed text, safe to show. */
-export const CLI_NAMES: Record<Provider, string> = { "claude-code": "claude", codex: "codex", opencode: "opencode" };
+/** The program names, defined beside CLI detection and re-exported here for the open checks and `open-native`. */
+export { CLI_NAMES } from "../providers/cli-detect.js";
 
 /** Refusal texts. Fixed, and never carry a path or a session ID. */
 export const REFUSALS = {

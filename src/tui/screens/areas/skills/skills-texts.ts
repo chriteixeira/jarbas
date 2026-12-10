@@ -1,8 +1,8 @@
-import type { Provider } from "../../../../catalog/catalog.js";
 import type { SkillSource } from "../../../../inventory/skills/skills-read.js";
 import { isMixed, rowSources } from "../../../../inventory/skills/skills-view.js";
 import type { SkillRow } from "../../../../inventory/skills/skills-view.js";
 import type { ItemTexts } from "../../../components/description.js";
+import { CLI_DISPLAY_NAMES } from "../../../lib/row.js";
 
 /** What each source label means, as data next to the label: the description bar's line and the popup's paragraph. No per-skill text exists, because no skill file is read. */
 export const SOURCE_TEXTS: Record<SkillSource, ItemTexts> = {
@@ -31,9 +31,6 @@ export const SOURCE_TEXTS: Record<SkillSource, ItemTexts> = {
   },
 };
 
-/** The CLI names of the popup's per-CLI lines. */
-const CLI_NAMES: Record<Provider, string> = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode" };
-
 /** The description bar's line of a row whose CLIs have it from different places. */
 export const MIXED_SHORT = "Different sources in each CLI. Press ? to see which.";
 
@@ -54,6 +51,6 @@ export function skillTexts(row: SkillRow): ItemTexts {
   const [only] = sources;
   const mixed = isMixed(row);
   const short = mixed ? MIXED_SHORT : sources.length === 1 && only !== undefined ? SOURCE_TEXTS[only].short : `Found as ${sources.join(", ")}. Press ? for what each one means.`;
-  const perCli = mixed ? [...row.agents.map((agent) => `${CLI_NAMES[agent.provider]}: ${agent.sources.join(", ")}`), ""] : [];
+  const perCli = mixed ? [...row.agents.map((agent) => `${CLI_DISPLAY_NAMES[agent.provider]}: ${agent.sources.join(", ")}`), ""] : [];
   return { short, details: [...perCli, ...sources.flatMap((source) => [...SOURCE_TEXTS[source].details, ""]), ...CLOSING] };
 }

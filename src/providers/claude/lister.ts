@@ -1,7 +1,7 @@
 import { getSessionInfo, listSessions } from "@anthropic-ai/claude-agent-sdk";
 import type { SDKSessionInfo } from "@anthropic-ai/claude-agent-sdk";
 import { nativeIdSchema, projectPathSchema } from "../../catalog/catalog.js";
-import { detectCli } from "../cli-detect.js";
+import { CLI_NAMES, detectCli } from "../cli-detect.js";
 import type { CliLookup } from "../cli-detect.js";
 import { cleanText, cleanTitle, isoFromMilliseconds } from "../title.js";
 import type { DiscoveredSession, ListResult, SessionLister } from "../types.js";
@@ -72,7 +72,7 @@ export function createClaudeLister(list: ListSessionsFn = listSessions, cli: Cli
   return {
     provider: "claude-code",
     // The SDK reads the session files itself, so listing does not need the `claude` program.
-    detect: () => detectCli("claude", cli),
+    detect: () => detectCli(CLI_NAMES["claude-code"], cli),
     exists: (sessionId, projectPath) => sessionExists(lookup, sessionId, projectPath),
     async list(): Promise<ListResult> {
       const sessions: DiscoveredSession[] = [];

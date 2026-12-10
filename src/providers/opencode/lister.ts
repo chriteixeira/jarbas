@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { projectPathSchema } from "../../catalog/catalog.js";
-import { detectCli } from "../cli-detect.js";
+import { CLI_NAMES, detectCli } from "../cli-detect.js";
 import type { CliLookup } from "../cli-detect.js";
 import { cleanTitle, isoFromMilliseconds } from "../title.js";
 import { ProviderUnavailableError, ProviderUnsupportedError } from "../types.js";
@@ -212,14 +212,14 @@ function toResult(listing: Listing): ListResult {
 export function createOpencodeLister(deps: OpencodeListerDeps = {}): SessionLister {
   const { cli, now = Date.now, deadlineMs = DEADLINE_MS, existsBudgetMs, ...options } = deps;
   const found = async (): Promise<OpencodeOptions> => {
-    const detection = await detectCli("opencode", cli);
+    const detection = await detectCli(CLI_NAMES.opencode, cli);
     if (detection.cli !== "found" || detection.path === undefined) throw new ProviderUnavailableError();
     return { ...options, command: detection.path };
   };
   return {
     provider: "opencode",
     needsCli: true,
-    detect: () => detectCli("opencode", cli),
+    detect: () => detectCli(CLI_NAMES.opencode, cli),
     async list() {
       const started = now();
       const run = await found();
