@@ -135,7 +135,7 @@ Jarbas keeps three files of its own, in `~/.jarbas/`. It never changes the files
 - `config.json`: what you allowed on the Setup screen, the sync mode, the update check, and the include and exclude lists.
 - `update.json`: the newest version npm reported and when it was asked. It is written only with Check for updates on, next to `config.json` (it follows `--config`).
 
-A `config.json` from an earlier version has no setup. Jarbas then shows the Setup screen first and replaces the file when you save. An option added by an update starts checked for a setup saved before it existed. Today that is Check for updates (one request a day to the npm registry) and Show running sessions (starts `claude agents --json`). Uncheck them in Settings, or with `jarbas config update-check off` and `jarbas config feature running off`. Before the first save, nothing runs.
+A `config.json` older than 0.0.1 has no setup. Jarbas then shows the Setup screen first and replaces the file when you save. An option added by an update starts checked for a setup saved before it existed. Today that is Check for updates (one request a day to the npm registry) and Show running sessions (starts `claude agents --json`). Uncheck them in Settings, or with `jarbas config update-check off` and `jarbas config feature running off`. Before the first save, nothing runs.
 
 ## License
 

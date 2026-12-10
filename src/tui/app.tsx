@@ -73,8 +73,8 @@ export interface TuiProps extends TuiData {
   /** The stored "Sync on start" (the sync mode `auto`), which the Setup screen shows. True when nothing is stored: the default mode is `auto`. It is not part of `setup`. */
   syncOnStart: boolean;
   /**
-   * "Check for updates" as the Setup screen shows it (`checkUpdatesShown`): the effective answer, which the CLI always passes. Left out, it is checked
-   * on the first start and unchecked with a saved setup. It is not part of `setup`.
+   * "Check for updates" as the Setup screen shows it (`checkUpdatesShown`): the effective answer, which the CLI always passes. Left out (tests
+   * only), it is checked on the first start and unchecked with a saved setup; the real default for an older setup is `DEFAULT_WHEN_NOT_OFFERED`. It is not part of `setup`.
    */
   checkUpdates?: boolean;
   /**
@@ -121,8 +121,8 @@ export interface TuiProps extends TuiData {
    */
   running?: RunningRead;
   /**
-   * Switches to the place where a running session's process runs (a tmux pane of this server), for Enter on a session marked as running. It
-   * reads the config itself and starts nothing unless Show running sessions counts as checked and Jarbas runs inside tmux. Absent: no place can be
+   * Switches to the place where a running session's process runs (a tmux pane of this server, or an iTerm2 tab), for Enter on a session marked as running. It
+   * reads the config itself and starts nothing unless Show running sessions counts as checked and tmux or iTerm2 can be reached. Absent: no place can be
    * reached, so Enter on a running session asks first.
    */
   jump?: RunningJump;

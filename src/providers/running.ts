@@ -7,7 +7,7 @@ export type RunningStatus = (typeof RUNNING_STATUSES)[number];
 
 /**
  * One session that runs right now. Built from scratch by a provider's reader and kept in memory only: never stored, logged, or shown
- * beyond the status word. `pid` is kept for a later step that finds the terminal of the session; nothing shows it.
+ * beyond the status word. `pid` is what Enter on a running session uses to find its terminal (`launch/locate.ts`); nothing shows it.
  */
 export interface RunningSession {
   provider: Provider;
