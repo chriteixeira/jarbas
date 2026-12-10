@@ -4,7 +4,7 @@ import { providerSchema, visibleText } from "../catalog/catalog.js";
 import { mutatePrivateFile, readPrivateFile } from "../storage/private-file.js";
 import { isObject, unknownKeys } from "../storage/unknown-keys.js";
 import type { JsonObject } from "../storage/unknown-keys.js";
-import { FEATURES, defaultSetup, setupSchema } from "./setup.js";
+import { FEATURES, OPTIONS, defaultSetup, effectiveCheckUpdates, effectiveFeatures, setupSchema } from "./setup.js";
 
 const absolutePath = z.string().min(1)
   .refine((value) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value), "control characters are not allowed")
@@ -26,7 +26,8 @@ const configSchema = z.object({
   setup: setupSchema,
   /**
    * "Check for updates" of the Setup screen: whether the terminal UI may ask the npm registry for Jarbas's newest version. Like Sync on start it is
-   * not a feature and not part of the setup block. Absent (a config saved by an earlier version, or never saved) reads as unchecked.
+   * not a feature and not part of the setup block. Absent reads as checked for a setup saved before the option existed, and as unchecked for one
+   * that was offered it (`effectiveCheckUpdates`).
    */
   checkUpdates: z.boolean().optional(),
 });
@@ -51,11 +52,19 @@ export function syncsOnStart(mode: SyncMode): boolean {
 }
 
 /**
- * What the Setup screen's "Check for updates" box shows: the stored answer, else checked on the first start (nothing saved yet, as the screen's
- * other defaults) and unchecked for a setup saved by an earlier version, which never said yes.
+ * The config as it counts: for a saved setup, the features and "Check for updates" as `isChecked` decides them (an option the setup was never
+ * offered gets its default); before the first save, the stored values. The `offered` list is left out: what it decided is in the values. This
+ * is what `jarbas config show` prints and what the Setup screen starts from. It is never written back.
  */
-export function checkUpdatesShown(saved: boolean, stored: boolean | undefined): boolean {
-  return stored ?? !saved;
+export function effectiveConfig(config: Config): Config {
+  const { saved, clis, savedAt } = config.setup;
+  const setup = { saved, clis, features: effectiveFeatures(config.setup), ...(savedAt === undefined ? {} : { savedAt }) };
+  return saved ? { ...config, setup, checkUpdates: effectiveCheckUpdates(config) } : { ...config, setup };
+}
+
+/** What the Setup screen's "Check for updates" box shows: the effective answer, and checked on the first start when nothing is stored, as the screen's other defaults. */
+export function checkUpdatesShown(config: Config): boolean {
+  return effectiveConfig(config).checkUpdates ?? true;
 }
 
 export function defaultConfig(): Config {
@@ -77,12 +86,14 @@ function unknownItems(value: unknown, known: readonly string[]): string[] {
 
 /**
  * `config` as stored: with what a newer version wrote in `file` that this one does not know (keys at the top level, in `discovery`, and in
- * `setup`, and CLIs and features), so going back and forth between versions loses nothing. Unknown names go after the known ones.
+ * `setup`, and CLIs, features, and offered options), so going back and forth between versions loses nothing. Unknown names go after the known ones.
  * Nothing is kept from an old format (versions 1 and 2): the first save replaces it.
  */
 function withUnknown(file: unknown, config: Config): JsonObject {
   if (!isObject(file) || isOldFormat(file)) return config;
   const setup = isObject(file.setup) ? file.setup : {};
+  const offered = [...(config.setup.offered ?? []), ...unknownItems(setup.offered, OPTIONS)];
+  const keepOffered = config.setup.offered !== undefined || offered.length > 0;
   return {
     ...config,
     ...unknownKeys(file, Object.keys(configSchema.shape)),
@@ -91,6 +102,7 @@ function withUnknown(file: unknown, config: Config): JsonObject {
       ...config.setup,
       clis: [...config.setup.clis, ...unknownItems(setup.clis, providerSchema.options)],
       features: [...config.setup.features, ...unknownItems(setup.features, FEATURES)],
+      ...(keepOffered ? { offered } : {}),
       ...unknownKeys(setup, Object.keys(setupSchema.shape)),
     },
   };

@@ -13,6 +13,7 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 ### Changed
 
+- An option added by an update now starts checked for a setup you saved before: after upgrading from 0.0.1, Check for updates (one request a day to npm) and Show running sessions (starts `claude agents --json`) are on. Uncheck them in Settings or with `jarbas config`.
 - A `config.json` or `catalog.json` written by a newer Jarbas no longer stops this one: settings, fields, and sessions of CLIs it does not know are ignored, and kept when it saves.
 
 ### Fixed

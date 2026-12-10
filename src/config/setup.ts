@@ -3,9 +3,33 @@ import { providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
 import { providerStatus } from "../providers/status.js";
 
-/** What Jarbas may do besides starting a CLI to show its version: the features of the Setup screen. A saved setup that lacks a feature reads as having it unchecked. */
+/**
+ * What Jarbas may do besides starting a CLI to show its version: the features of the Setup screen. A saved setup that lacks a feature reads as
+ * having it unchecked, unless the setup was never offered it (`isChecked`).
+ */
 export const FEATURES = ["sync", "mcp", "skills", "running"] as const;
 export type Feature = (typeof FEATURES)[number];
+
+/** Every option of the Setup screen's Options panel: the features, then Sync on start and Check for updates, which are not features. */
+export const OPTIONS = [...FEATURES, "syncOnStart", "checkUpdates"] as const;
+export type SetupOption = (typeof OPTIONS)[number];
+
+/**
+ * What each option is for a saved setup that was never offered it (an update added the option after the save). A new option must choose here, and
+ * the choice goes in the changelog and the privacy page. The four options of 0.0.1 are never "not offered" (`OFFERED_BY_0_0_1`), so their value
+ * here is never used: false keeps "absent is off" for them. Sync on start is `discovery.syncMode`, which is always stored.
+ */
+export const DEFAULT_WHEN_NOT_OFFERED: Record<SetupOption, boolean> = {
+  sync: false,
+  mcp: false,
+  skills: false,
+  running: true,
+  syncOnStart: false,
+  checkUpdates: true,
+};
+
+/** What 0.0.1 offered. A saved setup with no `offered` list was saved by it (or by an unpublished build before the list). */
+const OFFERED_BY_0_0_1: readonly SetupOption[] = ["sync", "mcp", "skills", "syncOnStart"];
 
 const unique = <T>(items: readonly T[]): boolean => new Set(items).size === items.length;
 
@@ -28,6 +52,8 @@ export const setupSchema = z.object({
   saved: z.boolean(),
   clis: extensibleList(providerSchema.options, "clis"),
   features: extensibleList(FEATURES, "features"),
+  /** The options the Setup screen (or a `jarbas config` command) had answered when it saved, so a later version can tell "unchecked" from "never offered". */
+  offered: extensibleList(OPTIONS, "offered").optional(),
   savedAt: z.iso.datetime().optional(),
 });
 
@@ -53,6 +79,35 @@ export function defaultSetup(): Setup {
   return { saved: false, clis: [], features: [] };
 }
 
+function offeredOf(setup: Pick<Setup, "offered">): readonly SetupOption[] {
+  return setup.offered ?? OFFERED_BY_0_0_1;
+}
+
+/**
+ * The one place that decides whether an option is checked: its stored answer (`explicit`), else unchecked when the saved setup was offered it,
+ * else its `DEFAULT_WHEN_NOT_OFFERED`. Before the first save only the stored answer counts (and `allows` allows nothing then anyway).
+ */
+export function isChecked(setup: Pick<Setup, "saved" | "offered">, option: SetupOption, explicit: boolean | undefined): boolean {
+  if (explicit !== undefined) return explicit;
+  return setup.saved && !offeredOf(setup).includes(option) && DEFAULT_WHEN_NOT_OFFERED[option];
+}
+
+/** The features that count as checked: the stored ones, in their order, then those the saved setup was never offered that start checked. */
+export function effectiveFeatures(setup: Setup): Feature[] {
+  const inferred = FEATURES.filter((feature) => !setup.features.includes(feature) && isChecked(setup, feature, undefined));
+  return [...setup.features, ...inferred];
+}
+
+/** Whether "Check for updates" counts as checked: the stored `checkUpdates`, else as `isChecked` decides. */
+export function effectiveCheckUpdates(config: { setup: Pick<Setup, "saved" | "offered">; checkUpdates?: boolean }): boolean {
+  return isChecked(config.setup, "checkUpdates", config.checkUpdates);
+}
+
+/** A choice the Setup screen holds as a saved setup: every option of it is answered, so nothing is inferred. Undefined is "nothing saved". */
+export function choiceSetup(choice: SetupChoice | undefined): Setup {
+  return choice === undefined ? defaultSetup() : { saved: true, clis: choice.clis, features: choice.features, offered: [...OPTIONS] };
+}
+
 /**
  * What a program can be asked to do: list sessions (`sync`), have its MCP config read (`mcp`), have its skill folders listed (`skills`), say which of
  * its sessions run right now (`running`, Claude Code only, in the terminal UI only), be started once with `--version` (`version`), or be asked for
@@ -67,7 +122,7 @@ export type Action = Feature | "version" | "account";
  */
 export function allows(setup: Setup, action: Action, provider: Provider): boolean {
   if (!setup.saved || !setup.clis.includes(provider)) return false;
-  return action === "version" || action === "account" || setup.features.includes(action);
+  return action === "version" || action === "account" || effectiveFeatures(setup).includes(action);
 }
 
 /** The providers, of `providers`, for which `action` is allowed, in the order given. */
@@ -75,9 +130,14 @@ export function allowedProviders(setup: Setup, action: Action, providers: readon
   return providers.filter((provider) => allows(setup, action, provider));
 }
 
-/** The setup after a save from the Setup screen: the choice, marked saved, with the time. Always a change (the time moves). */
+/** The choice, marked saved, with the time and the `offered` list (none when undefined). */
+function setupWith(choice: SetupChoice, now: string, offered: readonly SetupOption[] | undefined): Setup {
+  return { saved: true, clis: [...choice.clis], features: [...choice.features], ...(offered === undefined ? {} : { offered: [...offered] }), savedAt: now };
+}
+
+/** The setup after a save from the Setup screen: the choice, marked saved, with the time, and every option offered (the screen shows them all). Always a change (the time moves). */
 export function savedSetup(choice: SetupChoice, now: string): Setup {
-  return { saved: true, clis: [...choice.clis], features: [...choice.features], savedAt: now };
+  return setupWith(choice, now, OPTIONS);
 }
 
 /** `list` with `item` present (`on`) or absent, or undefined when it already is. */
@@ -88,25 +148,31 @@ function withItem<T>(list: readonly T[], item: T, on: boolean): T[] | undefined 
 
 /**
  * The setup after `jarbas config cli <name> on|off`. A first command saves the setup with only what was named: the defaults of the
- * Setup screen are a pre-check for a person, not a choice for a script. Undefined when a saved setup already has that answer.
+ * Setup screen are a pre-check for a person, not a choice for a script, so every option counts as answered (unchecked) and nothing is inferred.
+ * A later one keeps the `offered` list as it is. Undefined when a saved setup already has that answer.
  */
 export function withCli(setup: Setup, cli: Provider, on: boolean, now: string): Setup | undefined {
   const clis = withItem(setup.clis, cli, on);
   if (clis === undefined && setup.saved) return undefined;
-  return savedSetup({ clis: clis ?? setup.clis, features: setup.features }, now);
+  return setupWith({ clis: clis ?? setup.clis, features: setup.features }, now, setup.saved ? setup.offered : OPTIONS);
 }
 
-/** The same for `jarbas config feature <name> on|off`. */
+/**
+ * The same for `jarbas config feature <name> on|off`, which also marks that feature as offered, so its answer is stored and never inferred.
+ * Undefined when a saved setup already has that answer and was offered the feature.
+ */
 export function withFeature(setup: Setup, feature: Feature, on: boolean, now: string): Setup | undefined {
-  const features = withItem(setup.features, feature, on);
-  if (features === undefined && setup.saved) return undefined;
-  return savedSetup({ clis: setup.clis, features: features ?? setup.features }, now);
+  if (!setup.saved) return savedSetup({ clis: setup.clis, features: withItem(setup.features, feature, on) ?? setup.features }, now);
+  const offered = offeredOf(setup);
+  if (effectiveFeatures(setup).includes(feature) === on && offered.includes(feature)) return undefined;
+  const features = withItem(setup.features, feature, on) ?? setup.features;
+  return setupWith({ clis: setup.clis, features }, now, offered.includes(feature) ? offered : [...offered, feature]);
 }
 
 /**
  * What the Setup screen starts with when nothing was saved: the CLIs that were found and are stable, Read sessions, and Show running sessions. An
  * experimental CLI and the other Read features start unchecked: reading files and starting an unproven program are things the user turns on. A
- * saved setup from an earlier version has no `running` and so reads as having it unchecked.
+ * saved setup that was never offered Show running sessions reads it as checked (`DEFAULT_WHEN_NOT_OFFERED`).
  */
 export function defaultChoice(found: ReadonlySet<Provider>): SetupChoice {
   return { clis: providerSchema.options.filter((provider) => found.has(provider) && providerStatus(provider) === "stable"), features: ["sync", "running"] };

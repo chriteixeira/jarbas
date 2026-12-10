@@ -2,8 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useApp, useInput, useWindowSize } from "ink";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
-import { checkUpdatesShown } from "../config/config.js";
-import { allows, defaultChoice } from "../config/setup.js";
+import { allows, choiceSetup, defaultChoice } from "../config/setup.js";
 import type { Feature, SetupChoice, SetupDraft } from "../config/setup.js";
 import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch/open.js";
 import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
@@ -58,7 +57,7 @@ export interface TuiProps extends TuiData {
    */
   reload: (explicit: boolean) => Promise<TuiData>;
   /**
-   * The saved setup (the checked CLIs and features), or undefined when none was saved: the app then starts on the Setup screen, and nothing runs
+   * The saved setup (the checked CLIs and features, as they count: `effectiveConfig`), or undefined when none was saved: the app then starts on the Setup screen, and nothing runs
    * (no version check, no sync, no config read) until the user saves it.
    */
   setup: SetupChoice | undefined;
@@ -70,11 +69,14 @@ export interface TuiProps extends TuiData {
   syncOnMount?: boolean;
   /** The stored "Sync on start" (the sync mode `auto`), which the Setup screen shows. True when nothing is stored: the default mode is `auto`. It is not part of `setup`. */
   syncOnStart: boolean;
-  /** "Check for updates" as the Setup screen shows it (`checkUpdatesShown`): the stored answer, else checked on the first start. Absent reads as nothing stored. It is not part of `setup`. */
+  /**
+   * "Check for updates" as the Setup screen shows it (`checkUpdatesShown`): the effective answer, which the CLI always passes. Left out, it is checked
+   * on the first start and unchecked with a saved setup. It is not part of `setup`.
+   */
   checkUpdates?: boolean;
   /**
    * Asks for a newer Jarbas, once, right after the first draw when a setup was saved before (never on the first start, before the save). It reads the
-   * config itself and does nothing unless "Check for updates" is saved as checked. Aborted on quit and before the terminal is handed over. Absent: no check.
+   * config itself and does nothing unless "Check for updates" counts as checked. Aborted on quit and before the terminal is handed over. Absent: no check.
    */
   updates?: UpdateCheck;
   /** The CLIs found on PATH when Jarbas started (nothing was started to find out). The Setup screen shows `(not found)` for the others and pre-checks the found stable ones. */
@@ -110,7 +112,7 @@ export interface TuiProps extends TuiData {
   account: AreaRead<AccountResult>;
   /**
    * Asks which sessions run right now (Claude Code only), for the marks of the Sessions list and the count on Home. It reads the config itself and
-   * starts nothing unless Show running sessions is saved as checked. Called after the first draw when a setup was saved, each time Sessions opens
+   * starts nothing unless Show running sessions counts as checked. Called after the first draw when a setup was saved, each time Sessions opens
    * from Home, and on `r`, beside the sync, but never while a read is in flight: that one serves. Never busy, no timer; while it runs `r` does
    * nothing and the status line says so. Aborted on quit and before the terminal is handed over. The answer stays in memory. Absent: no read, no mark.
    */
@@ -189,7 +191,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   // The sync mode as the Setup screen shows it (`auto` is checked): the stored one, then the one the last save wrote. A turn-on from a page never changes it.
   const [syncOnStart, , setSyncOnStart] = useLatest(storedSyncOnStart);
   // "Check for updates" as the Setup screen shows it: the stored one, then the one the last save wrote.
-  const [checkUpdates, , setCheckUpdates] = useLatest(checkUpdatesShown(setup !== undefined, storedCheckUpdates));
+  const [checkUpdates, , setCheckUpdates] = useLatest(storedCheckUpdates ?? setup === undefined);
   // The newer Jarbas that Home shows, once the update check has found one.
   const [update, setUpdate] = useState<UpdateNotice | undefined>(undefined);
   // The update check that runs, if any: aborted on quit, before a handoff, and on unmount.
@@ -520,7 +522,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
 
   // Derived on every render from the catalog and the last read, so a sync that adds or removes an entry moves its mark at once. A save that unchecks
   // Show running sessions (or Claude Code) hides the marks at once, without a read: the consent rule decides what is shown too.
-  const runningShown = saved !== undefined && allows({ saved: true, clis: saved.clis, features: saved.features }, "running", "claude-code");
+  const runningShown = saved !== undefined && allows(choiceSetup(saved), "running", "claude-code");
   const runningMarks = runningShown ? runningByEntry(entries, runningReads.sessions) : NO_MARKS;
   // While a read runs `r` is off, and the status says so, with a spinner, unless the shell is busy: the sync's own text wins (also with a spinner),
   // and an open or a save keeps its plain text. Not while the saved choice hides the marks.

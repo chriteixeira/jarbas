@@ -14,6 +14,7 @@ This page says exactly what Jarbas reads, where it reads it, what it keeps, and 
   - The version check on Home needs only the CLI.
   - Claude Code's and Codex's overviews ask that CLI for your account, plan, and usage limits. Each needs only its CLI.
   - The update check needs Check for updates (see below). It is not tied to a CLI.
+- An option added by an update starts checked for a setup saved before it existed. Today that is Check for updates (one request a day to the npm registry) and Show running sessions (starts `claude agents --json`). Uncheck them in Settings, or with `jarbas config update-check off` and `jarbas config feature running off`.
 - Opening a session is never gated by the setup. It always starts that session's CLI, because you asked for it.
 - Unchecking something stops future runs. It deletes nothing from the catalog.
 - `jarbas config cli <name> off` does the same from the command line. Add `--purge` to also delete the entries that discovery added for that CLI. Entries you added with `jarbas add` are kept. Native sessions are never touched.
@@ -49,7 +50,7 @@ With Claude Code and Show running sessions checked, the terminal UI asks Claude 
 - Nothing is stored. The answer lives in memory while Jarbas runs, and the next answer replaces it. The process ID is not shown.
 - A running session that is not in the catalog is ignored.
 - An older Claude Code without the command, an error, a bad answer, or a run past 5 seconds shows no mark and no message. Quitting stops it.
-- A config saved by an earlier version has no answer for it, and that counts as off.
+- A setup saved before this option existed (version 0.0.1) gets it checked.
 - OpenCode and Codex are not covered yet.
 
 Uncheck it in Settings, or run `jarbas config feature running off`.
@@ -59,7 +60,7 @@ Uncheck it in Settings, or run `jarbas config feature running off`.
 This is the only network request Jarbas itself makes. With Check for updates checked, the terminal UI asks the npm registry for the newest version of Jarbas: one GET of `https://registry.npmjs.org/jarbas/latest`.
 
 - It runs only when the terminal UI starts, after Home is drawn, and at most once a day. Commands such as `jarbas list` or `jarbas sync` never check.
-- It never runs before you save the Setup screen. A config saved by version 0.0.1 has no answer for it, and that counts as off.
+- It never runs before you save the Setup screen. A setup saved before this option existed (version 0.0.1) gets it checked.
 - It does not run while the `CI` or `NO_UPDATE_NOTIFIER` environment variable is set.
 - Jarbas adds no header. Node.js sends only its standard ones, which name neither you nor your machine. npm sees your IP address, as any website does. Nothing about your sessions, projects, or CLIs is sent.
 - A redirect is refused, the request stops after 3 seconds, and quitting stops it.

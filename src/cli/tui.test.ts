@@ -22,6 +22,7 @@ import { entryArgs } from "./program.js";
 import { SYNC_ERROR_TEXTS } from "./sync.js";
 import { NOT_A_TERMINAL, PATH_NOT_A_DIRECTORY, SCOPE_CONFLICT, TUI_HINT } from "./tui.js";
 import { fakeId } from "../../test/native-ids.js";
+import { OPTIONS } from "../config/setup.js";
 
 const harness = new CliHarness();
 beforeEach(async () => {
@@ -32,6 +33,7 @@ beforeEach(async () => {
 afterEach(() => { vi.useRealTimers(); return harness.teardown(); });
 
 const CLAUDE = "/opt/jarbas-test/bin/claude";
+const ALL_OFFERED = [...OPTIONS];
 
 async function run(deps: Parameters<CliHarness["program"]>[0], ...args: string[]): Promise<void> {
   await harness.program(deps).parseAsync(["node", "jarbas", ...args]);
@@ -125,14 +127,14 @@ describe("jarbas tui", () => {
     const props = await openTui({ listers: [] });
     expect(props.setup).toEqual({ clis: ["codex"], features: ["mcp"] });
     await props.saveSetup({ clis: ["claude-code", "codex"], features: ["sync"] });
-    expect((await harness.readJson(harness.configFile) as { setup: unknown }).setup).toEqual({ saved: true, clis: ["claude-code", "codex"], features: ["sync"], savedAt: NOW });
+    expect((await harness.readJson(harness.configFile) as { setup: unknown }).setup).toEqual({ saved: true, clis: ["claude-code", "codex"], features: ["sync"], offered: ALL_OFFERED, savedAt: NOW });
     expect((await openTui({ listers: [] })).setup).toEqual({ clis: ["claude-code", "codex"], features: ["sync"] });
   });
 
   describe("Sync on start, the sync mode of the Setup screen", () => {
     const config = (): Promise<unknown> => harness.readJson(harness.configFile);
     const written = (mode: "auto" | "manual", features: string[] = ["sync"]) => ({
-      version: 3, discovery: { syncMode: mode, include: [], exclude: [] }, setup: { saved: true, clis: ["claude-code"], features, savedAt: NOW },
+      version: 3, discovery: { syncMode: mode, include: [], exclude: [] }, setup: { saved: true, clis: ["claude-code"], features, offered: ALL_OFFERED, savedAt: NOW }, checkUpdates: false,
     });
 
     it("starts checked when nothing is stored, and shows the stored mode otherwise, saved or not", async () => {

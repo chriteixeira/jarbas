@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedProviders, allows, defaultChoice, defaultSetup, savedSetup, setupSchema, withCli, withFeature } from "./setup.js";
+import { DEFAULT_WHEN_NOT_OFFERED, OPTIONS, allowedProviders, allows, choiceSetup, defaultChoice, defaultSetup, effectiveCheckUpdates, effectiveFeatures, isChecked, savedSetup, setupSchema, withCli, withFeature } from "./setup.js";
 import type { Action, Setup } from "./setup.js";
 import { providerSchema } from "../catalog/catalog.js";
 
@@ -38,10 +38,46 @@ describe("allows: an action runs only when its CLI and its feature are both chec
     expect(allowedProviders(defaultSetup(), "version", providerSchema.options)).toEqual([]);
   });
 
-  it("reads a setup saved by an earlier version, which has no running feature, as valid and with Show running sessions off", () => {
-    const earlier = setupSchema.parse({ saved: true, clis: ["claude-code"], features: ["sync", "mcp", "skills"], savedAt: NOW });
-    expect(allows(earlier, "running", "claude-code")).toBe(false);
+  it("reads a setup saved by 0.0.1 (no offered list, no running feature) with Show running sessions on, and Read MCP servers and Read skills off as stored", () => {
+    const earlier = setupSchema.parse({ saved: true, clis: ["claude-code"], features: ["sync"], savedAt: NOW });
+    expect(allows(earlier, "running", "claude-code")).toBe(true);
     expect(allows(earlier, "sync", "claude-code")).toBe(true);
+    expect(allows(earlier, "mcp", "claude-code")).toBe(false);
+    expect(allows(earlier, "skills", "claude-code")).toBe(false);
+    expect(allows({ ...earlier, saved: false }, "running", "claude-code")).toBe(false);
+  });
+
+  it("allows nothing before the first save, whatever the defaults", () => {
+    const unsaved: Setup = { saved: false, clis: ["claude-code"], features: [] };
+    for (const action of ["sync", "mcp", "skills", "running", "version", "account"] as const) expect(allows(unsaved, action, "claude-code"), action).toBe(false);
+  });
+});
+
+describe("isChecked: an option a saved setup was never offered", () => {
+  const OLD: Setup = { saved: true, clis: [], features: [] }; // 0.0.1: no offered list.
+  it.each(OPTIONS.map((option) => [option] as const))("%s: the stored answer wins, else the default only when never offered", (option) => {
+    expect(isChecked(OLD, option, true)).toBe(true);
+    expect(isChecked(OLD, option, false)).toBe(false);
+    expect(isChecked({ ...OLD, offered: [option] }, option, undefined)).toBe(false);
+    expect(isChecked({ ...OLD, offered: [] }, option, undefined)).toBe(DEFAULT_WHEN_NOT_OFFERED[option]);
+    expect(isChecked({ ...OLD, saved: false, offered: [] }, option, undefined)).toBe(false);
+  });
+
+  it("starts Show running sessions and Check for updates checked for a setup from 0.0.1, and keeps the options 0.0.1 had as stored", () => {
+    expect(effectiveFeatures({ ...OLD, features: ["mcp"] })).toEqual(["mcp", "running"]);
+    expect(effectiveCheckUpdates({ setup: OLD })).toBe(true);
+    expect(DEFAULT_WHEN_NOT_OFFERED).toMatchObject({ running: true, checkUpdates: true, sync: false, mcp: false, skills: false });
+  });
+
+  it("ignores an offered option this version does not know", () => {
+    const parsed = setupSchema.parse({ ...OLD, offered: ["voice", "sync"] });
+    expect(parsed.offered).toEqual(["sync"]);
+    expect(effectiveFeatures(parsed)).toEqual(["running"]);
+  });
+
+  it("reads a choice of the Setup screen as fully answered: nothing is inferred", () => {
+    expect(allows(choiceSetup({ clis: ["claude-code"], features: ["sync"] }), "running", "claude-code")).toBe(false);
+    expect(choiceSetup(undefined)).toEqual(defaultSetup());
   });
 });
 
@@ -57,9 +93,17 @@ describe("defaultChoice", () => {
 });
 
 describe("withCli and withFeature", () => {
-  it("save a fresh setup with only what was named, even when it is an off", () => {
-    expect(withCli(defaultSetup(), "codex", true, NOW)).toEqual({ saved: true, clis: ["codex"], features: [], savedAt: NOW });
-    expect(withFeature(defaultSetup(), "mcp", false, NOW)).toEqual({ saved: true, clis: [], features: [], savedAt: NOW });
+  it("save a fresh setup with only what was named, even when it is an off, with every option answered", () => {
+    expect(withCli(defaultSetup(), "codex", true, NOW)).toEqual({ saved: true, clis: ["codex"], features: [], offered: [...OPTIONS], savedAt: NOW });
+    expect(withFeature(defaultSetup(), "mcp", false, NOW)).toEqual({ saved: true, clis: [], features: [], offered: [...OPTIONS], savedAt: NOW });
+  });
+
+  it("on a setup from 0.0.1: a CLI change keeps it without an offered list, a feature change marks only that feature offered", () => {
+    const old: Setup = { saved: true, clis: ["claude-code"], features: ["sync"], savedAt: NOW };
+    expect(withCli(old, "codex", true, NOW)).toEqual({ ...old, clis: ["claude-code", "codex"] });
+    expect(withFeature(old, "running", false, NOW)).toEqual({ ...old, offered: ["sync", "mcp", "skills", "syncOnStart", "running"] });
+    expect(withFeature(old, "running", true, NOW)).toEqual({ ...old, features: ["sync", "running"], offered: ["sync", "mcp", "skills", "syncOnStart", "running"] });
+    expect(withFeature(old, "mcp", false, NOW)).toBeUndefined();
   });
 
   it("add and remove one item and keep the rest", () => {

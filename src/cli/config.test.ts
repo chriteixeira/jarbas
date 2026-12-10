@@ -36,6 +36,7 @@ describe("jarbas config", () => {
   });
 
   const setup = async (): Promise<unknown> => (await show()).setup;
+  const ALL_OFFERED = ["sync", "mcp", "skills", "running", "syncOnStart", "checkUpdates"];
 
   it("checks and unchecks CLIs one at a time, with the time of the save, and keeps the others", async () => {
     expect(await harness.run(["config", "cli", "codex", "on"])).toBe("codex: on\n");
@@ -77,7 +78,7 @@ describe("jarbas config", () => {
     expect(await fs.readFile(harness.configFile, "utf8")).toBe(old);
     await harness.run(["config", "cli", "claude-code", "on"]);
     expect(await harness.readJson(harness.configFile)).toEqual({
-      version: 3, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: { saved: true, clis: ["claude-code"], features: [], savedAt: NOW },
+      version: 3, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: { saved: true, clis: ["claude-code"], features: [], offered: ALL_OFFERED, savedAt: NOW },
     });
   });
 
@@ -138,17 +139,38 @@ describe("jarbas config", () => {
   });
 
   it("shows only what this version knows from a newer config, keeps the rest on disk, and refuses an unknown name typed on the command line", async () => {
-    const known = { version: 4, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: { saved: true, clis: ["codex"], features: ["sync"], savedAt: NOW } };
-    const newer = { ...known, theme: "dark", setup: { ...known.setup, clis: ["codex", "gemini"], features: ["sync", "voice"] } };
+    const known = { version: 4, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: { saved: true, clis: ["codex"], features: ["sync"], offered: ALL_OFFERED, savedAt: NOW } };
+    const newer = { ...known, theme: "dark", setup: { ...known.setup, clis: ["codex", "gemini"], features: ["sync", "voice"], offered: [...ALL_OFFERED, "voice"] } };
     await fs.mkdir(path.dirname(harness.configFile), { recursive: true });
     await fs.writeFile(harness.configFile, JSON.stringify(newer));
     const shown = await harness.run(["config", "show"]);
-    expect(JSON.parse(shown)).toEqual(known);
-    for (const unknown of ["theme", "gemini", "voice"]) expect(shown).not.toContain(unknown);
+    expect(JSON.parse(shown)).toEqual({ ...known, setup: { saved: true, clis: ["codex"], features: ["sync"], savedAt: NOW }, checkUpdates: false });
+    for (const unknown of ["theme", "gemini", "voice", "offered"]) expect(shown).not.toContain(unknown);
     await expect(harness.run(["config", "feature", "voice", "on"])).rejects.toThrow("skills");
     await expect(harness.run(["config", "cli", "gemini", "on"])).rejects.toThrow("opencode");
     await harness.run(["config", "feature", "mcp", "on"]);
     expect(await harness.readJson(harness.configFile)).toEqual({ ...newer, setup: { ...newer.setup, features: ["sync", "mcp", "voice"] } });
+  });
+
+  describe("a config saved by 0.0.1 (no offered list, no update answer)", () => {
+    const OLD = { version: 3, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: { saved: true, clis: ["claude-code"], features: ["sync"], savedAt: "2026-11-01T12:00:00.000Z" } };
+    beforeEach(async () => {
+      await fs.mkdir(path.dirname(harness.configFile), { recursive: true });
+      await fs.writeFile(harness.configFile, JSON.stringify(OLD));
+    });
+
+    it("shows the options added since as checked and the others as stored, without writing", async () => {
+      expect(await show()).toEqual({ ...OLD, setup: { ...OLD.setup, features: ["sync", "running"] }, checkUpdates: true });
+      expect(await harness.readJson(harness.configFile)).toEqual(OLD);
+    });
+
+    it("keeps Show running sessions off after `config feature running off`, and the update check off after `config update-check off`", async () => {
+      await harness.run(["config", "feature", "running", "off"]);
+      expect((await show()).setup.features).toEqual(["sync"]);
+      expect(await harness.run(["config", "update-check", "off"])).toBe("checkUpdates: off\n");
+      expect(await show()).toMatchObject({ checkUpdates: false });
+      expect(await harness.readJson(harness.configFile)).toMatchObject({ checkUpdates: false, setup: { features: ["sync"], offered: ["sync", "mcp", "skills", "syncOnStart", "running"] } });
+    });
   });
 
   it("refuses to read an invalid config and leaves it unchanged", async () => {

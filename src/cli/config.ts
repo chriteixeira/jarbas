@@ -3,6 +3,7 @@ import { Argument } from "commander";
 import type { Command } from "commander";
 import { projectPathSchema, providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
+import { effectiveConfig } from "../config/config.js";
 import type { DiscoveryConfig } from "../config/config.js";
 import { FEATURES, withCli, withFeature } from "../config/setup.js";
 import type { Feature } from "../config/setup.js";
@@ -46,9 +47,9 @@ async function purge(context: CliContext, command: Command, providers: readonly 
 export function registerConfig(program: Command, context: CliContext): void {
   const config = program.command("config").description("Show or change the setup (which CLIs and features Jarbas may use), the update check, and the discovery settings in the config file.");
 
-  config.command("show").description("Print the effective config as JSON. Does not create the file.")
+  config.command("show").description("Print the effective config as JSON: an option added by an update shows the value it counts as. Does not create the file.")
     .action(context.action(async (_opts: unknown, command: Command) => {
-      context.write(`${JSON.stringify(await context.config(command).read(), null, 2)}\n`);
+      context.write(`${JSON.stringify(effectiveConfig(await context.config(command).read()), null, 2)}\n`);
     }));
 
   config.command("sync-mode").description("Set whether `jarbas list` syncs first (auto) or not (manual).")

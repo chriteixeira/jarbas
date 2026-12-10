@@ -2,8 +2,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ConfigStore, checkUpdatesShown, defaultConfig, syncModeFor, syncsOnStart } from "./config.js";
+import { ConfigStore, checkUpdatesShown, defaultConfig, effectiveConfig, syncModeFor, syncsOnStart } from "./config.js";
 import { savedSetup } from "./setup.js";
+import type { Setup } from "./setup.js";
 
 const NOW = "2026-11-18T12:00:00.000Z";
 
@@ -17,15 +18,30 @@ describe("Sync on start", () => {
   });
 });
 
-describe("Check for updates", () => {
-  it.each([
-    ["first start, nothing stored: checked, like the screen's other defaults", false, undefined, true],
-    ["a setup saved by an earlier version, with no answer: unchecked", true, undefined, false],
-    ["saved as checked", true, true, true],
-    ["saved as unchecked", true, false, false],
-    ["unchecked from the command line before the first save", false, false, false],
-  ])("%s", (_name, saved, stored, expected) => {
-    expect(checkUpdatesShown(saved, stored)).toBe(expected);
+describe("Check for updates as the Setup screen shows it", () => {
+  const OLD: Setup = { saved: true, clis: ["claude-code"], features: ["sync"], savedAt: NOW }; // 0.0.1: no offered list.
+  it.each<[string, Setup, boolean | undefined, boolean]>([
+    ["first start, nothing stored: checked, like the screen's other defaults", defaultConfig().setup, undefined, true],
+    ["a setup saved by 0.0.1, which never offered it: checked", OLD, undefined, true],
+    ["a setup that was offered it with no answer: unchecked", savedSetup({ clis: [], features: [] }, NOW), undefined, false],
+    ["saved as checked", OLD, true, true],
+    ["saved as unchecked, even with no offered list", OLD, false, false],
+    ["unchecked from the command line before the first save", defaultConfig().setup, false, false],
+  ])("%s", (_name, setup, checkUpdates, expected) => {
+    expect(checkUpdatesShown({ ...defaultConfig(), setup, checkUpdates })).toBe(expected);
+  });
+});
+
+describe("effectiveConfig", () => {
+  it("shows a 0.0.1 setup with the options it never offered checked, the others as stored, and no offered list", () => {
+    const old = { ...defaultConfig(), setup: { saved: true, clis: ["codex" as const], features: ["sync" as const], savedAt: NOW } };
+    expect(effectiveConfig(old)).toEqual({ ...old, setup: { ...old.setup, features: ["sync", "running"] }, checkUpdates: true });
+    const answered = { ...defaultConfig(), setup: savedSetup({ clis: ["codex"], features: ["mcp"] }, NOW), checkUpdates: false };
+    expect(effectiveConfig(answered)).toEqual({ ...answered, setup: { saved: true, clis: ["codex"], features: ["mcp"], savedAt: NOW } });
+  });
+
+  it("leaves a setup never saved as stored: nothing is inferred before the first save", () => {
+    expect(effectiveConfig(defaultConfig())).toEqual(defaultConfig());
   });
 });
 
@@ -61,7 +77,7 @@ describe("ConfigStore", () => {
 
   it("writes privately, atomically, and without leftovers", async () => {
     const config = await store.updateConfig((current, now) => { current.setup = savedSetup({ clis: ["claude-code"], features: ["sync"] }, now); return true; });
-    expect(config.setup).toEqual({ saved: true, clis: ["claude-code"], features: ["sync"], savedAt: NOW });
+    expect(config.setup).toEqual({ saved: true, clis: ["claude-code"], features: ["sync"], offered: ["sync", "mcp", "skills", "running", "syncOnStart", "checkUpdates"], savedAt: NOW });
     expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual(config);
     expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
     expect((await fs.stat(path.dirname(file))).mode & 0o777).toBe(0o700);
@@ -126,8 +142,9 @@ describe("ConfigStore", () => {
       version: 4,
       theme: { name: "dark" },
       discovery: { ...SAVED.discovery, depth: 3 },
-      setup: { ...SAVED.setup, clis: ["gemini", "codex"], features: ["voice", "sync"], profile: "work" },
+      setup: { ...SAVED.setup, clis: ["gemini", "codex"], features: ["voice", "sync"], offered: ["theme", "sync"], profile: "work" },
     };
+    const ALL_OFFERED = ["sync", "mcp", "skills", "running", "syncOnStart", "checkUpdates"];
 
     it("reads its known parts and ignores an unknown feature, CLI, or key at any level, and a higher version", async () => {
       await fs.mkdir(path.dirname(file));
@@ -137,13 +154,14 @@ describe("ConfigStore", () => {
         ["unknown top-level key", { ...SAVED, theme: "dark" }],
         ["unknown discovery key", { ...SAVED, discovery: { ...SAVED.discovery, depth: 3 } }],
         ["unknown setup key", { ...SAVED, setup: { ...SAVED.setup, profile: "work" } }],
-        ["all of them, at version 4", NEWER],
       ];
       for (const [name, content] of cases) {
         await fs.writeFile(file, JSON.stringify(content));
         const read = await store.read();
         expect(read, name).toEqual({ ...SAVED, version: (content as { version: number }).version });
       }
+      await fs.writeFile(file, JSON.stringify(NEWER)); // With an unknown offered option too.
+      expect(await store.read()).toEqual({ ...SAVED, version: 4, setup: { ...SAVED.setup, offered: ["sync"] } });
     });
 
     it("keeps what it does not know, and its version, through a discovery change and a setup replacement", async () => {
@@ -154,9 +172,16 @@ describe("ConfigStore", () => {
       expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual({
         ...NEWER,
         discovery: { ...NEWER.discovery, syncMode: "manual" },
-        setup: { saved: true, clis: ["claude-code", "gemini"], features: ["mcp", "voice"], savedAt: NOW, profile: "work" },
+        setup: { saved: true, clis: ["claude-code", "gemini"], features: ["mcp", "voice"], offered: [...ALL_OFFERED, "theme"], savedAt: NOW, profile: "work" },
       });
-      expect(await store.read()).toEqual({ ...SAVED, version: 4, discovery: { ...SAVED.discovery, syncMode: "manual" }, setup: { saved: true, clis: ["claude-code"], features: ["mcp"], savedAt: NOW } });
+      expect(await store.read()).toEqual({ ...SAVED, version: 4, discovery: { ...SAVED.discovery, syncMode: "manual" }, setup: { saved: true, clis: ["claude-code"], features: ["mcp"], offered: ALL_OFFERED, savedAt: NOW } });
+    });
+
+    it("adds no offered list and no update answer to a 0.0.1 file on a discovery change: nothing is made explicit but the setup's own save", async () => {
+      await fs.mkdir(path.dirname(file));
+      await fs.writeFile(file, JSON.stringify(SAVED));
+      await store.update((discovery) => { discovery.syncMode = "manual"; return true; });
+      expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual({ ...SAVED, discovery: { ...SAVED.discovery, syncMode: "manual" } });
     });
 
     it("keeps a `__proto__` key as a plain key and does not change the prototype of what it writes", async () => {
@@ -186,7 +211,7 @@ describe("ConfigStore", () => {
       await fs.mkdir(path.dirname(file));
       await fs.writeFile(file, OLD);
       await store.updateConfig((current, now) => { current.setup = savedSetup({ clis: ["claude-code"], features: [] }, now); return true; });
-      expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual({ ...defaultConfig(), setup: { saved: true, clis: ["claude-code"], features: [], savedAt: NOW } });
+      expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual({ ...defaultConfig(), setup: savedSetup({ clis: ["claude-code"], features: [] }, NOW) });
     });
   });
 

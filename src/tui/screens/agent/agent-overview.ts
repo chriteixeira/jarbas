@@ -1,5 +1,5 @@
 import type { Provider } from "../../../catalog/catalog.js";
-import { allows, defaultSetup } from "../../../config/setup.js";
+import { allows, choiceSetup } from "../../../config/setup.js";
 import type { Setup, SetupChoice } from "../../../config/setup.js";
 import type { AreaKey, InventoryRow } from "../../../inventory/rows.js";
 import { MCP_PROVIDERS } from "../../../inventory/mcp/mcp-read.js";
@@ -93,10 +93,6 @@ export interface OverviewInput {
   now?: Date;
 }
 
-/** The saved choice as the one rule (`allows`) reads it. No saved choice allows nothing. */
-function setupOf(saved: SetupChoice | undefined): Setup {
-  return saved === undefined ? defaultSetup() : { saved: true, clis: saved.clis, features: saved.features };
-}
 
 const hasMcp = (provider: Provider): provider is McpProvider => (MCP_PROVIDERS as readonly Provider[]).includes(provider);
 const hasSkills = (provider: Provider): provider is SkillsProvider => (SKILLS_PROVIDERS as readonly Provider[]).includes(provider);
@@ -109,7 +105,7 @@ const hasAccount = (provider: Provider, setup: Setup): boolean => hasAccountRead
  * The account read is Claude Code's and Codex's only, and needs the CLI only.
  */
 export function overviewReads(saved: SetupChoice | undefined, provider: Provider): AreaKey[] {
-  const setup = setupOf(saved);
+  const setup = choiceSetup(saved);
   return [
     ...(hasMcp(provider) && allows(setup, "mcp", provider) ? ["mcp" as const] : []),
     ...(hasSkills(provider) && allows(setup, "skills", provider) ? ["skills" as const] : []),
@@ -301,7 +297,7 @@ function cliLines(row: InventoryRow, setup: Setup, mcp: McpResult | undefined, s
  */
 export function agentOverview({ row, saved, mcp, skills, account, timeZone, now = new Date() }: OverviewInput): AgentOverview {
   const { provider } = row;
-  const setup = setupOf(saved);
+  const setup = choiceSetup(saved);
   const title = cliName(provider);
   const detecting = row.installed === DETECTING;
   if (!allows(setup, "version", provider)) {

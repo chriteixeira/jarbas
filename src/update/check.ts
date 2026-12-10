@@ -1,3 +1,5 @@
+import { effectiveCheckUpdates } from "../config/setup.js";
+import type { Setup } from "../config/setup.js";
 import type { UpdateCache } from "./cache.js";
 import type { UpdateCommand } from "./install-method.js";
 import { isNewer, parseLatest } from "./latest.js";
@@ -17,7 +19,7 @@ export type UpdateCheck = (signal: AbortSignal) => Promise<UpdateNotice | undefi
 
 /** The parts of the config that decide the check. */
 interface UpdateGate {
-  setup: { saved: boolean };
+  setup: Pick<Setup, "saved" | "offered">;
   checkUpdates?: boolean;
 }
 
@@ -25,11 +27,11 @@ interface UpdateGate {
 const isSet = (value: string | undefined): boolean => value !== undefined;
 
 /**
- * The one rule for the update check: the setup was saved, "Check for updates" was saved as checked (absent, as in a config from an earlier
- * version, is unchecked), and neither `CI` nor `NO_UPDATE_NOTIFIER` is set.
+ * The one rule for the update check: the setup was saved, "Check for updates" counts as checked (`effectiveCheckUpdates`: the stored answer, else
+ * checked for a setup saved before the option existed), and neither `CI` nor `NO_UPDATE_NOTIFIER` is set.
  */
 export function updateCheckAllowed(config: UpdateGate, env: NodeJS.ProcessEnv): boolean {
-  return config.setup.saved && config.checkUpdates === true && !isSet(env.CI) && !isSet(env.NO_UPDATE_NOTIFIER);
+  return config.setup.saved && effectiveCheckUpdates(config) && !isSet(env.CI) && !isSet(env.NO_UPDATE_NOTIFIER);
 }
 
 /** True when the stored try is less than a day old. A time in the future (the clock was moved back) is not fresh: the registry is asked again. */

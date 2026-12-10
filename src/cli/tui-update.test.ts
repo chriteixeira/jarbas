@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CliHarness, NOW, fakeLister } from "../../test/cli-harness.js";
@@ -24,13 +25,38 @@ const check = async (props: TuiProps) => props.updates?.(new AbortController().s
 const updateFile = (): string => path.join(harness.home, ".jarbas", "update.json");
 
 describe("jarbas tui: Check for updates", () => {
-  it("shows the box checked on a first start, unchecked for a setup saved without it, and as stored after that", async () => {
+  it("shows the box checked on a first start, unchecked for a setup a script saved without it, and as stored after that", async () => {
     expect((await openTui()).checkUpdates).toBe(true);
     await harness.enable(["claude-code"]);
-    expect((await openTui()).checkUpdates).toBe(false); // A config from an earlier version: no saved yes, so off, and Home is not replaced by Setup.
+    expect((await openTui()).checkUpdates).toBe(false); // The first `jarbas config` command saves only what it names: off, and Home is not replaced by Setup.
     expect((await openTui()).setup).toEqual({ clis: ["claude-code"], features: ["sync"] });
     await harness.run(["config", "update-check", "on"]);
     expect((await openTui()).checkUpdates).toBe(true);
+  });
+
+  it("checks it for a config saved by 0.0.1, which was never offered it, and asks the registry; an explicit no stays off", async () => {
+    const OLD = { version: 3, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: { saved: true, clis: ["claude-code"], features: ["sync"], savedAt: NOW } };
+    await fs.mkdir(path.dirname(harness.configFile), { recursive: true });
+    await fs.writeFile(harness.configFile, JSON.stringify(OLD));
+    const fetchLatest = registry();
+    const props = await openTui({ fetchLatest });
+    expect(props.checkUpdates).toBe(true);
+    expect(await check(props)).toEqual({ version: "999.0.0", command: undefined });
+    expect(fetchLatest).toHaveBeenCalledOnce();
+    expect(await harness.readJson(harness.configFile)).toEqual(OLD); // Reading made nothing explicit.
+    await fs.writeFile(harness.configFile, JSON.stringify({ ...OLD, checkUpdates: false })); // A build before the offered list, unchecked.
+    await fs.rm(updateFile());
+    const unchecked = await openTui({ fetchLatest });
+    expect(unchecked.checkUpdates).toBe(false);
+    expect(await check(unchecked)).toBeUndefined();
+    expect(fetchLatest).toHaveBeenCalledOnce();
+  });
+
+  it("writes the box after a turn-on on a 0.0.1 config as it counted (checked), so recording it as offered does not turn it off", async () => {
+    await fs.mkdir(path.dirname(harness.configFile), { recursive: true });
+    await fs.writeFile(harness.configFile, JSON.stringify({ version: 3, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: { saved: true, clis: ["claude-code"], features: ["sync"], savedAt: NOW } }));
+    await (await openTui()).saveSetup({ clis: ["claude-code"], features: ["sync", "running", "mcp"] });
+    expect(await harness.readJson(harness.configFile)).toMatchObject({ checkUpdates: true, setup: { features: ["sync", "running", "mcp"] } });
   });
 
   it("writes the box with the Setup screen's save, and leaves it alone on a save without it (a turn-on)", async () => {

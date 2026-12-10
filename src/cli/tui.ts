@@ -2,8 +2,8 @@ import { homedir } from "node:os";
 import type { Command } from "commander";
 import { canonicalProject, providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
-import { checkUpdatesShown, syncModeFor, syncsOnStart } from "../config/config.js";
-import { allowedProviders, allows, savedSetup } from "../config/setup.js";
+import { checkUpdatesShown, effectiveConfig, syncModeFor, syncsOnStart } from "../config/config.js";
+import { allowedProviders, allows, effectiveCheckUpdates, savedSetup } from "../config/setup.js";
 import type { SetupChoice } from "../config/setup.js";
 import { readConfigFile } from "../inventory/mcp/config-file.js";
 import { runVersionCheck } from "../inventory/check.js";
@@ -138,7 +138,7 @@ function createRunning(context: CliContext, command: Command): RunningRead {
 
 /**
  * The update check of the terminal UI (the one-shot commands never run it). The config is read again when it starts: without a saved setup
- * and a saved "Check for updates", or with `CI` or `NO_UPDATE_NOTIFIER` set, nothing is read and nothing is asked. The result of the last
+ * and "Check for updates" counting as checked, or with `CI` or `NO_UPDATE_NOTIFIER` set, nothing is read and nothing is asked. The result of the last
  * request is kept in `update.json` next to the config file (it follows `--config`), and a fresh one is used without a request.
  */
 function createUpdates(context: CliContext, command: Command): UpdateCheck {
@@ -189,7 +189,7 @@ async function detectInstalled(context: CliContext): Promise<Set<Provider>> {
 /**
  * What the config says about the setup: a saved choice, none saved yet, or a config that cannot be read. Each also carries "Sync on start" (the
  * sync mode `auto`) and "Check for updates" (`checkUpdatesShown`), which the Setup screen shows beside the choice: both true when the config cannot
- * be read, as on a first start.
+ * be read, as on a first start. The saved choice is the effective one (`effectiveConfig`): an option the setup was never offered shows its default.
  */
 interface ScreenOptions {
   syncOnStart: boolean;
@@ -199,8 +199,9 @@ type SavedSetup = ({ state: "saved"; choice: SetupChoice } | { state: "none" } |
 
 async function readSavedSetup(context: CliContext, command: Command): Promise<SavedSetup> {
   try {
-    const { setup, discovery, checkUpdates: stored } = await context.config(command).read();
-    const options = { syncOnStart: syncsOnStart(discovery.syncMode), checkUpdates: checkUpdatesShown(setup.saved, stored) };
+    const config = await context.config(command).read();
+    const { setup, discovery } = effectiveConfig(config);
+    const options = { syncOnStart: syncsOnStart(discovery.syncMode), checkUpdates: checkUpdatesShown(config) };
     return setup.saved ? { state: "saved", choice: { clis: setup.clis, features: setup.features }, ...options } : { state: "none", ...options };
   } catch {
     return { state: "unreadable", syncOnStart: true, checkUpdates: true };
@@ -249,11 +250,13 @@ export function registerTui(program: Command, context: CliContext): void {
       const stored = async (): Promise<TuiData> => ({ notices: [], sync: { kind: "nothing" }, entries: await context.catalog(command).list({ includeArchived: true }) });
       const initial: TuiData = saved.state === "unreadable" ? await load(false) : await stored();
       // One write for the setup and, when the Setup screen asks, the sync mode and the update check. The setup always changes (its time moves), so the update always writes.
+      // The saved setup records every option as offered, so "Check for updates" is written too: a turn-on (which passes none) keeps what it counted as.
       const saveSetup = async (choice: SetupChoice, syncOnStart?: boolean, checkUpdates?: boolean): Promise<void> => {
         await context.config(command).updateConfig((current, now) => {
+          const updatesOn = checkUpdates ?? effectiveCheckUpdates(current);
           current.setup = savedSetup(choice, now);
           if (syncOnStart !== undefined) current.discovery.syncMode = syncModeFor(syncOnStart);
-          if (checkUpdates !== undefined) current.checkUpdates = checkUpdates;
+          current.checkUpdates = updatesOn;
           return true;
         });
       };
