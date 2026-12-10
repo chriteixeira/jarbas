@@ -12,6 +12,10 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 - A `config.json` written by a newer Jarbas no longer stops this one: settings it does not know are ignored, and kept when it saves.
 
+### Fixed
+
+- The Sessions list no longer says "Sync finished." for a sync that ran before you opened it. It says so only after `r` in the list.
+
 ## [0.0.1] - 2026-12-07
 
 First version of Jarbas, a terminal workspace for coding-agent sessions.

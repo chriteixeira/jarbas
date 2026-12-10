@@ -310,8 +310,9 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     try {
       const data = await reload(explicit);
       setEntries(data.entries);
-      // A refresh that is not explicit (at start, after a save) says so only when a sync ran. `lead` goes first (the start's fallback to all sessions).
-      const result = data.notices.length > 0 ? data.notices : explicit || data.sync?.kind === "finished" ? [STATUS.synced] : [];
+      // Only a sync asked for with `r` in the list says it finished there. A sync at start, after a save, or from Home's `r` leaves no such line: Home's
+      // own sync line says it, and the list would show it later as if it had just synced. `lead` goes first (the start's fallback to all sessions).
+      const result = data.notices.length > 0 ? data.notices : explicit && getScreen() === "sessions" ? [STATUS.synced] : [];
       setStatus(joinNotices([...lead, ...result]));
       setSyncing(syncState(data.sync, data.notices));
     } catch {

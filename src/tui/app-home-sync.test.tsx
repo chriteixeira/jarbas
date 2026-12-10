@@ -76,6 +76,30 @@ describe("App, r in the Sessions area", () => {
   });
 });
 
+describe("App, the list's status after a sync that was not started in it", () => {
+  it("does not say Sync finished in the list after r on Home", async () => {
+    const reload = vi.fn(async (): Promise<TuiData> => ({ entries: TWO(), notices: [], sync: { kind: "finished", at: "2026-12-01T10:05:00.000Z" } }));
+    const view = drawApp({ entries: TWO(), reload, sync: { kind: "manual" } });
+    await view.homeLive();
+    await press(view.stdin, "r");
+    await vi.waitFor(() => { expect(view.frame()).toContain("Sync: finished at 10:05"); }); // Home's own line says it.
+    await enterArea(view, view.tree);
+    await listLive(view);
+    expect(view.frame()).not.toContain(STATUS.synced);
+  });
+
+  it("does not say it after the start-up sync either, and says it after r in the list", async () => {
+    const reload = vi.fn(async (): Promise<TuiData> => ({ entries: TWO(), notices: [], sync: { kind: "finished", at: "2026-12-01T10:05:00.000Z" } }));
+    const view = drawApp({ entries: TWO(), reload, syncOnMount: true });
+    await vi.waitFor(() => { expect(view.frame()).toContain("Sync: finished at 10:05"); });
+    await enterArea(view, view.tree);
+    await listLive(view);
+    expect(view.frame()).not.toContain(STATUS.synced);
+    await press(view.stdin, "r");
+    await vi.waitFor(() => { expect(view.frame()).toContain(STATUS.synced); });
+  });
+});
+
 describe("App, the start-up sync (syncOnMount)", () => {
   it("draws Home first, then syncs once, as the refresh after a save; keys are off as during r; the version checks start after it", async () => {
     let finish: (data: TuiData) => void = () => undefined;
