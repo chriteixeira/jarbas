@@ -50,8 +50,12 @@ export interface CliDeps extends CatalogDeps {
   runTui?: (props: TuiProps) => Promise<TuiResult | undefined>;
   /** Starts a native CLI and blocks until it exits. Defaults to `spawnNative`; tests inject a fake. */
   launchSpawn?: (command: ResumeCommand) => ChildOutcome;
-  /** Starts tmux for the tmux open targets. Defaults to `spawnTmux`; tests inject a fake. */
+  /** Starts tmux for the tmux open targets and the switch to a running session. Defaults to `spawnTmux`; tests inject a fake. */
   tmuxSpawn?: TmuxSpawn;
+  /** Starts `tmux list-panes` to find the pane of a running session. Defaults to `spawnTmuxPanes`; tests inject a fake. */
+  tmuxPanesSpawn?: BoundedSpawnFn;
+  /** Starts `ps -o tty= -p <pid>` to find the terminal of a running session. Defaults to `spawnPs`; tests inject a fake. */
+  psSpawn?: BoundedSpawnFn;
   /** Starts `<program> --version` for the version checks on Home. Defaults to the inventory's spawn module; tests inject a fake. */
   versionSpawn?: VersionSpawn;
   /** Starts `claude agents --json` for the running sessions of the terminal UI. Defaults to the one module that starts it; tests inject a fake. */

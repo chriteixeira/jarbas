@@ -24,8 +24,10 @@ export interface ConfirmDialogProps {
   lines: readonly string[];
   /** The question above the options. */
   question: string;
-  /** The choices, left to right. The first is selected when the dialog opens. */
+  /** The choices, left to right. The first is selected when the dialog opens, unless `initial` says otherwise. */
   options: readonly DialogOption[];
+  /** The index of the option selected when the dialog opens (default 0, the first). A question whose safe answer is not the first passes it. */
+  initial?: number;
   /** A failure text, shown in red in the card under the options. */
   notice?: string;
   /** Rows the whole screen may use. */
@@ -38,8 +40,10 @@ export interface ConfirmDialogProps {
   blocked?: () => boolean;
   /** An option was chosen: Enter on the selected one, or its own key. */
   onChoose: (id: string) => void;
-  /** Escape: back to Home. */
+  /** Escape: back to Home, or wherever the page came from. */
   onBack: () => void;
+  /** The word the hint line gives Escape (default `home`). */
+  backLabel?: string;
 }
 
 /**
@@ -50,8 +54,8 @@ export interface ConfirmDialogProps {
  * The selection is a `useLatest` value, so Right then Enter in one tick chooses the second option. Every line is one line of the width, cut and never wrapped.
  * It knows nothing of features or of the setup.
  */
-export function ConfirmDialog({ title, heading, lines, question, options, notice, height, width, active, blocked, onChoose, onBack }: ConfirmDialogProps) {
-  const [selected, getSelected, setSelected] = useLatest(0);
+export function ConfirmDialog({ title, heading, lines, question, options, initial = 0, notice, height, width, active, blocked, onChoose, onBack, backLabel }: ConfirmDialogProps) {
+  const [selected, getSelected, setSelected] = useLatest(initial);
 
   function choose(option: DialogOption | undefined): void {
     if (option) onChoose(option.id);
@@ -88,7 +92,7 @@ export function ConfirmDialog({ title, heading, lines, question, options, notice
         </Card>
       )}
       <Box flexGrow={1} />
-      {layout.hints && <HintLine items={fitHints(confirmHintItems(active), width)} />}
+      {layout.hints && <HintLine items={fitHints(confirmHintItems(active, backLabel), width)} />}
     </Box>
   );
 }

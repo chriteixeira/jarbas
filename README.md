@@ -85,7 +85,7 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 - An action needs both its CLI and its feature checked. Opening a session always starts its CLI.
 - MCP servers reads names and types only, never commands, URLs, or secrets.
 - Skills lists folder names only and never opens a file.
-- Show running sessions starts `claude agents --json` in the UI only, when it starts, when you open Sessions, and on `r`. It uses the session ID, the process ID, and the status, keeps them in memory only, and sends no prompt. Claude Code only for now.
+- Show running sessions starts `claude agents --json` in the UI only, when it starts, when you open Sessions, on `r`, and on Enter on a running session. It uses the session ID, the process ID, and the status, keeps them in memory only, and sends no prompt. Claude Code only for now. Enter on a running session first asks again, then switches to its tmux pane (it asks the system which terminal the process uses with `ps`, and tmux for its panes) or asks before it opens a second copy. The `o` menu opens a copy without asking.
 - Check for updates is the only time Jarbas itself uses the network: one request to the npm registry for the newest version number, at most once a day, in the UI only. npm sees your IP address. Nothing about your sessions or machine is sent.
 - Claude Code's and Codex's overviews ask that CLI for your account, plan, and usage limits each time they open. Jarbas shows them on that page only and keeps nothing. For Claude Code this uses an experimental SDK method, with your settings, hooks, and MCP servers not loaded.
 
@@ -98,6 +98,7 @@ The full detail is in [docs/privacy.md](docs/privacy.md).
 - The request for a new iTerm2 tab (folder, session ID, and `PATH`) is visible in the process list to other users of the machine. The first iTerm2 target makes macOS ask for Automation permission. The iTerm2 targets are off over ssh.
 - Ctrl+Enter (open here and quit) and Shift+Enter (open in a new tmux window or iTerm2 tab) need a terminal that reports these keys. They do not work reliably in iTerm2 yet.
 - The tmux targets need tmux 3.0 or newer.
+- Enter on a running session switches to it only when Jarbas runs inside the same tmux server as that session. Elsewhere it asks before it opens a second copy.
 - OpenCode needs version 2.0 or newer, which is the `@opencode/cli` package. The `opencode-ai` package is 1.x and is not supported.
 - If a command says the catalog is locked and no Jarbas is running, delete the lock file it names.
 

@@ -135,8 +135,9 @@ describe("setupHintItems", () => {
 });
 
 describe("confirmHintItems", () => {
-  it("lists ←→ choose, enter confirm, and esc home, with no q quit (q does nothing there) and no y or n (the options show their own words)", () => {
+  it("lists ←→ choose, enter confirm, and esc home (or the word a question gives Escape), with no q quit (q does nothing there) and no y or n (the options show their own words)", () => {
     expect(hintText(confirmHintItems(true))).toBe(" ←→ choose · enter confirm · esc home");
+    expect(hintText(confirmHintItems(true, "cancel"))).toBe(" ←→ choose · enter confirm · esc cancel");
   });
 
   it("shows only Ctrl+C while the shell is busy", () => {

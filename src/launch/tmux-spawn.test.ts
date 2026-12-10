@@ -89,3 +89,22 @@ describe("spawnTmux", () => {
     expect(vi.mocked(spawn)).not.toHaveBeenCalled();
   });
 });
+
+describe("spawnTmuxPanes", () => {
+  beforeEach(() => { vi.mocked(spawn).mockReset(); });
+
+  it("runs the absolute path with exactly list-panes -a -F and the format as one argument, stdin closed, stdout and stderr piped, never through a shell", async () => {
+    vi.mocked(spawn).mockReturnValue(new FakeChild() as unknown as ReturnType<typeof spawn>);
+    const { spawnTmuxPanes } = await vi.importActual<typeof import("./tmux-spawn.js")>("./tmux-spawn.js");
+    spawnTmuxPanes(TMUX);
+    expect(vi.mocked(spawn)).toHaveBeenCalledExactlyOnceWith(TMUX, ["list-panes", "-a", "-F", "#{pane_tty} #{pane_id}"], { stdio: ["ignore", "pipe", "pipe"] });
+    expect(JSON.stringify(vi.mocked(spawn).mock.calls)).not.toContain("shell");
+    expect(vi.mocked(spawn).mock.calls[0]?.[2]).not.toHaveProperty("env");
+  });
+
+  it.each(["tmux", "./tmux", "bin/tmux", ""])("refuses the non-absolute program %j and starts nothing", async (command) => {
+    const { spawnTmuxPanes } = await vi.importActual<typeof import("./tmux-spawn.js")>("./tmux-spawn.js");
+    expect(() => spawnTmuxPanes(command)).toThrow("absolute path");
+    expect(vi.mocked(spawn)).not.toHaveBeenCalled();
+  });
+});

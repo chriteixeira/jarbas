@@ -45,13 +45,21 @@ A check that fails or runs past 2 seconds shows `unknown`. A CLI you did not che
 With Claude Code and Show running sessions checked, the terminal UI asks Claude Code which of its sessions are running right now, and Sessions marks them as `[idle]`, `[busy]`, or `[waiting]`. Home adds the count to the Sessions line, such as `(15, 3 running)`.
 
 - Jarbas starts the `claude` it found with `agents --json`, a documented Claude Code command that prints the running sessions and exits. No prompt is sent and no model is called.
-- It runs only in the terminal UI: once after the first screen is drawn, each time you open Sessions from Home, and on `r`, never twice at once. There is no timer. Commands such as `jarbas list` or `jarbas sync` never ask.
+- It runs only in the terminal UI: once after the first screen is drawn, each time you open Sessions from Home, on `r`, and when you press Enter on a running session (see below), never twice at once. There is no timer. Commands such as `jarbas list` or `jarbas sync` never ask.
 - From the answer Jarbas uses only the session ID, the process ID, and the status. The folder, the session name, and everything else are dropped as they are read.
 - Nothing is stored. The answer lives in memory while Jarbas runs, and the next answer replaces it. The process ID is not shown.
 - A running session that is not in the catalog is ignored.
 - An older Claude Code without the command, an error, a bad answer, or a run past 5 seconds shows no mark and no message. Quitting stops it.
 - A setup saved before this option existed (version 0.0.1) gets it checked.
 - OpenCode and Codex are not covered yet.
+
+When you press Enter (or Ctrl+Enter, or Shift+Enter) on a session marked as running, Jarbas asks once more which sessions run, with the same command. If the session no longer runs, it opens as before. If it runs:
+
+- Only when Jarbas itself runs inside tmux, Jarbas asks the system which terminal that process uses, by starting `ps -o tty= -p <process ID>`, and asks tmux for the terminal and ID of its panes (`tmux list-panes -a`). It then tells tmux to switch to the pane of that terminal (`tmux switch-client`), and Jarbas stays open where it was.
+- Where it cannot switch (not inside tmux, no pane found, or the pane Jarbas runs in), Jarbas asks before it opens a second copy of the session.
+- The process ID, the terminal name, and the pane ID are used for that one action and then dropped. Nothing is stored, logged, or shown, and what `ps` and tmux print besides that is not kept.
+- The `o` menu does none of this: it opens the session where you choose, as before.
+- With Show running sessions or Claude Code unchecked, Enter opens as before and neither `ps` nor tmux is asked.
 
 Uncheck it in Settings, or run `jarbas config feature running off`.
 

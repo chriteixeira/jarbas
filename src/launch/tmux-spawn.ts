@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { runDetached } from "../process/detached.js";
+import type { BoundedProcess } from "../process/run-bounded.js";
 
 /** After this long tmux is killed and the open counts as failed. */
 const TMUX_TIMEOUT_MS = 3000;
@@ -19,4 +20,14 @@ export function spawnTmux(argv: string[]): Promise<boolean> {
   const [program, ...args] = argv;
   if (program === undefined || !path.isAbsolute(program)) throw new Error("spawnTmux needs the absolute path of tmux");
   return runDetached(() => spawn(program, args, { stdio: "ignore" }), TMUX_TIMEOUT_MS).then((outcome) => outcome === "ok");
+}
+
+/**
+ * The one read of tmux, in the same module as `spawnTmux`: it starts exactly `tmux list-panes -a -F "#{pane_tty} #{pane_id}"` and nothing else,
+ * for `runBounded` (which caps stdout, discards stderr, and stops the child on its deadline). The command must be the absolute path that detection
+ * found. There is no shell. stdin is closed and the environment is inherited unchanged, so tmux answers for the server Jarbas runs in.
+ */
+export function spawnTmuxPanes(command: string): BoundedProcess {
+  if (!path.isAbsolute(command)) throw new Error("spawnTmuxPanes needs the absolute path of tmux");
+  return spawn(command, ["list-panes", "-a", "-F", "#{pane_tty} #{pane_id}"], { stdio: ["ignore", "pipe", "pipe"] });
 }

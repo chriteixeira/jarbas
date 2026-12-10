@@ -7,6 +7,7 @@ import type { Feature, SetupChoice, SetupDraft } from "../config/setup.js";
 import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch/open.js";
 import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
 import type { OpenInTmux, TmuxAvailability } from "../launch/tmux.js";
+import type { RunningJump } from "../launch/jump.js";
 import { within } from "../process/within.js";
 import type { McpResult } from "../inventory/mcp/mcp-read.js";
 import { mcpView } from "../inventory/mcp/mcp-view.js";
@@ -39,7 +40,9 @@ import type { UpdateCheck, UpdateNotice } from "../update/check.js";
 import { useInventoryProbe } from "./hooks/use-inventory-probe.js";
 import { useLatest } from "./hooks/use-latest.js";
 import { useRunning } from "./hooks/use-running.js";
-import { runningByEntry } from "./lib/running.js";
+import { runningByEntry, runningPid } from "./lib/running.js";
+import { ConfirmDialog } from "./components/confirm-dialog.js";
+import { ALREADY_RUNNING_INITIAL, ALREADY_RUNNING_OPTIONS, ALREADY_RUNNING_TEXT } from "./screens/sessions/running-texts.js";
 
 /** What the screen shows: the catalog entries and the notices from the sync that loaded them. */
 export interface TuiData {
@@ -117,6 +120,12 @@ export interface TuiProps extends TuiData {
    * nothing and the status line says so. Aborted on quit and before the terminal is handed over. The answer stays in memory. Absent: no read, no mark.
    */
   running?: RunningRead;
+  /**
+   * Switches to the place where a running session's process runs (a tmux pane of this server), for Enter on a session marked as running. It
+   * reads the config itself and starts nothing unless Show running sessions counts as checked and Jarbas runs inside tmux. Absent: no place can be
+   * reached, so Enter on a running session asks first.
+   */
+  jump?: RunningJump;
   /** Rows to draw. Defaults to the terminal height; tests pass a small number. */
   height?: number;
   /** Columns to draw. Defaults to the terminal width; tests pass a number. */
@@ -146,6 +155,8 @@ export const STATUS = {
   reloadFailed: "Sync again failed: the catalog could not be read.",
   noNewTab: "No new-tab target is available here.",
   noneHere: "No sessions in this folder, so all sessions are shown.",
+  switched: "Switched to the running session.",
+  switchFailed: "Cannot switch to the running session.",
 } as const;
 
 const joinNotices = (notices: string[]): string => notices.join("  ");
@@ -159,6 +170,12 @@ interface MenuState {
   targets: OpenTarget[];
 }
 
+/** An open that waits for the answer to "This session is already running. Open another copy?": the target it was asked for and the session. */
+interface PendingOpen {
+  id: OpenTargetId;
+  entry: CatalogEntry;
+}
+
 /**
  * The shell: it decides which screen is shown (Home, or an area: the session list, the MCP servers, or the skills) and whether the "Open
  * in" menu is open (the list's keys are then off and the menu's are on), owns the global keys
@@ -166,7 +183,7 @@ interface MenuState {
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Jarbas.
  */
-export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, running, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, account, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, running, jump, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, account, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
@@ -207,6 +224,10 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const probe = useInventoryProbe(versions, { mcp, skills, account }, setup !== undefined && !startSync);
   // The sessions that run right now, as the last read reported them (`readRunning`).
   const runningReads = useRunning(running);
+  // The question asked before a second copy of a running session opens, while it is shown. The list is hidden under it. Key handlers read the getter.
+  const [confirm, getConfirm, setConfirm] = useLatest<PendingOpen | undefined>(undefined);
+  // The decision that runs for Enter on a running session (the fresh read, then the jump), if any: aborted on quit.
+  const deciding = useRef<AbortController | undefined>(undefined);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
   // Set and checked synchronously by open and sync. `active` only changes after a render, so two
@@ -223,6 +244,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   function quit(): void {
     updateCheck.current?.abort();
     runningReads.abort();
+    deciding.current?.abort();
     const pending = reloading.current;
     if (quitting.current || !pending) {
       quitting.current = true;
@@ -233,8 +255,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     void within(() => pending, quitWaitMs ?? QUIT_WAIT_MS).then(() => { exit(); });
   }
 
-  /** True while the "Open in" menu is open or another screen is shown, so the list's own callbacks do nothing. */
-  const blocked = (): boolean => getMenu() !== undefined || getScreen() !== "sessions";
+  /** True while the "Open in" menu or the running question is open or another screen is shown, so the list's own callbacks do nothing. */
+  const blocked = (): boolean => getMenu() !== undefined || getConfirm() !== undefined || getScreen() !== "sessions";
 
   /** Shows another screen. An area that reads starts its read when it opens and stops it when it closes (`useInventoryProbe`). A switch to the screen already shown does nothing. */
   function goTo(next: Screen): void {
@@ -347,12 +369,75 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     void openTarget(target.id, open.entry);
   }
 
-  /** Shift+Enter: the first available new-tab target, or a fixed status when there is none. */
+  /** Shift+Enter: the first available new-tab target (through the running check, as Enter), or a fixed status when there is none. */
   function openNewTab(entry: CatalogEntry): void {
     if (blocked() || working.current) return;
     const target = newTabTarget(openTargets(tmux, iterm));
-    if (target) void openTarget(target.id, entry);
+    if (target) openChecked(target.id, entry);
     else setStatus(STATUS.noNewTab);
+  }
+
+  /** True when the saved choice shows the marks and `entry` has one. It reads the getters, so a key in the same tick sees what the last one left. */
+  function markedRunning(entry: CatalogEntry): boolean {
+    const choice = getSaved();
+    return choice !== undefined && allows(choiceSetup(choice), "running", "claude-code") && runningPid(entry, runningReads.getSessions()) !== undefined;
+  }
+
+  /**
+   * Enter, Ctrl+Enter, and Shift+Enter in the list. A session without a running mark opens as it always did. One with a mark is decided first
+   * (`decide`). The `o` menu never comes here: it stays the way to open another copy on purpose.
+   */
+  function openChecked(id: OpenTargetId, entry: CatalogEntry): void {
+    if (blocked() || working.current) return;
+    if (markedRunning(entry)) void decide(id, entry);
+    else void openTarget(id, entry);
+  }
+
+  /**
+   * Enter on a session marked as running. Busy from the first moment (`working` is set in the same tick, so a second Enter does nothing), with the
+   * reading status and its spinner. One fresh read first: when the session no longer runs (or the read fails), it opens as before. When it runs,
+   * the jump switches to it where Jarbas can reach it (the status says how that went, and Jarbas stays where it is); otherwise the question asks
+   * before a second copy opens. Nothing goes on after a quit.
+   */
+  async function decide(id: OpenTargetId, entry: CatalogEntry): Promise<void> {
+    working.current = true;
+    setBusy(STATUS.reading);
+    const controller = new AbortController();
+    deciding.current = controller;
+    let next: "open" | "ask" | undefined;
+    try {
+      next = await decideRunning(entry, controller.signal);
+    } finally {
+      deciding.current = undefined;
+      if (!quitting.current) {
+        working.current = false;
+        setBusy(undefined);
+      }
+    }
+    if (quitting.current) return;
+    if (next === "open") void openTarget(id, entry);
+    else if (next === "ask") setConfirm({ id, entry });
+  }
+
+  /** What Enter on a running session comes to: open as before, ask first, or nothing more (switched, failed, or quitting). The process ID lives only here. */
+  async function decideRunning(entry: CatalogEntry, signal: AbortSignal): Promise<"open" | "ask" | undefined> {
+    const fresh = await runningReads.fresh();
+    if (quitting.current) return undefined;
+    const pid = fresh === undefined ? undefined : runningPid(entry, fresh);
+    if (pid === undefined) return "open";
+    const outcome = jump === undefined ? "unreachable" : await jump(pid, signal);
+    if (quitting.current) return undefined;
+    if (outcome === "unreachable") return "ask";
+    setStatus(outcome === "switched" ? STATUS.switched : STATUS.switchFailed);
+    return undefined;
+  }
+
+  /** The answer to the running question: Yes opens as Enter did before; No does nothing. Off while the shell is busy or the question is gone. */
+  function answerRunning(answer: string): void {
+    const pending = getConfirm();
+    if (pending === undefined || working.current) return;
+    setConfirm(undefined);
+    if (answer === "yes") void openTarget(pending.id, pending.entry);
   }
 
   async function reloadAndShow(rerunVersions: boolean, explicit: boolean, lead: readonly string[] = []): Promise<void> {
@@ -527,7 +612,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   // While a read runs `r` is off, and the status says so, with a spinner, unless the shell is busy: the sync's own text wins (also with a spinner),
   // and an open or a save keeps its plain text. Not while the saved choice hides the marks.
   const reading = runningShown && runningReads.reading ? STATUS.reading : undefined;
-  const progress = busy === STATUS.syncing ? busy : busy === undefined ? reading : undefined;
+  // The read before Enter on a running session keeps the shell busy and shows the same text with the spinner.
+  const progress = busy === STATUS.syncing || busy === STATUS.reading ? busy : busy === undefined ? reading : undefined;
 
   const kinds = {
     mcp: promptKind(saved, "mcp"),
@@ -574,11 +660,11 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         refreshing={runningReads.reading}
         active={busy === undefined}
         menu={menu && { targets: menu.targets, onPick: pick, onClose: () => { showMenu(undefined); } }}
-        hidden={screen !== "sessions" || kinds.sessions !== undefined}
+        hidden={screen !== "sessions" || kinds.sessions !== undefined || confirm !== undefined}
         blocked={() => blocked() || working.current}
-        onOpen={(entry) => { if (!blocked()) void openTarget("here", entry); }}
+        onOpen={(entry) => { openChecked("here", entry); }}
         onOpenMenu={(entry) => { if (!blocked() && !working.current) showMenu({ entry, targets: openTargets(tmux, iterm) }); }}
-        onOpenAndQuit={(entry) => { if (!blocked()) void openTarget("here-quit", entry); }}
+        onOpenAndQuit={(entry) => { openChecked("here-quit", entry); }}
         onOpenNewTab={openNewTab}
         onHome={() => { if (!blocked()) goTo("home"); }}
         onReload={() => { if (!blocked()) resync(false); }}
@@ -592,6 +678,14 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         />
       )}
       {screen === "sessions" && prompt("sessions", kinds.sessions)}
+      {screen === "sessions" && kinds.sessions === undefined && confirm !== undefined && (
+        <ConfirmDialog
+          {...ALREADY_RUNNING_TEXT} options={ALREADY_RUNNING_OPTIONS} initial={ALREADY_RUNNING_INITIAL}
+          height={height ?? rows} width={width ?? columns} active={busy === undefined}
+          blocked={() => getScreen() !== "sessions" || getConfirm() === undefined || working.current}
+          onChoose={answerRunning} onBack={() => { setConfirm(undefined); }} backLabel="cancel"
+        />
+      )}
       {screen === "mcp" && (prompt("mcp", kinds.mcp) ?? (
         <McpScreen view={mcpView(probe.state.mcp)} height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "mcp"} onClose={() => { goTo("home"); }} />
       ))}

@@ -4,7 +4,8 @@ import { realSkillFiles } from "../src/inventory/skills/skills-files.js";
 import { spawnVersion } from "../src/inventory/spawn.js";
 import { spawnOsascript } from "../src/launch/osascript-spawn.js";
 import { spawnNative } from "../src/launch/spawn.js";
-import { spawnTmux } from "../src/launch/tmux-spawn.js";
+import { spawnTmux, spawnTmuxPanes } from "../src/launch/tmux-spawn.js";
+import { spawnPs } from "../src/launch/ps-spawn.js";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { spawnClaude } from "../src/providers/claude/spawn.js";
 import { spawnClaudeAgents } from "../src/providers/claude/agents-spawn.js";
@@ -83,9 +84,21 @@ vi.mock("../src/launch/spawn.js", () => ({
 
 // And for tmux: the one module that starts tmux is replaced, so a test that forgets to inject a fake
 // tmux spawn fails before the user's tmux server can be touched.
+// Its `list-panes` read (the pane of a running session) is replaced too.
 vi.mock("../src/launch/tmux-spawn.js", () => ({
   spawnTmux: vi.fn(() => {
     throw new Error("Tests must inject a fake tmux spawn: a real tmux is never started.");
+  }),
+  spawnTmuxPanes: vi.fn(() => {
+    throw new Error("Tests must inject a fake tmux panes spawn: a real tmux list-panes is never started.");
+  }),
+}));
+
+// And for `ps`, which finds the terminal of a running session: the one module that starts it is replaced, so a test that forgets to inject a
+// fake ps spawn fails before a real `ps` can look at a process.
+vi.mock("../src/launch/ps-spawn.js", () => ({
+  spawnPs: vi.fn(() => {
+    throw new Error("Tests must inject a fake ps spawn: a real ps is never started.");
   }),
 }));
 
@@ -171,6 +184,8 @@ afterEach(() => {
   expect(vi.mocked(spawnOpencode), "a test reached the real opencode spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnNative), "a test reached the real launch spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnTmux), "a test reached the real tmux spawn").not.toHaveBeenCalled();
+  expect(vi.mocked(spawnTmuxPanes), "a test reached the real tmux list-panes spawn").not.toHaveBeenCalled();
+  expect(vi.mocked(spawnPs), "a test reached the real ps spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnOsascript), "a test reached the real osascript spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnVersion), "a test reached the real version spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnClaudeAgents), "a test reached the real claude agents spawn").not.toHaveBeenCalled();

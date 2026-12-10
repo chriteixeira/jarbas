@@ -12,7 +12,8 @@ import { STATUS } from "./tui/app.js";
 import { AREAS } from "./tui/lib/areas.js";
 import { visibleText } from "./tui/components/code-spans.js";
 import { DETAILS_MAX_WIDTH, TEXT_MAX_WIDTH } from "./tui/components/description.js";
-import { NO_CLI_TEXT, TURN_ON_TEXTS } from "./tui/components/turn-on-texts.js";
+import { CARD_TEXT_MAX, NO_CLI_TEXT, TURN_ON_TEXTS } from "./tui/components/turn-on-texts.js";
+import { ALREADY_RUNNING_OPTIONS, ALREADY_RUNNING_TEXT } from "./tui/screens/sessions/running-texts.js";
 import { SETUP_ITEMS, SETUP_TEXTS } from "./tui/screens/setup/setup-items.js";
 import { TYPE_TEXTS, mcpTexts } from "./tui/screens/areas/mcp/mcp-texts.js";
 import { skillTexts } from "./tui/screens/areas/skills/skills-texts.js";
@@ -102,6 +103,11 @@ const texts: [string, string][] = [
   ["NO_CLI_TEXT.heading", NO_CLI_TEXT.heading],
   ...NO_CLI_TEXT.lines.map((line, index): [string, string] => [`NO_CLI_TEXT.lines.${index}`, line]),
   ["NO_CLI_TEXT.question", NO_CLI_TEXT.question],
+  // The question before a second copy of a running session opens: the title, heading, each line, and question.
+  ["ALREADY_RUNNING_TEXT.title", ALREADY_RUNNING_TEXT.title],
+  ["ALREADY_RUNNING_TEXT.heading", ALREADY_RUNNING_TEXT.heading],
+  ...ALREADY_RUNNING_TEXT.lines.map((line, index): [string, string] => [`ALREADY_RUNNING_TEXT.lines.${index}`, line]),
+  ["ALREADY_RUNNING_TEXT.question", ALREADY_RUNNING_TEXT.question],
   ...Object.entries(MCP_TEXTS).map(([name, text]): [string, string] => [`MCP_TEXTS.${name}`, text]),
   // The per-CLI lines of the MCP block: the agent label, a colon, and the fixed state.
   ...providerSchema.options.flatMap((provider): [string, string][] => (["noFile", "unreadable", "off"] as const).map((state): [string, string] => [`MCP state line (${provider}, ${state})`, `${agentLabel(provider)}: ${MCP_TEXTS[state]}`])),
@@ -128,7 +134,7 @@ const texts: [string, string][] = [
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */
-const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, UPDATE_TEXTS, OVERVIEW_TEXTS };
+const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, ALREADY_RUNNING_TEXT, UPDATE_TEXTS, OVERVIEW_TEXTS };
 
 /** The path of every string and function in a table, such as `OPEN_TEXTS.sessionGone.codex` or `TMUX_TEXTS.opened`. */
 function textPaths(prefix: string, value: unknown): string[] {
@@ -177,6 +183,17 @@ describe("fixed status texts", () => {
       expect(text.replace(/~\/\S+/g, ""), name).not.toMatch(/\/[A-Za-z._]|\\/);
     }
     expect(Object.values(OVERVIEW_TEXTS.config)).toEqual(["~/.claude.json", "~/.codex/config.toml"]);
+  });
+
+  it("has the fixed texts of Enter on a running session: the two results of the switch, and the question in the card at 80 columns", () => {
+    expect(STATUS.switched).toBe("Switched to the running session.");
+    expect(STATUS.switchFailed).toBe("Cannot switch to the running session.");
+    expect(ALREADY_RUNNING_TEXT.question).toBe("This session is already running. Open another copy?");
+    expect(ALREADY_RUNNING_OPTIONS.map((option) => option.label)).toEqual(["Yes", "No"]);
+    for (const line of [ALREADY_RUNNING_TEXT.heading, ...ALREADY_RUNNING_TEXT.lines, ALREADY_RUNNING_TEXT.question]) {
+      expect(line.length, line).toBeLessThanOrEqual(CARD_TEXT_MAX);
+      expect(line, line).not.toContain("\u2014");
+    }
   });
 
   it("fits an 80 column status line, for every text", () => {
@@ -288,6 +305,7 @@ describe("fixed status texts", () => {
       has(running, [
         "Claude Code only for now", "starts the local `claude` program with `agents --json`", "when the terminal UI starts", "each time you open Sessions from Home",
         "when you press r", "No prompt is sent and no model is called", "uses only the session ID, the process ID, and the status", "Nothing is stored", "`jarbas list` never ask",
+        "when you press Enter on a running session", "asks the system which terminal it uses", "(`ps`) and asks tmux for its panes, to switch to it",
       ]);
       const syncOnStart = SETUP_ITEMS.find((item) => item.kind === "sync-on-start")?.texts;
       expect(syncOnStart?.short).toBe("Syncs your sessions every time Jarbas starts. Off: sync only when you press r.");

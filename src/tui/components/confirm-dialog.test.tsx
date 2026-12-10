@@ -99,6 +99,14 @@ describe("ConfirmDialog, drawing", () => {
 });
 
 describe("ConfirmDialog, keys", () => {
+  it("starts on the option `initial` names, and Enter chooses it; the hint line gives Escape the word it is given", async () => {
+    const view = await ready({ initial: 1, backLabel: "cancel" });
+    expect(view.lines()[10]).toBe(" │     First    ❯ Second      Third                                     │");
+    expect(view.lines().at(-1)).toBe(" ←→ choose · enter confirm · esc cancel");
+    await press(view.stdin, ENTER);
+    await vi.waitFor(() => { expect(view.onChoose).toHaveBeenCalledExactlyOnceWith("second"); });
+  });
+
   it("chooses the first option on Enter, as nothing was moved", async () => {
     const view = await ready();
     await press(view.stdin, ENTER);

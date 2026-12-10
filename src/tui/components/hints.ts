@@ -144,12 +144,12 @@ export function areaHintItems(selectable: boolean): HintItem[] {
  * The hints of a confirm dialog (a page that asks one question): Left and Right choose, Enter confirms, Escape goes back to Home, and no other key
  * does anything (the options' own keys, `y` and `n`, are not listed). While the shell is busy (the save runs) only `ctrl+c quit` works.
  */
-export function confirmHintItems(active: boolean): HintItem[] {
+export function confirmHintItems(active: boolean, back = "home"): HintItem[] {
   if (!active) return [{ keys: "ctrl+c", label: "quit" }];
   return [
     { keys: "←→", label: "choose" },
     { keys: "enter", label: "confirm" },
-    { keys: "esc", label: "home" },
+    { keys: "esc", label: back },
   ];
 }
 
