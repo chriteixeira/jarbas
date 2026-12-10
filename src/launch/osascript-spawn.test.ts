@@ -92,3 +92,36 @@ describe("spawnOsascript", () => {
     expect(vi.mocked(spawn)).not.toHaveBeenCalled();
   });
 });
+
+describe("spawnOsascriptSelect", () => {
+  const OWN = "6D0F3A0C-1B2C-4D5E-8F90-A1B2C3D4E5F6";
+  beforeEach(() => { vi.mocked(spawn).mockReset(); });
+
+  it("runs the absolute path with exactly the select script and the device and session ID as arguments, stdin closed, stdout and stderr piped, never through a shell", async () => {
+    vi.mocked(spawn).mockReturnValue(new FakeChild() as unknown as ReturnType<typeof spawn>);
+    const { spawnOsascriptSelect } = await vi.importActual<typeof import("./osascript-spawn.js")>("./osascript-spawn.js");
+    const { ITERM_SELECT_SCRIPT } = await vi.importActual<typeof import("./iterm.js")>("./iterm.js");
+    spawnOsascriptSelect(OSASCRIPT, "ttys005", OWN);
+    const args = [...ITERM_SELECT_SCRIPT.flatMap((line) => ["-e", line]), "/dev/ttys005", OWN];
+    expect(vi.mocked(spawn)).toHaveBeenCalledExactlyOnceWith(OSASCRIPT, args, { stdio: ["ignore", "pipe", "pipe"] });
+    expect(JSON.stringify(vi.mocked(spawn).mock.calls)).not.toContain("shell");
+    expect(vi.mocked(spawn).mock.calls[0]?.[2]).not.toHaveProperty("env");
+  });
+
+  it.each<[string, string, string]>([
+    ["a non-absolute program", "osascript", "ttys005"],
+    ["an empty program", "", "ttys005"],
+    ["a terminal name that does not fit", OSASCRIPT, "../ttys005"],
+    ["a device path in place of a name", OSASCRIPT, "/dev/ttys005"],
+  ])("refuses %s and starts nothing", async (_name, command, tty) => {
+    const { spawnOsascriptSelect } = await vi.importActual<typeof import("./osascript-spawn.js")>("./osascript-spawn.js");
+    expect(() => spawnOsascriptSelect(command, tty, OWN)).toThrow();
+    expect(vi.mocked(spawn)).not.toHaveBeenCalled();
+  });
+
+  it("refuses an own session ID that does not fit and starts nothing", async () => {
+    const { spawnOsascriptSelect } = await vi.importActual<typeof import("./osascript-spawn.js")>("./osascript-spawn.js");
+    expect(() => spawnOsascriptSelect(OSASCRIPT, "ttys005", "w0t0p0:x")).toThrow("session ID");
+    expect(vi.mocked(spawn)).not.toHaveBeenCalled();
+  });
+});

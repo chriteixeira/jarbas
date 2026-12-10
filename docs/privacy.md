@@ -55,11 +55,13 @@ With Claude Code and Show running sessions checked, the terminal UI asks Claude 
 
 When you press Enter (or Ctrl+Enter, or Shift+Enter) on a session marked as running, Jarbas asks once more which sessions run, with the same command. If the session no longer runs, it opens as before. If it runs:
 
-- Only when Jarbas itself runs inside tmux, Jarbas asks the system which terminal that process uses, by starting `ps -o tty= -p <process ID>`, and asks tmux for the terminal and ID of its panes (`tmux list-panes -a`). It then tells tmux to switch to the pane of that terminal (`tmux switch-client`), and Jarbas stays open where it was.
-- Where it cannot switch (not inside tmux, no pane found, or the pane Jarbas runs in), Jarbas asks before it opens a second copy of the session.
-- The process ID, the terminal name, and the pane ID are used for that one action and then dropped. Nothing is stored, logged, or shown, and what `ps` and tmux print besides that is not kept.
+- Only when Jarbas itself runs inside tmux, or in iTerm2 where the iTerm2 targets are available (macOS, not over ssh), Jarbas asks the system which terminal that process uses, by starting `ps -o tty= -p <process ID>`, once.
+- Inside tmux, Jarbas first asks tmux for the terminal and ID of its panes (`tmux list-panes -a`). It then tells tmux to switch to the pane of that terminal (`tmux switch-client`), and Jarbas stays open where it was.
+- Otherwise, in iTerm2, Jarbas runs one fixed AppleScript with `/usr/bin/osascript`. It looks through the iTerm2 windows, tabs, and splits for the one on that terminal, selects it, and brings iTerm2 to the front. The terminal name and the ID of the iTerm2 session Jarbas runs in (from `ITERM_SESSION_ID`) are passed as arguments, so they are visible in the process list to other users of the machine while it runs, as for the iTerm2 targets. The script prints one fixed word, and nothing else it prints is read. The first time, macOS may ask you to allow Automation for iTerm2.
+- Where it cannot switch (no pane or iTerm2 tab found, the pane or tab Jarbas runs in, or a session in tmux when Jarbas is not in that tmux), Jarbas asks before it opens a second copy of the session.
+- The process ID, the terminal name, the pane ID, and the iTerm2 session ID are used for that one action and then dropped. Nothing is stored, logged, or shown, and what `ps`, tmux, and `osascript` print besides that is not kept.
 - The `o` menu does none of this: it opens the session where you choose, as before.
-- With Show running sessions or Claude Code unchecked, Enter opens as before and neither `ps` nor tmux is asked.
+- With Show running sessions or Claude Code unchecked, Enter opens as before and neither `ps`, tmux, nor `osascript` is asked.
 
 Uncheck it in Settings, or run `jarbas config feature running off`.
 
@@ -193,8 +195,9 @@ Limits:
 ## Programs Jarbas starts
 
 - The native CLI: to open a session, to list sessions (`codex app-server`, `opencode api`), to read its version (`--version`), to read the account on its overview (`claude` through the Claude Agent SDK, `codex app-server`), or to ask which Claude Code sessions run (`claude agents --json`).
-- `tmux`, for the tmux targets.
-- `/usr/bin/osascript`, for the iTerm2 targets.
+- `tmux`, for the tmux targets and the switch to a running session's pane.
+- `/usr/bin/osascript`, for the iTerm2 targets and the switch to a running session's iTerm2 tab.
+- `ps`, for the terminal of a running session.
 
 Each one is started by its absolute path, with an argument list, without a shell, and without added permission flags. Jarbas never starts a native CLI with a permission bypass.
 
@@ -228,5 +231,5 @@ The OpenCode check runs the same version check first. If OpenCode is older than 
 - Starting Codex or OpenCode may change their own files, as described above.
 - OpenCode support has not been run against a real OpenCode yet.
 - A new iTerm2 tab or window gets only your `PATH`, not the rest of your shell environment.
-- The request for a new iTerm2 tab (folder, session ID, and `PATH`) is visible in the process list to other users of the same machine.
+- The request for a new iTerm2 tab (folder, session ID, and `PATH`), and the terminal name of a running session Jarbas brings to the front, are visible in the process list to other users of the same machine.
 - Jarbas cannot stop a child program that ignores both its stop signals, or a program that a wrapper script started.

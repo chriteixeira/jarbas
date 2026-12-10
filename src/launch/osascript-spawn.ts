@@ -1,13 +1,9 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { runDetached } from "../process/detached.js";
+import type { BoundedProcess } from "../process/run-bounded.js";
+import { OSASCRIPT_TIMEOUT_MS, itermSelectArgs } from "./iterm.js";
 import type { OsascriptOutcome } from "./iterm.js";
-
-/**
- * After this long osascript is killed and the open counts as timed out. The first run asks macOS for
- * the Automation permission and waits for the user's answer, which is the usual reason it hangs.
- */
-const OSASCRIPT_TIMEOUT_MS = 10_000;
 
 /**
  * The only place that starts `osascript`. It is a separate module so that `test/setup.ts` can replace
@@ -25,4 +21,15 @@ export function spawnOsascript(argv: string[]): Promise<OsascriptOutcome> {
   const [program, ...args] = argv;
   if (program === undefined || !path.isAbsolute(program)) throw new Error("spawnOsascript needs the absolute path of osascript");
   return runDetached(() => spawn(program, args, { stdio: "ignore" }), OSASCRIPT_TIMEOUT_MS);
+}
+
+/**
+ * The one read of osascript, in the same module as `spawnOsascript`: it starts exactly the fixed select script (`itermSelectArgs`) for the
+ * terminal `tty` and the session ID `own`, and nothing else, for `runBounded` (which caps stdout, discards stderr, and stops the child on its
+ * deadline). The command must be an absolute path, and `tty` and `own` must pass `itermSelectArgs`'s checks, or it throws before a start. There
+ * is no shell. stdin is closed, stdout and stderr are pipes, and the environment is inherited unchanged.
+ */
+export function spawnOsascriptSelect(command: string, tty: string, own: string): BoundedProcess {
+  if (!path.isAbsolute(command)) throw new Error("spawnOsascriptSelect needs the absolute path of osascript");
+  return spawn(command, itermSelectArgs(tty, own), { stdio: ["ignore", "pipe", "pipe"] });
 }

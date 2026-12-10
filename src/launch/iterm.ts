@@ -1,12 +1,19 @@
 import { encodePayload } from "./native-payload.js";
 import type { NativeRequest } from "./native-payload.js";
 import { openNativeText } from "./self-command.js";
+import { isTtyName } from "./tty.js";
 
 /** Where the new iTerm2 session goes: a tab of the current window, or a window of its own. */
 type ItermMode = "tab" | "window";
 
 /** Where osascript lives on every macOS. Always run by this absolute path, never looked up on PATH. */
 export const OSASCRIPT_PATH = "/usr/bin/osascript";
+
+/**
+ * After this long osascript is killed: an open counts as timed out, a select as failed. The first run asks macOS for the Automation permission
+ * and waits for the user's answer, which is the usual reason it hangs.
+ */
+export const OSASCRIPT_TIMEOUT_MS = 10_000;
 
 /** What decides whether the iTerm2 targets can be used. Passed in, never read from `process` here. */
 export interface ItermEnvironment {
@@ -73,6 +80,69 @@ export const ITERM_SCRIPT: readonly string[] = [
   "return",
   "end run",
 ];
+
+/** What the select script prints, exactly one of these words: the session was brought to the front, no session has that terminal, or the one that has it is the session Jarbas runs in (nothing was selected). */
+export type ItermSelect = "found" | "missing" | "self";
+const SELECT_WORDS: readonly ItermSelect[] = ["found", "missing", "self"];
+
+/**
+ * The fixed AppleScript that brings a running session to the front, one `-e` argument per line. Data reaches it only through `on run argv`
+ * (item 1 the terminal device `/dev/<tty>`, item 2 the ID of the session Jarbas runs in, or empty) and is never written into this source. It
+ * looks through every session of every tab of every window for the one whose `tty` is that device. When that session is Jarbas's own, it selects
+ * nothing and prints `self`; otherwise it selects the window, the tab, and the session, activates iTerm2, and prints `found`. No match, or
+ * iTerm2 not running (it is never started by this), prints `missing`. Any error makes osascript exit non-zero.
+ */
+export const ITERM_SELECT_SCRIPT: readonly string[] = [
+  "on run argv",
+  "set theDevice to item 1 of argv",
+  "set ownSession to item 2 of argv",
+  "if application id \"com.googlecode.iterm2\" is not running then return \"missing\"",
+  "tell application id \"com.googlecode.iterm2\"",
+  "repeat with aWindow in windows",
+  "repeat with aTab in tabs of aWindow",
+  "repeat with aSession in sessions of aTab",
+  "if tty of aSession is theDevice then",
+  "if ownSession is not \"\" and id of aSession is ownSession then return \"self\"",
+  "select aWindow",
+  "select aTab",
+  "select aSession",
+  "activate",
+  "return \"found\"",
+  "end if",
+  "end repeat",
+  "end repeat",
+  "end repeat",
+  "end tell",
+  "return \"missing\"",
+  "end run",
+];
+
+/** An iTerm2 session ID (a UUID), as the part after `:` in `ITERM_SESSION_ID` (`w0t1p0:<UUID>`). */
+const SESSION_ID = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
+
+/** The ID of the iTerm2 session Jarbas runs in, from `ITERM_SESSION_ID`, or empty when it is missing or does not fit exactly. Pure. */
+export function itermSessionId(value: string | undefined): string {
+  const parts = (value ?? "").split(":");
+  const id = parts.length === 2 ? parts[1] ?? "" : "";
+  return SESSION_ID.test(id) ? id : "";
+}
+
+/**
+ * The osascript arguments (without the program) that run the select script for the terminal `tty` (as `ps` printed it, `ttys003`), with `own`
+ * the ID of Jarbas's own session or empty. Both are checked again here and travel only as arguments: a terminal name that does not fit the strict
+ * pattern, or an ID that is not empty and not a session ID, throws before anything can start. Pure.
+ */
+export function itermSelectArgs(tty: string, own: string): string[] {
+  if (!isTtyName(tty)) throw new Error("itermSelectArgs needs a valid terminal name");
+  if (own !== "" && !SESSION_ID.test(own)) throw new Error("itermSelectArgs needs a valid session ID or none");
+  return [...ITERM_SELECT_SCRIPT.flatMap((line) => ["-e", line]), `/dev/${tty}`, own];
+}
+
+/** The word the select script printed, or undefined for anything else. Only one trailing line break is allowed around it. Pure. */
+export function parseItermSelect(stdout: string): ItermSelect | undefined {
+  const word = stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout;
+  return SELECT_WORDS.find((known) => known === word);
+}
 
 /** The full osascript command line (osascript first): the script lines, then the mode and the command text as its arguments. Pure. */
 export function osascriptArgv(mode: ItermMode, text: string): string[] {

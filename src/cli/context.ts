@@ -76,6 +76,8 @@ export interface CliDeps extends CatalogDeps {
   env?: NodeJS.ProcessEnv;
   /** Starts osascript for the iTerm2 open targets. Defaults to `spawnOsascript`; tests inject a fake. */
   osascriptSpawn?: OsascriptSpawn;
+  /** Starts the iTerm2 select script that brings a running session to the front. Defaults to `spawnOsascriptSelect`; tests inject a fake. */
+  osascriptSelectSpawn?: BoundedSpawnFn;
   /** The operating system, for the iTerm2 targets (macOS only). Defaults to `process.platform`. */
   platform?: NodeJS.Platform;
   /** How this Jarbas was started, so a new iTerm2 tab can start it again. Defaults to `process.execPath`, `argv[1]`, and `execArgv`. */

@@ -19,7 +19,7 @@ import type { AccountRead, AccountResult } from "../inventory/account/account-re
 import type { AreaRead, VersionProbe } from "../inventory/probe.js";
 import { createOpener, createPreparer, describeOutcome, exitCodeFor, runGuarded } from "../launch/open.js";
 import type { LauncherDeps } from "../launch/open.js";
-import { OSASCRIPT_PATH, createItermOpener, itermAvailability } from "../launch/iterm.js";
+import { OSASCRIPT_PATH, createItermOpener, itermAvailability, itermSessionId } from "../launch/iterm.js";
 import type { ItermAvailability } from "../launch/iterm.js";
 import { spawnOsascript } from "../launch/osascript-spawn.js";
 import { checkedSelfWords } from "../launch/self-command.js";
@@ -28,7 +28,7 @@ import { TMUX_PROGRAM, createTmuxOpener, detectTmux } from "../launch/tmux.js";
 import type { TmuxAvailability } from "../launch/tmux.js";
 import { createRunningJump } from "../launch/jump.js";
 import type { RunningJump } from "../launch/jump.js";
-import { PS_PROGRAM, locatePane } from "../launch/locate.js";
+import { PS_PROGRAM, locateRunning, selectItermSession } from "../launch/locate.js";
 import { spawnTmux } from "../launch/tmux-spawn.js";
 import { DETECT_TIMEOUT_MS, detectCli, detectWithTimeout, findCli } from "../providers/cli-detect.js";
 import { readClaudeRunning } from "../providers/claude/running.js";
@@ -142,19 +142,24 @@ function createRunning(context: CliContext, command: Command): RunningRead {
 
 /**
  * The jump to a running session, for Enter on a session the list marks as running. The setup, read from the config every time, allows it when the
- * Claude Code CLI and Show running sessions are both checked; only then, and only inside tmux, is `ps` looked for on PATH and asked for the
- * process's terminal, tmux asked for its panes, and `tmux switch-client` started for the pane found. Nothing is stored.
+ * Claude Code CLI and Show running sessions are both checked; only then, and only when Jarbas runs inside tmux or the iTerm2 targets are
+ * available, is `ps` looked for on PATH and asked for the process's terminal. Inside tmux, tmux is asked for its panes and `tmux switch-client`
+ * started for the pane found; else, with iTerm2 available, the select script asks iTerm2 to bring the session on that terminal to the front.
+ * Nothing is stored.
  */
-function createJump(context: CliContext, command: Command, tmux: TmuxAvailability): RunningJump {
+function createJump(context: CliContext, command: Command, tmux: TmuxAvailability, iterm: ItermAvailability): RunningJump {
   const findPs = async (): Promise<string | undefined> => {
     const found = await detectWithTimeout(() => detectCli(PS_PROGRAM, { env: context.env }), context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS);
     return found.cli === "found" ? found.path : undefined;
   };
+  const own = itermSessionId(context.env.ITERM_SESSION_ID);
   return createRunningJump({
     allowed: async () => allows((await context.config(command).read()).setup, "running", "claude-code"),
     tmux,
-    locate: (pid, signal) => locatePane(pid, { tmux, findPs, psSpawn: context.deps.psSpawn, panesSpawn: context.deps.tmuxPanesSpawn, signal }),
+    iterm,
+    locate: (pid, signal) => locateRunning(pid, { tmux, iterm, findPs, psSpawn: context.deps.psSpawn, panesSpawn: context.deps.tmuxPanesSpawn, signal }),
     tmuxSpawn: context.deps.tmuxSpawn ?? spawnTmux,
+    selectIterm: (tty, signal) => selectItermSession(tty, { own, spawnProcess: context.deps.osascriptSelectSpawn, signal }),
   });
 }
 
@@ -283,7 +288,7 @@ export function registerTui(program: Command, context: CliContext): void {
         });
       };
       const result = await (context.deps.runTui ?? runTui)({
-        ...initial, setup, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, checkUpdates: saved.checkUpdates, updates: createUpdates(context, command), running: createRunning(context, command), jump: createJump(context, command, tmux), installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
+        ...initial, setup, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, checkUpdates: saved.checkUpdates, updates: createUpdates(context, command), running: createRunning(context, command), jump: createJump(context, command, tmux, iterm), installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
         versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home), account: createAccount(context, command, home),
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),

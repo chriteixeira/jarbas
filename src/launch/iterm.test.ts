@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ITERM_SCRIPT, ITERM_TEXTS, OSASCRIPT_PATH, createItermOpener, itermAvailability, osascriptArgv } from "./iterm.js";
+import { ITERM_SCRIPT, ITERM_SELECT_SCRIPT, ITERM_TEXTS, OSASCRIPT_PATH, createItermOpener, itermAvailability, itermSelectArgs, itermSessionId, osascriptArgv, parseItermSelect } from "./iterm.js";
 import type { ItermEnvironment, OsascriptOutcome, OsascriptSpawn } from "./iterm.js";
 import { PAYLOAD_MAX_HEX, decodePayload } from "./native-payload.js";
 import type { NativeRequest } from "./native-payload.js";
@@ -66,6 +66,68 @@ describe("osascriptArgv", () => {
   it("never writes the text into the script lines", () => {
     const text = "/x/node /x/jarbas.js open-native 41424344";
     expect(osascriptArgv("tab", text).filter((arg) => arg.includes("41424344"))).toEqual([text]);
+  });
+});
+
+const OWN = "6D0F3A0C-1B2C-4D5E-8F90-A1B2C3D4E5F6";
+
+describe("ITERM_SELECT_SCRIPT", () => {
+  it("reads its data only from argv, names iTerm2 by bundle ID, and never starts it", () => {
+    expect(ITERM_SELECT_SCRIPT[0]).toBe("on run argv");
+    expect(ITERM_SELECT_SCRIPT.at(-1)).toBe("end run");
+    expect(ITERM_SELECT_SCRIPT).toContain("set theDevice to item 1 of argv");
+    expect(ITERM_SELECT_SCRIPT).toContain("set ownSession to item 2 of argv");
+    expect(ITERM_SELECT_SCRIPT).toContain("if application id \"com.googlecode.iterm2\" is not running then return \"missing\"");
+    expect(ITERM_SELECT_SCRIPT.join("\n")).not.toMatch(/do shell script|run script|osascript|display dialog|system events|create |write |close/i);
+    for (const line of ITERM_SELECT_SCRIPT) expect(line).not.toMatch(/[\r\n]/);
+  });
+
+  it("checks the own session before it selects anything, and prints only the three fixed words", () => {
+    const self = ITERM_SELECT_SCRIPT.findIndex((line) => line.includes("return \"self\""));
+    const firstSelect = ITERM_SELECT_SCRIPT.findIndex((line) => line.startsWith("select "));
+    expect(self).toBeGreaterThan(0);
+    expect(self).toBeLessThan(firstSelect);
+    const returned = ITERM_SELECT_SCRIPT.flatMap((line) => [...line.matchAll(/return "([a-z]+)"/g)].map((match) => match[1]));
+    expect(new Set(returned)).toEqual(new Set(["found", "missing", "self"]));
+  });
+});
+
+describe("itermSelectArgs", () => {
+  it("passes the device and the own session ID as the two arguments after the fixed lines", () => {
+    expect(itermSelectArgs("ttys005", OWN)).toEqual([...ITERM_SELECT_SCRIPT.flatMap((line) => ["-e", line]), "/dev/ttys005", OWN]);
+    expect(itermSelectArgs("pts/3", "").slice(-2)).toEqual(["/dev/pts/3", ""]);
+  });
+
+  it.each(["", "??", "/dev/ttys005", "pts/../3", "ttys005 x", `tty${"9".repeat(40)}`])("refuses the terminal name %j", (tty) => {
+    expect(() => itermSelectArgs(tty, OWN)).toThrow("terminal name");
+  });
+
+  it.each(["w0t0p0:" + OWN, "x", `${OWN}"`])("refuses the own session ID %j", (own) => {
+    expect(() => itermSelectArgs("ttys005", own)).toThrow("session ID");
+  });
+});
+
+describe("parseItermSelect", () => {
+  it.each<[string, string | undefined]>([
+    ["found\n", "found"], ["missing\n", "missing"], ["self\n", "self"], ["found", "found"],
+    ["found\n\n", undefined], [" found\n", undefined], ["FOUND\n", undefined], ["", undefined], ["true\n", undefined],
+  ])("%j is %j", (stdout, expected) => {
+    expect(parseItermSelect(stdout)).toBe(expected);
+  });
+});
+
+describe("itermSessionId", () => {
+  it.each<[string | undefined, string]>([
+    [`w0t1p0:${OWN}`, OWN],
+    [`w12t3p2:${OWN.toLowerCase()}`, OWN.toLowerCase()],
+    [undefined, ""],
+    ["", ""],
+    [OWN, ""],
+    [`w0t1p0:${OWN}:x`, ""],
+    [`w0t1p0:${OWN}x`, ""],
+    ["w0t1p0:not-a-uuid", ""],
+  ])("%j is %j", (value, expected) => {
+    expect(itermSessionId(value)).toBe(expected);
   });
 });
 

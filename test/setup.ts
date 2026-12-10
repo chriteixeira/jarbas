@@ -2,7 +2,7 @@ import { afterEach, expect, vi } from "vitest";
 import { readConfigFile } from "../src/inventory/mcp/config-file.js";
 import { realSkillFiles } from "../src/inventory/skills/skills-files.js";
 import { spawnVersion } from "../src/inventory/spawn.js";
-import { spawnOsascript } from "../src/launch/osascript-spawn.js";
+import { spawnOsascript, spawnOsascriptSelect } from "../src/launch/osascript-spawn.js";
 import { spawnNative } from "../src/launch/spawn.js";
 import { spawnTmux, spawnTmuxPanes } from "../src/launch/tmux-spawn.js";
 import { spawnPs } from "../src/launch/ps-spawn.js";
@@ -28,6 +28,7 @@ const stripped = [
   // And from inside iTerm2: the iTerm2 targets read these from an injected environment only.
   "LC_TERMINAL",
   "TERM_PROGRAM",
+  "ITERM_SESSION_ID",
   // And from an ssh session: iTerm2 targets are refused over ssh, and that too is read from an injected environment only.
   "SSH_CONNECTION",
   "SSH_TTY",
@@ -104,9 +105,13 @@ vi.mock("../src/launch/ps-spawn.js", () => ({
 
 // And for osascript: the one module that starts it is replaced, so a test that forgets to inject a
 // fake osascript spawn fails before any Apple Event can reach iTerm2 or ask for a macOS permission.
+// Its select read (bringing the iTerm2 session of a running session to the front) is replaced too.
 vi.mock("../src/launch/osascript-spawn.js", () => ({
   spawnOsascript: vi.fn(() => {
     throw new Error("Tests must inject a fake osascript spawn: a real osascript is never started.");
+  }),
+  spawnOsascriptSelect: vi.fn(() => {
+    throw new Error("Tests must inject a fake osascript select spawn: a real osascript is never started.");
   }),
 }));
 
@@ -187,6 +192,7 @@ afterEach(() => {
   expect(vi.mocked(spawnTmuxPanes), "a test reached the real tmux list-panes spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnPs), "a test reached the real ps spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnOsascript), "a test reached the real osascript spawn").not.toHaveBeenCalled();
+  expect(vi.mocked(spawnOsascriptSelect), "a test reached the real osascript select spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnVersion), "a test reached the real version spawn").not.toHaveBeenCalled();
   expect(vi.mocked(spawnClaudeAgents), "a test reached the real claude agents spawn").not.toHaveBeenCalled();
   expect(vi.mocked(readConfigFile), "a test reached the real config file read").not.toHaveBeenCalled();

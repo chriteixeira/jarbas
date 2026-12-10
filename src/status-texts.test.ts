@@ -305,7 +305,7 @@ describe("fixed status texts", () => {
       has(running, [
         "Claude Code only for now", "starts the local `claude` program with `agents --json`", "when the terminal UI starts", "each time you open Sessions from Home",
         "when you press r", "No prompt is sent and no model is called", "uses only the session ID, the process ID, and the status", "Nothing is stored", "`jarbas list` never ask",
-        "when you press Enter on a running session", "asks the system which terminal it uses", "(`ps`) and asks tmux for its panes, to switch to it",
+        "when you press Enter on a running session", "asks the system which terminal it uses", "(`ps`), then tmux for its panes or iTerm2 for its tabs, to switch to it",
       ]);
       const syncOnStart = SETUP_ITEMS.find((item) => item.kind === "sync-on-start")?.texts;
       expect(syncOnStart?.short).toBe("Syncs your sessions every time Jarbas starts. Off: sync only when you press r.");

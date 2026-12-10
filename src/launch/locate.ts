@@ -1,12 +1,19 @@
 import type { GuardHook } from "../process/child-guard.js";
 import { runBounded } from "../process/run-bounded.js";
 import type { SpawnFn } from "../process/run-bounded.js";
+import { OSASCRIPT_PATH, OSASCRIPT_TIMEOUT_MS, itermSelectArgs, parseItermSelect } from "./iterm.js";
+import type { ItermAvailability, ItermSelect } from "./iterm.js";
+import { spawnOsascriptSelect } from "./osascript-spawn.js";
 import { spawnPs } from "./ps-spawn.js";
 import { spawnTmuxPanes } from "./tmux-spawn.js";
 import type { TmuxAvailability } from "./tmux.js";
+import { isTtyName } from "./tty.js";
 
-/** Where a running process can be reached: today only a tmux pane of the server Jarbas runs in, by its pane ID (`%12`). */
-export type PaneLocation = { kind: "tmux-pane"; pane: string };
+/**
+ * Where a running process can be reached: a tmux pane of the server Jarbas runs in, by its pane ID (`%12`), or else, when the iTerm2 targets are
+ * available, the terminal name (`ttys003`) that an iTerm2 session may own. The second is only a candidate: the select script decides.
+ */
+export type RunningLocation = { kind: "tmux-pane"; pane: string } | { kind: "iterm"; tty: string };
 
 /** The arguments that ask which terminal process `pid` uses, with no header line, the same on macOS and Linux. `spawnPs` starts exactly these. */
 export function psArgs(pid: number): string[] {
@@ -26,15 +33,17 @@ export const PANES_DEADLINE_MS = 2000;
 /** The most `tmux list-panes` may print: about 30 bytes a pane. More is not an answer. */
 export const PANES_MAX_BYTES = 64 * 1024;
 
-/** A terminal name as `ps` prints it (`ttys003`, `pts/3`): letters and digits, maybe in parts split by `/`. `??`, `?`, and anything else do not fit. */
-const TTY = /^[A-Za-z0-9]+(?:\/[A-Za-z0-9]+)*$/;
-const TTY_MAX = 32;
+/** How long the iTerm2 select script may run, in milliseconds: the same as an iTerm2 open, because the first run waits for the macOS Automation question. */
+export const SELECT_DEADLINE_MS = OSASCRIPT_TIMEOUT_MS;
+/** The most the select script may print: one short word. More is not an answer. */
+export const SELECT_MAX_BYTES = 64;
+
 const PANE_ID = /^%\d+$/;
 
 /** The terminal name in what `ps -o tty=` printed, or undefined when the process has none (`??`, `?`, empty) or the output does not fit. */
 export function parseTty(stdout: string): string | undefined {
   const name = stdout.trim();
-  return name.length <= TTY_MAX && TTY.test(name) ? name : undefined;
+  return isTtyName(name) ? name : undefined;
 }
 
 /**
@@ -51,16 +60,9 @@ export function findPane(stdout: string, tty: string): string | undefined {
   return panes.length === 1 ? panes[0] : undefined;
 }
 
-export interface LocateDeps {
-  /** Whether Jarbas runs inside tmux with tmux found. Not available: nothing is started. */
-  tmux: TmuxAvailability;
-  /** The absolute path of `ps`, found on PATH without starting anything, or undefined. */
-  findPs: () => Promise<string | undefined>;
-  /** Starts `ps` (tests). Defaults to the one module that starts it. */
-  psSpawn?: SpawnFn;
-  /** Starts `tmux list-panes` (tests). Defaults to the tmux spawn module. */
-  panesSpawn?: SpawnFn;
-  /** Stops the search: nothing starts once it is aborted, and a live child is stopped. */
+/** What every bounded read here takes besides its program: the abort, and the stop details (tests). */
+interface ReadDeps {
+  /** Stops the read: nothing starts once it is aborted, and a live child is stopped. */
   signal?: AbortSignal;
   /** Each wait while stopping a child (tests). */
   graceMs?: number;
@@ -68,33 +70,83 @@ export interface LocateDeps {
   processHook?: GuardHook;
 }
 
+export interface LocateDeps extends ReadDeps {
+  /** Whether Jarbas runs inside tmux with tmux found. */
+  tmux: TmuxAvailability;
+  /** Whether the iTerm2 targets are available (`itermAvailability`: macOS, inside iTerm2, not over ssh, osascript present). */
+  iterm: ItermAvailability;
+  /** The absolute path of `ps`, found on PATH without starting anything, or undefined. */
+  findPs: () => Promise<string | undefined>;
+  /** Starts `ps` (tests). Defaults to the one module that starts it. */
+  psSpawn?: SpawnFn;
+  /** Starts `tmux list-panes` (tests). Defaults to the tmux spawn module. */
+  panesSpawn?: SpawnFn;
+}
+
 /** Runs one bounded read and returns stdout for exit code 0, or undefined for anything else. stderr is never read. */
-async function readOnce(deps: LocateDeps, command: string, spawnProcess: SpawnFn, args: string[], limits: { deadlineMs: number; maxOutputBytes: number }): Promise<string | undefined> {
+async function readOnce(deps: ReadDeps, command: string, spawnProcess: SpawnFn, args: string[], limits: { deadlineMs: number; maxOutputBytes: number }): Promise<string | undefined> {
   const { code, stdout } = await runBounded({ command, spawnProcess, signal: deps.signal, graceMs: deps.graceMs, processHook: deps.processHook, ...limits }, args);
   return code === 0 ? stdout : undefined;
 }
 
+/** The terminal of the process `pid` from `ps -o tty= -p <pid>`, or undefined (no `ps`, a failure, no terminal, output that does not fit). */
+async function readTty(pid: number, deps: LocateDeps): Promise<string | undefined> {
+  const ps = deps.signal?.aborted ? undefined : await deps.findPs();
+  if (ps === undefined || deps.signal?.aborted) return undefined;
+  const psSpawn = deps.psSpawn ?? ((program: string) => spawnPs(program, pid));
+  const out = await readOnce(deps, ps, psSpawn, psArgs(pid), { deadlineMs: PS_DEADLINE_MS, maxOutputBytes: PS_MAX_BYTES });
+  return out === undefined ? undefined : parseTty(out);
+}
+
+/** The pane of this tmux server on the terminal `tty`, from `tmux list-panes -a -F "#{pane_tty} #{pane_id}"`, or undefined. */
+async function readPane(tmuxPath: string, tty: string, deps: LocateDeps): Promise<string | undefined> {
+  const panesSpawn = deps.panesSpawn ?? ((program: string) => spawnTmuxPanes(program));
+  const out = await readOnce(deps, tmuxPath, panesSpawn, [...PANES_ARGS], { deadlineMs: PANES_DEADLINE_MS, maxOutputBytes: PANES_MAX_BYTES });
+  return out === undefined ? undefined : findPane(out, tty);
+}
+
 /**
- * Where the process `pid` can be reached, or undefined. Provider-neutral: it knows only a process ID. Today it finds a tmux pane: only inside tmux
- * (`tmux.available`), it asks `ps -o tty= -p <pid>` for the process's terminal, then `tmux list-panes -a -F "#{pane_tty} #{pane_id}"` for the
- * panes of this server, and matches `/dev/<tty>`. Each read is bounded (deadline, output cap); a failure, a timeout, an abort, or output that does
- * not fit is undefined. The terminal name and the pane ID are returned or dropped, never kept, logged, or shown.
+ * Where the process `pid` can be reached, or undefined. Provider-neutral: it knows only a process ID, and it changes nothing. Only when tmux
+ * (Jarbas inside tmux) or iTerm2 (the iTerm2 targets available) can be reached does it ask `ps -o tty= -p <pid>` for the process's terminal, once
+ * for both. Then tmux first: inside tmux, `tmux list-panes -a -F "#{pane_tty} #{pane_id}"` and a match on `/dev/<tty>` gives the pane. Else, with
+ * iTerm2 available, the terminal is returned as an iTerm2 candidate. Each read is bounded (deadline, output cap); a failure, a timeout, an abort,
+ * or output that does not fit is undefined. The terminal name and the pane ID are returned or dropped, never kept, logged, or shown.
  */
-export async function locatePane(pid: number, deps: LocateDeps): Promise<PaneLocation | undefined> {
-  if (!deps.tmux.available || !Number.isSafeInteger(pid) || pid <= 0) return undefined;
-  const { tmuxPath } = deps.tmux;
+export async function locateRunning(pid: number, deps: LocateDeps): Promise<RunningLocation | undefined> {
+  if ((!deps.tmux.available && !deps.iterm.available) || !Number.isSafeInteger(pid) || pid <= 0) return undefined;
   try {
-    const ps = deps.signal?.aborted ? undefined : await deps.findPs();
-    if (ps === undefined || deps.signal?.aborted) return undefined;
-    const psSpawn = deps.psSpawn ?? ((program: string) => spawnPs(program, pid));
-    const ttyOut = await readOnce(deps, ps, psSpawn, psArgs(pid), { deadlineMs: PS_DEADLINE_MS, maxOutputBytes: PS_MAX_BYTES });
-    const tty = ttyOut === undefined ? undefined : parseTty(ttyOut);
+    const tty = await readTty(pid, deps);
     if (tty === undefined) return undefined;
-    const panesSpawn = deps.panesSpawn ?? ((program: string) => spawnTmuxPanes(program));
-    const panesOut = await readOnce(deps, tmuxPath, panesSpawn, [...PANES_ARGS], { deadlineMs: PANES_DEADLINE_MS, maxOutputBytes: PANES_MAX_BYTES });
-    const pane = panesOut === undefined ? undefined : findPane(panesOut, tty);
-    return pane === undefined ? undefined : { kind: "tmux-pane", pane };
+    if (deps.tmux.available) {
+      const pane = await readPane(deps.tmux.tmuxPath, tty, deps);
+      if (pane !== undefined) return { kind: "tmux-pane", pane };
+    }
+    return deps.iterm.available && !deps.signal?.aborted ? { kind: "iterm", tty } : undefined;
   } catch {
     return undefined; // The reason is dropped: it can quote a path.
+  }
+}
+
+export interface SelectDeps extends ReadDeps {
+  /** The ID of the iTerm2 session Jarbas runs in (`itermSessionId`), or empty when it is not known. That session is never selected. */
+  own: string;
+  /** Starts osascript (tests). Defaults to the select read of the osascript spawn module. */
+  spawnProcess?: SpawnFn;
+}
+
+/**
+ * Brings the iTerm2 session on the terminal `tty` to the front with the fixed select script, run once through `/usr/bin/osascript` with the
+ * terminal and `own` as arguments. It resolves the word the script printed (`found`, `missing`, `self`), or undefined for a failure: a terminal
+ * name that does not fit (nothing starts), a non-zero exit (an AppleScript error, a refused permission), a timeout, an abort, or any other output.
+ * Nothing osascript printed is kept, logged, or shown.
+ */
+export async function selectItermSession(tty: string, deps: SelectDeps): Promise<ItermSelect | undefined> {
+  try {
+    const args = itermSelectArgs(tty, deps.own);
+    const spawnProcess = deps.spawnProcess ?? ((program: string) => spawnOsascriptSelect(program, tty, deps.own));
+    const out = await readOnce(deps, OSASCRIPT_PATH, spawnProcess, args, { deadlineMs: SELECT_DEADLINE_MS, maxOutputBytes: SELECT_MAX_BYTES });
+    return out === undefined ? undefined : parseItermSelect(out);
+  } catch {
+    return undefined; // The reason is dropped: it can quote a path or what osascript printed.
   }
 }
