@@ -35,7 +35,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 ### Processes
 
 - Spawn with an argument array, never a shell or command string.
-- Each external program has exactly one spawn module, and nothing else starts it (`claude` has one for each of its two uses):
+- Each external program has exactly one spawn module, and nothing else starts it:
   - native CLI for a session: `src/launch/spawn.ts`
   - `tmux`: `src/launch/tmux-spawn.ts`; `osascript`: `src/launch/osascript-spawn.ts`
   - `codex app-server`: `src/providers/codex/spawn.ts`
