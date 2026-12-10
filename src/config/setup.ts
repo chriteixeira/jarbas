@@ -10,16 +10,26 @@ export type Feature = (typeof FEATURES)[number];
 const unique = <T>(items: readonly T[]): boolean => new Set(items).size === items.length;
 
 /**
+ * A list of names a newer version may extend: each item must be a string and none may repeat, but a name this version does not know
+ * is dropped from what the program sees instead of failing the file (the config store keeps it on a save).
+ */
+function extensibleList<T extends string>(known: readonly T[], name: string) {
+  const isKnown = (item: string): item is T => (known as readonly string[]).includes(item);
+  return z.array(z.string()).refine(unique, `${name} must not repeat`).transform((items) => items.filter(isKnown));
+}
+
+/**
  * The one block of choices: whether the Setup screen (or a `jarbas config cli|feature` command) saved a choice, the CLIs and the
  * features that are checked, and when it was saved.
  * Nothing runs until `saved` is true (see `allows`).
+ * A key, CLI, or feature written by a newer version is ignored, not an error: the object is not strict and the lists drop unknown names.
  */
 export const setupSchema = z.object({
   saved: z.boolean(),
-  clis: z.array(providerSchema).refine(unique, "clis must not repeat"),
-  features: z.array(z.enum(FEATURES)).refine(unique, "features must not repeat"),
+  clis: extensibleList(providerSchema.options, "clis"),
+  features: extensibleList(FEATURES, "features"),
   savedAt: z.iso.datetime().optional(),
-}).strict();
+});
 
 export type Setup = z.infer<typeof setupSchema>;
 

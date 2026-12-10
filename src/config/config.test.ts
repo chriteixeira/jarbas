@@ -68,10 +68,10 @@ describe("ConfigStore", () => {
     expect(await fs.readdir(path.dirname(file))).toEqual(["config.json"]);
   });
 
-  it("refuses a setup with an unknown key, a repeated or unknown CLI or feature, or a bad time, and leaves the file unchanged", async () => {
+  it("refuses a setup with a repeated CLI or feature (known or not), a name that is not a string, or a bad time, and leaves the file unchanged", async () => {
     await fs.mkdir(path.dirname(file), { recursive: true });
     const base = { saved: true, clis: ["codex"], features: ["sync"] };
-    for (const setup of [{ ...base, extra: 1 }, { ...base, clis: ["codex", "codex"] }, { ...base, clis: ["codex2"] }, { ...base, features: ["plugins"] }, { ...base, features: ["sync", "sync"] }, { ...base, savedAt: "yesterday" }, { saved: "yes", clis: [], features: [] }]) {
+    for (const setup of [{ ...base, clis: ["codex", "codex"] }, { ...base, features: ["sync", "sync"] }, { ...base, features: ["running", "running"] }, { ...base, clis: [5] }, { ...base, features: "sync" }, { ...base, savedAt: "yesterday" }, { saved: "yes", clis: [], features: [] }]) {
       await fs.writeFile(file, JSON.stringify({ ...defaultConfig(), setup }));
       await expect(store.read()).rejects.toThrow("invalid or unsupported config");
     }
@@ -102,10 +102,11 @@ describe("ConfigStore", () => {
   it.each([
     "not json",
     JSON.stringify({ ...V3, setup: undefined }),
-    JSON.stringify({ ...V3, version: 4 }),
     JSON.stringify({ ...V3, version: 0 }),
-    JSON.stringify({ ...V3, extra: true }),
-    JSON.stringify({ ...V3, discovery: { ...V3.discovery, providers: {} } }),
+    JSON.stringify({ ...V3, version: 3.5 }),
+    JSON.stringify({ ...V3, version: "4" }),
+    JSON.stringify({ ...V3, version: 4, setup: { ...V3.setup, saved: "yes" } }),
+    JSON.stringify({ ...V3, checkUpdates: "yes", extra: true }),
     JSON.stringify({ ...V3, discovery: { ...V3.discovery, syncMode: "sometimes" } }),
     JSON.stringify({ ...V3, discovery: { ...V3.discovery, include: ["relative"] } }),
     JSON.stringify({ ...V3, discovery: { ...V3.discovery, exclude: ["/bad\u001b"] } }),
@@ -116,6 +117,56 @@ describe("ConfigStore", () => {
     await expect(store.update((discovery) => { discovery.syncMode = "manual"; return true; })).rejects.toThrow("file left unchanged");
     expect(await fs.readFile(file, "utf8")).toBe(content);
     expect(await fs.readdir(path.dirname(file))).toEqual(["config.json"]);
+  });
+
+  describe("a config written by a newer version", () => {
+    const SAVED = { ...V3, setup: { saved: true, clis: ["codex"], features: ["sync"], savedAt: NOW } };
+    const NEWER = {
+      ...SAVED,
+      version: 4,
+      theme: { name: "dark" },
+      discovery: { ...SAVED.discovery, depth: 3 },
+      setup: { ...SAVED.setup, clis: ["gemini", "codex"], features: ["running", "sync"], profile: "work" },
+    };
+
+    it("reads its known parts and ignores an unknown feature, CLI, or key at any level, and a higher version", async () => {
+      await fs.mkdir(path.dirname(file));
+      const cases: [string, unknown][] = [
+        ["unknown feature", { ...SAVED, setup: { ...SAVED.setup, features: ["running", "sync"] } }],
+        ["unknown CLI", { ...SAVED, setup: { ...SAVED.setup, clis: ["gemini", "codex"] } }],
+        ["unknown top-level key", { ...SAVED, theme: "dark" }],
+        ["unknown discovery key", { ...SAVED, discovery: { ...SAVED.discovery, depth: 3 } }],
+        ["unknown setup key", { ...SAVED, setup: { ...SAVED.setup, profile: "work" } }],
+        ["all of them, at version 4", NEWER],
+      ];
+      for (const [name, content] of cases) {
+        await fs.writeFile(file, JSON.stringify(content));
+        const read = await store.read();
+        expect(read, name).toEqual({ ...SAVED, version: (content as { version: number }).version });
+      }
+    });
+
+    it("keeps what it does not know, and its version, through a discovery change and a setup replacement", async () => {
+      await fs.mkdir(path.dirname(file));
+      await fs.writeFile(file, JSON.stringify(NEWER));
+      await store.update((discovery) => { discovery.syncMode = "manual"; return true; });
+      await store.updateConfig((current, now) => { current.setup = savedSetup({ clis: ["claude-code"], features: ["mcp"] }, now); return true; });
+      expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual({
+        ...NEWER,
+        discovery: { ...NEWER.discovery, syncMode: "manual" },
+        setup: { saved: true, clis: ["claude-code", "gemini"], features: ["mcp", "running"], savedAt: NOW, profile: "work" },
+      });
+      expect(await store.read()).toEqual({ ...SAVED, version: 4, discovery: { ...SAVED.discovery, syncMode: "manual" }, setup: { saved: true, clis: ["claude-code"], features: ["mcp"], savedAt: NOW } });
+    });
+
+    it("keeps a `__proto__` key as a plain key and does not change the prototype of what it writes", async () => {
+      await fs.mkdir(path.dirname(file));
+      await fs.writeFile(file, `{"__proto__":{"polluted":true},${JSON.stringify(SAVED).slice(1)}`);
+      await store.update((discovery) => { discovery.syncMode = "manual"; return true; });
+      const text = await fs.readFile(file, "utf8");
+      expect(text).toContain("\"__proto__\"");
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    });
   });
 
   describe("old formats (versions 1 and 2)", () => {

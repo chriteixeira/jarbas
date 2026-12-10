@@ -1,8 +1,8 @@
 import path from "node:path";
 import { z } from "zod";
-import { visibleText } from "../catalog/catalog.js";
+import { providerSchema, visibleText } from "../catalog/catalog.js";
 import { mutatePrivateFile, readPrivateFile } from "../storage/private-file.js";
-import { defaultSetup, setupSchema } from "./setup.js";
+import { FEATURES, defaultSetup, setupSchema } from "./setup.js";
 
 const absolutePath = z.string().min(1)
   .refine((value) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value), "control characters are not allowed")
@@ -10,10 +10,16 @@ const absolutePath = z.string().min(1)
 
 const filters = { syncMode: z.enum(["auto", "manual"]), include: z.array(absolutePath), exclude: z.array(absolutePath) };
 
-const discoveryConfigSchema = z.object(filters).strict();
+/**
+ * A config written by a newer version must not break this one: a key, CLI, or feature it does not know is ignored on read (no object here is
+ * strict) and kept on a save (`withUnknown`). A known key with a wrong type or value is still an error. A newer version adds a new optional
+ * key; it never adds a value to a known key's closed set (such as `syncMode`), which this version would reject.
+ */
+const discoveryConfigSchema = z.object(filters);
 
 const configSchema = z.object({
-  version: z.literal(3),
+  /** 3, or higher when a newer version wrote the file: its known parts are read with the same rules, and a save keeps its number. */
+  version: z.int().min(3),
   discovery: discoveryConfigSchema,
   setup: setupSchema,
   /**
@@ -21,7 +27,7 @@ const configSchema = z.object({
    * not a feature and not part of the setup block. Absent (a config saved by an earlier version, or never saved) reads as unchecked.
    */
   checkUpdates: z.boolean().optional(),
-}).strict();
+});
 
 /**
  * Versions 1 and 2 (the formats before the setup block) have no users, so they are not read or migrated: such a file counts
@@ -54,8 +60,49 @@ export function defaultConfig(): Config {
   return { version: 3, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: defaultSetup() };
 }
 
+function isOldFormat(value: unknown): boolean {
+  return oldFormatSchema.safeParse(value).success;
+}
+
 function parseConfig(value: unknown): Config {
-  return oldFormatSchema.safeParse(value).success ? defaultConfig() : configSchema.parse(value);
+  return isOldFormat(value) ? defaultConfig() : configSchema.parse(value);
+}
+
+type JsonObject = Record<string, unknown>;
+
+function isObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The entries of `value` whose key is not one of `known`. Built with `Object.fromEntries`, so a `__proto__` key stays a plain key. */
+function unknownKeys(value: unknown, known: readonly string[]): JsonObject {
+  return isObject(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => !known.includes(key))) : {};
+}
+
+/** The strings of the list `value` that are not one of `known`, in their order. */
+function unknownItems(value: unknown, known: readonly string[]): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && !known.includes(item)) : [];
+}
+
+/**
+ * `config` as stored: with what a newer version wrote in `file` that this one does not know (keys at the top level, in `discovery`, and in
+ * `setup`, and CLIs and features), so going back and forth between versions loses nothing. Unknown names go after the known ones.
+ * Nothing is kept from an old format (versions 1 and 2): the first save replaces it.
+ */
+function withUnknown(file: unknown, config: Config): JsonObject {
+  if (!isObject(file) || isOldFormat(file)) return config;
+  const setup = isObject(file.setup) ? file.setup : {};
+  return {
+    ...config,
+    ...unknownKeys(file, Object.keys(configSchema.shape)),
+    discovery: { ...config.discovery, ...unknownKeys(file.discovery, Object.keys(discoveryConfigSchema.shape)) },
+    setup: {
+      ...config.setup,
+      clis: [...config.setup.clis, ...unknownItems(setup.clis, providerSchema.options)],
+      features: [...config.setup.features, ...unknownItems(setup.features, FEATURES)],
+      ...unknownKeys(setup, Object.keys(setupSchema.shape)),
+    },
+  };
 }
 
 interface ConfigDeps {
@@ -109,7 +156,8 @@ export class ConfigStore {
       const config = this.parse(text);
       if (!change(config, now())) return { result: config };
       configSchema.parse(config);
-      return { result: config, next: `${JSON.stringify(config, null, 2)}\n` };
+      const stored = text === undefined ? config : withUnknown(JSON.parse(text), config);
+      return { result: config, next: `${JSON.stringify(stored, null, 2)}\n` };
     }, { managedDirectory: this.deps.managedDirectory });
   }
 }

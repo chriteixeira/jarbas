@@ -42,6 +42,8 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
   - `opencode` for listing and the exists check: `src/providers/opencode/spawn.ts`
   - `<program> --version` for Home: `src/inventory/spawn.ts` (it starts only `--version`)
   - Everything else takes the spawn by injection. `test/setup.ts` replaces every spawn module.
+  - `src/spawn-mocks.test.ts` guards that: every non-test module under `src/` that imports `node:child_process` must have a `vi.mock` in `test/setup.ts`. It cannot see a process started without that direct import (a library that spawns, `worker_threads`, a re-export), a mock that passes the real spawn through, or a missing `afterEach` check.
+- The default listers are `DEFAULT_LISTERS` in `src/cli/context.ts`, a `Record<Provider, ...>` taken in `providerSchema.options` order, so a new provider fails to compile until it has one. Program names (`CLI_NAMES`) live in `src/providers/cli-detect.ts`; the listers detect by them.
 - `src/process/` imports no `node:child_process`; callers pass their spawn in.
 - Start only the absolute path that detection found (`src/providers/cli-detect.ts`); spawn modules refuse a non-absolute command. Detection searches absolute PATH entries only (never `.`, empty, or relative), spawns nothing, and is time-bounded; a throw or timeout is "not found". `osascript` is always `/usr/bin/osascript`.
 - Provider programs (`codex app-server`, `opencode`, `--version`) run with `cwd` = home, never the directory Jarbas runs in, so project files cannot influence them.
@@ -95,6 +97,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 - `jarbas sync` asks nothing and has no `--yes`.
 - `r` in the TUI syncs even in manual mode, but only the CLIs allowed for Read sessions. The start-up sync and the refresh after a save obey the mode (Sync on start).
 - Config version 1 or 2 reads as "not set up". Reading never writes.
+- Forward compatibility of `config.json` (a rule to keep): a new config item must be optional and ignorable by an older version. Never make an older reader fail on what a newer one wrote: no strict object, and no closed enum on a list a newer version may extend (`setup.clis`, `setup.features`). An older version ignores unknown keys and names on read and keeps them on a save (`withUnknown` in `src/config/config.ts`); a version above 3 is read the same way and keeps its number. A known key with a wrong type or value is still an error, so a newer version adds a new optional key, never a new value to a known closed set such as `syncMode`. `jarbas config show` prints only the known parts.
 - Setup texts (welcome lines, CLI and feature details) must stay true to the code. Do not claim no conversation text is kept: a title can reflect it. Keep each CLI's stated facts: Home runs its `--version`; Codex may update `~/.codex`; OpenCode may upgrade its database and its titles cannot be checked against a first prompt.
 
 ### Update check
@@ -175,7 +178,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 - `jarbas open-native <payload>` is hidden and treats the payload as untrusted:
   - exactly one argument; any option (`-h`, `-V`, root options), `--`, or extra argument prints one fixed line and exits 1;
   - never echo the payload or the arguments;
-  - strict schema, ID through `isNativeId`, `cwd` an existing absolute directory, `cliPath` an existing absolute executable named exactly `claude`, `codex`, or `opencode` (`CLI_NAMES`);
+  - strict schema, ID through `isNativeId`, `cwd` an existing absolute directory, `cliPath` an existing absolute executable named exactly `claude`, `codex`, or `opencode` (`CLI_NAMES`, from `src/providers/cli-detect.ts`);
   - launch through `resumeCommand`, `runGuarded`, and the injected spawn.
 
 ### Inventory readers
@@ -265,7 +268,7 @@ Skills:
 - Settings and the first-start Setup (`setupLayout`) have two panels, CLIs and Options (the three features, then Sync on start, then Check for updates), in place of the two headings and the blank line between them; one selection runs across both (3 + 5 items). They are the last part added (after the welcome block and the art), cost one line more than the headings, and are dropped first. A checked box `[x]` is drawn whole in `ACCENT_COLOR`. The page title line above the panels (`Settings`, `Set up Jarbas`, and the turn-on dialogs' titles) is bold in no colour, the same everywhere; the green is for frames, marks, checked boxes, and Home's update line.
 - The description bar (`DescriptionBar`, drawn by `ScreenFooter`) is one dim line directly above the hints; a failure takes its place in red, not dim. `BAR_ROWS` is 1. The blank line above it is the screen's flexible spacer: there when the height leaves a line over, never a row taken from the content. Every layout that has a bar (`areaLayout`, `homeLayout`, `setupLayout`) counts `barRows` lines for it.
 - Colour is never the only signal: every colour has a word or mark next to it.
-- `agentColor` and `providerStatus` are `Record<Provider, ...>` so a new provider fails to compile until it has both.
+- `agentColor` and `providerStatus` are `Record<Provider, ...>` so a new provider fails to compile until it has both. Names shown in the UI come from `src/tui/lib/row.ts` only: `agentLabel` (short, "Claude") and `CLI_DISPLAY_NAMES` (full, "Claude Code").
 - Short texts are at most 78 visible characters, details lines at most 76. No path in a text except the fixed names already allowed in `status-texts.test.ts`. Backticks in a text must be paired. Write texts that read right without colour.
 
 ## Module map
