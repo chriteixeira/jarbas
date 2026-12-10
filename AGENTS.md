@@ -1,7 +1,7 @@
 # Jarbas
 
 Jarbas is a terminal app that finds Claude Code, Codex, and OpenCode sessions across projects, keeps a metadata catalog of them, and opens them in the real native CLI.
-It has a CLI (catalog commands, `sync`, `config`) and an Ink TUI (`jarbas tui`, or bare `jarbas` on a terminal) with Setup, Home, Sessions, MCP servers, Skills, and Settings.
+It has a CLI (catalog commands, `sync`, `config`) and an Ink TUI (`jarbas tui`, or bare `jarbas` on a terminal) with Setup, Home, Sessions, MCP servers, Skills, Settings, and an overview page per agent.
 This file holds the rules the code and tests do not show. `README.md` holds usage.
 
 ## Commands and gate
@@ -39,6 +39,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
   - native CLI for a session: `src/launch/spawn.ts`
   - `tmux`: `src/launch/tmux-spawn.ts`; `osascript`: `src/launch/osascript-spawn.ts`
   - `codex app-server`: `src/providers/codex/spawn.ts`
+  - `claude` for the account read on its overview: `src/providers/claude/spawn.ts`, called only through the SDK's `spawnClaudeCodeProcess` (stdin and stdout piped, stderr not opened)
   - `opencode` for listing and the exists check: `src/providers/opencode/spawn.ts`
   - `<program> --version` for Home: `src/inventory/spawn.ts` (it starts only `--version`)
   - Everything else takes the spawn by injection. `test/setup.ts` replaces every spawn module.
@@ -46,8 +47,9 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 - The default listers are `DEFAULT_LISTERS` in `src/cli/context.ts`, a `Record<Provider, ...>` taken in `providerSchema.options` order, so a new provider fails to compile until it has one. Program names (`CLI_NAMES`) live in `src/providers/cli-detect.ts`; the listers detect by them.
 - `src/process/` imports no `node:child_process`; callers pass their spawn in.
 - Start only the absolute path that detection found (`src/providers/cli-detect.ts`); spawn modules refuse a non-absolute command. Detection searches absolute PATH entries only (never `.`, empty, or relative), spawns nothing, and is time-bounded; a throw or timeout is "not found". `osascript` is always `/usr/bin/osascript`.
+- The install method: the version probe resolves each found program's links with `realpath` (`resolveInstallMethod` in `cli-detect.ts`, time-bounded, for every found CLI, checked or not) and maps the real path to a fixed `InstallMethod` label (`installMethod` in `src/providers/install-method.ts`, a pure table). Only the label leaves the detection module: the resolved path is never returned, stored, logged, printed, or passed to the UI. A failure or timeout is `unknown`, never "not found". Keep it out of the spawn paths (listers, the open checks).
 - Provider programs (`codex app-server`, `opencode`, `--version`) run with `cwd` = home, never the directory Jarbas runs in, so project files cannot influence them.
-- Supervise processes with `runBounded` or `runDetached` (`src/process/`). Do not write a new deadline and kill sequence. The codex app-server client keeps its own stop sequence on purpose.
+- Supervise processes with `runBounded` or `runDetached` (`src/process/`). Do not write a new deadline and kill sequence. Two keep their own stop sequence on purpose, because the program needs both stdin and stdout: the codex app-server client, and the Claude Code account read (`childSlot` in `src/providers/claude/account.ts`: close the query, one wait on success, then SIGTERM, a wait, SIGKILL, a wait; timers never unref'd). Never rely on the SDK's own stop: its SIGKILL timer is unref'd.
 - Race a promise against a timer only with `within` or `raceTimeout` (`src/process/within.ts`).
 - Guard every async child with `guardChild`. Handle child `error` events with `on`, not `once`: a second one throws under Ink.
 - Do not start provider children in their own process group: Ctrl+C must reach them during `jarbas sync`.
@@ -64,7 +66,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 ### Data
 
 - Store metadata only (ID, project path, title, times, branch, file size). Never copy transcripts or conversation content.
-- Never store, log, or print (nor put in JSON): first or last prompts, Codex `preview`, `path`, `gitInfo.originUrl`, `gitInfo.sha`, provider stdout or stderr, provider error text, protocol lines, raw `--version` output, or detected program paths.
+- Never store, log, or print (nor put in JSON): first or last prompts, Codex `preview`, `path`, `gitInfo.originUrl`, `gitInfo.sha`, provider stdout or stderr, provider error text, protocol lines, raw `--version` output, or detected or resolved (`realpath`) program paths. Only the install method label leaves detection.
 - Provider errors become fixed strings or codes. stderr is drained and discarded, never read.
 - Titles go through `cleanTitle`. A title that echoes the first prompt is dropped (`echoesFirstPrompt`, a heuristic).
 - Claude: store `customTitle` only, never `summary`.
@@ -83,7 +85,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 
 ### Setup (the consent rule)
 
-- One rule, one helper: `allows(setup, action, provider)` in `src/config/setup.ts`. An action runs only when the setup was saved, its CLI is checked, and its feature is checked. The version check needs the CLI only. The update check is not a CLI action and has its own rule (`updateCheckAllowed`, below).
+- One rule, one helper: `allows(setup, action, provider)` in `src/config/setup.ts`. An action runs only when the setup was saved, its CLI is checked, and its feature is checked. The version check and the account read of Claude Code's and Codex's overviews (`account`) need the CLI only. The update check is not a CLI action and has its own rule (`updateCheckAllowed`, below).
 - New code that asks "may Jarbas start or read this?" calls `allows` (or `allowedProviders`) and nothing else.
 - Re-read the config each time a check, sync, or area read starts. A config that cannot be read, or a setup never saved, allows nothing.
 - Nothing runs before the first save: no sync, no version check, no config file read, no skill listing. Only PATH detection (no spawn) runs before it.
@@ -112,7 +114,13 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 
 ### Claude Code
 
-- `src/providers/claude/lister.ts` is the only file that imports the SDK. It takes `listSessions` and `getSessionInfo` by injection.
+- Only two files import the SDK at run time: `src/providers/claude/lister.ts` (`listSessions`, `getSessionInfo`) and `src/providers/claude/account.ts` (`query`). Both take them by injection. Other files may import its types only.
+- The account read (`src/providers/claude/account.ts`, for Claude Code's overview) uses `query()` in streaming-input form with an input that never yields: never send a prompt or a user message, never call a model. It calls only `accountInfo()` and `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`, the second only for Anthropic's own API (not Bedrock, Vertex, or another `apiProvider`). Keep the input open until the answers are in: its end closes `claude`'s stdin.
+  - Always pass `skipBehaviors: true` to the usage method. Without it Claude Code scans every local transcript. A test fails without it.
+  - Start only the detected program: `pathToClaudeCodeExecutable` is the path detection found, and `spawnClaudeCodeProcess` refuses any other command (the SDK swaps a `.js` path for a runtime) and a second start. Never let the SDK start its bundled binary.
+  - Isolation options, each pinned by a test: `settingSources: []`, `strictMcpConfig: true` with no `mcpServers`, `persistSession: false`, `tools: []`, `permissionMode: "dontAsk"`, `cwd` = home. Never pass `hooks`, `plugins`, `agents`, `allowedTools`, `canUseTool`, `env`, `stderr`, `debug`, or `debugFile`.
+  - Whitelist: build a fresh object from `accountInfo()`'s `email`, `organization`, `subscriptionType`, `apiKeySource` (matched against the known API key sources, never shown), `apiProvider`, and from the usage reply `subscription_type`, `rate_limits_available`, and `utilization` and `resets_at` of `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`. Never read `tokenSource`, `session`, `behaviors`, `seven_day_oauth_apps`, `model_scoped` (server text), or `extra_usage`.
+  - Same memory-only, `visibleText`, and one-failure-line rules as Codex below. Bounded by `CLAUDE_ACCOUNT_DEADLINE_MS` plus its stop (`CLAUDE_WORST_CASE_MS`), inside `ACCOUNT_READ_TIMEOUT_MS`, and aborted when the page is left.
 - `exists` tries `getSessionInfo(id, { dir })`, then `getSessionInfo(id)`. Only a miss in both is "not found". Keep only the boolean.
 
 ### Codex
@@ -122,6 +130,11 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 - Keep `modelProviders: []` (omitted lists only the current provider) and `sortKey: "recency_at"` (a page-cap stop keeps the most recent threads).
 - Send the cursor back unchanged with the same filters and sort key. Recheck the `thread/list` schema before upgrading Codex.
 - Always close the client, also on failure (`withAppServer`). Close stdin only after the last response.
+- The account read (`src/providers/codex/account.ts`, for Codex's overview) uses the same client and calls only `account/read` with `{}` and, for a ChatGPT login only, `account/rateLimits/read` with no params. Never send `refreshToken`, and never call `getAuthStatus`, `config/read`, or any other method for it.
+  - Whitelist: build a fresh object from `type`, `email`, `planType`, `workspaceName`, and, per window, `usedPercent`, `windowDurationMins`, `resetsAt`. Never read or keep user or account IDs, credits, `rateLimitsByLimitId`, `workspaceRouting`, or anything else.
+  - Email and workspace name pass `visibleText` (no `UNSAFE` character, length cap) or are left out. The result lives in memory only while the page is open (`FORGET_ON_LEAVE` in `use-inventory-probe.ts`): never stored, logged, or shown elsewhere.
+  - Any failure is one fixed line in red on the page's status line, never the provider's error text. The client tells apart only code -32600 with `data.reason` `usageUnavailable` (`E_UNAVAILABLE`, quiet: no limit rows); it never reads an error message.
+  - It is bounded by `ACCOUNT_READ_TIMEOUT_MS` (detection plus the client's worst case) and aborted when the page is left.
 
 ### OpenCode
 
@@ -183,7 +196,7 @@ From the shell, always run pnpm through corepack: `corepack pnpm <script>`. Neve
 
 ### Inventory readers
 
-- Read config files and skill folders only while their area is open, never on Home.
+- Read config files and skill folders only while their area or an agent's overview is open, never on Home. The overview starts the same area reads (`enterAgent` in `useInventoryProbe`), narrowed to its one CLI (`only`), and only those `overviewReads` allows from the saved choice; the read checks the config again. Claude Code's and Codex's overviews also start the account read (`ACCOUNT_PROVIDERS` in `src/providers/account.ts`), once per opening, never polled. Both readers return the one provider-neutral `Account`; the page never knows which produced it.
 - Every read is time-bounded and ends at once on abort. Drop late results.
 - Never log, print, or store anything from these files or folders.
 
@@ -220,7 +233,7 @@ Skills:
 ### Isolation
 
 - No provider or LLM calls in automated tests. Live checks are manual only.
-- Never run the real `claude`, `codex`, `opencode`, `tmux`, or `osascript` in tests. `test/setup.ts` mocks the SDK and every spawn module, the config-file reader, and the skills file access, and fails any test that reaches them. Keep it that way for any new spawn or reader module.
+- Never run the real `claude`, `codex`, `opencode`, `tmux`, or `osascript` in tests. `test/setup.ts` mocks the SDK (`listSessions`, `getSessionInfo`, `query`) and every spawn module, the config-file reader, and the skills file access, and fails any test that reaches them. Keep it that way for any new spawn or reader module.
 - Never read or list `~/.claude`, `~/.claude.json`, `~/.codex`, `~/.agents`, or OpenCode data folders in tests. Never write the real `~/.jarbas`.
 - Use temp folders, fake homes, and explicit `--catalog` and `--config` paths.
 - Inject home, cwd, clock, IDs, listers, env (`CliDeps.env`), platform, terminal checks, spawns, and file access. Only `createContext` falls back to `process`.
@@ -249,7 +262,7 @@ Skills:
 ## UI rules that are not obvious
 
 - Same-tick rule: key handlers read getters from `useLatest` (`src/tui/hooks/use-latest.ts`), never render state. A screen's `blocked` reads `getScreen()` (and `working` where relevant). A hidden screen is not subscribed to keys. Why: a key written in the same tick as a switch reached the old screen; a double Enter must never open a session.
-- Keys that leave: `q` quits only on Home, and on the first-start Setup (no Home behind it). On Sessions, MCP servers, Skills, and Settings opened from Home, `q` does nothing and Escape goes back to Home. Ctrl+C quits from anywhere. In the "Open in" menu `q` closes the menu. While a text is typed (the session search) `q` is a letter.
+- Keys that leave: `q` quits only on Home, and on the first-start Setup (no Home behind it). On Sessions, MCP servers, Skills, an agent's overview, and Settings opened from Home, `q` does nothing and Escape goes back to Home. Ctrl+C quits from anywhere. In the "Open in" menu `q` closes the menu. While a text is typed (the session search) `q` is a letter.
 - Add one regression test per new screen switch (`app-home-switch.test.tsx`, `app-setup-switch.test.tsx`).
 - Same for details: `useDetails().key` reads the getter; a screen ignores a key it returns true for.
 - The list's selection (kept as a `Selection` of ID and row, resolved against the rows shown), scroll window, and archived toggle are `useLatest` values too, and its handlers work from `latest()`, so every move key written in one tick counts.
@@ -263,12 +276,13 @@ Skills:
 - `ACCENT_COLOR` (`src/tui/components/accent.ts`) is the one definition of the Jarbas green; `WORDMARK_COLOR` and `CARD_COLOR` are that constant. Use it for the panel colour and the selected mark, never a second hex.
 - A page with a table or a list (MCP servers, Skills, Sessions, Home, Settings) puts it in a green `Panel`: column header dim (`PANEL_HEADER_STYLE`, also in the unframed fallback; there is no bold cyan header any more), the selected row inverse with `RowMark` (a green `❯` in its first two columns; the other rows two spaces), and the count at the right of the top border through `countLabel` (`4 servers`, `1 server`). The panel is as tall as its rows, not stretched, and is drawn from column 0 at the full width (like the Sessions panel); state lines and notes go under it, outside it.
 - The area pages (`areaLayout`, a pure function of height, width, and size): the frame costs what the title line and the blank line under it cost (the top border is the title line, the bottom border takes the blank's place), so it appears at the height where that blank used to. It is never drawn without rows (a note alone, "No MCP servers found.") and not below `MIN_FRAMED_WIDTH` (40) columns: the page is then the unframed drawing (title line, blank, header, rows, with the new mark and dim header). As the height grows the rows beyond the third come before the frame (so a long list is framed too), and the borders are the first fixed part to go as it shrinks. Every line is cut to the width, never wrapped.
-- Home (`homeLayout`) has two panels, Agents (the CLI table: header dim, no mark, not selectable) and Areas (no title, a plain top border; the selectable lines `❯ 1 · Sessions`, `RowMark`, the count in parentheses, dim, one space after the label: `Sessions (15)`), both or neither. The `·` after the area number is in `DIVIDER_COLOR` (the amber second accent in `accent.ts`, used for nothing else), except on the selected row, where it stays plain because under the inverse it would be an amber block. `Panel`'s `title` is optional. The sync line stays one dim line under the Agents panel, outside it: it does not always fit in the top border (the skipped texts are up to 74 characters, the border has 65 at 80 columns). The panels are the last part `homeLayout` adds (all else, the bar included, must show, and `FRAME_EXTRA_LINES` lines be left), so they are the first thing to go as the height shrinks; they replace the blank line between the sync line and the areas. Below `MIN_FRAMED_WIDTH` columns or the height they need the page is today's unframed drawing with the new mark and the dim header.
-  - The update line (a newer Jarbas, `updateLine`) is one line in `WARN_COLOR` (the amber) directly under the title block (the logo and the tagline), above the Agents panel. `homeLayout` adds it right after the areas (`updateRows`, default 0), so it is the last thing dropped before an area, and the page without it is exactly the page as before.
-- Settings and the first-start Setup (`setupLayout`) have two panels, CLIs and Options (the three features, then Sync on start, then Check for updates), in place of the two headings and the blank line between them; one selection runs across both (3 + 5 items). They are the last part added (after the welcome block and the art), cost one line more than the headings, and are dropped first. A checked box `[x]` is drawn whole in `ACCENT_COLOR`. The page title line above the panels (`Settings`, `Set up Jarbas`, and the turn-on dialogs' titles) is bold in no colour, the same everywhere; the green is for frames, marks, checked boxes, and Home's update line.
+- Home (`homeLayout`) has two panels, Agents (the CLI table: header dim and moved in by the mark's two columns; each agent row selectable with `RowMark`, the selected one inverse with no agent colour and no `experimental` colour, as the session list draws its selected row) and Areas (no title, a plain top border; the selectable lines `❯ 1 · Sessions`, `RowMark`, the count in parentheses, dim, one space after the label: `Sessions (15)`), both or neither. One selection runs across both (the agents, then the areas, clamped at the ends) and starts on Sessions; Enter on an agent opens its overview, the digits open the areas from anywhere. An agent row the height leaves undrawn cannot be selected, and the Agents rows scroll to the selected one when only some fit. The `·` after the area number is in `DIVIDER_COLOR` (the amber second accent in `accent.ts`; its only other uses are `WARN_COLOR`, Home's update line, and `LIMIT_HIGH_COLOR`, a usage bar from 80% on Claude Code's and Codex's overviews), except on the selected row, where it stays plain because under the inverse it would be an amber block. `Panel`'s `title` is optional. The sync line stays one dim line under the Agents panel, outside it: it does not always fit in the top border (the skipped texts are up to 74 characters, the border has 65 at 80 columns). The panels are the last part `homeLayout` adds (all else, the bar included, must show, and `FRAME_EXTRA_LINES` lines be left), so they are the first thing to go as the height shrinks; they replace the blank line between the sync line and the areas. Below `MIN_FRAMED_WIDTH` columns or the height they need the page is today's unframed drawing with the new mark and the dim header.
+  - The update line (a newer Jarbas, `updateLine`) is one line in `WARN_COLOR` (the amber) directly under the title block (the logo and the tagline), above the Agents panel. `homeLayout` adds it right after the areas (`updateRows`, default 0), so it is the last thing dropped before an area; the focus list takes the Agents rows from the layout with it, so an agent row the update line pushes out cannot be selected. The page without it is exactly the page as before.
+- An agent's overview (`screens/agent/`, `agentLayout`): a green `Panel` titled with the CLI's full name (`cliName`) holding a two-column list of label and value that is not selectable, then for Claude Code and Codex (CLI checked) an `Account` panel (Account, Plan) and a `Usage limits` panel, with the label column shared; the not-checked note, the status line (`StatusLine`), and `esc home` under them. A value not read yet is a dim `-`, and the status line says what runs, with a spinner. Its data is `agentOverview`, a pure function of the agent's Home row, the saved choice, and the area results; a feature that is off is decided from the saved choice before any result, so a result left by the MCP servers or Skills page never shows. The account, plan, and usage limits of Claude Code and Codex have no Settings option: they need that CLI checked. Each usage window is its own field (`limit-1`, `limit-2`, ...), labelled from its length and model (`5-hour`, `Weekly`, `Weekly Opus`). The `Usage limits` panel holds one dim line `reading` before the answer, and `-` after a failure or with no window; a login with no plan limits (an API key) has no such panel. A failed read is one red line on the status line until the page is left, and the fields stay `-`. A limit line drops its bar first, then the reset time, as the width shrinks. As the height shrinks the separate panels go first, then the single frame (sections separated by a blank line), then the unframed drawing; the hint line goes last, the status line just before it. No frame is drawn below `MIN_FRAMED_WIDTH`.
+- Settings and the first-start Setup (`setupLayout`) have two panels, CLIs and Options (the three features, then Sync on start, then Check for updates), in place of the two headings and the blank line between them; one selection runs across both (3 + 5 items). They are the last part added (after the welcome block and the art), cost one line more than the headings, and are dropped first. A checked box `[x]` is drawn whole in `ACCENT_COLOR`. The page title line above the panels (`Settings`, `Set up Jarbas`, and the turn-on dialogs' titles) is bold in no colour, the same everywhere; the green is for frames, marks, and checked boxes.
 - The description bar (`DescriptionBar`, drawn by `ScreenFooter`) is one dim line directly above the hints; a failure takes its place in red, not dim. `BAR_ROWS` is 1. The blank line above it is the screen's flexible spacer: there when the height leaves a line over, never a row taken from the content. Every layout that has a bar (`areaLayout`, `homeLayout`, `setupLayout`) counts `barRows` lines for it.
 - Colour is never the only signal: every colour has a word or mark next to it.
-- `agentColor` and `providerStatus` are `Record<Provider, ...>` so a new provider fails to compile until it has both. Names shown in the UI come from `src/tui/lib/row.ts` only: `agentLabel` (short, "Claude") and `CLI_DISPLAY_NAMES` (full, "Claude Code").
+- `agentColor` and `providerStatus` are `Record<Provider, ...>` so a new provider fails to compile until it has both. Names shown in the UI come from `src/tui/lib/row.ts` only: `agentLabel` (short, "Claude") and `CLI_DISPLAY_NAMES` (full, "Claude Code", also through `cliName`).
 - Short texts are at most 78 visible characters, details lines at most 76. No path in a text except the fixed names already allowed in `status-texts.test.ts`. Backticks in a text must be paired. Write texts that read right without colour.
 
 ## Module map
@@ -278,14 +292,14 @@ Skills:
 - `src/catalog/` - the metadata store. `providerSchema.options` is the one provider order.
 - `src/config/` - `~/.jarbas/config.json`. `setup.ts` holds `allows`, the consent rule.
 - `src/discovery/` - sync merge and filters, `LISTER_TIMEOUT_MS`.
-- `src/providers/` - one folder per CLI, the lister interface, detection, title cleaning, provider status.
+- `src/providers/` - one folder per CLI, the lister interface, detection and the install method, title cleaning, provider status.
 - `src/launch/` - open checks (`open.ts`), resume args, spawns, tmux and iTerm2 openers, `open-native` payload.
 - `src/process/` - `runBounded`, `runDetached`, `guardChild`, `within`.
-- `src/inventory/` - Home's CLI table data, version checks, MCP readers (`mcp/`) and skills readers (`skills/`). `probe.ts` builds the probes; `probe-runner.ts` owns a run.
+- `src/inventory/` - Home's CLI table data, version checks, MCP readers (`mcp/`), skills readers (`skills/`), and the account read of Claude Code's and Codex's overviews (`account/`). `probe.ts` builds the probes; `probe-runner.ts` owns a run.
 - `src/storage/` - private files, atomic writes, lock, path helpers.
 - `src/update/` - the update check: `registry-fetch.ts` (the one network request), `latest.ts` (parse and compare), `cache.ts` (`update.json`), `install-method.ts` (the update command), `check.ts` (the gate and the run).
 - `src/tui/` - Ink screens. `app.tsx` is the shell and holds `openTarget`; `hooks/use-inventory-probe.ts` holds the runners.
-  - Folders: `screens/` (`home`, `setup`, `sessions`, `areas` with `mcp` and `skills`), `components/` (shared drawing: `panel.tsx` with `border.ts` (the titled frame), `accent.ts` (the green), `row-mark.tsx` (the selected mark), `description-bar.tsx`, `card.tsx`, `options.tsx`, `confirm-dialog.tsx`, and the `turn-on-prompt.tsx` wrapper among it), `hooks/` (React hooks), `lib/` (shared pure helpers: `layout.ts`, `row.ts` for styles and colours, `count-label.ts`).
+  - Folders: `screens/` (`home`, `setup`, `sessions`, `agent` (the overview), `areas` with `mcp` and `skills`), `components/` (shared drawing: `panel.tsx` with `border.ts` (the titled frame), `accent.ts` (the green), `row-mark.tsx` (the selected mark), `description-bar.tsx`, `card.tsx`, `options.tsx`, `confirm-dialog.tsx`, and the `turn-on-prompt.tsx` wrapper among it), `hooks/` (React hooks), `lib/` (shared pure helpers: `layout.ts`, `row.ts` for styles, colours, and the CLI names, `count-label.ts`, `areas.ts` and `agents.ts` for Home's selectable rows and their texts).
   - Import rule: a screen never imports another screen's folder (`areas/mcp` and `areas/skills` may import `areas/`); `components/`, `hooks/`, and `lib/` never import from `screens/`. Lint enforces it (`no-restricted-imports` in `eslint.config.js`).
 - `src/text.ts`, `src/version.ts` - shared text helpers; `JARBAS_VERSION`.
 - `test/` - `setup.ts` (global fakes), harnesses, fake children, TUI fixtures.

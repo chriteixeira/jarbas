@@ -25,7 +25,7 @@ export interface RowCells {
 
 /** The UI says "Agent". The word "provider" stays in code and stored data. */
 const AGENT_LABELS: Record<Provider, string> = { "claude-code": "Claude", codex: "Codex", opencode: "OpenCode" };
-/** The full display name of each CLI, for the Setup screen and the Skills popup. The short label above is for the Agent column and field. */
+/** The full display name of each CLI, for the Setup screen, the Skills popup, and an agent's overview (through `cliName`). The short label above is for the Agent column and field. */
 export const CLI_DISPLAY_NAMES: Record<Provider, string> = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode" };
 /** The width of the Agent column: the longest label, so none is cut. */
 export const AGENT_WIDTH = Math.max(...Object.values(AGENT_LABELS).map((label) => label.length));
@@ -45,6 +45,11 @@ export const HEADER_PARTS: Omit<RowParts, "provider"> = { date: "Date", agent: "
 
 export function agentLabel(provider: Provider): string {
   return AGENT_LABELS[provider];
+}
+
+/** The full name of a CLI (`Claude Code`, from `CLI_DISPLAY_NAMES`), where the short agent label (`Claude`) is not enough: Settings, and the title of an agent's overview. */
+export function cliName(provider: Provider): string {
+  return CLI_DISPLAY_NAMES[provider];
 }
 
 /**
@@ -126,7 +131,7 @@ export const CYAN = "cyan";
 
 /**
  * What the colours mean, in the Setup screen and Home's CLI table. Every one is also a word or a mark on screen, so nothing needs colour to read:
- * `(not found)` is yellow, `experimental` magenta, and red is only for a failure. A checked box is in the Jarbas green (`ACCENT_COLOR`).
+ * `(not found)` is yellow, `experimental` magenta, and red is only for a failure and for a usage limit from 95% (Claude Code's and Codex's overviews). A checked box is in the Jarbas green (`ACCENT_COLOR`).
  */
 export const NOT_FOUND_COLOR = "yellow";
 export const EXPERIMENTAL_COLOR = "magenta";

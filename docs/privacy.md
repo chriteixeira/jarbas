@@ -9,7 +9,9 @@ This page says exactly what Jarbas reads, where it reads it, what it keeps, and 
   - Sync needs the CLI and Read sessions.
   - The MCP servers screen needs the CLI and Read MCP servers.
   - The Skills screen needs the CLI and Read skills.
+  - An agent's overview (Enter on its row on Home) counts its MCP servers and skills under these same two rules, for that one CLI, each time it opens.
   - The version check on Home needs only the CLI.
+  - Claude Code's and Codex's overviews ask that CLI for your account, plan, and usage limits. Each needs only its CLI.
   - The update check needs Check for updates (see below). It is not tied to a CLI.
 - Opening a session is never gated by the setup. It always starts that session's CLI, because you asked for it.
 - Unchecking something stops future runs. It deletes nothing from the catalog.
@@ -32,6 +34,8 @@ Every program is started by its absolute path, with an argument list, without a 
 
 On Home, Jarbas runs `<program> --version` once for each CLI you checked and that it found. It does this when it starts (once the setup is saved) and again on `r`. The result is shown on Home and kept in memory only. Only the version number is used. Other output is dropped.
 
+Before that, Jarbas looks for every CLI on your `PATH`, checked or not, and follows the links of each program it finds to tell how it was installed (Homebrew, npm, nvm, or a native installer). This starts nothing, and only that label is kept and shown, never the path.
+
 A check that fails or runs past 2 seconds shows `unknown`. A CLI you did not check shows `not checked`, and nothing is started for it.
 
 ## Update check
@@ -51,6 +55,55 @@ This is the only network request Jarbas itself makes. With Check for updates che
 
 Uncheck it in Settings, or run `jarbas config update-check off`.
 
+## Codex account and usage limits
+
+Each time you open Codex's overview (Enter on its row on Home), Jarbas starts `codex app-server` with plugins switched off and asks it for the account (`account/read`). For a ChatGPT login it then asks for the usage limits (`account/rateLimits/read`). Codex contacts OpenAI over the network to answer. No prompt is sent and no model is called. This happens only when Codex is checked in Settings, once per opening. It is never repeated while the page is open, and it stops when you leave the page.
+
+Jarbas takes only these things from the answers:
+
+- the account type (a ChatGPT login, an API key, or another kind)
+- for a ChatGPT login: the email, the workspace name, and the plan
+- for each of the two usage windows: how much is used, how long the window is, and when it resets
+
+It ignores user and account IDs, credits, and everything else. It never asks Codex to refresh your login, and it calls nothing else.
+
+The page shows the email, the workspace name, the plan, and a bar with the share used for each window. An email or workspace name with a terminal control character, or longer than 80 characters, is left out. With an API key there are no plan limits, so the page shows only `API key`.
+
+These values stay in memory while the page is open, and are dropped when you leave it. They are never stored in the catalog or the config, never logged, and never shown anywhere else.
+
+If the read fails for any reason (Codex is missing, does not answer in time, is not logged in, or the network is down), the account fields stay empty (`-`) and the status line at the bottom of the page says: "The account and usage limits could not be read." It never shows what Codex said. The other lines of the page show as usual.
+
+## Claude Code account and usage limits
+
+Each time you open Claude Code's overview (Enter on its row on Home), Jarbas starts the `claude` program that it found on your `PATH`, through the official Claude Agent SDK. It never starts the program bundled with the SDK. It asks for the account (`accountInfo`) and then, unless the account uses Amazon Bedrock, Google Vertex AI, or another cloud provider, for the usage limits. Claude Code contacts Anthropic over the network to answer. No prompt is sent and no model is called. This happens only when Claude Code is checked in Settings, once per opening. It is never repeated while the page is open, and it stops when you leave the page.
+
+The usage request is an experimental method of the SDK. It may change or stop working in a later version of the SDK or of Claude Code. The page then shows the failure line below.
+
+Claude Code is started so that it runs nothing of yours:
+
+- none of your own settings files are loaded (user, project, and local), so none of your hooks, plugins, permission rules, or CLAUDE.md files. Settings your organisation manages on the machine are still read by Claude Code; Jarbas cannot turn those off;
+- no MCP servers;
+- no tools, and a permission mode that denies anything not approved in advance;
+- no session file is written;
+- it runs in your home folder, never in the folder Jarbas runs in;
+- its error output is not even read.
+
+Claude Code may still update its own files in `~/.claude` or `~/.claude.json` when it starts, as it does on any start. Jarbas has not checked this.
+
+The usage request always asks Claude Code to skip its scan of your local transcripts (`skipBehaviors`), so it does not read your past conversations for this.
+
+Jarbas takes only these things from the answers:
+
+- the kind of login (a Claude subscription, an API key, Amazon Bedrock, Google Vertex AI, or another kind)
+- the email, the organisation name, and the plan
+- for each of the 5-hour, weekly, weekly Opus, and weekly Sonnet windows: how much is used and when it resets
+
+It ignores the token and key sources, session costs, other usage windows, extra usage credits, and everything else.
+
+The page shows these the same way as for Codex, with the same length and control character rules. An API key, Amazon Bedrock, or Google Vertex AI shows only that name. Another kind of login shows only its email, when there is one. A subscription whose limits Claude Code cannot give shows the account and the plan, and `-` for the usage limits. These values stay in memory while the page is open, and are dropped when you leave it. They are never stored, never logged, and never shown anywhere else.
+
+If the read fails for any reason (Claude Code is missing, does not answer within 5 seconds, is not logged in, does not know the usage request, or the network is down), the page shows the same line at the bottom, and never what Claude Code said.
+
 ## What a session entry keeps
 
 The catalog keeps session metadata only:
@@ -68,7 +121,7 @@ Titles come from the CLI. A title can be generated from the conversation, so it 
 
 ## MCP servers
 
-Jarbas opens these files only when the MCP servers screen opens, never on Home, and only for a CLI that is checked, with Read MCP servers checked:
+Jarbas opens these files only when the MCP servers screen opens, or an agent's overview (then only that agent's file), never on Home, and only for a CLI that is checked, with Read MCP servers checked:
 
 - `~/.claude.json`, or `.claude.json` inside the folder `CLAUDE_CONFIG_DIR` names
 - `~/.codex/config.toml`, or `config.toml` inside the folder `CODEX_HOME` names
@@ -93,7 +146,7 @@ Limits:
 
 ## Skills
 
-Jarbas lists these folders only when the Skills screen opens, never on Home, and only for a CLI that is checked, with Read skills checked:
+Jarbas lists these folders only when the Skills screen opens, or an agent's overview (then only that agent's folders), never on Home, and only for a CLI that is checked, with Read skills checked:
 
 - Claude Code: `~/.claude/skills`, and `~/.claude/skills/synced` for skills that claude.ai syncs. `CLAUDE_CONFIG_DIR` moves them when it is an absolute path.
 - Codex: `~/.agents/skills`, `~/.codex/skills`, and `~/.codex/skills/.system` for the skills Codex bundles. `CODEX_HOME` moves the last two when it is an absolute path.
@@ -114,7 +167,7 @@ Limits:
 
 ## Programs Jarbas starts
 
-- The native CLI: to open a session, to list sessions (`codex app-server`, `opencode api`), or to read its version (`--version`).
+- The native CLI: to open a session, to list sessions (`codex app-server`, `opencode api`), to read its version (`--version`), or to read the account on its overview (`claude` through the Claude Agent SDK, `codex app-server`).
 - `tmux`, for the tmux targets.
 - `/usr/bin/osascript`, for the iTerm2 targets.
 
@@ -133,7 +186,7 @@ The OpenCode check runs the same version check first. If OpenCode is older than 
 - The default folder `~/.jarbas` is created with mode 0700, and its files with mode 0600.
 - With `--catalog` or `--config`, Jarbas does not change the permissions of a file or folder that already exists. But each save replaces that file with a new private file (mode 0600), and any missing folders on the way to it are created private (mode 0700).
 - A write is atomic and uses a lock file next to the target. Leftover temporary files older than 60 seconds are removed on the next write.
-- The results of the `--version` checks, MCP servers, and skills are never stored.
+- The results of the `--version` checks, MCP servers, skills, and the account and usage limits are never stored.
 
 ## What Jarbas never does
 

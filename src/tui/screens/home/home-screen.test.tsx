@@ -8,17 +8,17 @@ import { cellWidth } from "../../../text.js";
 afterEach(() => { cleanup(); });
 
 describe("HomeScreen", () => {
-  it("draws, at 80 by 24, the wordmark with the version beside it, the tagline under it, the Agents panel (the CLI table, its header dim, no mark), the sync line under it, the Areas panel with the selection marked, the description of the focused area, and the hint line last", () => {
+  it("draws, at 80 by 24, the wordmark with the version beside it, the tagline under it, the Agents panel (the CLI table, its header dim, the rows in from the mark's two columns), the sync line under it, the Areas panel with the selection marked, the description of the focused area, and the hint line last", () => {
     expect(draw().lines()).toEqual([
       "   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀",
       " █▄█ █▀█ █▀▄ █▄█ █▀█ ▄█  0.0.0",
       " Find your sessions and keep an eye on your coding agents.",
       "",
       "╭─ Agents ─────────────────────────────────────────────────────────────────────╮",
-      "│ Agent                  Installed  Version           Sessions  Last used      │",
-      "│ Claude                 yes        2.1.150                 12  20/11/26 08:30 │",
-      "│ Codex                  yes        not checked              3  18/11/26 10:00 │",
-      "│ OpenCode experimental  not found                           0                 │",
+      "│   Agent                  Installed  Version         Sessions  Last used      │",
+      "│   Claude                 yes        2.1.150               12  20/11/26 08:30 │",
+      "│   Codex                  yes        not checked            3  18/11/26 10:00 │",
+      "│   OpenCode experimental  not found                         0                 │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       " Sync: finished at 10:05",
       "╭──────────────────────────────────────────────────────────────────────────────╮",
@@ -39,10 +39,10 @@ describe("HomeScreen", () => {
       " █▄█ █▀█ █▀▄ █▄█ █▀█ ▄█  0.0.0",
       " Find your sessions and keep an eye on your coding agents.",
       "",
-      " Agent                  Installed  Version             Sessions  Last used",
-      " Claude                 yes        2.1.150                   12  20/11/26 08:30",
-      " Codex                  yes        not checked                3  18/11/26 10:00",
-      " OpenCode experimental  not found                             0",
+      "   Agent                  Installed  Version           Sessions  Last used",
+      "   Claude                 yes        2.1.150                 12  20/11/26 08:30",
+      "   Codex                  yes        not checked              3  18/11/26 10:00",
+      "   OpenCode experimental  not found                           0",
       " Sync: finished at 10:05",
       "",
       " ❯ 1 · Sessions (15)",
@@ -53,15 +53,15 @@ describe("HomeScreen", () => {
       " Browse your catalog's sessions and open one in its native CLI.",
       " enter open · r sync · ? details · ↑↓ jk move · q quit",
     ]);
-    expect(draw({ height: 19 }).lines().slice(3, 6)).toEqual(["", "╭─ Agents ─────────────────────────────────────────────────────────────────────╮", "│ Agent                  Installed  Version           Sessions  Last used      │"]);
+    expect(draw({ height: 19 }).lines().slice(3, 6)).toEqual(["", "╭─ Agents ─────────────────────────────────────────────────────────────────────╮", "│   Agent                  Installed  Version         Sessions  Last used      │"]);
     expect(draw({ width: 39 }).lines().slice(0, 12)).toEqual([
       " Jarbas 0.0.0",
       " Find your sessions and keep an eye on…",
       "",
-      " Agent                  Installed    …",
-      " Claude                 yes          …",
-      " Codex                  yes          …",
-      " OpenCode experimental  not found    …",
+      "   Agent                  Installed  …",
+      "   Claude                 yes        …",
+      "   Codex                  yes        …",
+      "   OpenCode experimental  not found  …",
       " Sync: finished at 10:05",
       "",
       " ❯ 1 · Sessions (15)",
@@ -72,7 +72,7 @@ describe("HomeScreen", () => {
 
   it("draws, at 30 by 6, only what is most important: the areas, the CLI rows that are left, and a shortened hint line, with the art, the title, and the description bar gone", () => {
     expect(draw({ width: 30, height: 6 }).lines()).toEqual([
-      " Claude                 yes …",
+      "   Claude                 ye…",
       " ❯ 1 · Sessions (15)",
       "   2 · MCP servers",
       "   3 · Skills",
@@ -151,7 +151,7 @@ describe("HomeScreen", () => {
       expect(lines).toHaveLength(24);
       expect(lines.join("\n")).not.toContain("█"); // The art went first.
       expect(lines.find((line) => /^ [❯ ] 1 /.test(line))).toMatch(/^ ❯ 1 · Sessions/);
-      expect(lines.find((line) => line.startsWith(" Claude"))).toBeDefined(); // The table is still there.
+      expect(lines.find((line) => line.startsWith("   Claude"))).toBeDefined(); // The table is still there.
       expect(lines.join("\n")).toContain("│ Enter opens the session in its native CLI in this terminal. o picks another");
       expect(lines.join("\n")).not.toContain("Browse your catalog's sessions"); // The popup took the bar's place.
       expect(lines.at(-2)).toMatch(/^╰─+╯$/);

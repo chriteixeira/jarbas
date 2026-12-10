@@ -4,18 +4,27 @@ import { MCP_UNREADABLE } from "./mcp/mcp-read.js";
 import type { McpResult } from "./mcp/mcp-read.js";
 import { SKILLS_PROVIDERS, skillsFailed } from "./skills/skills-read.js";
 import type { SkillsResult } from "./skills/skills-read.js";
+import { ACCOUNT_FAILED } from "./account/account-read.js";
+import type { AccountResult } from "./account/account-read.js";
 import type { VersionUpdate, VersionResult } from "./probe.js";
+import type { InstallMethod } from "../providers/install-method.js";
 
 /** What the probe has reported for one provider so far. A field that is not set yet is still being checked. */
 interface ProviderProbe {
   installed?: boolean;
+  /** How the program was installed, a fixed label: set with `installed` when it was found. Never a path. */
+  method?: InstallMethod;
   version?: VersionResult;
 }
 
-/** The results of the areas that read on open, by area (a result that is not set yet means the area is still being checked). */
+/**
+ * The results of the areas that read on open, by area (a result that is not set yet means the area is still being checked). `account` is read only by
+ * Claude Code's and Codex's overviews, and is dropped when that page closes (see `useInventoryProbe`).
+ */
 export interface AreaResults {
   mcp: McpResult;
   skills: SkillsResult;
+  account: AccountResult;
 }
 export type AreaKey = keyof AreaResults;
 
@@ -29,6 +38,8 @@ export interface InventoryRow {
   provider: Provider;
   /** `yes`, `not found`, or empty while detection has not answered. */
   installed: string;
+  /** How the program was installed (a fixed label, never a path), when it was found. Only the agent overview shows it; Home says `yes`. */
+  method?: InstallMethod;
   /** The version, `unknown`, `not checked`, `checking`, or empty when the program was not found. */
   version: string;
   /** Catalog entries of the provider that are not marked missing. Archived ones count. */
@@ -42,7 +53,7 @@ export const NO_PROBE: ProbeState = { versions: {} };
 /** The state after one update of the version checks. */
 export function applyUpdate(state: ProbeState, update: VersionUpdate): ProbeState {
   const before = state.versions[update.provider] ?? {};
-  const after = "installed" in update ? { ...before, installed: update.installed } : { ...before, version: update.version };
+  const after: ProviderProbe = "installed" in update ? { ...before, installed: update.installed, method: update.method } : { ...before, version: update.version };
   return { ...state, versions: { ...state.versions, [update.provider]: after } };
 }
 
@@ -78,6 +89,7 @@ export function withArea<K extends AreaKey>(state: ProbeState, area: K, result: 
 const AREA_FAILED: AreaResults = {
   mcp: { state: "read", ...MCP_UNREADABLE },
   skills: { state: "read", ...skillsFailed(new Set(SKILLS_PROVIDERS)) },
+  account: { state: "read", ...ACCOUNT_FAILED },
 };
 
 /** The state when an area's read itself failed: an area that is still being checked becomes `unreadable`, and a result is kept. */
@@ -120,6 +132,9 @@ export function inventoryRows(entries: readonly CatalogEntry[], state: ProbeStat
       if (!Number.isNaN(time) && (newest === undefined || time > newest.time)) newest = { iso, time };
     }
     const probe = state.versions[provider] ?? {};
-    return { provider, installed: installedText(probe), version: versionText(probe), sessions: own.length, ...(newest !== undefined ? { lastUsed: newest.iso } : {}) };
+    return {
+      provider, installed: installedText(probe), ...(probe.method === undefined ? {} : { method: probe.method }), version: versionText(probe), sessions: own.length,
+      ...(newest !== undefined ? { lastUsed: newest.iso } : {}),
+    };
   });
 }

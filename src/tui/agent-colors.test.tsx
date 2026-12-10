@@ -107,7 +107,7 @@ describe("agent colours on screen", () => {
       { provider: "codex", installed: "yes", version: "0.167.2", sessions: 3, lastUsed: "2026-11-18T10:00:00.000Z" },
       { provider: "opencode", installed: "not found", version: "", sessions: 0 },
     ];
-    const draw = (width = 80, height = 24) => (render(<HomeScreen rows={rows} sessionCount={15} sync={{ kind: "running" }} height={height} width={width} timeZone="UTC" version="0.0.0" active onOpenArea={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "");
+    const draw = (width = 80, height = 24) => (render(<HomeScreen rows={rows} sessionCount={15} sync={{ kind: "running" }} height={height} width={width} timeZone="UTC" version="0.0.0" active onOpenArea={vi.fn()} onOpenAgent={vi.fn()} onReload={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "");
 
     it("colours the Agent cell of each CLI row in its agent's colour, with the label text kept", () => {
       const frame = draw();
@@ -150,7 +150,7 @@ describe("agent colours on screen", () => {
       for (const width of [10, 30, 60, 80]) {
         for (const line of draw(width, 12).split("\n")) expect(cellWidth(strip(line)), `width ${String(width)}`).toBeLessThanOrEqual(width);
       }
-      expect(strip(draw(80)).split("\n")[6]).toBe("│ Claude                 yes        2.1.150                 12  20/11/26 08:30 │");
+      expect(strip(draw(80)).split("\n")[6]).toBe("│   Claude                 yes        2.1.150               12  20/11/26 08:30 │");
     });
 
     it("colours only the part of the Agent cell that was left after cutting", () => {

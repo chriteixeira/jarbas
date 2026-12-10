@@ -347,6 +347,61 @@ describe("withAppServer", () => {
   });
 });
 
+describe("optional params, the usage-unavailable reply, and the abort signal", () => {
+  it("sends no `params` key for a request without params, and keeps an empty object when one is given", async () => {
+    const child = new FakeChild();
+    child.onMessage = (message, self) => self.send({ id: message.id, result: null });
+    const client = start(child);
+    await client.request("a");
+    await client.request("b", {});
+    expect(child.received).toEqual([{ id: 1, method: "a" }, { id: 2, method: "b", params: {} }]);
+    await client.close();
+  });
+
+  it("tells apart only code -32600 with the reason `usageUnavailable`, never by the message, and keeps the fixed text", async () => {
+    for (const [error, code] of [
+      [{ code: -32600, message: SENTINEL, data: { reason: "usageUnavailable" } }, "E_UNAVAILABLE"],
+      [{ code: -32600, message: "usageUnavailable", data: { reason: SENTINEL } }, "E_SERVER_ERROR"],
+      [{ code: -32000, message: SENTINEL, data: { reason: "usageUnavailable" } }, "E_SERVER_ERROR"],
+      [{ code: -32600, message: SENTINEL }, "E_SERVER_ERROR"],
+    ] as const) {
+      const child = new FakeChild();
+      child.onMessage = (message, self) => self.send({ id: message.id, error });
+      const client = start(child);
+      const failed = await failure(client.request("a"));
+      expect(failed, JSON.stringify(error)).toEqual(new AppServerError(code));
+      expect(String(failed.stack) + failed.message).not.toContain(SENTINEL);
+      await client.close();
+    }
+  });
+
+  it("on abort fails what is pending and sends SIGTERM at once, then removes its listener when the child has gone", async () => {
+    const child = new FakeChild();
+    const controller = new AbortController();
+    const client = AppServerClient.start({ ...FAST, signal: controller.signal, spawnProcess: fakeSpawn(child).spawnProcess });
+    const pending = failure(client.request("a"));
+    controller.abort();
+    expect(await pending).toEqual(new AppServerError("E_ABORTED"));
+    expect(child.signals).toEqual(["SIGTERM"]);
+    await client.close();
+    expect(child.exitCode).not.toBeNull();
+  });
+
+  it("drops its abort listener when the child exits, so a later abort does nothing", async () => {
+    const child = scriptedServer(() => ({}));
+    const controller = new AbortController();
+    await withAppServer({ ...FAST, signal: controller.signal, spawnProcess: fakeSpawn(child).spawnProcess }, async (client) => { await client.initialize("1"); });
+    controller.abort();
+    expect(child.signals).toEqual([]);
+  });
+
+  it("starts nothing when the signal is already aborted", () => {
+    const { spawnProcess, calls } = fakeSpawn(new FakeChild());
+    expect(() => AppServerClient.start({ ...FAST, signal: AbortSignal.abort(), spawnProcess })).toThrow(new AppServerError("E_ABORTED"));
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("the exit handler", () => {
   const hookFor = (): EventEmitter => new EventEmitter();
   const begin = (child: FakeChild, hook: EventEmitter): AppServerClient => AppServerClient.start({ ...FAST, processHook: hook, spawnProcess: fakeSpawn(child).spawnProcess });

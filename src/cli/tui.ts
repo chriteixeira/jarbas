@@ -13,6 +13,9 @@ import { createAreaRead, createVersionProbe } from "../inventory/probe.js";
 import { realSkillFiles } from "../inventory/skills/skills-files.js";
 import { SKILLS_PROVIDERS, readSkillFolders, skillsFailed } from "../inventory/skills/skills-read.js";
 import type { SkillsRead, SkillsResult } from "../inventory/skills/skills-read.js";
+import { ACCOUNT_FAILED, ACCOUNT_READ_TIMEOUT_MS, readAccount } from "../inventory/account/account-read.js";
+import { ACCOUNT_PROVIDERS } from "../providers/account.js";
+import type { AccountRead, AccountResult } from "../inventory/account/account-read.js";
 import type { AreaRead, VersionProbe } from "../inventory/probe.js";
 import { createOpener, createPreparer, describeOutcome, exitCodeFor, runGuarded } from "../launch/open.js";
 import type { LauncherDeps } from "../launch/open.js";
@@ -94,7 +97,7 @@ function createVersions(context: CliContext, command: Command): VersionProbe {
 }
 
 /**
- * The MCP servers read, started every time the MCP servers area opens and never on Home. The setup, read from the config every time, allows
+ * The MCP servers read, started every time the MCP servers area or an agent's overview opens (then for that one CLI) and never on Home. The setup, read from the config every time, allows
  * a CLI's file when the CLI and Read MCP servers are both checked. A config that cannot be read allows nothing: no file is opened.
  */
 function createMcp(context: CliContext, command: Command, home: string): AreaRead<McpResult> {
@@ -106,7 +109,7 @@ function createMcp(context: CliContext, command: Command, home: string): AreaRea
 }
 
 /**
- * The Skills area's folder listing, started every time the area opens and never on Home. The setup, read from the config every time, allows a CLI's
+ * The Skills area's folder listing, started every time the area or an agent's overview opens (then for that one CLI) and never on Home. The setup, read from the config every time, allows a CLI's
  * folders when the CLI and Read skills are both checked. A config that cannot be read allows nothing: no folder is listed. Nothing is read from a file.
  */
 function createSkills(context: CliContext, command: Command, home: string): AreaRead<SkillsResult> {
@@ -136,6 +139,28 @@ function createUpdates(context: CliContext, command: Command): UpdateCheck {
       command: async () => updateCommand(await runningFile()),
     }, signal);
   };
+}
+
+/**
+ * The account read of Claude Code's and Codex's overviews, started every time one of them opens and never anywhere else. The setup, read from the
+ * config every time, allows it when that CLI is checked; a config that cannot be read, or a setup never saved, allows nothing: no program is
+ * started. It starts the program detection found (`claude` through the Claude Agent SDK and its one spawn module, or `codex app-server` through
+ * its one spawn module) and keeps nothing: the result goes only to the page.
+ */
+function createAccount(context: CliContext, command: Command, home: string): AreaRead<AccountResult> {
+  return createAreaRead<AccountRead>({
+    allowed: async () => new Set(allowedProviders((await context.config(command).read()).setup, "account", ACCOUNT_PROVIDERS)),
+    read: (allowed, signal) => readAccount(allowed, {
+      listers: context.listers,
+      detectTimeoutMs: context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS,
+      home,
+      codexSpawn: context.deps.codexSpawn,
+      claudeQuery: context.deps.claudeQuery,
+      claudeSpawn: context.deps.claudeSpawn,
+    }, signal),
+    failed: () => ACCOUNT_FAILED,
+    readTimeoutMs: context.deps.accountTimeoutMs ?? ACCOUNT_READ_TIMEOUT_MS,
+  });
 }
 
 /** The CLIs found on PATH, for the Setup screen's `(not found)` and its defaults. Nothing is started: this is the lister's `detect()`. */
@@ -218,7 +243,7 @@ export function registerTui(program: Command, context: CliContext): void {
       };
       const result = await (context.deps.runTui ?? runTui)({
         ...initial, setup, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, checkUpdates: saved.checkUpdates, updates: createUpdates(context, command), installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
-        versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home),
+        versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home), account: createAccount(context, command, home),
         tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
         iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),
       });

@@ -1,0 +1,321 @@
+import type { Provider } from "../../../catalog/catalog.js";
+import { allows, defaultSetup } from "../../../config/setup.js";
+import type { Setup, SetupChoice } from "../../../config/setup.js";
+import type { AreaKey, InventoryRow } from "../../../inventory/rows.js";
+import { MCP_PROVIDERS } from "../../../inventory/mcp/mcp-read.js";
+import type { McpResult } from "../../../inventory/mcp/mcp-read.js";
+import type { McpProvider } from "../../../inventory/mcp/mcp-entries.js";
+import { MCP_TEXTS, mergeServers } from "../../../inventory/mcp/mcp-view.js";
+import { SKILLS_PROVIDERS } from "../../../inventory/skills/skills-read.js";
+import type { SkillsProvider, SkillsResult } from "../../../inventory/skills/skills-read.js";
+import { SKILLS_TEXTS, mergeSkills } from "../../../inventory/skills/skills-view.js";
+import type { AccountResult } from "../../../inventory/account/account-read.js";
+import { hasAccountReader } from "../../../providers/account.js";
+import type { Account, UsageWindow } from "../../../providers/account.js";
+import { DATE_WIDTH, formatDate, formatTime } from "../../lib/date.js";
+import { cliName } from "../../lib/row.js";
+import { printable } from "../../../text.js";
+import { OVERVIEW_TEXTS } from "./agent-texts.js";
+
+/** The field of a usage window: `limit-1` for the first one shown, and so on. Each is its own field, so each line has its own key. */
+export type LimitField = `limit-${string}`;
+
+/**
+ * The fields of an overview. `account`, `plan`, and the usage windows (`limit-1`, `limit-2`, ...) are Claude Code's and Codex's, read each time their
+ * overview opens when that CLI is checked in Settings (the `account` action of `allows`), and kept only while it is open. `limits` is the one line of
+ * the Usage limits panel when it has no window to show (yet).
+ */
+export type OverviewField = "installed" | "version" | "sessions" | "mcp" | "skills" | "config" | "account" | "plan" | LimitField | "limits";
+
+/** How full a usage limit is, for the colour of its bar: below 80%, from 80%, and from 95%. The percent is always written next to it. */
+export type LimitLevel = "low" | "high" | "critical";
+
+/** The parts of a usage limit line, so the layout can drop the bar first and then the reset time when the width is short. */
+export interface LimitParts {
+  /** Rounded, 0..100. */
+  percent: number;
+  level: LimitLevel;
+  /** The reset time or date, already formatted, when the CLI gave one. */
+  reset?: string;
+}
+
+/**
+ * One line of the overview: a label and its value, both fixed texts or numbers, or the account's email, organisation, and plan, which passed the
+ * visible-text check. Never a path but the fixed config file names. A usage limit also carries its parts (`limit`): `value` is then its full text.
+ * `dim` marks a value that is not there (yet), `-` or `reading`. A line with no label (`limits`) is drawn from the left, with no label column.
+ */
+export interface OverviewLine {
+  field: OverviewField;
+  label: string;
+  value: string;
+  limit?: LimitParts;
+  dim?: boolean;
+}
+
+/** The panels of an overview: the CLI's own (titled with its full name), and Claude Code's and Codex's account and usage limits. */
+export type SectionKey = "cli" | "account" | "limits";
+
+/** One panel of the overview: its title and its lines. Every section has at least one line. */
+export interface OverviewSection {
+  key: SectionKey;
+  title: string;
+  lines: OverviewLine[];
+}
+
+/** The status line above the hints: what runs (`busy`, with a spinner), or the failed account read (in red). */
+export interface OverviewStatus {
+  text: string;
+  busy: boolean;
+}
+
+/**
+ * What the overview page draws: its title (the CLI's full name), its sections in order (the CLI's first, always there), the one note of a CLI that
+ * is not checked in Settings, and the status line, when there is something to say.
+ */
+export interface AgentOverview {
+  title: string;
+  sections: OverviewSection[];
+  note?: string;
+  status?: OverviewStatus;
+}
+
+/** What the overview is built from: the agent's row of the Home table, the saved setup, and the results of the reads its page started. */
+export interface OverviewInput {
+  row: InventoryRow;
+  saved: SetupChoice | undefined;
+  mcp: McpResult | undefined;
+  skills: SkillsResult | undefined;
+  /** The account read, which only Claude Code's and Codex's overviews start. */
+  account?: AccountResult;
+  /** Time zone of the last-used date and the reset times. Defaults to the system zone; tests pass one. */
+  timeZone?: string;
+  /** The moment the page is drawn, to show a reset time today as a time and another as a date. Defaults to now; tests pass one. */
+  now?: Date;
+}
+
+/** The saved choice as the one rule (`allows`) reads it. No saved choice allows nothing. */
+function setupOf(saved: SetupChoice | undefined): Setup {
+  return saved === undefined ? defaultSetup() : { saved: true, clis: saved.clis, features: saved.features };
+}
+
+const hasMcp = (provider: Provider): provider is McpProvider => (MCP_PROVIDERS as readonly Provider[]).includes(provider);
+const hasSkills = (provider: Provider): provider is SkillsProvider => (SKILLS_PROVIDERS as readonly Provider[]).includes(provider);
+
+/** Whether an overview has the Account and Usage limits panels: a CLI with an account reader (Claude Code, Codex), checked in Settings. Decided from the saved setup before any result. */
+const hasAccount = (provider: Provider, setup: Setup): boolean => hasAccountReader(provider) && allows(setup, "account", provider);
+
+/**
+ * The areas whose read an agent's overview may start when it opens: the CLI and the feature both checked, and a reader for that CLI. OpenCode has none.
+ * The account read is Claude Code's and Codex's only, and needs the CLI only.
+ */
+export function overviewReads(saved: SetupChoice | undefined, provider: Provider): AreaKey[] {
+  const setup = setupOf(saved);
+  return [
+    ...(hasMcp(provider) && allows(setup, "mcp", provider) ? ["mcp" as const] : []),
+    ...(hasSkills(provider) && allows(setup, "skills", provider) ? ["skills" as const] : []),
+    ...(hasAccount(provider, setup) ? ["account" as const] : []),
+  ];
+}
+
+/** The Home row's texts of a check that has not answered: Installed is empty until detection answers, and Version says `checking` (`inventoryRows`). */
+const DETECTING = "";
+const VERSION_CHECKING = "checking";
+
+/** A value that is undefined has not been read yet: the line shows a dim `-`. */
+type Value = string | undefined;
+
+function installedValue(row: InventoryRow): Value {
+  if (row.installed === DETECTING) return undefined;
+  if (row.installed === "not found") return OVERVIEW_TEXTS.notFound;
+  return OVERVIEW_TEXTS.installed[row.method ?? "unknown"];
+}
+
+function sessionsValue(row: InventoryRow, timeZone: string | undefined): string {
+  return OVERVIEW_TEXTS.sessions(row.sessions, row.lastUsed === undefined ? undefined : formatDate(row.lastUsed, timeZone));
+}
+
+function versionValue(row: InventoryRow): Value {
+  return row.version === VERSION_CHECKING ? undefined : printable(row.version);
+}
+
+function mcpValue(provider: McpProvider, setup: Setup, result: McpResult | undefined): Value {
+  if (!allows(setup, "mcp", provider)) return OVERVIEW_TEXTS.mcpOff;
+  if (result === undefined) return undefined;
+  if (result.state === "not-checked") return OVERVIEW_TEXTS.mcpOff; // The config changed since: the read found the feature off.
+  const file = result[provider];
+  switch (file.state) {
+    case "servers": return String(mergeServers(file.servers).length);
+    case "no-file": return MCP_TEXTS.noFile;
+    case "unreadable": return MCP_TEXTS.unreadable;
+    case "off": return OVERVIEW_TEXTS.mcpOff;
+  }
+}
+
+function skillsValue(provider: SkillsProvider, setup: Setup, result: SkillsResult | undefined): Value {
+  if (!allows(setup, "skills", provider)) return OVERVIEW_TEXTS.skillsOff;
+  if (result === undefined) return undefined;
+  if (result.state === "not-checked") return OVERVIEW_TEXTS.skillsOff;
+  const cli = result[provider];
+  if (cli.state === "off") return OVERVIEW_TEXTS.skillsOff;
+  const count = mergeSkills(cli.skills).length; // One per name, as the Skills page counts them.
+  if (!cli.unreadable) return String(count);
+  return count === 0 ? SKILLS_TEXTS.unreadable : OVERVIEW_TEXTS.skillsPartly(count);
+}
+
+type FixedField = keyof typeof OVERVIEW_TEXTS.labels;
+/** A line with a label of its own, or a dim `-` when its value is not there (yet). */
+const line = (field: FixedField, value: Value): OverviewLine =>
+  ({ field, label: OVERVIEW_TEXTS.labels[field], ...(value === undefined ? { value: OVERVIEW_TEXTS.empty, dim: true } : { value }) });
+/** The one dim line of the Usage limits panel when it has no window to show: `reading` before the answer, `-` after it. */
+const limitsPlaceholder = (value: string): OverviewLine => ({ field: "limits", label: "", value, dim: true });
+
+const MINUTES_PER_HOUR = 60;
+const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
+const MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY;
+
+/** The label of a usage window: `Weekly` for a week, else whole days or whole hours, else its position (`Limit 1`, `Limit 2`). */
+export function windowLabel(minutes: number | undefined, position: number): string {
+  const words = OVERVIEW_TEXTS.windows;
+  if (minutes === undefined) return words.position(position);
+  if (minutes === MINUTES_PER_WEEK) return words.weekly;
+  if (minutes % MINUTES_PER_DAY === 0) return words.days(minutes / MINUTES_PER_DAY);
+  if (minutes % MINUTES_PER_HOUR === 0) return words.hours(minutes / MINUTES_PER_HOUR);
+  return words.position(position);
+}
+
+/** The bar's colour level: amber from 80%, red from 95%. */
+export function limitLevel(percent: number): LimitLevel {
+  if (percent >= 95) return "critical";
+  if (percent >= 80) return "high";
+  return "low";
+}
+
+/** When a window resets, in the app's time zone: the time when it is the same day as `now`, else the day and month. Undefined when it cannot be shown. */
+export function resetText(seconds: number | undefined, now: Date, timeZone: string | undefined): string | undefined {
+  if (seconds === undefined) return undefined;
+  const moment = new Date(seconds * 1000);
+  if (Number.isNaN(moment.getTime()) || Number.isNaN(now.getTime())) return undefined;
+  const date = formatDate(moment.toISOString(), timeZone);
+  const today = formatDate(now.toISOString(), timeZone);
+  if (date.trim() === "" || today.trim() === "") return undefined;
+  const day = (text: string): string => text.slice(0, DATE_WIDTH - " HH:mm".length); // dd/MM/yy
+  return day(date) === day(today) ? formatTime(moment.toISOString(), timeZone) : date.slice(0, "dd/MM".length);
+}
+
+/** The label of a usage window as shown: its length's label, and the model after it for a window of one model (`Weekly Opus`). */
+function limitLabel(window: UsageWindow, position: number): string {
+  const label = windowLabel(window.windowDurationMins, position);
+  return window.model === undefined ? label : OVERVIEW_TEXTS.windows.model(label, window.model);
+}
+
+/** The line of the usage window at `position` (from 1). */
+function limitLine(window: UsageWindow, position: number, now: Date, timeZone: string | undefined): OverviewLine {
+  const percent = Math.min(100, Math.max(0, Math.round(window.usedPercent)));
+  const reset = resetText(window.resetsAt, now, timeZone);
+  return {
+    field: `limit-${String(position)}`, label: limitLabel(window, position), value: OVERVIEW_TEXTS.usage(percent, reset),
+    limit: { percent, level: limitLevel(percent), ...(reset === undefined ? {} : { reset }) },
+  };
+}
+
+/** The plan as shown: its first letter capital (`plus` is `Plus`). The reader already refused control characters and cut it. */
+const planValue = (plan: string): string => plan.charAt(0).toUpperCase() + plan.slice(1);
+
+
+/** The Account panel's two lines, always both: a value not read (yet), or not given, is `-`. */
+const accountSection = (account: Value, plan: Value): OverviewSection =>
+  ({ key: "account", title: OVERVIEW_TEXTS.sections.account, lines: [line("account", account), line("plan", plan)] });
+/** The Usage limits panel: a line per window, or one dim line in their place. */
+const limitsSection = (lines: OverviewLine[]): OverviewSection => ({ key: "limits", title: OVERVIEW_TEXTS.sections.limits, lines });
+
+/**
+ * The panels of an account that was read, whichever CLI it came from. A login with no plan limits (an API key, a cloud provider) shows its kind and
+ * no Usage limits panel; a login Jarbas cannot name shows its email, or `-`, and no Usage limits panel either; a subscription shows its email and
+ * organisation (or the service's name), its plan, and its usage windows in order, or one `-` line when it gave none.
+ */
+function readSections(account: Account, now: Date, timeZone: string | undefined): OverviewSection[] {
+  if (account.type === "kind") return [accountSection(OVERVIEW_TEXTS.accountKinds[account.kind], undefined)];
+  if (account.type === "other") return [accountSection(account.email, undefined)];
+  const identity = account.email === undefined && account.organization === undefined ? OVERVIEW_TEXTS.services[account.service] : OVERVIEW_TEXTS.identity(account.email, account.organization);
+  const windows = (account.limits ?? []).map((window, index) => limitLine(window, index + 1, now, timeZone));
+  return [
+    accountSection(identity, account.plan === undefined ? undefined : planValue(account.plan)),
+    limitsSection(windows.length === 0 ? [limitsPlaceholder(OVERVIEW_TEXTS.empty)] : windows),
+  ];
+}
+
+/**
+ * The account panels of Claude Code's and Codex's overviews: none for another CLI or one that is not checked (decided from the saved setup, before
+ * any result); the empty fields and `reading` while the read runs, and the empty fields when it failed; none when the read found the CLI not checked
+ * after all (the config changed since).
+ */
+function accountSections(provider: Provider, setup: Setup, result: AccountResult | undefined, now: Date, timeZone: string | undefined): OverviewSection[] {
+  if (!hasAccount(provider, setup)) return [];
+  if (result === undefined) return [accountSection(undefined, undefined), limitsSection([limitsPlaceholder(OVERVIEW_TEXTS.reading)])];
+  if (result.state === "not-checked") return [];
+  if (result.outcome === "failed") return [accountSection(undefined, undefined), limitsSection([limitsPlaceholder(OVERVIEW_TEXTS.empty)])];
+  return readSections(result.account, now, timeZone);
+}
+
+/** What the status line says, from what is still pending, in this order: detection, the MCP servers and skills, the account. */
+interface Pending {
+  detection: boolean;
+  reads: boolean;
+  account: boolean;
+  failed: boolean;
+}
+
+/**
+ * The status line: the failed account read, in red, once it has failed (it stays until the page is left, even while another read runs), else the
+ * first pending part with a spinner, else nothing.
+ */
+function statusOf(pending: Pending, name: string): OverviewStatus | undefined {
+  const words = OVERVIEW_TEXTS.status;
+  if (pending.failed) return { text: OVERVIEW_TEXTS.accountFailed, busy: false };
+  if (pending.detection) return { text: words.checking, busy: true };
+  if (pending.reads) return { text: words.reading, busy: true };
+  if (pending.account) return { text: words.account(name), busy: true };
+  return undefined;
+}
+
+/** The CLI's own panel of a checked CLI: Installed, the version (none for a program that was not found), Sessions, MCP servers, Skills, and Config. */
+function cliLines(row: InventoryRow, setup: Setup, mcp: McpResult | undefined, skills: SkillsResult | undefined, timeZone: string | undefined): OverviewLine[] {
+  const { provider } = row;
+  const config = provider === "opencode" ? undefined : OVERVIEW_TEXTS.config[provider];
+  return [
+    line("installed", installedValue(row)),
+    ...(row.version === "" ? [] : [line("version", versionValue(row))]),
+    line("sessions", sessionsValue(row, timeZone)),
+    ...(hasMcp(provider) ? [line("mcp", mcpValue(provider, setup, mcp))] : []),
+    ...(hasSkills(provider) ? [line("skills", skillsValue(provider, setup, skills))] : []),
+    ...(config === undefined ? [] : [line("config", config)]),
+  ];
+}
+
+/**
+ * The overview of one agent. Installed and Sessions need no setup and are always there. Everything else is there only when the CLI is checked in
+ * Settings, and a note says so when it is not: the version (none for a program that was not found), the MCP servers and the skills (none for a CLI
+ * Jarbas has no reader for; `off` when the feature is not checked, decided from the saved setup before any result, so an earlier page's result is
+ * never shown), the config file's fixed name, and for Claude Code and Codex the Account and Usage limits panels. A value not read yet is a dim `-`,
+ * and the status line says what runs. Built from fixed texts, numbers, the Home table's date, and the account's whitelisted texts: never a path.
+ */
+export function agentOverview({ row, saved, mcp, skills, account, timeZone, now = new Date() }: OverviewInput): AgentOverview {
+  const { provider } = row;
+  const setup = setupOf(saved);
+  const title = cliName(provider);
+  const detecting = row.installed === DETECTING;
+  if (!allows(setup, "version", provider)) {
+    const lines = [line("installed", installedValue(row)), line("sessions", sessionsValue(row, timeZone))];
+    const status = statusOf({ detection: detecting, reads: false, account: false, failed: false }, title);
+    return { title, sections: [{ key: "cli", title, lines }], note: OVERVIEW_TEXTS.notChecked(title), ...(status === undefined ? {} : { status }) };
+  }
+  const lines = cliLines(row, setup, mcp, skills, timeZone);
+  const accountPart = accountSections(provider, setup, account, now, timeZone);
+  const status = statusOf({
+    detection: detecting || row.version === VERSION_CHECKING,
+    reads: (hasMcp(provider) && allows(setup, "mcp", provider) && mcp === undefined) || (hasSkills(provider) && allows(setup, "skills", provider) && skills === undefined),
+    account: accountPart.length > 0 && account === undefined,
+    failed: account?.state === "read" && account.outcome === "failed" && accountPart.length > 0,
+  }, title);
+  return { title, sections: [{ key: "cli", title, lines }, ...accountPart], ...(status === undefined ? {} : { status }) };
+}

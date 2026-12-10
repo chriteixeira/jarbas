@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { draw } from "../../../../test/home-screen-fixtures.js";
 import { UPDATE_COMMANDS } from "../../../update/install-method.js";
 import { cellWidth } from "../../../text.js";
+import { ENTER, press } from "../../../../test/tui-fixtures.js";
 
 afterEach(() => { cleanup(); });
 
@@ -17,10 +18,10 @@ describe("HomeScreen, the update line", () => {
       " Jarbas 0.0.2 is available. Update: npm install -g jarbas@latest",
       "",
       "╭─ Agents ─────────────────────────────────────────────────────────────────────╮",
-      "│ Agent                  Installed  Version           Sessions  Last used      │",
-      "│ Claude                 yes        2.1.150                 12  20/11/26 08:30 │",
-      "│ Codex                  yes        not checked              3  18/11/26 10:00 │",
-      "│ OpenCode experimental  not found                           0                 │",
+      "│   Agent                  Installed  Version         Sessions  Last used      │",
+      "│   Claude                 yes        2.1.150               12  20/11/26 08:30 │",
+      "│   Codex                  yes        not checked            3  18/11/26 10:00 │",
+      "│   OpenCode experimental  not found                         0                 │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       " Sync: finished at 10:05",
       "╭──────────────────────────────────────────────────────────────────────────────╮",
@@ -54,5 +55,14 @@ describe("HomeScreen, the update line", () => {
     expect(short.join("\n")).not.toContain("is available");
     expect(short.filter((line) => /\d · /.test(line))).toHaveLength(4);
     expect(draw({ update: NPM, height: 6 }).lines()).toContain(" Jarbas 0.0.2 is available. Update: npm install -g jarbas@latest");
+  });
+
+  it("takes the agent row's place when only one more line fits, and the selection stays on the areas: Up never selects the agent it pushed out", async () => {
+    const view = draw({ update: NPM, width: 30, height: 6 });
+    await vi.waitFor(() => { expect(view.lines()[0]).toBe(" Jarbas 0.0.2 is available. U…"); });
+    expect(view.lines().join("\n")).not.toContain("Claude");
+    await press(view.stdin, "k", "k", ENTER);
+    await vi.waitFor(() => { expect(view.onOpenArea).toHaveBeenCalledWith("sessions"); });
+    expect(view.onOpenAgent).not.toHaveBeenCalled();
   });
 });

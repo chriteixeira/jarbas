@@ -28,7 +28,7 @@ The install is large (about 340 MB). The Claude Agent SDK dependency includes th
 
 The first time, Jarbas asks what it may do: the CLIs, and the options Read sessions, Read MCP servers, and Read skills. Two more options are checked by default. With Sync on start, Jarbas syncs your sessions each time it starts, and with it unchecked only when you press `r`. With Check for updates, Jarbas asks the npm registry at most once a day whether a newer Jarbas is out, and Home then shows the command to update. Choose, then press Enter. Nothing runs before you save.
 
-Jarbas starts on Home, where you pick an area: Sessions, MCP servers, Skills, or Settings. The keys of each screen are shown on its last line, and `?` explains the selected item.
+Jarbas starts on Home, where you pick an area: Sessions, MCP servers, Skills, or Settings. You can also select an agent (Claude, Codex, or OpenCode) and press Enter for its overview: how it is installed, its version, its sessions, and its MCP servers and skills. The keys of each screen are shown on its last line, and `?` explains the selected item.
 
 ### From source
 
@@ -86,6 +86,7 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 - MCP servers reads names and types only, never commands, URLs, or secrets.
 - Skills lists folder names only and never opens a file.
 - Check for updates is the only time Jarbas itself uses the network: one request to the npm registry for the newest version number, at most once a day, in the UI only. npm sees your IP address. Nothing about your sessions or machine is sent.
+- Claude Code's and Codex's overviews ask that CLI for your account, plan, and usage limits each time they open. Jarbas shows them on that page only and keeps nothing. For Claude Code this uses an experimental SDK method, with your settings, hooks, and MCP servers not loaded.
 
 The full detail is in [docs/privacy.md](docs/privacy.md).
 

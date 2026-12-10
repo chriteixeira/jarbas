@@ -23,10 +23,11 @@ export const SAVED_SETUP: Pick<TuiProps, "setup" | "syncOnStart" | "installed" |
 };
 
 /** The probes of an app that reports nothing: the version checks end at once, and an area answers `not-checked`. Most tests never open an area. */
-export const NO_PROBES: Pick<TuiProps, "versions" | "mcp" | "skills"> = {
+export const NO_PROBES: Pick<TuiProps, "versions" | "mcp" | "skills" | "account"> = {
   versions: async () => undefined,
   mcp: async () => ({ state: "not-checked" }),
   skills: async () => ({ state: "not-checked" }),
+  account: async () => ({ state: "not-checked" }),
 };
 
 /** Lines a list layout takes: equal to the height it was made for. */

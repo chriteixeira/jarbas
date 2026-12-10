@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => { process.env.FORCE_COLOR = "3"; });
 
 import { cleanup } from "ink-testing-library";
+import { pressUntil } from "../../../../test/tui-fixtures.js";
 import { draw } from "../../../../test/home-screen-fixtures.js";
 import { ACCENT_COLOR, DIVIDER_COLOR } from "../../components/accent.js";
 
@@ -15,6 +16,8 @@ const GREEN = `${ESC}[38;2;111;168;106m`;
 /** The amber of the divider dot, as chalk writes it. */
 const AMBER = `${ESC}[38;2;229;192;123m`;
 const CLAUDE = `${ESC}[38;2;217;119;87m`;
+const OPENCODE = `${ESC}[38;2;138;138;138m`;
+const MAGENTA = `${ESC}[35m`;
 const BOLD = `${ESC}[1m`;
 const DIM = `${ESC}[2m`;
 const INVERSE = `${ESC}[7m`;
@@ -36,13 +39,13 @@ describe("the framed Home page colours", () => {
     }
   });
 
-  it("draws the Agents column header dim, with no bold and no cyan, and the rows with no mark and their agent colours", () => {
+  it("draws the Agents column header dim, with no bold and no cyan, and the unselected rows with no mark and their agent colours", () => {
     const header = lineWith(lines, "Installed");
-    expect(header).toContain(`${DIM}Agent                  Installed`);
+    expect(header).toContain(`${DIM}  Agent                  Installed`); // The two columns of the mark are inside the dim run.
     expect(header).not.toContain(`${ESC}[36m`);
     expect(header).not.toContain(BOLD);
     expect(lineWith(lines, "2.1.150")).toContain(`${CLAUDE}Claude  ${ESC}[39m`);
-    expect(strip(lineWith(lines, "2.1.150")).startsWith("│ Claude")).toBe(true); // Not selectable: no mark, no inverse.
+    expect(strip(lineWith(lines, "2.1.150")).startsWith("│   Claude")).toBe(true); // Not selected: two spaces for the mark, no inverse.
     expect(lineWith(lines, "2.1.150")).not.toContain(INVERSE);
   });
 
@@ -79,11 +82,26 @@ describe("the framed Home page colours", () => {
   });
 });
 
+describe("a selected agent row on Home", () => {
+  it("is inverse with the green ❯, with no agent colour and no status colour inside the inverse, as the session list draws its selected row", async () => {
+    const view = draw({ height: 24 });
+    await pressUntil(view.stdin, "k", () => { expect(strip(lineWith(view.lines(), "OpenCode"))).toMatch(/^│ ❯ OpenCode experimental/); });
+    const selected = lineWith(view.lines(), "OpenCode");
+    expect(selected).toContain(`${INVERSE}${GREEN}❯${ESC}[39m OpenCode experimental  not found`);
+    expect(selected).not.toContain(MAGENTA);
+    expect(selected).not.toContain(OPENCODE);
+    expect(lineWith(view.lines(), "1 · Sessions")).not.toContain(INVERSE); // One selection across both panels.
+    await pressUntil(view.stdin, "k", () => { expect(strip(lineWith(view.lines(), "2.1.150"))).toMatch(/^│ ❯ Claude/); });
+    expect(lineWith(view.lines(), "2.1.150")).not.toContain(CLAUDE);
+    expect(lineWith(view.lines(), "OpenCode")).toContain(MAGENTA); // Unselected again: its status word has its colour back.
+  });
+});
+
 describe("the unframed Home page colours", () => {
   it("keeps the new mark and the dim header with no border, one line short of the panels and below 40 columns", () => {
     for (const lines of [draw({ height: 18 }).lines(), draw({ width: 39 }).lines()]) {
       expect(lines.map(strip).join("\n")).not.toMatch(/[╭│╰]/);
-      expect(lineWith(lines, "Installed")).toContain(`${DIM} Agent`); // The indent is inside the dim run.
+      expect(lineWith(lines, "Installed")).toContain(`${DIM}   Agent`); // The indent and the mark's two columns are inside the dim run.
       expect(lineWith(lines, "Installed")).not.toContain(`${ESC}[36m`);
       expect(lineWith(lines, "1 · Sessions")).toContain(`${INVERSE}${GREEN}❯${ESC}[39m 1 · Sessions`);
       expect(lineWith(lines, "MCP servers")).toContain(` 2 ${AMBER}·${ESC}[39m MCP servers`); // The divider in the amber in the unframed page too.

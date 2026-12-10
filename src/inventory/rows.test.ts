@@ -15,6 +15,14 @@ describe("applyUpdate", () => {
     expect(NO_PROBE).toEqual({ versions: {} });
   });
 
+  it("keeps the install method with installed, keeps it through the version, and drops it when a later run does not find the program", () => {
+    let state = applyUpdate(NO_PROBE, { provider: "codex", installed: true, method: "npm" });
+    state = applyUpdate(state, { provider: "codex", version: { state: "version", version: "0.167.2" } });
+    expect(inventoryRows([], state)[1]).toMatchObject({ installed: "yes", method: "npm", version: "0.167.2" });
+    state = applyUpdate(restartVersions(state), { provider: "codex", installed: false });
+    expect(inventoryRows([], state)[1]?.method).toBeUndefined();
+  });
+
   it("keeps the areas' results", () => {
     const state: ProbeState = { versions: {}, mcp: { state: "not-checked" }, skills: { state: "not-checked" } };
     expect(applyUpdate(state, { provider: "codex", installed: true })).toEqual({ ...state, versions: { codex: { installed: true } } });

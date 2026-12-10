@@ -45,7 +45,7 @@ describe("App version checks that outlive Home, leaving with a command", () => {
         {...SAVED_SETUP} entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={prepare}
         tmux={{ available: false, reason: "not inside tmux" }} openTmux={async () => ""}
         iterm={{ available: false, reason: "not in iTerm2" }} openIterm={async () => ""}
-        versions={tracked} mcp={NO_PROBES.mcp} skills={NO_PROBES.skills} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }}
+        versions={tracked} mcp={NO_PROBES.mcp} skills={NO_PROBES.skills} account={NO_PROBES.account} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }}
       />
     );
     const view = renderUntilExit(tree);

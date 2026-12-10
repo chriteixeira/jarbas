@@ -37,7 +37,8 @@ describe("CLI table", () => {
   it("gives the Version column what is left, up to 20 cells", () => {
     expect(versionWidth(200)).toBe(20);
     expect(versionWidth(80)).toBe(20);
-    expect(versionWidth(76)).toBe(16); // The widest real version, 0.168.0-alpha.12, still fits whole.
+    expect(versionWidth(76)).toBe(16); // The widest real version, 0.168.0-alpha.12, still fits whole: Home's panel at 82 columns, less the row mark.
+    expect(versionWidth(74)).toBe(14); // Home's panel at 80 columns, less the row mark: a release such as 2.1.150 is whole, that pre-release is cut.
     expect(versionWidth(70)).toBe(10);
     expect(versionWidth(60)).toBe(0);
     expect(versionWidth(10)).toBe(0);

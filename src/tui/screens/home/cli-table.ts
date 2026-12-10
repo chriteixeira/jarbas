@@ -9,7 +9,10 @@ const HEADER = { agent: "Agent", installed: "Installed", version: "Version", ses
 /** The widest fixed text of the Installed column is `not found` (9 cells), also the width of its label. */
 const INSTALLED_WIDTH = 9;
 const SESSIONS_WIDTH = cellWidth(HEADER.sessions);
-/** The Version column takes what is left of the line, up to this many cells (a pre-release such as `0.168.0-alpha.12` fits). */
+/**
+ * The Version column takes what is left of the line, up to this many cells. On Home's framed panel, with the two columns of the row mark, it has
+ * 14 cells at 80 columns (a release such as `2.1.150` is whole; a pre-release such as `0.168.0-alpha.12` is cut) and 16 from 82 columns.
+ */
 const MAX_VERSION_WIDTH = 20;
 /**
  * The Agent column of this table: the label, then the status word of an experimental provider next to it (`OpenCode experimental`), so

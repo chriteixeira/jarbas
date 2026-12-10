@@ -13,6 +13,7 @@ import type { McpResult } from "../inventory/mcp/mcp-read.js";
 import { mcpView } from "../inventory/mcp/mcp-view.js";
 import type { SkillsResult } from "../inventory/skills/skills-read.js";
 import { skillsView } from "../inventory/skills/skills-view.js";
+import type { AccountResult } from "../inventory/account/account-read.js";
 import { inventoryRows } from "../inventory/rows.js";
 import type { AreaRead, VersionProbe } from "../inventory/probe.js";
 import type { AreaId, Screen } from "./lib/areas.js";
@@ -28,6 +29,8 @@ import { startingView } from "./screens/sessions/scope.js";
 import type { ScopeStart } from "./screens/sessions/scope.js";
 import { SessionList } from "./screens/sessions/session-list.js";
 import { SkillsScreen } from "./screens/areas/skills/skills-screen.js";
+import { AgentScreen } from "./screens/agent/agent-screen.js";
+import { agentOverview, overviewReads } from "./screens/agent/agent-overview.js";
 import { SETUP_TEXTS } from "./screens/setup/setup-items.js";
 import { SetupScreen } from "./screens/setup/setup-screen.js";
 import { syncState } from "./screens/home/sync-line.js";
@@ -93,10 +96,15 @@ export interface TuiProps extends TuiData {
   openIterm: OpenInIterm;
   /** Starts the version checks (program found, version) and reports each result as it arrives. Called when the app starts and on `r` at Home. Never rejects. */
   versions: VersionProbe;
-  /** Reads the MCP servers and returns the result. Called every time the MCP servers area opens, never on Home. Never rejects. */
+  /** Reads the MCP servers and returns the result. Called every time the MCP servers area or an agent's overview opens (then for that one CLI), never on Home. Never rejects. */
   mcp: AreaRead<McpResult>;
-  /** Lists the skill folders and returns the result. Called every time the Skills area opens, never on Home. Never rejects. */
+  /** Lists the skill folders and returns the result. Called every time the Skills area or an agent's overview opens (then for that one CLI), never on Home. Never rejects. */
   skills: AreaRead<SkillsResult>;
+  /**
+   * Asks Claude Code or Codex for its account, plan, and usage limits. Called every time that CLI's overview opens while it is checked in Settings, never anywhere
+   * else; its result is dropped when the page closes. Never rejects.
+   */
+  account: AreaRead<AccountResult>;
   /** Rows to draw. Defaults to the terminal height; tests pass a small number. */
   height?: number;
   /** Columns to draw. Defaults to the terminal width; tests pass a number. */
@@ -142,7 +150,7 @@ interface MenuState {
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Jarbas.
  */
-export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, account, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
@@ -159,6 +167,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   // The first start, with no saved setup, is on the Setup screen: Home and the list are mounted and hidden, and nothing has run.
   // A key that arrives in the same tick as the one that switched screens still reaches the handler of the screen that is leaving, and `getScreen` is what tells it to do nothing.
   const [screen, getScreen, setScreen] = useLatest<Screen>(setup === undefined ? "settings" : "home");
+  // The agent whose overview the `agent` screen shows. Set before the switch, so the reads it starts are for this agent.
+  const [agent, getAgent, setAgent] = useLatest<Provider>("claude-code");
   // The saved choice. Undefined until the first save: the Setup screen then says so, and starts from the defaults. A page whose feature is off (or with no CLI checked) shows a prompt in
   // place of its content (`promptKind`); the prompt's key handler reads the getter, so a key written in the same tick as a save sees the choice that save made.
   const [saved, getSaved, setSaved] = useLatest(setup);
@@ -176,9 +186,9 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const [promptNotice, setPromptNotice] = useState<string | undefined>(undefined);
   // What the sync line on Home says.
   const [syncing, setSyncing] = useState<SyncState>(() => (startSync ? { kind: "running" } : syncState(sync, notices)));
-  // The version checks (from the first paint, or after the start-up sync, again on `r` at Home) and the MCP read (when its area opens). See `useInventoryProbe`.
+  // The version checks (from the first paint, or after the start-up sync, again on `r` at Home) and the MCP servers and Skills reads (when their area, or an agent's overview, opens). See `useInventoryProbe`.
   // No version check runs next to the start-up sync: they start when it has ended (`reloadAndShow`).
-  const probe = useInventoryProbe(versions, { mcp, skills }, setup !== undefined && !startSync);
+  const probe = useInventoryProbe(versions, { mcp, skills, account }, setup !== undefined && !startSync);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
   // Set and checked synchronously by open and sync. `active` only changes after a render, so two
@@ -215,12 +225,21 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     if (next === "settings") setSetupNotice(undefined);
     setPromptNotice(undefined);
     probe.leave(from);
-    probe.enter(next);
+    // An agent's overview reads what the saved setup allows for that one CLI, as an area page reads when it opens.
+    if (next === "agent") probe.enterAgent(getAgent(), overviewReads(getSaved(), getAgent()));
+    else probe.enter(next);
   }
 
   /** Home's Enter or digit. Off while the shell is busy, and (through its `blocked`) once Home is no longer the screen. */
   function openArea(id: AreaId): void {
     if (!working.current) goTo(id);
+  }
+
+  /** Home's Enter on an agent row: that agent's overview. Off while the shell is busy, like an area. */
+  function openAgent(provider: Provider): void {
+    if (working.current) return;
+    setAgent(provider);
+    goTo("agent");
   }
 
   useInput((input, key) => {
@@ -473,10 +492,14 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     sessions: entries.some((item) => !item.missing) ? undefined : promptKind(saved, "sync"),
   };
 
+  // The CLI table of Home, and the row of the agent whose overview is open: the same data, so the two never disagree. There is a row for every agent.
+  const inventory = inventoryRows(entries, probe.state);
+  const agentRow = inventory.find((row) => row.provider === agent);
+
   return (
     <>
       <HomeScreen
-        rows={inventoryRows(entries, probe.state)}
+        rows={inventory}
         sessionCount={entries.filter((entry) => !entry.missing).length}
         sync={syncing}
         height={height ?? rows}
@@ -487,6 +510,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         hidden={screen !== "home"}
         blocked={() => getScreen() !== "home" || working.current}
         onOpenArea={openArea}
+        onOpenAgent={openAgent}
         onReload={() => { resync(true); }}
         onQuit={quit}
       />
@@ -524,6 +548,12 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       {screen === "skills" && (prompt("skills", kinds.skills) ?? (
         <SkillsScreen view={skillsView(probe.state.skills)} height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "skills"} onClose={() => { goTo("home"); }} />
       ))}
+      {screen === "agent" && agentRow !== undefined && (
+        <AgentScreen
+          overview={agentOverview({ row: agentRow, saved, mcp: probe.state.mcp, skills: probe.state.skills, account: probe.state.account, timeZone })}
+          height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "agent"} onClose={() => { goTo("home"); }}
+        />
+      )}
     </>
   );
 }

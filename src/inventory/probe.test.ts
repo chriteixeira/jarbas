@@ -23,12 +23,14 @@ interface Setup {
   versions?: Partial<Record<Provider, () => Promise<string | undefined>>>;
   detectTimeoutMs?: number;
   readTimeoutMs?: number;
+  /** The link lookup for the install method. The test paths are links to nothing: by default each resolves to itself. */
+  realpath?: (file: string) => Promise<string>;
 }
 
 /** A read that never answers. */
 const NEVER = <T,>(): Promise<T> => new Promise<T>(() => undefined);
 
-function setup({ detections = {}, allowed = async () => new Set(providerSchema.options), versions = {}, detectTimeoutMs = 50, readTimeoutMs }: Setup = {}) {
+function setup({ detections = {}, allowed = async () => new Set(providerSchema.options), versions = {}, detectTimeoutMs = 50, readTimeoutMs, realpath = async (file: string) => file }: Setup = {}) {
   const checkVersion = vi.fn<VersionDeps["checkVersion"]>(async (program) => {
     const provider = providerSchema.options.find((candidate) => PATHS[candidate] === program);
     return provider ? (versions[provider]?.() ?? "1.2.3") : undefined;
@@ -36,7 +38,7 @@ function setup({ detections = {}, allowed = async () => new Set(providerSchema.o
   const allowedSpy = vi.fn(allowed);
   const deps: VersionDeps = {
     listers: providerSchema.options.map((provider) => lister(provider, detections[provider] ?? (async () => FOUND(provider)))),
-    detectTimeoutMs, allowed: allowedSpy, checkVersion, readTimeoutMs,
+    detectTimeoutMs, allowed: allowedSpy, checkVersion, readTimeoutMs, realpath,
   };
   const updates: VersionUpdate[] = [];
   const collect = (update: VersionUpdate): void => { updates.push(update); };
@@ -49,7 +51,7 @@ describe("createVersionProbe", () => {
   it("reports installed, then the parsed version, for every found provider whose CLI is checked", async () => {
     const { run, of, checkVersion } = setup({ versions: { "claude-code": async () => "2.1.150", codex: async () => "0.167.2", opencode: async () => "2.4.2" } });
     await run();
-    expect(of("claude-code")).toEqual([{ provider: "claude-code", installed: true }, { provider: "claude-code", version: { state: "version", version: "2.1.150" } }]);
+    expect(of("claude-code")).toEqual([{ provider: "claude-code", installed: true, method: "unknown" }, { provider: "claude-code", version: { state: "version", version: "2.1.150" } }]);
     expect(of("codex").at(-1)).toEqual({ provider: "codex", version: { state: "version", version: "0.167.2" } });
     expect(of("opencode").at(-1)).toEqual({ provider: "opencode", version: { state: "version", version: "2.4.2" } });
     expect(checkVersion.mock.calls.map(([program]) => program).sort()).toEqual(Object.values(PATHS).sort());
@@ -58,7 +60,7 @@ describe("createVersionProbe", () => {
   it("reports unknown when the check came back with nothing", async () => {
     const { run, of } = setup({ versions: { codex: async () => undefined } });
     await run();
-    expect(of("codex")).toEqual([{ provider: "codex", installed: true }, { provider: "codex", version: { state: "unknown" } }]);
+    expect(of("codex")).toEqual([{ provider: "codex", installed: true, method: "unknown" }, { provider: "codex", version: { state: "unknown" } }]);
   });
 
   it("reports unknown, not a failure, when the check throws", async () => {
@@ -97,7 +99,7 @@ describe("createVersionProbe", () => {
   it("starts nothing, and says `not-checked`, for a found provider whose CLI is not checked", async () => {
     const { run, of, checkVersion } = setup({ allowed: async () => new Set<Provider>(["claude-code"]) });
     await run();
-    expect(of("codex")).toEqual([{ provider: "codex", installed: true }, { provider: "codex", version: { state: "not-checked" } }]);
+    expect(of("codex")).toEqual([{ provider: "codex", installed: true, method: "unknown" }, { provider: "codex", version: { state: "not-checked" } }]);
     expect(of("opencode").at(-1)).toEqual({ provider: "opencode", version: { state: "not-checked" } });
     expect(checkVersion.mock.calls.map(([program]) => program)).toEqual([PATHS["claude-code"]]);
   });
@@ -125,7 +127,7 @@ describe("createVersionProbe", () => {
     const done = run();
     await vi.waitFor(() => { expect(of("codex").at(-1)).toMatchObject({ version: { state: "version" } }); });
     expect(of("opencode").at(-1)).toMatchObject({ version: { state: "version" } });
-    expect(of("claude-code")).toEqual([{ provider: "claude-code", installed: true }]);
+    expect(of("claude-code")).toEqual([{ provider: "claude-code", installed: true, method: "unknown" }]);
     release("2.0.0");
     await done;
     expect(updates).toHaveLength(6);
@@ -197,6 +199,51 @@ describe("createVersionProbe", () => {
     await run();
     expect(JSON.stringify(updates)).not.toContain("/opt/jarbas-test");
   });
+
+  describe("the install method", () => {
+    const REAL: Record<Provider, string> = {
+      "claude-code": "/Users/someone/.local/share/claude/versions/2.1.150",
+      codex: "/opt/homebrew/Caskroom/codex/0.167.2/codex-aarch64-apple-darwin",
+      opencode: "/Users/someone/.nvm/versions/node/v22.13.0/lib/node_modules/opencode-ai/bin/opencode",
+    };
+    const resolve = async (file: string): Promise<string> => {
+      const provider = providerSchema.options.find((candidate) => PATHS[candidate] === file);
+      if (provider === undefined) throw new Error(`ENOENT: no such file ${file}`);
+      return REAL[provider];
+    };
+
+    it("resolves the links of every found program, checked or not, and reports only the label with installed", async () => {
+      const realpath = vi.fn(resolve);
+      const { run, of, checkVersion } = setup({ realpath, allowed: async () => new Set<Provider>(["claude-code"]) });
+      await run();
+      expect(of("claude-code")[0]).toEqual({ provider: "claude-code", installed: true, method: "native" });
+      expect(of("codex")[0]).toEqual({ provider: "codex", installed: true, method: "homebrew" });
+      expect(of("opencode")[0]).toEqual({ provider: "opencode", installed: true, method: "nvm" });
+      expect(realpath.mock.calls.map(([file]) => file).sort()).toEqual(Object.values(PATHS).sort());
+      expect(checkVersion).toHaveBeenCalledOnce(); // The lookup starts nothing: only the checked CLI's version check runs.
+    });
+
+    it("puts neither the detected nor the resolved path into any update", async () => {
+      const { run, updates } = setup({ realpath: resolve });
+      await run();
+      const text = JSON.stringify(updates);
+      for (const file of [...Object.values(PATHS), ...Object.values(REAL)]) expect(text).not.toContain(file);
+      expect(text).not.toMatch(/\/Users\/|\/opt\/|node_modules/);
+    });
+
+    it("reports unknown, still installed, when the lookup fails or never answers, and looks up nothing for a program that was not found", async () => {
+      const realpath = vi.fn(async (file: string): Promise<string> => {
+        if (file === PATHS.codex) return NEVER<string>();
+        throw new Error(`EACCES: permission denied, realpath '${file}'`);
+      });
+      const { run, of } = setup({ realpath, detections: { opencode: async () => NOT_FOUND }, detectTimeoutMs: 20 });
+      await run();
+      expect(of("claude-code")[0]).toEqual({ provider: "claude-code", installed: true, method: "unknown" });
+      expect(of("codex")[0]).toEqual({ provider: "codex", installed: true, method: "unknown" });
+      expect(of("opencode")[0]).toEqual({ provider: "opencode", installed: false });
+      expect(realpath.mock.calls.map(([file]) => file)).not.toContain(PATHS.opencode);
+    });
+  });
 });
 
 describe("createAreaRead (the MCP servers and the Skills areas share it)", () => {
@@ -217,9 +264,23 @@ describe("createAreaRead (the MCP servers and the Skills areas share it)", () =>
     const readSpy = vi.fn(read);
     const failedSpy = vi.fn<AreaDeps<Held>["failed"]>(() => FAILED);
     const deps: AreaDeps<Held> = { allowed: allowedSpy, read: readSpy, failed: failedSpy, readTimeoutMs };
-    const run = (signal: AbortSignal = new AbortController().signal) => createAreaRead(deps)(signal);
+    const run = (signal: AbortSignal = new AbortController().signal, only?: Provider) => createAreaRead(deps)(signal, only);
     return { allowedSpy, readSpy, failedSpy, run };
   }
+
+  it("reads one CLI alone when asked for it (an agent's overview), and nothing when the setup does not allow that CLI", async () => {
+    const { run, readSpy } = areaSetup({ allowed: async () => new Set<Provider>(["codex"]) });
+    expect(await run(undefined, "codex")).toEqual({ state: "read", ...HELD });
+    expect(readSpy).toHaveBeenCalledExactlyOnceWith(new Set(["codex"]), expect.any(AbortSignal));
+    expect(await run(undefined, "claude-code")).toEqual({ state: "not-checked" });
+    expect(readSpy).toHaveBeenCalledOnce();
+  });
+
+  it("narrows a read of both CLIs to the one asked for", async () => {
+    const { run, readSpy } = areaSetup();
+    await run(undefined, "claude-code");
+    expect(readSpy).toHaveBeenCalledExactlyOnceWith(new Set(["claude-code"]), expect.any(AbortSignal));
+  });
 
   it("reads what the allowed providers may be read, and returns what it held as the one result", async () => {
     const { run, readSpy } = areaSetup();

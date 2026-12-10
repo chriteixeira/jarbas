@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { detectCli, detectWithTimeout } from "./cli-detect.js";
+import { detectCli, detectWithTimeout, resolveInstallMethod } from "./cli-detect.js";
 import type { CliDetection } from "./types.js";
 
 const CLAUDE = "/opt/jarbas-test/bin/claude";
@@ -111,5 +111,21 @@ describe("detectWithTimeout", () => {
 
   it("counts a detection that takes longer than the timeout as not found", async () => {
     expect(await detectWithTimeout(() => new Promise<CliDetection>(() => undefined), 10)).toEqual({ cli: "not-found" });
+  });
+});
+
+describe("resolveInstallMethod", () => {
+  const REAL = "/Users/someone/.local/share/claude/versions/2.1.150";
+
+  it("follows the links of the found program and returns only the label", async () => {
+    const realpath = vi.fn(async () => REAL);
+    const method = await resolveInstallMethod("claude-code", CLAUDE, 50, realpath);
+    expect(method).toBe("native");
+    expect(realpath).toHaveBeenCalledWith(CLAUDE);
+  });
+
+  it("is unknown when the lookup fails or takes longer than the timeout", async () => {
+    expect(await resolveInstallMethod("claude-code", CLAUDE, 50, async () => { throw new Error(`ENOENT: realpath '${CLAUDE}'`); })).toBe("unknown");
+    expect(await resolveInstallMethod("claude-code", CLAUDE, 10, () => new Promise<string>(() => undefined))).toBe("unknown");
   });
 });
