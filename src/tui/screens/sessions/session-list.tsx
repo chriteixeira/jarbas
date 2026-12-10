@@ -9,6 +9,7 @@ import { moveSelection, resolveSelection } from "../../lib/selection.js";
 import type { Selection } from "../../lib/selection.js";
 import { fitHints, hintItems } from "../../components/hints.js";
 import { HintLine } from "../../components/hint-line.js";
+import { StatusLine } from "../../components/status-line.js";
 import { printable } from "../../../text.js";
 import { appendTyped, deleteLast } from "./query.js";
 import { DetailsContent } from "./details-box.js";
@@ -53,6 +54,10 @@ export interface SessionListProps {
   timeZone?: string;
   /** One line from the shell: a sync notice or the result of the last open. */
   status: string;
+  /** What runs while the shell waits for it (the sync, or the running read): drawn with a spinner on the status line, in place of `status`. */
+  progress?: string;
+  /** True while a refresh runs (the running read): `r` is then not listed. The shell ignores it then. */
+  refreshing?: boolean;
   /** False while the shell is busy (syncing, opening): the screen then ignores keys. */
   active: boolean;
   /** Present while the "Open in" menu is open. */
@@ -111,7 +116,7 @@ function Cells({ cells, agentTint, projectDim, tint = true }: { cells: RowCells;
  * The session list screen. It owns its selection, its scroll window, its search, and its keys.
  * Only the rows that fit are drawn, and every row is exactly one line.
  */
-export function SessionList({ entries, running, scope, height, width, home, timeZone, status, active, menu, hidden = false, blocked, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onHome, onReload }: SessionListProps) {
+export function SessionList({ entries, running, scope, height, width, home, timeZone, status, progress, refreshing = false, active, menu, hidden = false, blocked, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onHome, onReload }: SessionListProps) {
   const [searching, getSearching, setSearching] = useLatest(false);
   const [query, getQuery, setQuery] = useLatest("");
   const [showArchived, getShowArchived, setShowArchived] = useLatest(false);
@@ -256,8 +261,10 @@ export function SessionList({ entries, running, scope, height, width, home, time
           <DetailsContent entry={items[selected]} home={home} width={inner} timeZone={timeZone} />
         </Panel>
       )}
-      {layout.status && <Text wrap="truncate" dimColor={!searching}>{searching ? `/${printable(query)}_` : printable(status) || " "}</Text>}
-      {layout.hints && <HintLine items={fitHints(hintItems({ active, menu: menu !== undefined, searching, query, showArchived, scoped: !global }), width)} />}
+      {layout.status && (!searching && progress !== undefined
+        ? <StatusLine status={{ text: printable(progress), busy: true }} width={width} />
+        : <Text wrap="truncate" dimColor={!searching}>{searching ? `/${printable(query)}_` : printable(status) || " "}</Text>)}
+      {layout.hints && <HintLine items={fitHints(hintItems({ active, menu: menu !== undefined, searching, query, showArchived, scoped: !global, refreshing }), width)} />}
     </Box>
   );
 }

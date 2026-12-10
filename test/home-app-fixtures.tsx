@@ -6,6 +6,7 @@ import type { OpenInTmux } from "../src/launch/tmux.js";
 import type { OpenSession, PrepareOpen } from "../src/launch/open.js";
 import type { McpResult } from "../src/inventory/mcp/mcp-read.js";
 import type { AreaRead, VersionProbe, VersionUpdate } from "../src/inventory/probe.js";
+import type { RunningRead, RunningSession, RunningStatus } from "../src/providers/running.js";
 import type { SkillsResult } from "../src/inventory/skills/skills-read.js";
 import { App } from "../src/tui/app.js";
 import type { TuiData, TuiProps } from "../src/tui/app.js";
@@ -33,6 +34,24 @@ function fakeArea<T>(unused: T) {
   }));
   return { probe, runs, emit: (run: number, result: T): void => { runs[run]?.(result); } };
 }
+
+/**
+ * A running read the test answers: `answer(run, ...)` settles the run it names, once, and `fail(run)` rejects it (the read should never reject; the hook
+ * still copes). An aborted run stays open until the test answers it, so a late answer can be sent.
+ */
+export function fakeRunning() {
+  const runs: { resolve: (sessions: RunningSession[]) => void; reject: (reason: Error) => void; signal: AbortSignal }[] = [];
+  const read = vi.fn<RunningRead>((signal) => new Promise((resolve, reject) => { runs.push({ resolve, reject, signal }); }));
+  return {
+    read, runs,
+    answer: (run: number, sessions: RunningSession[]): void => { runs[run]?.resolve(sessions); },
+    fail: (run: number): void => { runs[run]?.reject(new Error("the test failed this read")); },
+    signal: (run: number): AbortSignal | undefined => runs[run]?.signal,
+  };
+}
+
+/** One running Claude Code session for `entry`, with `status`. */
+export const runningOf = (entry: CatalogEntry, status: RunningStatus): RunningSession => ({ provider: "claude-code", nativeId: entry.nativeSessionId, pid: 4242, status });
 
 /**
  * The whole app over fakes, on Home: 24 rows, 80 columns, the folder `FOLDER` as `--path` scope, and no tmux or iTerm2. `versions`, `mcp`, and `skills`

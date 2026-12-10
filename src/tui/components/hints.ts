@@ -20,6 +20,8 @@ export interface HintState {
   showArchived: boolean;
   /** True while the list is scoped to a folder, false while it shows the whole machine. */
   scoped: boolean;
+  /** True while a refresh runs (the running read): `r` then does nothing and is not listed. Absent reads as false. */
+  refreshing?: boolean;
 }
 
 /** Between two hints: a dim middle dot with a space each side. */
@@ -48,7 +50,7 @@ const MENU_HINTS: readonly HintItem[] = [
 ];
 
 /** The hints that apply in the current mode. */
-export function hintItems({ active, menu, searching, query, showArchived, scoped }: HintState): HintItem[] {
+export function hintItems({ active, menu, searching, query, showArchived, scoped, refreshing = false }: HintState): HintItem[] {
   if (!active) return [{ keys: "ctrl+c", label: "quit" }];
   if (menu) return [...MENU_HINTS];
   if (searching) {
@@ -65,17 +67,20 @@ export function hintItems({ active, menu, searching, query, showArchived, scoped
     { keys: "esc", label: query !== "" ? "clear" : "home" },
     { keys: "a", label: showArchived ? "hide archived" : "archived" },
     { keys: "s", label: scoped ? "global" : "scoped" },
-    { keys: "r", label: "sync" },
+    ...(refreshing ? [] : [{ keys: "r", label: "sync" }]),
     MOVE_LIST,
   ];
 }
 
-/** The hints of Home. While the shell is busy (a sync runs) only `ctrl+c quit` works, as in the list. The digits are not listed: the area lines show their numbers. */
-export function homeHintItems(active: boolean): HintItem[] {
+/**
+ * The hints of Home. While the shell is busy (a sync runs) only `ctrl+c quit` works, as in the list. While a refresh runs (`refreshing`, the running
+ * read) `r` does nothing and is not listed, as in the list. The digits are not listed: the area lines show their numbers.
+ */
+export function homeHintItems(active: boolean, refreshing = false): HintItem[] {
   if (!active) return [{ keys: "ctrl+c", label: "quit" }];
   return [
     { keys: "enter", label: "open" },
-    { keys: "r", label: "sync" },
+    ...(refreshing ? [] : [{ keys: "r", label: "sync" }]),
     { keys: "?", label: "details" },
     { keys: "↑↓ jk", label: "move" },
     { keys: "q", label: "quit" },

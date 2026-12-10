@@ -19,6 +19,7 @@ import { syncLine } from "./sync-line.js";
 import type { SyncState } from "./sync-line.js";
 import { cellWidth } from "../../../text.js";
 import { ScreenFooter } from "../../components/screen-footer.js";
+import { StatusLine } from "../../components/status-line.js";
 import { moveSelection } from "../../lib/selection.js";
 import { useDetails } from "../../hooks/use-details.js";
 import { useLatest } from "../../hooks/use-latest.js";
@@ -42,6 +43,10 @@ export interface HomeScreenProps {
   version?: string;
   /** A newer Jarbas, shown as one green line under the sync line. Absent: no line, and the page is laid out as without it. */
   update?: UpdateNotice;
+  /** What runs beside Home (the running read), drawn with a spinner on the sync line while no sync runs. Absent: the sync line as it is. */
+  reading?: string;
+  /** True while a refresh runs (the running read): `r` is then not listed. The shell ignores it then. */
+  refreshing?: boolean;
   /** False while the shell is busy (a sync runs): the screen then ignores keys. */
   active: boolean;
   /** True while another screen covers Home: it draws nothing and ignores keys, but keeps its selection. */
@@ -63,12 +68,19 @@ function detailOf(area: Area, sessionCount: number, runningCount: number): strin
   return area.id === "sessions" ? sessionsDetail(sessionCount, runningCount) : "";
 }
 
+/** The sync line: a running sync, else a running read, with a spinner; else what the last sync came to, dim, as before. */
+function SyncLine({ sync, reading, width, timeZone }: { sync: SyncState; reading: string | undefined; width: number; timeZone: string | undefined }) {
+  const progress = sync.kind === "running" ? syncLine(sync, timeZone) : reading;
+  if (progress !== undefined) return <StatusLine status={{ text: progress, busy: true }} width={width} />;
+  return <Text dimColor wrap="truncate">{INDENT}{syncLine(sync, timeZone)}</Text>;
+}
+
 /**
  * The Home screen, where Jarbas starts: the art and the title, what is installed (the CLI table), the sync line, and the areas to
  * open, and a line under the sync line when a newer Jarbas is out. It owns its selection and its keys, and stays mounted (hidden) while an area is open, so the selection is kept. Every line is
  * one line of the width, cut and never wrapped. The art is the first thing dropped when the screen is small (see `homeLayout`).
  */
-export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height, width, timeZone, version = JARBAS_VERSION, update, active, hidden = false, blocked, onOpenArea, onReload, onQuit }: HomeScreenProps) {
+export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height, width, timeZone, version = JARBAS_VERSION, update, reading, refreshing = false, active, hidden = false, blocked, onOpenArea, onReload, onQuit }: HomeScreenProps) {
   const [selected, getSelected, setSelected] = useLatest(0);
   const focused = AREAS[selected];
   // `?` opens the details of the focused area in place of Home.
@@ -145,13 +157,13 @@ export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height,
       {layout.framed
         ? <Panel title="Agents" width={width} rows={Number(layout.cliHeader) + layout.cliRows} framed color={ACCENT_COLOR}>{cliTable}</Panel>
         : cliTable}
-      {layout.sync && <Text dimColor wrap="truncate">{INDENT}{syncLine(sync, timeZone)}</Text>}
+      {layout.sync && <SyncLine sync={sync} reading={reading} width={width} timeZone={timeZone} />}
       {layout.gaps && !layout.framed && <Text> </Text>}
       {layout.framed
         ? <Panel width={width} rows={layout.areaRows} framed color={ACCENT_COLOR}>{areaLines}</Panel>
         : areaLines}
       <Box flexGrow={1} />
-      <ScreenFooter details={details} item={focused} width={width} bar={layout.bar} hints={layout.hints} items={homeHintItems(active)} />
+      <ScreenFooter details={details} item={focused} width={width} bar={layout.bar} hints={layout.hints} items={homeHintItems(active, refreshing)} />
     </Box>
   );
 }

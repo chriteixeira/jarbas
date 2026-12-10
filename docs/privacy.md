@@ -40,7 +40,7 @@ A check that fails or runs past 2 seconds shows `unknown`. A CLI you did not che
 With Claude Code and Show running sessions checked, the terminal UI asks Claude Code which of its sessions are running right now, and Sessions marks them as `[idle]`, `[busy]`, or `[waiting]`. Home adds the count to the Sessions line, such as `(15, 3 running)`.
 
 - Jarbas starts the `claude` it found with `agents --json`, a documented Claude Code command that prints the running sessions and exits. No prompt is sent and no model is called.
-- It runs only in the terminal UI: once after the first screen is drawn, each time you open Sessions from Home, and on `r`. There is no timer. Commands such as `jarbas list` or `jarbas sync` never ask.
+- It runs only in the terminal UI: once after the first screen is drawn, each time you open Sessions from Home, and on `r`, never twice at once. There is no timer. Commands such as `jarbas list` or `jarbas sync` never ask.
 - From the answer Jarbas uses only the session ID, the process ID, and the status. The folder, the session name, and everything else are dropped as they are read.
 - Nothing is stored. The answer lives in memory while Jarbas runs, and the next answer replaces it. The process ID is not shown.
 - A running session that is not in the catalog is ignored.

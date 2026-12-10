@@ -1,26 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
-import type { CatalogEntry } from "../catalog/catalog.js";
-import type { RunningRead, RunningSession, RunningStatus } from "../providers/running.js";
 import type { TuiData } from "./app.js";
 import { CTRL_C, ENTER, KITTY, enterArea, press, pressUntil } from "../../test/tui-fixtures.js";
 import type { OpenSession } from "../launch/open.js";
-import { drawApp, here, listLive, onHome, onSetup, setupLive } from "../../test/home-app-fixtures.js";
+import { drawApp, fakeRunning, here, listLive, onHome, onSetup, runningOf, setupLive } from "../../test/home-app-fixtures.js";
 
 afterEach(() => { cleanup(); });
 
-/** A running read the test answers: `answer(run, ...)` settles the run it names, once. An aborted run stays open until the test answers it, so a late answer can be sent. */
-function fakeRunning() {
-  const runs: { resolve: (sessions: RunningSession[]) => void; signal: AbortSignal }[] = [];
-  const read = vi.fn<RunningRead>((signal) => new Promise((resolve) => { runs.push({ resolve, signal }); }));
-  return {
-    read, runs,
-    answer: (run: number, sessions: RunningSession[]): void => { runs[run]?.resolve(sessions); },
-    signal: (run: number): AbortSignal | undefined => runs[run]?.signal,
-  };
-}
-
-const runningOf = (entry: CatalogEntry, status: RunningStatus): RunningSession => ({ provider: "claude-code", nativeId: entry.nativeSessionId, pid: 4242, status });
 const sessionsLine = (view: { lines: () => string[] }): string => view.lines().find((line) => line.includes("1 · Sessions")) ?? "";
 
 describe("App, running sessions", () => {
@@ -89,20 +75,20 @@ describe("App, running sessions", () => {
     await vi.waitFor(() => { expect(running.read).toHaveBeenCalledTimes(4); });
   });
 
-  it("aborts an older read when a newer one starts, and the older answer, late, never overwrites the newer one", async () => {
+  it("starts no second read when Sessions opens while a read is in flight: the one in flight serves the list", async () => {
     const alpha = here("Alpha");
     const running = fakeRunning();
     const view = drawApp({ entries: [alpha, here("Beta")], running: running.read });
     await vi.waitFor(() => { expect(running.read).toHaveBeenCalledOnce(); });
     await view.homeLive();
-    await enterArea(view, view.tree); // A second read: the first is still running.
-    await vi.waitFor(() => { expect(running.signal(0)?.aborted).toBe(true); });
-    expect(running.read).toHaveBeenCalledOnce(); // The newer one waits for the older one to end.
-    running.answer(0, [runningOf(alpha, "waiting")]); // Late: the read was aborted.
-    await vi.waitFor(() => { expect(running.read).toHaveBeenCalledTimes(2); });
-    running.answer(1, [runningOf(alpha, "idle")]);
+    // Not `enterArea`: the spinner changes Home's frame by itself. `1` is repeated only until the list shows; in the list it does nothing.
+    await pressUntil(view.stdin, "1", () => { expect(view.frame()).toContain("─ Sessions "); });
+    await listLive(view); // Positive marker: the list takes keys, so the open has long been handled.
+    expect(running.read).toHaveBeenCalledOnce();
+    expect(running.signal(0)?.aborted).toBe(false);
+    running.answer(0, [runningOf(alpha, "idle")]);
     await vi.waitFor(() => { expect(view.lines().find((line) => line.includes("Alpha"))).toContain("[idle]"); });
-    expect(view.frame()).not.toContain("[waiting]");
+    expect(running.read).toHaveBeenCalledOnce();
   });
 
   it("replaces the marks with each answer: an empty answer clears them", async () => {
@@ -169,6 +155,11 @@ describe("App, running sessions", () => {
     await vi.waitFor(() => { expect(running.signal(1)?.aborted).toBe(true); });
     running.answer(1, []); // The aborted read ends, as the real one does once its child is stopped.
     await vi.waitFor(() => { expect(atHandoff).toEqual([true]); });
+    // The aborted read never answers to the app, but it no longer counts as in flight: `r` syncs again.
+    await vi.waitFor(() => { expect(view.frame()).toContain("opened"); });
+    await press(view.stdin, "r");
+    await vi.waitFor(() => { expect(view.reload).toHaveBeenCalledOnce(); });
+    await vi.waitFor(() => { expect(running.read).toHaveBeenCalledTimes(3); });
   });
 
   it("aborts the read when the app goes away", async () => {

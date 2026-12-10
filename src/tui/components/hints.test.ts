@@ -19,6 +19,12 @@ describe("hintItems", () => {
     expect(keys(list).indexOf("esc home")).toBe(keys({ ...list, query: "log" }).indexOf("esc clear"));
   });
 
+  it("leaves r sync out while a refresh runs, and only it: every other key still works", () => {
+    expect(hintText(hintItems({ ...list, refreshing: true }))).toBe(" enter open · o open in · / search · esc home · a archived · s global · ↑↓ jk pgup pgdn g/G move");
+    expect(hintText(hintItems({ ...list, refreshing: false }))).toBe(hintText(hintItems(list)));
+    expect(hintText(hintItems({ ...list, refreshing: true, active: false }))).toBe(" ctrl+c quit");
+  });
+
   it("says hide archived while archived sessions are shown", () => {
     expect(hintText(hintItems({ ...list, showArchived: true }))).toContain("a hide archived");
   });
@@ -94,10 +100,15 @@ describe("homeHintItems", () => {
 
   it("shows only Ctrl+C while the shell is busy, as the list does", () => {
     expect(hintText(homeHintItems(false))).toBe(" ctrl+c quit");
+    expect(hintText(homeHintItems(false, true))).toBe(" ctrl+c quit");
+  });
+
+  it("leaves r sync out while a refresh runs, as the list does", () => {
+    expect(hintText(homeHintItems(true, true))).toBe(" enter open · ? details · ↑↓ jk move · q quit");
   });
 
   it("uses each key once, because the line is keyed by it, and only keys that have a drop rank", () => {
-    for (const items of [homeHintItems(true), homeHintItems(false), areaHintItems(true), areaHintItems(false), setupHintItems(true, true), setupHintItems(true, false), setupHintItems(false, false), confirmHintItems(true), confirmHintItems(false)]) {
+    for (const items of [homeHintItems(true), homeHintItems(true, true), homeHintItems(false), areaHintItems(true), areaHintItems(false), setupHintItems(true, true), setupHintItems(true, false), setupHintItems(false, false), confirmHintItems(true), confirmHintItems(false)]) {
       const keys = items.map((item) => item.keys);
       expect(new Set(keys).size).toBe(keys.length);
       for (const key of keys) expect(HINT_DROP_ORDER).toContain(key);

@@ -7,7 +7,7 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 ### Added
 
 - Home says when a newer Jarbas is on npm, with the command to update. It checks at most once a day, and only with Check for updates on (`jarbas config update-check`).
-- Sessions marks the Claude Code sessions running right now as idle, busy, or waiting, and Home counts them. Turn it off with Show running sessions.
+- Sessions marks the Claude Code sessions running right now as idle, busy, or waiting, and Home counts them. While Jarbas asks, a spinner says so and `r` waits. Turn it off with Show running sessions.
 
 ## [0.0.1] - 2026-12-07
 

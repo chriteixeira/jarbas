@@ -103,8 +103,8 @@ export interface TuiProps extends TuiData {
   /**
    * Asks which sessions run right now (Claude Code only), for the marks of the Sessions list and the count on Home. It reads the config itself and
    * starts nothing unless Show running sessions is saved as checked. Called after the first draw when a setup was saved, each time Sessions opens
-   * from Home, and on `r`, beside the sync: never busy, never holding a key, no timer. Aborted on quit and before the terminal is handed over.
-   * The answer stays in memory. Absent: no read, no mark.
+   * from Home, and on `r`, beside the sync, but never while a read is in flight: that one serves. Never busy, no timer; while it runs `r` does
+   * nothing and the status line says so. Aborted on quit and before the terminal is handed over. The answer stays in memory. Absent: no read, no mark.
    */
   running?: RunningRead;
   /** Rows to draw. Defaults to the terminal height; tests pass a small number. */
@@ -132,6 +132,7 @@ export const STATUS = {
   opening: "Opening...",
   saving: "Saving...",
   synced: "Sync finished.",
+  reading: "Reading running sessions...",
   reloadFailed: "Sync again failed: the catalog could not be read.",
   noNewTab: "No new-tab target is available here.",
   noneHere: "No sessions in this folder, so all sessions are shown.",
@@ -235,15 +236,15 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   }
 
   /**
-   * Asks again which sessions run, beside whatever else runs. Never before the first save (nothing runs then), never once Jarbas is quitting. A read
-   * still in flight is aborted and its answer dropped.
+   * Asks again which sessions run, beside whatever else runs. Never before the first save (nothing runs then), never once Jarbas is quitting, and
+   * never while a read is in flight: that one serves, so no duplicate starts (it reads the getter, so a key in the same tick sees it).
    */
   function readRunning(): void {
-    if (getSaved() === undefined || quitting.current) return;
+    if (getSaved() === undefined || quitting.current || runningReads.isReading()) return;
     runningReads.refresh();
   }
 
-  /** Home's Enter or digit. Off while the shell is busy, and (through its `blocked`) once Home is no longer the screen. Opening Sessions reads which sessions run. */
+  /** Home's Enter or digit. Off while the shell is busy, and (through its `blocked`) once Home is no longer the screen. Opening Sessions reads which sessions run, unless a read is in flight. */
   function openArea(id: AreaId): void {
     if (working.current) return;
     if (id === "sessions" && getScreen() !== "sessions") readRunning();
@@ -385,12 +386,12 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   useEffect(() => { startRunning(); }, []);
 
   /**
-   * `r`: syncs again. The version checks are aborted first, so none runs next to the sync (it starts provider programs of its own). On Home
-   * they then start again from `checking` once the sync has ended, so what is installed is as fresh as the sessions. After a sync started in
+   * `r`: syncs again. It does nothing while a refresh runs, the sync (`working`) or a running read (`isReading`), so a refresh never starts twice.
+   * The version checks are aborted first, so none runs next to the sync (it starts provider programs of its own). On Home they then start again from `checking` once the sync has ended, so what is installed is as fresh as the sessions. After a sync started in
    * the list the cells that were still being checked stay `unknown` until Home's `r`: the list's `r` only syncs.
    */
   function resync(rerunVersions: boolean): void {
-    if (working.current) return;
+    if (working.current || runningReads.isReading()) return;
     working.current = true;
     setBusy(STATUS.syncing);
     setSyncing({ kind: "running" });
@@ -501,6 +502,10 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   // Show running sessions (or Claude Code) hides the marks at once, without a read: the consent rule decides what is shown too.
   const runningShown = saved !== undefined && allows({ saved: true, clis: saved.clis, features: saved.features }, "running", "claude-code");
   const runningMarks = runningShown ? runningByEntry(entries, runningReads.sessions) : NO_MARKS;
+  // While a read runs `r` is off, and the status says so, with a spinner, unless the shell is busy: the sync's own text wins (also with a spinner),
+  // and an open or a save keeps its plain text. Not while the saved choice hides the marks.
+  const reading = runningShown && runningReads.reading ? STATUS.reading : undefined;
+  const progress = busy === STATUS.syncing ? busy : busy === undefined ? reading : undefined;
 
   const kinds = {
     mcp: promptKind(saved, "mcp"),
@@ -520,6 +525,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         width={width ?? columns}
         timeZone={timeZone}
         update={update}
+        reading={reading}
+        refreshing={runningReads.reading}
         active={busy === undefined}
         hidden={screen !== "home"}
         blocked={() => getScreen() !== "home" || working.current}
@@ -535,7 +542,9 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         width={width ?? columns}
         home={home}
         timeZone={timeZone}
-        status={busy ?? status}
+        status={busy !== undefined && busy !== STATUS.syncing ? busy : status}
+        progress={progress}
+        refreshing={runningReads.reading}
         active={busy === undefined}
         menu={menu && { targets: menu.targets, onPick: pick, onClose: () => { showMenu(undefined); } }}
         hidden={screen !== "sessions" || kinds.sessions !== undefined}
