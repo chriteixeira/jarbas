@@ -5,6 +5,7 @@ import type { TuiData } from "./app.js";
 import { App } from "./app.js";
 import type { McpResult } from "../inventory/mcp/mcp-read.js";
 import { CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, cleanupUntilExit, enterArea, press, pressUntil, renderUntilExit } from "../../test/tui-fixtures.js";
+import { NO_TERMINALS } from "../../test/terminal-fixtures.js";
 import { drawApp, drawSessions, here, onHome, onSetup, setupLive } from "../../test/home-app-fixtures.js";
 import { CLIS, PAGES, openPrompt, pendingSave, promptShown } from "../../test/turn-on-fixtures.js";
 import type { Page } from "../../test/turn-on-fixtures.js";
@@ -88,7 +89,7 @@ describe("App, Ctrl+C while a turn-on save is writing", () => {
     const tree = (
       <App
         {...SAVED_SETUP} setup={PAGES[0]?.off} saveSetup={save.saveSetup} entries={[]} notices={[]} reload={async () => ({ entries: [], notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })}
-        tmux={{ available: false, reason: "not inside tmux" }} openTmux={async () => ""} iterm={{ available: false, reason: "not in iTerm2" }} openIterm={async () => ""}
+        terminals={NO_TERMINALS}
         {...NO_PROBES} mcp={mcp} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE}
       />
     );

@@ -4,6 +4,7 @@ import type { CatalogEntry } from "../../../catalog/catalog.js";
 import { BOUNDARY_HEIGHTS, ENTER, KITTY, entry, layoutLines, press } from "../../../../test/tui-fixtures.js";
 import { SEARCH_KEYS, BUSY_KEYS, sessions, draw } from "../../../../test/session-list-fixtures.js";
 import { screenLayout } from "../../lib/layout.js";
+import { NO_TERMINALS } from "../../../../test/terminal-fixtures.js";
 import { openTargets } from "./open-targets.js";
 import type { OpenTarget } from "./open-targets.js";
 import type { SessionListProps } from "./session-list.js";
@@ -12,7 +13,7 @@ import { cellWidth } from "../../../text.js";
 afterEach(() => { cleanup(); });
 
 describe("SessionList with the Open in menu", () => {
-  const TARGETS: OpenTarget[] = openTargets({ available: false, reason: "not inside tmux" }, { available: false, reason: "not in iTerm2" });
+  const TARGETS: OpenTarget[] = openTargets(NO_TERMINALS);
   const MENU_KEYS = " enter open · 1-9 pick · esc close · ↑↓ jk move";
 
   function drawWithMenu(props: Partial<SessionListProps> = {}) {
@@ -284,7 +285,7 @@ describe("SessionList scope", () => {
     const busy = draw({ entries: scopeEntries(), scope: scoped, active: false });
     await press(busy.stdin, "s");
     expect(busy.lines()[0]).toContain("~/project/jarbas");
-    const menu = draw({ entries: scopeEntries(), scope: scoped, height: 24, menu: { targets: openTargets({ available: false, reason: "not inside tmux" }, { available: false, reason: "not in iTerm2" }), onPick: vi.fn(), onClose: vi.fn() } });
+    const menu = draw({ entries: scopeEntries(), scope: scoped, height: 24, menu: { targets: openTargets(NO_TERMINALS), onPick: vi.fn(), onClose: vi.fn() } });
     await press(menu.stdin, "s");
     expect(menu.lines()[0]).toContain("~/project/jarbas");
   });

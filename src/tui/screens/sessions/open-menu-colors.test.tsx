@@ -7,6 +7,7 @@ vi.hoisted(() => { process.env.FORCE_COLOR = "3"; });
 import { cleanup, render } from "ink-testing-library";
 import { JUMP_COLOR, DIVIDER_COLOR } from "../../components/accent.js";
 import { OpenMenu } from "./open-menu.js";
+import { NO_TERMINALS } from "../../../../test/terminal-fixtures.js";
 import { JUMP_LABEL, openTargets, withJump } from "./open-targets.js";
 
 afterEach(() => { cleanup(); });
@@ -21,7 +22,7 @@ function lines(items: ReturnType<typeof withJump>): string[] {
   return (view.lastFrame() ?? "").split("\n");
 }
 
-const targets = openTargets({ available: false, reason: "not inside tmux" }, { available: false, reason: "not in iTerm2" });
+const targets = openTargets(NO_TERMINALS);
 
 describe("the jump row's colour", () => {
   it("is the amber, written once: the divider's colour under another name", () => {

@@ -5,8 +5,7 @@ import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 import { allows, choiceSetup, defaultChoice } from "../config/setup.js";
 import type { Feature, SetupChoice, SetupDraft } from "../config/setup.js";
 import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch/open.js";
-import type { ItermAvailability, OpenInIterm } from "../launch/iterm.js";
-import type { OpenInTmux, TmuxAvailability } from "../launch/tmux.js";
+import type { Terminal } from "../launch/terminal.js";
 import type { JumpOutcome, RunningJump } from "../launch/jump.js";
 import { within } from "../process/within.js";
 import type { McpResult } from "../inventory/mcp/mcp-read.js";
@@ -23,7 +22,7 @@ import type { PromptKind } from "./lib/turn-on.js";
 import { TurnOnPrompt } from "./components/turn-on-prompt.js";
 import { HomeScreen } from "./screens/home/home-screen.js";
 import { McpScreen } from "./screens/areas/mcp/mcp-screen.js";
-import { newTabTarget, openTargets, withJump } from "./screens/sessions/open-targets.js";
+import { newTabOrder, newTabTarget, openTargets, withJump } from "./screens/sessions/open-targets.js";
 import type { MenuItem, OpenTargetId } from "./screens/sessions/open-targets.js";
 import type { TuiResult } from "./screens/sessions/result.js";
 import { startingView } from "./screens/sessions/scope.js";
@@ -91,14 +90,11 @@ export interface TuiProps extends TuiData {
   open: OpenSession;
   /** Runs the checks of an open without starting anything: for "Here, quit Jarbas after", which opens after the screen is gone. */
   prepare: PrepareOpen;
-  /** Whether the tmux targets can be used, decided once at start from the environment and tmux detection. */
-  tmux: TmuxAvailability;
-  /** Starts a checked command in a new tmux window or split, without handing over the terminal, and returns one status line. */
-  openTmux: OpenInTmux;
-  /** Whether the iTerm2 targets can be used, decided once at start from the platform, the environment, and osascript. */
-  iterm: ItermAvailability;
-  /** Asks iTerm2 for a new tab or window that resumes a checked request, without handing over the terminal, and returns one status line. */
-  openIterm: OpenInIterm;
+  /**
+   * The terminals a session can also be opened in (tmux, iTerm2), in menu order, each with its availability (decided once at start) and its actions,
+   * which open a checked request without handing over the terminal and return one status line. The "Open in" menu and Shift+Enter come from them.
+   */
+  terminals: readonly Terminal[];
   /** Starts the version checks (program found, version) and reports each result as it arrives. Called when the app starts and on `r` at Home. Never rejects. */
   versions: VersionProbe;
   /** Reads the MCP servers and returns the result. Called every time the MCP servers area or an agent's overview opens (then for that one CLI), never on Home. Never rejects. */
@@ -186,7 +182,7 @@ interface PendingOpen {
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Jarbas.
  */
-export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, running, jump, installed, saveSetup, open, prepare, tmux, openTmux, iterm, openIterm, versions, mcp, skills, account, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, running, jump, installed, saveSetup, open, prepare, terminals, versions, mcp, skills, account, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
@@ -347,17 +343,13 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       exit({ launch: prepared } satisfies TuiResult);
       return true;
     }
-    // The tmux and iTerm2 targets keep the terminal with Jarbas and the list on screen: no handoff, nothing to wait for but the other program.
+    // A terminal's action keeps the terminal with Jarbas and the list on screen: no handoff, nothing to wait for but the other program.
     if (quitting.current) return false;
+    const action = terminals.flatMap((terminal) => terminal.actions).find((candidate) => candidate.id === id);
+    // Every row but the two here ones comes from an action of `terminals`, so this always finds one.
+    if (action === undefined) return false;
     const { command } = prepared;
-    switch (id) {
-      case "tmux-window": setStatus(await openTmux(command, "window")); break;
-      case "tmux-split": setStatus(await openTmux(command, "split")); break;
-      case "iterm-tab":
-      case "iterm-window":
-        setStatus(await openIterm({ cwd: command.cwd, provider: entry.provider, id: entry.nativeSessionId, cliPath: command.command }, id === "iterm-tab" ? "tab" : "window"));
-        break;
-    }
+    setStatus(await action.open({ command, native: { cwd: command.cwd, provider: entry.provider, id: entry.nativeSessionId, cliPath: command.command } }));
     return false;
   }
 
@@ -373,14 +365,14 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   /** `o`: the menu for `entry`, with the jump row first when it has a running mark right now. Only the jump row reads or jumps; the others open a copy as ever. */
   function openMenu(entry: CatalogEntry): void {
     if (blocked() || working.current) return;
-    const targets = openTargets(tmux, iterm);
+    const targets = openTargets(terminals);
     showMenu({ entry, targets: markedRunning(entry) ? withJump(targets) : targets });
   }
 
   /** Shift+Enter: the first available new-tab target (through the running check, as Enter), or a fixed status when there is none. */
   function openNewTab(entry: CatalogEntry): void {
     if (blocked() || working.current) return;
-    const target = newTabTarget(openTargets(tmux, iterm));
+    const target = newTabTarget(openTargets(terminals), newTabOrder(terminals));
     if (target) openChecked(target.id, entry);
     else setStatus(STATUS.noNewTab);
   }

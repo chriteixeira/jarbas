@@ -1,8 +1,8 @@
 import { vi, expect } from "vitest";
 import { render } from "ink-testing-library";
 import type { CatalogEntry } from "../src/catalog/catalog.js";
-import type { OpenInIterm } from "../src/launch/iterm.js";
-import type { OpenInTmux } from "../src/launch/tmux.js";
+import type { ItermAvailability, OpenInIterm } from "../src/launch/iterm.js";
+import type { OpenInTmux, TmuxAvailability } from "../src/launch/tmux.js";
 import type { OpenSession, PrepareOpen } from "../src/launch/open.js";
 import type { McpResult } from "../src/inventory/mcp/mcp-read.js";
 import type { AreaRead, VersionProbe, VersionUpdate } from "../src/inventory/probe.js";
@@ -11,6 +11,7 @@ import type { SkillsResult } from "../src/inventory/skills/skills-read.js";
 import type { AccountResult } from "../src/inventory/account/account-read.js";
 import { App } from "../src/tui/app.js";
 import type { TuiData, TuiProps } from "../src/tui/app.js";
+import { terminalsFor } from "./terminal-fixtures.js";
 import { SAVED_SETUP, enterArea, entry, pressUntil } from "./tui-fixtures.js";
 
 export const FOLDER = "/home/me/project/jarbas";
@@ -54,12 +55,15 @@ export function fakeRunning() {
 /** One running Claude Code session for `entry`, with `status`. */
 export const runningOf = (entry: CatalogEntry, status: RunningStatus): RunningSession => ({ provider: "claude-code", nativeId: entry.nativeSessionId, pid: 4242, status });
 
+/** The app's props a test may pass, plus the tmux and iTerm2 availabilities the terminals are built with (both unavailable when left out). */
+export type AppProps = Partial<TuiProps> & { tmux?: TmuxAvailability; iterm?: ItermAvailability };
+
 /**
  * The whole app over fakes, on Home: 24 rows, 80 columns, the folder `FOLDER` as `--path` scope, and no tmux or iTerm2. `versions`, `mcp`, `skills`,
  * and `account` are the fake probes the test drives. `entries` is the catalog the app starts with and the one a reload returns (unless `reload` is passed).
- * A suite that wants another size, scope, or probe passes it as a prop.
+ * The terminals are built over `tmux` and `iterm` with the recording `openTmux` and `openIterm`. A suite that wants another size, scope, or probe passes it as a prop.
  */
-export function drawApp(props: Partial<TuiProps> = {}) {
+export function drawApp({ tmux = { available: false, reason: "not inside tmux" }, iterm = { available: false, reason: "not in iTerm2" }, ...props }: AppProps = {}) {
   const versions = fakeProbe();
   const mcp = fakeArea<McpResult>({ state: "not-checked" });
   const skills = fakeArea<SkillsResult>({ state: "not-checked" });
@@ -72,8 +76,7 @@ export function drawApp(props: Partial<TuiProps> = {}) {
   const tree = (
     <App
       {...SAVED_SETUP} entries={[]} notices={[]} reload={reload} open={open} prepare={prepare}
-      tmux={{ available: false, reason: "not inside tmux" }} openTmux={openTmux}
-      iterm={{ available: false, reason: "not in iTerm2" }} openIterm={openIterm}
+      terminals={terminalsFor(tmux, iterm, { tmux: openTmux, iterm: openIterm })}
       versions={versions.probe} mcp={mcp.probe} skills={skills.probe} account={account.probe} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }} {...props}
     />
   );
@@ -100,7 +103,7 @@ export function drawApp(props: Partial<TuiProps> = {}) {
 }
 
 /** `drawApp`, then the real `1` key into the Sessions area: the session list as most tests want it, ready for keys. */
-export async function drawSessions(props: Partial<TuiProps> = {}) {
+export async function drawSessions(props: AppProps = {}) {
   const view = drawApp(props);
   await enterArea(view, view.tree);
   return view;

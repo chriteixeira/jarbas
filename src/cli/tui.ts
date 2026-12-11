@@ -19,12 +19,13 @@ import type { AccountRead, AccountResult } from "../inventory/account/account-re
 import type { AreaRead, VersionProbe } from "../inventory/probe.js";
 import { createOpener, createPreparer, describeOutcome, exitCodeFor, runGuarded } from "../launch/open.js";
 import type { LauncherDeps } from "../launch/open.js";
-import { OSASCRIPT_PATH, createItermOpener, itermAvailability, itermSessionId } from "../launch/iterm.js";
+import { ITERM_TEXTS, itermSessionId } from "../launch/iterm.js";
 import type { ItermAvailability } from "../launch/iterm.js";
 import { spawnOsascript } from "../launch/osascript-spawn.js";
-import { checkedSelfWords } from "../launch/self-command.js";
 import { spawnNative } from "../launch/spawn.js";
-import { TMUX_PROGRAM, createTmuxOpener, detectTmux } from "../launch/tmux.js";
+import { createTerminals } from "../launch/terminal.js";
+import type { BuiltTerminal, TerminalDeps } from "../launch/terminal.js";
+import { TMUX_TEXTS } from "../launch/tmux.js";
 import type { TmuxAvailability } from "../launch/tmux.js";
 import { createRunningJump } from "../launch/jump.js";
 import type { RunningJump } from "../launch/jump.js";
@@ -78,15 +79,25 @@ async function resolveScope(context: CliContext, opts: TuiOptions): Promise<Scop
   return { folder: await canonicalIfExists(context.cwd), mode: opts.global ? "global" : "here" };
 }
 
+/** What the terminals are detected and built with: the injected environment, file check, and spawns, or the real spawn modules. */
+function terminalDeps(context: CliContext): TerminalDeps {
+  return {
+    env: context.env, platform: context.platform, isFile: context.isFile, self: context.self, detectTimeoutMs: context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS,
+    tmuxSpawn: context.deps.tmuxSpawn ?? spawnTmux, osascriptSpawn: context.deps.osascriptSpawn ?? spawnOsascript,
+  };
+}
+
 /**
- * The iTerm2 availability. osascript is looked for only on macOS inside iTerm2, and the files that
- * start Jarbas again only when the targets are available.
+ * What the jump to a running session reaches with, read from the terminals (the jump is not built from the list yet): the tmux availability,
+ * with the detected path and the pane, and the iTerm2 one. A terminal missing from the list counts as unavailable.
  */
-async function detectIterm(context: CliContext): Promise<{ iterm: ItermAvailability; selfWords: string[] | undefined }> {
-  const { platform, env } = context;
-  const candidate = itermAvailability({ platform, env, osascriptExists: true });
-  const iterm = candidate.available ? itermAvailability({ platform, env, osascriptExists: await context.isFile(OSASCRIPT_PATH) }) : candidate;
-  return { iterm, selfWords: iterm.available ? await checkedSelfWords(context.self, context.isFile) : undefined };
+function jumpReach(terminals: readonly BuiltTerminal[]): { tmux: TmuxAvailability; iterm: ItermAvailability } {
+  const tmux = terminals.find((terminal) => terminal.id === "tmux");
+  const iterm = terminals.find((terminal) => terminal.id === "iterm");
+  return {
+    tmux: tmux?.availability ?? { available: false, reason: TMUX_TEXTS.notInside },
+    iterm: iterm?.availability ?? { available: false, reason: ITERM_TEXTS.notInIterm },
+  };
 }
 
 /**
@@ -262,12 +273,10 @@ export function registerTui(program: Command, context: CliContext): void {
         listers: context.listers, spawn: context.deps.launchSpawn ?? spawnNative, detectTimeoutMs: context.deps.detectTimeoutMs,
       };
       const home = context.deps.home ?? homedir();
-      // Detection looks on PATH only (nothing is started), each bounded by the detection timeout, so it may run before the first draw. All three at once.
-      const [tmux, { iterm, selfWords }, installed] = await Promise.all([
-        detectTmux(context.env, () => detectCli(TMUX_PROGRAM, { env: context.env }), context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS),
-        detectIterm(context),
-        detectInstalled(context),
-      ]);
+      // Detection looks on PATH only (nothing is started), each bounded by the detection timeout, so it may run before the first draw. The terminals (in
+      // their order) and the CLIs, all at once.
+      const [terminals, installed] = await Promise.all([createTerminals(terminalDeps(context)), detectInstalled(context)]);
+      const reach = jumpReach(terminals);
       // Nothing runs before the first save: without a saved setup there is no sync, and the Setup screen is the first screen. With a saved setup
       // the screen is drawn at once with the stored entries, and the start-up sync (`reload(false)`, which obeys Sync on start) runs right after
       // the first draw. A config that cannot be read goes through the sync here (it stops at the config read, before any lister is asked), which
@@ -288,10 +297,9 @@ export function registerTui(program: Command, context: CliContext): void {
         });
       };
       const result = await (context.deps.runTui ?? runTui)({
-        ...initial, setup, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, checkUpdates: saved.checkUpdates, updates: createUpdates(context, command), running: createRunning(context, command), jump: createJump(context, command, tmux, iterm), installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
+        ...initial, setup, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, checkUpdates: saved.checkUpdates, updates: createUpdates(context, command), running: createRunning(context, command), jump: createJump(context, command, reach.tmux, reach.iterm), installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
         versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home), account: createAccount(context, command, home),
-        tmux, openTmux: createTmuxOpener(tmux, context.deps.tmuxSpawn ?? spawnTmux),
-        iterm, openIterm: createItermOpener(iterm, selfWords, context.deps.osascriptSpawn ?? spawnOsascript, context.env.PATH),
+        terminals,
       });
       // "Here, quit Jarbas after": the screen is already gone. The same spawn module and signal guard
       // run the native CLI, then Jarbas exits with its code and prints nothing of its own.

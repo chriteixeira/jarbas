@@ -206,11 +206,13 @@ Skills:
 - Resume args: Claude `--resume <id>`, Codex `resume <id>`, OpenCode `--session <id> --standalone`.
 - No-op SIGINT and SIGQUIT handlers while the child runs, removed after (also when the spawn throws). Then one fixed-format exit line. Capture nothing from the child.
 - Abort the version runner before every sync and open; `stop` the runners before `suspendTerminal` and `exit({ launch })`.
-- Before a tmux or iTerm2 start, check `quitting`; the `working` ref blocks a same-tick second confirmation.
+- Before a terminal action starts (tmux, iTerm2), check `quitting`; the `working` ref blocks a same-tick second confirmation.
 
 ### Open targets
 
-- Open targets are data (`src/tui/screens/sessions/open-targets.ts`). A new way to open is one more item plus its step in `App`'s `openTarget`; the menu does not change.
+- A terminal (tmux, iTerm2) is one `Terminal` entry built by its factory in its own file (`src/launch/tmux-terminal.ts`, `iterm-terminal.ts`): the factory does its detection and builds its actions over the injected spawns. Add its id to `TerminalId` and `TERMINAL_ORDER` and its factory to `TERMINAL_FACTORIES` (`src/launch/terminal.ts`, a `Record`: the compiler enforces it).
+- The menu rows (`open-targets.ts`), Shift+Enter (each terminal's `newTab`, in list order), and the open step (`action.open` in `App`'s `launch`) come from the list. No per-terminal code in `App`. "Here" and "Here, quit Jarbas after" stay built in.
+- The jump is not on the list yet: `createJump` reads the tmux and iTerm2 availability from it (`jumpReach`, `src/cli/tui.ts`).
 - An unavailable item shows a fixed reason and is never confirmed.
 
 ### Jump to a running session
@@ -304,7 +306,7 @@ Skills:
 - `src/config/` - `config.json`; `setup.ts` holds the consent rule.
 - `src/discovery/` - sync merge and filters, `LISTER_TIMEOUT_MS`.
 - `src/providers/` - one folder per CLI, lister interface, detection, install method, title cleaning, running sessions, account readers.
-- `src/launch/` - open checks (`open.ts`), resume args, spawns, tmux and iTerm2 openers, jump, `open-native` payload.
+- `src/launch/` - open checks (`open.ts`), resume args, spawns, terminals (`terminal.ts`, a factory file per terminal) and their openers, jump, `open-native` payload.
 - `src/process/` - `runBounded`, `runDetached`, `guardChild`, `within`.
 - `src/inventory/` - Home CLI table, version checks, `mcp/`, `skills/`, `account/`; `probe.ts`, `probe-runner.ts`.
 - `src/storage/` - private files, atomic writes, lock, paths, unknown-key helpers.

@@ -3,6 +3,7 @@ import { LISTER_TIMEOUT_MS } from "../discovery/sync.js";
 import type { TuiData, TuiProps } from "./app.js";
 import { App, QUIT_WAIT_MS } from "./app.js";
 import { CTRL_C, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, cleanupUntilExit, enterArea, entry, press, renderUntilExit } from "../../test/tui-fixtures.js";
+import { NO_TERMINALS } from "../../test/terminal-fixtures.js";
 
 afterEach(() => { cleanupUntilExit(); });
 
@@ -12,8 +13,7 @@ async function start(reload: TuiProps["reload"], quitWaitMs?: number) {
   const tree = (
     <App
       {...SAVED_SETUP} entries={items} notices={[]} reload={reload} open={async () => ""} prepare={async () => ({ refusal: "x" })}
-      tmux={{ available: false, reason: "not inside tmux" }} openTmux={async () => ""}
-      iterm={{ available: false, reason: "not in iTerm2" }} openIterm={async () => ""} {...NO_PROBES}
+      terminals={NO_TERMINALS} {...NO_PROBES}
       height={8} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} quitWaitMs={quitWaitMs}
     />
   );

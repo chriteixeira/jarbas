@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { ENTER, ESCAPE, KITTY, entry, press, pressUntil } from "../../../../test/tui-fixtures.js";
 import { SEARCH_KEYS, sessions, draw, redraw } from "../../../../test/session-list-fixtures.js";
+import { NO_TERMINALS } from "../../../../test/terminal-fixtures.js";
 import { openTargets } from "./open-targets.js";
 
 afterEach(() => { cleanup(); });
@@ -119,7 +120,7 @@ describe("SessionList Escape", () => {
   });
 
   it("gives Escape to the open menu to close it, and does not ask for Home", async () => {
-    const menu = { targets: openTargets({ available: false, reason: "not inside tmux" }, { available: false, reason: "not in iTerm2" }), onPick: vi.fn(), onClose: vi.fn() };
+    const menu = { targets: openTargets(NO_TERMINALS), onPick: vi.fn(), onClose: vi.fn() };
     const view = draw({ menu, height: 14 });
     await press(view.stdin, ESCAPE);
     await vi.waitFor(() => { expect(menu.onClose).toHaveBeenCalledOnce(); });

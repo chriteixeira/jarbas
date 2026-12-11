@@ -6,6 +6,7 @@ import type { VersionProbe, VersionUpdate } from "../inventory/probe.js";
 import type { ResumeCommand } from "../launch/command.js";
 import { realProbe } from "../../test/real-version-probe.js";
 import { CTRL_C, KITTY, NO_PROBES, SAVED_SETUP, enterArea, press, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
+import { NO_TERMINALS } from "../../test/terminal-fixtures.js";
 import { FOLDER, drawApp, here, listLive } from "../../test/home-app-fixtures.js";
 import { App } from "./app.js";
 
@@ -43,8 +44,7 @@ describe("App version checks that outlive Home, leaving with a command", () => {
     const tree = (
       <App
         {...SAVED_SETUP} entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={prepare}
-        tmux={{ available: false, reason: "not inside tmux" }} openTmux={async () => ""}
-        iterm={{ available: false, reason: "not in iTerm2" }} openIterm={async () => ""}
+        terminals={NO_TERMINALS}
         versions={tracked} mcp={NO_PROBES.mcp} skills={NO_PROBES.skills} account={NO_PROBES.account} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }}
       />
     );

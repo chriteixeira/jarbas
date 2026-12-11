@@ -1,6 +1,7 @@
 import { encodePayload } from "./native-payload.js";
 import type { NativeRequest } from "./native-payload.js";
 import { openNativeText } from "./self-command.js";
+import type { Availability } from "./terminal.js";
 import { isTtyName } from "./tty.js";
 
 /** Where the new iTerm2 session goes: a tab of the current window, or a window of its own. */
@@ -23,7 +24,8 @@ export interface ItermEnvironment {
   osascriptExists: boolean;
 }
 
-export type ItermAvailability = { available: true } | { available: false; reason: string };
+/** Whether the iTerm2 targets can be used: the plain terminal availability, with no detail of its own. */
+export type ItermAvailability = Availability;
 
 /** How an osascript run ended. Nothing it printed is read: only the exit status and the timeout tell them apart. */
 export type OsascriptOutcome = "ok" | "failed" | "timeout";

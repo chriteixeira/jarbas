@@ -7,6 +7,8 @@ import type { ChildOutcome } from "../launch/spawn.js";
 import { CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, entry, openMenu, press, pressUntil, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import { CLAUDE, OUTSIDE, NOT_ITERM, INSIDE, opener } from "../../test/app-fixtures.js";
 import { drawSessions } from "../../test/home-app-fixtures.js";
+import type { AppProps } from "../../test/home-app-fixtures.js";
+import { terminalsFor } from "../../test/terminal-fixtures.js";
 import { App } from "./app.js";
 import type { TuiProps } from "./app.js";
 import { isTuiResult } from "./screens/sessions/result.js";
@@ -18,7 +20,7 @@ const MENU_HINTS = " enter open · 1-9 pick · esc close · ↑↓ jk move";
 /** The selected line of the "Open in" menu, such as `> 1 Here, return to Jarbas after`, or "". */
 const menuSelected = (frame: string): string => /^│ (> [1-9] .*?)(?: {2,}(?:ctrl|shift)\+enter)? *│$/m.exec(frame)?.[1] ?? "";
 
-function drawMenu(props: Partial<TuiProps> = {}) {
+function drawMenu(props: AppProps = {}) {
   return drawSessions({ entries: [entry({ title: "Alpha" }), entry({ title: "Beta" })], scope: GLOBAL_SCOPE, ...props });
 }
 
@@ -255,7 +257,7 @@ describe("App Open in menu", () => {
 async function drawExiting(props: Partial<TuiProps> = {}) {
   const items = props.entries ?? [entry({ title: "Alpha", nativeSessionId: "0a1fa000-0000-4000-8000-000000000001", projectPath: "/work/alpha" }), entry({ title: "Beta", nativeSessionId: "0be7a000-0000-4000-8000-000000000002", projectPath: "/work/beta" })];
   const tree = (
-    <App {...SAVED_SETUP} entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })} tmux={OUTSIDE} openTmux={async () => ""} iterm={NOT_ITERM} openIterm={async () => ""} {...NO_PROBES} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />
+    <App {...SAVED_SETUP} entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={async () => ({ refusal: "x" })} terminals={terminalsFor(OUTSIDE, NOT_ITERM, { tmux: async () => "", iterm: async () => "" })} {...NO_PROBES} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE} {...props} />
   );
   const view = renderUntilExit(tree);
   await enterArea(view, tree);

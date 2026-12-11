@@ -4,7 +4,7 @@ import type { OpenSession } from "../launch/open.js";
 import { App, STATUS } from "./app.js";
 import { SPINNER_INTERVAL_MS } from "./hooks/use-spinner.js";
 import { ENTER, FIRST_START, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, cleanupUntilExit, enterArea, press, renderUntilExit, settleLoop, spinning } from "../../test/tui-fixtures.js";
-import { NOT_ITERM, OUTSIDE } from "../../test/app-fixtures.js";
+import { NO_TERMINALS } from "../../test/terminal-fixtures.js";
 import { drawApp, here, onHome, setupLive } from "../../test/home-app-fixtures.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); vi.useRealTimers(); });
@@ -42,7 +42,7 @@ describe("App, busy states", () => {
     const tree = (
       <App
         {...SAVED_SETUP} {...NO_PROBES} entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={open} prepare={async () => ({ refusal: "x" })}
-        tmux={OUTSIDE} openTmux={async () => ""} iterm={NOT_ITERM} openIterm={async () => ""} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE}
+        terminals={NO_TERMINALS} height={24} width={80} timeZone="UTC" home="/home/me" scope={GLOBAL_SCOPE}
       />
     );
     // Interactive, as the real screen: only then does Ink hand the terminal over and hold its frames.

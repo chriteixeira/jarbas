@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ItermAvailability } from "../../../launch/iterm.js";
 import type { TmuxAvailability } from "../../../launch/tmux.js";
-import { JUMP_LABEL, NEW_TAB_SHORTCUT, QUIT_SHORTCUT, newTabTarget, openTargets, withJump } from "./open-targets.js";
+import { terminalsFor } from "../../../../test/terminal-fixtures.js";
+import { JUMP_LABEL, NEW_TAB_SHORTCUT, QUIT_SHORTCUT, newTabOrder, newTabTarget, openTargets as targetsOf, withJump } from "./open-targets.js";
 import type { OpenTarget } from "./open-targets.js";
 
 const READY: TmuxAvailability = { available: true, tmuxPath: "/opt/jarbas-test/bin/tmux", pane: "%7" };
@@ -12,6 +13,11 @@ const NO_ITERM: ItermAvailability = { available: false, reason: "not in iTerm2" 
 
 const TMUX_CASES = [READY, OUTSIDE, MISSING];
 const ALL_CASES: [TmuxAvailability, ItermAvailability][] = TMUX_CASES.flatMap((tmux) => [[tmux, ITERM], [tmux, NO_ITERM]] as [TmuxAvailability, ItermAvailability][]);
+
+/** The menu rows over the built-in terminals with these availabilities. */
+const openTargets = (tmux: TmuxAvailability, iterm: ItermAvailability): OpenTarget[] => targetsOf(terminalsFor(tmux, iterm));
+/** Shift+Enter's order over the built-in terminals: a tmux window, then an iTerm2 tab. */
+const NEW_TAB_ORDER = newTabOrder(terminalsFor(READY, ITERM));
 
 describe("openTargets", () => {
   it("lists the six ways of opening in menu order, all available inside tmux in iTerm2, with the direct keys on their rows", () => {
@@ -72,7 +78,7 @@ describe("openTargets", () => {
     expect(targets.filter((target) => target.shortcut === QUIT_SHORTCUT).map((target) => target.id)).toEqual(["here-quit"]);
     const shifted = targets.filter((target) => target.shortcut === NEW_TAB_SHORTCUT);
     expect(shifted.length).toBeLessThanOrEqual(1);
-    expect(shifted[0]).toBe(newTabTarget(targets));
+    expect(shifted[0]).toBe(newTabTarget(targets, NEW_TAB_ORDER));
     for (const target of shifted) expect(target.available).toBe(true);
   });
 
@@ -94,7 +100,17 @@ describe("newTabTarget", () => {
     ["nothing when neither is listed", [target("here", true), target("tmux-split", true), target("iterm-window", true)], undefined],
     ["the order of the list does not matter", [target("iterm-tab", true), target("tmux-window", true)], "tmux-window"],
   ])("picks %s", (_name, targets, expected) => {
-    expect(newTabTarget(targets)?.id).toBe(expected);
+    expect(newTabTarget(targets, NEW_TAB_ORDER)?.id).toBe(expected);
+  });
+});
+
+describe("newTabOrder", () => {
+  it("takes each terminal's new tab in the order of the list, and skips a terminal without one", () => {
+    expect(NEW_TAB_ORDER).toEqual(["tmux-window", "iterm-tab"]);
+    const [tmux, iterm] = terminalsFor(READY, ITERM);
+    if (!tmux || !iterm) throw new Error("two terminals expected");
+    expect(newTabOrder([iterm, tmux])).toEqual(["iterm-tab", "tmux-window"]);
+    expect(newTabOrder([{ ...tmux, newTab: undefined }, iterm])).toEqual(["iterm-tab"]);
   });
 });
 

@@ -12,6 +12,7 @@ import { encodePayload } from "../launch/native-payload.js";
 import type { NativeRequest } from "../launch/native-payload.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
 import { ENTER, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, entry, openMenu, press } from "../../test/tui-fixtures.js";
+import { terminalsFor } from "../../test/terminal-fixtures.js";
 import { App } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 
@@ -44,8 +45,7 @@ async function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
   const openTmux = vi.fn(async () => "the test did not expect a tmux open");
   const props: TuiProps = {
     ...SAVED_SETUP, entries: items, notices: [], reload: async (): Promise<TuiData> => ({ entries: items, notices: [] }), open,
-    prepare: env.prepare, tmux: { available: false, reason: "not inside tmux" }, openTmux,
-    iterm: env.iterm, openIterm: env.openIterm, ...NO_PROBES, height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
+    prepare: env.prepare, terminals: terminalsFor({ available: false, reason: "not inside tmux" }, env.iterm, { tmux: openTmux, iterm: env.openIterm }), ...NO_PROBES, height: 24, width: 80, timeZone: "UTC", home: "/home/me", scope: GLOBAL_SCOPE,
   };
   const tree = <App {...props} />;
   const view = render(tree);

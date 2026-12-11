@@ -1,10 +1,9 @@
-import type { ItermAvailability } from "../../../launch/iterm.js";
-import type { TmuxAvailability } from "../../../launch/tmux.js";
+import type { Availability, Terminal, TerminalAction, TerminalActionId } from "../../../launch/terminal.js";
 
-/** Where a session can be opened. */
-export type OpenTargetId = "here" | "here-quit" | "tmux-window" | "tmux-split" | "iterm-tab" | "iterm-window";
+/** Where a session can be opened: here (two ways), or one action of a terminal. */
+export type OpenTargetId = "here" | "here-quit" | TerminalActionId;
 
-/** One line of the "Open in" menu. The menu is built from a list of these, so a new way of opening is one more item. */
+/** One line of the "Open in" menu. The menu is built from a list of these, which comes from the list of terminals. */
 export interface OpenTarget {
   id: OpenTargetId;
   /** The text shown in the menu. Fixed. */
@@ -37,18 +36,21 @@ export const JUMP_LABEL = "Session already running. Jump to it";
 
 /** The direct key of "Here, quit Jarbas after". */
 export const QUIT_SHORTCUT = "ctrl+enter";
-/** The direct key of a new tab: the first available target of `NEW_TAB_ORDER`. */
+/** The direct key of a new tab: the first available target of `newTabOrder`. */
 export const NEW_TAB_SHORTCUT = "shift+enter";
-/** Which targets Shift+Enter tries, in order: a tmux window first (Jarbas runs inside tmux), else an iTerm2 tab. */
-const NEW_TAB_ORDER: readonly OpenTargetId[] = ["tmux-window", "iterm-tab"];
 
-function gated(id: OpenTargetId, label: string, availability: TmuxAvailability | ItermAvailability): OpenTarget {
+function gated({ id, label }: TerminalAction, availability: Availability): OpenTarget {
   return availability.available ? { id, label, available: true } : { id, label, available: false, reasonUnavailable: availability.reason };
 }
 
-/** The target Shift+Enter opens: the first available one of `NEW_TAB_ORDER`, or undefined when none is. Pure. */
-export function newTabTarget(targets: readonly OpenTarget[]): OpenTarget | undefined {
-  for (const id of NEW_TAB_ORDER) {
+/** Which targets Shift+Enter tries, in order: the new tab of each terminal that has one, in the order of the list. Pure. */
+export function newTabOrder(terminals: readonly Terminal[]): OpenTargetId[] {
+  return terminals.flatMap((terminal) => (terminal.newTab === undefined ? [] : [terminal.newTab]));
+}
+
+/** The target Shift+Enter opens: the first available one of `order`, or undefined when none is. Pure. */
+export function newTabTarget(targets: readonly OpenTarget[], order: readonly OpenTargetId[]): OpenTarget | undefined {
+  for (const id of order) {
     const target = targets.find((candidate) => candidate.id === id);
     if (target?.available) return target;
   }
@@ -56,20 +58,17 @@ export function newTabTarget(targets: readonly OpenTarget[]): OpenTarget | undef
 }
 
 /**
- * The open targets in menu order. Pure: it starts nothing and reads nothing. The tmux ones follow
- * `tmux`, the iTerm2 ones `iterm`. The row that Ctrl+Enter and the row that Shift+Enter would open
- * carry that key as `shortcut`, so the menu shows the key on the row it really picks.
+ * The open targets in menu order: the two ways of opening here, then every action of every terminal in the order of the list, each available as
+ * its terminal is. Pure: it starts nothing and reads nothing. The row that Ctrl+Enter and the row that Shift+Enter would open carry that key as
+ * `shortcut`, so the menu shows the key on the row it really picks.
  */
-export function openTargets(tmux: TmuxAvailability, iterm: ItermAvailability): OpenTarget[] {
+export function openTargets(terminals: readonly Terminal[]): OpenTarget[] {
   const targets: OpenTarget[] = [
     { id: "here", label: "Here, return to Jarbas after", available: true },
     { id: "here-quit", label: "Here, quit Jarbas after", available: true, shortcut: QUIT_SHORTCUT },
-    gated("tmux-window", "New tmux window", tmux),
-    gated("tmux-split", "New tmux split", tmux),
-    gated("iterm-tab", "New iTerm2 tab", iterm),
-    gated("iterm-window", "New iTerm2 window", iterm),
+    ...terminals.flatMap((terminal) => terminal.actions.map((action) => gated(action, terminal.availability))),
   ];
-  const newTab = newTabTarget(targets);
+  const newTab = newTabTarget(targets, newTabOrder(terminals));
   return targets.map((target) => (target === newTab ? { ...target, shortcut: NEW_TAB_SHORTCUT } : target));
 }
 

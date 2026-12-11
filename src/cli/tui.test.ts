@@ -8,6 +8,7 @@ import type { OsascriptSpawn } from "../launch/iterm.js";
 import { encodePayload } from "../launch/native-payload.js";
 import type { SelfInvocation } from "../launch/self-command.js";
 import type { ChildOutcome } from "../launch/spawn.js";
+import type { OpenRequest, Terminal, TerminalAction, TerminalActionId, TerminalId } from "../launch/terminal.js";
 import type { SessionLister } from "../providers/types.js";
 import { READ_TIMEOUT_MS } from "../inventory/probe.js";
 import type { VersionUpdate } from "../inventory/probe.js";
@@ -493,9 +494,25 @@ describe("jarbas tui, session existence check", () => {
   });
 });
 
+/** The terminal `id` the screen received. */
+function terminalOf(props: TuiProps, id: TerminalId): Terminal {
+  const found = props.terminals.find((terminal) => terminal.id === id);
+  if (!found) throw new Error(`the screen has no ${id} terminal`);
+  return found;
+}
+
+/** The terminal action `id` the screen received. */
+function actionOf(props: TuiProps, id: TerminalActionId): TerminalAction {
+  const found = props.terminals.flatMap((terminal) => terminal.actions).find((action) => action.id === id);
+  if (!found) throw new Error(`the screen has no ${id} action`);
+  return found;
+}
+
 describe("jarbas tui, tmux targets", () => {
   const INSIDE = { TMUX: "/private/tmp/tmux-test/default,1,0", TMUX_PANE: "%7" };
   const lister: SessionLister = { provider: "claude-code", detect: async () => ({ cli: "found", path: CLAUDE }), list: async () => ({ sessions: [], skipped: 0 }) };
+  /** The checked request for `command`, as the screen builds it: tmux starts the command, the native request is not read. */
+  const tmuxRequest = (command: ResumeCommand): OpenRequest => ({ command, native: { cwd: command.cwd, provider: "claude-code", id: command.args[1] ?? "", cliPath: command.command } });
 
   /** A directory with an executable file named tmux, to be put on the injected PATH. Nothing runs it. */
   async function binWithTmux(): Promise<{ dir: string; tmux: string }> {
@@ -508,22 +525,22 @@ describe("jarbas tui, tmux targets", () => {
 
   it("passes the tmux targets as unavailable, not inside tmux, when the injected environment has no TMUX", async () => {
     const props = await openTui({ env: { PATH: (await binWithTmux()).dir } });
-    expect(props.tmux).toEqual({ available: false, reason: "not inside tmux" });
+    expect(terminalOf(props, "tmux").availability).toEqual({ available: false, reason: "not inside tmux" });
   });
 
   it("uses the injected environment and never the real one, which may be a tmux session", async () => {
-    expect((await openTui()).tmux).toEqual({ available: false, reason: "not inside tmux" });
+    expect(terminalOf(await openTui(), "tmux").availability).toEqual({ available: false, reason: "not inside tmux" });
   });
 
   it("passes tmux as not found when inside tmux and PATH has no tmux", async () => {
     const props = await openTui({ env: { ...INSIDE, PATH: path.join(harness.project, "empty") } });
-    expect(props.tmux).toEqual({ available: false, reason: "tmux not found" });
+    expect(terminalOf(props, "tmux").availability).toEqual({ available: false, reason: "tmux not found" });
   });
 
   it("passes tmux as available with the detected absolute path and the pane when inside tmux and PATH has tmux", async () => {
     const { dir, tmux } = await binWithTmux();
     const props = await openTui({ env: { ...INSIDE, PATH: dir } });
-    expect(props.tmux).toEqual({ available: true, tmuxPath: tmux, pane: "%7" });
+    expect(terminalOf(props, "tmux").availability).toEqual({ available: true, tmuxPath: tmux, pane: "%7" });
   });
 
   it("gives the screen an opener that starts tmux through the injected spawn with the exact array, and nothing else", async () => {
@@ -532,8 +549,8 @@ describe("jarbas tui, tmux targets", () => {
     const native = vi.fn((): ChildOutcome => ({ status: 0, signal: null, failed: false }));
     const props = await openTui({ env: { ...INSIDE, PATH: dir }, tmuxSpawn, launchSpawn: native, listers: [lister] });
     const command = { command: CLAUDE, args: ["--resume", "7a7a7a7a-0000-4000-8000-000000000007"], cwd: "/work/app" };
-    expect(await props.openTmux(command, "window")).toBe("Opened in a new tmux window.");
-    expect(await props.openTmux(command, "split")).toBe("Opened in a new tmux split.");
+    expect(await actionOf(props, "tmux-window").open(tmuxRequest(command))).toBe("Opened in a new tmux window.");
+    expect(await actionOf(props, "tmux-split").open(tmuxRequest(command))).toBe("Opened in a new tmux split.");
     expect(tmuxSpawn.mock.calls).toEqual([
       [[tmux, "new-window", "-n", "jarbas", "-c", "/work/app", "--", CLAUDE, "--resume", "7a7a7a7a-0000-4000-8000-000000000007"]],
       [[tmux, "split-window", "-h", "-t", "%7", "-c", "/work/app", "--", CLAUDE, "--resume", "7a7a7a7a-0000-4000-8000-000000000007"]],
@@ -544,7 +561,7 @@ describe("jarbas tui, tmux targets", () => {
   it("gives the fixed failure text, and starts nothing, when tmux is not available", async () => {
     const tmuxSpawn = vi.fn(async () => true);
     const props = await openTui({ tmuxSpawn });
-    expect(await props.openTmux({ command: CLAUDE, args: ["--resume", "x"], cwd: "/work/app" }, "window")).toBe("Cannot open in tmux: the new window could not be created.");
+    expect(await actionOf(props, "tmux-window").open(tmuxRequest({ command: CLAUDE, args: ["--resume", "x"], cwd: "/work/app" }))).toBe("Cannot open in tmux: the new window could not be created.");
     expect(tmuxSpawn).not.toHaveBeenCalled();
   });
 });
@@ -556,13 +573,15 @@ describe("jarbas tui, iTerm2 targets", () => {
   const TSX_LOADER = "/opt/jarbas-test/repo/node_modules/tsx/dist/loader.mjs";
   const IN_ITERM = { LC_TERMINAL: "iTerm2" };
   const REQUEST = { cwd: "/work/app", provider: "claude-code" as const, id: "7a7a7a7a-0000-4000-8000-000000000007", cliPath: CLAUDE };
+  /** The checked request as the screen builds it: iTerm2 sends the native request, the command is not read. */
+  const OPEN: OpenRequest = { command: { command: CLAUDE, args: ["--resume", REQUEST.id], cwd: REQUEST.cwd }, native: REQUEST };
   const built: SelfInvocation = { execPath: NODE, entry: ENTRY, execArgv: [] };
   const dev: SelfInvocation = { execPath: NODE, entry: DEV_ENTRY, execArgv: ["--import", "file:///opt/jarbas-test/repo/node_modules/.pnpm/tsx@4.23.15/node_modules/tsx/dist/loader.mjs"] };
 
   it("passes the iTerm2 targets as available on macOS in iTerm2 with osascript, and checks only osascript then the self files", async () => {
     const isFile = vi.fn<(file: string) => Promise<boolean>>(async () => true);
     const props = await openTui({ platform: "darwin", env: IN_ITERM, isFile, self: built });
-    expect(props.iterm).toEqual({ available: true });
+    expect(terminalOf(props, "iterm").availability).toEqual({ available: true });
     expect(isFile.mock.calls.map(([file]) => file)).toEqual(["/usr/bin/osascript", NODE, ENTRY]);
   });
 
@@ -571,7 +590,7 @@ describe("jarbas tui, iTerm2 targets", () => {
   ])("passes them as unavailable, not in iTerm2, %s", async (_name, deps) => {
     const isFile = vi.fn(async () => true);
     const props = await openTui({ isFile, self: built, ...deps });
-    expect(props.iterm).toEqual({ available: false, reason: "not in iTerm2" });
+    expect(terminalOf(props, "iterm").availability).toEqual({ available: false, reason: "not in iTerm2" });
   });
 
   it("never looks at the file system for them outside iTerm2", async () => {
@@ -581,7 +600,7 @@ describe("jarbas tui, iTerm2 targets", () => {
   });
 
   it("uses the injected environment and never the real one, which may be iTerm2", async () => {
-    expect((await openTui({ platform: "darwin" })).iterm).toEqual({ available: false, reason: "not in iTerm2" });
+    expect(terminalOf(await openTui({ platform: "darwin" }), "iterm").availability).toEqual({ available: false, reason: "not in iTerm2" });
   });
 
   it.each<[string, SelfInvocation, string]>([
@@ -590,8 +609,8 @@ describe("jarbas tui, iTerm2 targets", () => {
   ])("gives the screen an opener that sends the %s command text through the injected osascript spawn", async (_name, self, prefix) => {
     const osascriptSpawn = vi.fn<OsascriptSpawn>(async () => "ok");
     const props = await openTui({ platform: "darwin", env: IN_ITERM, isFile: async () => true, self, osascriptSpawn });
-    expect(await props.openIterm(REQUEST, "tab")).toBe("Opened in a new iTerm2 tab.");
-    expect(await props.openIterm(REQUEST, "window")).toBe("Opened in a new iTerm2 window.");
+    expect(await actionOf(props, "iterm-tab").open(OPEN)).toBe("Opened in a new iTerm2 tab.");
+    expect(await actionOf(props, "iterm-window").open(OPEN)).toBe("Opened in a new iTerm2 window.");
     const hex = encodePayload(REQUEST) ?? "";
     expect(osascriptSpawn.mock.calls).toEqual([[osascriptArgv("tab", `${prefix} ${hex}`)], [osascriptArgv("window", `${prefix} ${hex}`)]]);
   });
@@ -603,7 +622,7 @@ describe("jarbas tui, iTerm2 targets", () => {
     ]) {
       const osascriptSpawn = vi.fn<OsascriptSpawn>(async () => "ok");
       const props = await openTui({ platform: "darwin", env: IN_ITERM, osascriptSpawn, ...deps });
-      expect(await props.openIterm(REQUEST, "tab")).toBe("Cannot open in iTerm2: Jarbas's install path is not supported.");
+      expect(await actionOf(props, "iterm-tab").open(OPEN)).toBe("Cannot open in iTerm2: Jarbas's install path is not supported.");
       expect(osascriptSpawn).not.toHaveBeenCalled();
     }
   });
@@ -611,7 +630,7 @@ describe("jarbas tui, iTerm2 targets", () => {
   it("gives the fixed failure text, and starts nothing, when iTerm2 is not available", async () => {
     const osascriptSpawn = vi.fn<OsascriptSpawn>(async () => "ok");
     const props = await openTui({ osascriptSpawn, self: built, isFile: async () => true });
-    expect(await props.openIterm(REQUEST, "window")).toBe("Cannot open in iTerm2: the new window could not be created.");
+    expect(await actionOf(props, "iterm-window").open(OPEN)).toBe("Cannot open in iTerm2: the new window could not be created.");
     expect(osascriptSpawn).not.toHaveBeenCalled();
   });
 });

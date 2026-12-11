@@ -1,10 +1,10 @@
 import { expect, vi } from "vitest";
 import type { JumpOutcome, RunningJump } from "../src/launch/jump.js";
-import type { TuiProps } from "../src/tui/app.js";
 import { STATUS } from "../src/tui/app.js";
 import { ALREADY_RUNNING_TEXT } from "../src/tui/screens/sessions/running-texts.js";
 import { ENTER, enterArea, press, pressUntil, spinning } from "./tui-fixtures.js";
 import { drawApp, fakeRunning, here, listLive, runningOf, selectedRow } from "./home-app-fixtures.js";
+import type { AppProps } from "./home-app-fixtures.js";
 
 /** The question Enter asks on a running session Jarbas cannot switch to. */
 export const QUESTION = ALREADY_RUNNING_TEXT.question;
@@ -20,7 +20,7 @@ function heldJump() {
  * The list with Alpha marked `[busy]` (when the setup shows marks) and selected, ready for keys: the start read and the read of opening Sessions have
  * answered (runs 0 and 1). The next running read is run 2, the fresh read before a decision. The jump is held until the test settles it.
  */
-export async function markedList(props: Partial<TuiProps> = {}) {
+export async function markedList(props: AppProps = {}) {
   const alpha = here("Alpha");
   const beta = here("Beta");
   const running = fakeRunning();
