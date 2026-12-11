@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import type { Provider } from "../catalog/catalog.js";
 import type { SetupChoice } from "../config/setup.js";
-import { ENTER, KITTY, press, pressUntil } from "../../test/tui-fixtures.js";
+import { ENTER, FIRST_START, KITTY, press, pressUntil } from "../../test/tui-fixtures.js";
 import { drawApp, here, onHome, onSetup, setupLive } from "../../test/home-app-fixtures.js";
 import { opt as option } from "../../test/setup-screen-fixtures.js";
 
 afterEach(() => { cleanup(); });
 
-const FIRST = { setup: undefined, syncOnStart: true, installed: new Set<Provider>(["claude-code", "opencode"]) };
+const FIRST = { ...FIRST_START, syncOnStart: true, installed: new Set<Provider>(["claude-code", "opencode"]) };
 
 function firstStart(props: Parameters<typeof drawApp>[0] = {}) {
   const saveSetup = vi.fn<(choice: SetupChoice, syncOnStart?: boolean) => Promise<void>>(async () => undefined);

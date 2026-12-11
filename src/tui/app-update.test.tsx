@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
-import { CTRL_C, press } from "../../test/tui-fixtures.js";
+import { CTRL_C, FIRST_START, press } from "../../test/tui-fixtures.js";
 import { drawApp, onHome, setupLive } from "../../test/home-app-fixtures.js";
 import type { UpdateCheck, UpdateNotice } from "../update/check.js";
 import { UPDATE_COMMANDS } from "../update/install-method.js";
@@ -51,7 +51,7 @@ describe("App, the update check", () => {
 
   it("does not start on the first start, before the setup is saved", async () => {
     const updates = fakeUpdates();
-    const view = drawApp({ setup: undefined, updates: updates.check });
+    const view = drawApp({ ...FIRST_START, updates: updates.check });
     await setupLive(view); // The Setup screen takes keys: its first draw and its effects have run.
     expect(updates.check).not.toHaveBeenCalled();
   });

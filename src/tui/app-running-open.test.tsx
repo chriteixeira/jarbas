@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { STATUS } from "./app.js";
-import { ENTER, KITTY, press, pressUntil } from "../../test/tui-fixtures.js";
+import { ENTER, KITTY, press } from "../../test/tui-fixtures.js";
 import { listLive, runningOf } from "../../test/home-app-fixtures.js";
 import { QUESTION, enterAndConfirmRunning, markedList, statusLine } from "../../test/running-open-fixtures.js";
 
@@ -37,6 +37,7 @@ describe("App, Enter on a running session", () => {
     expect(view.frame()).not.toContain("╭─ Details"); // The list is hidden under the question.
     expect(view.lines().find((line) => line.includes("Yes"))).toMatch(/Yes\s+❯ No/);
     expect(view.open).not.toHaveBeenCalled();
+    view.rerender(view.tree); // Runs the question's pending effects, so its key subscription is in place before `y`.
     await press(view.stdin, "y");
     await vi.waitFor(() => { expect(view.open).toHaveBeenCalledOnce(); });
     expect(view.open.mock.calls[0]?.[0]).toBe(view.alpha);
@@ -57,7 +58,9 @@ describe("App, Enter on a running session", () => {
     await enterAndConfirmRunning(view);
     view.held.settle("unreachable");
     await vi.waitFor(() => { expect(view.frame()).toContain(QUESTION); });
-    await pressUntil(view.stdin, key, () => { expect(view.frame()).toContain("╭─ Details"); });
+    view.rerender(view.tree); // The question takes keys only once its effects ran; Enter and `n` are not keys to repeat.
+    await press(view.stdin, key);
+    await vi.waitFor(() => { expect(view.frame()).toContain("╭─ Details"); });
     expect(view.frame()).not.toContain(QUESTION);
     await listLive(view); // Positive marker: the list takes keys again.
     expect(view.open).not.toHaveBeenCalled();

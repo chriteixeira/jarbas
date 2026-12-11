@@ -12,7 +12,7 @@ import { encodePayload } from "../launch/native-payload.js";
 import { createTmuxOpener, tmuxAvailability } from "../launch/tmux.js";
 import type { TmuxAvailability, TmuxSpawn } from "../launch/tmux.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { ALT_Q, ARROW_DOWN, BACKSPACE, CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, KITTY, PAGE_DOWN, PAGE_UP, cleanupUntilExit, entry, press, renderUntilExit } from "../../test/tui-fixtures.js";
+import { ALT_Q, ARROW_DOWN, BACKSPACE, CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, KITTY, PAGE_DOWN, PAGE_UP, cleanupUntilExit, entry, press, renderUntilExit, spinning } from "../../test/tui-fixtures.js";
 import { App, STATUS } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 import { isTuiResult } from "./screens/sessions/result.js";
@@ -60,7 +60,7 @@ async function draw(env: ReturnType<typeof setup>) {
   await enterArea({ stdin: view.stdin, frame, rerender: view.rerender }, tree);
   const lines = (): string[] => frame().split("\n");
   const selected = (): string => /^│ ❯ .*$/m.exec(frame())?.[0] ?? "";
-  return { ...view, frame, lines, selected, status: (): string => lines().at(-2) ?? "", running: (): boolean => view.stdin.listenerCount("readable") > 0 };
+  return { ...view, tree, frame, lines, selected, status: (): string => lines().at(-2) ?? "", running: (): boolean => view.stdin.listenerCount("readable") > 0 };
 }
 
 /** Nothing was opened or started. */
@@ -175,7 +175,7 @@ describe("the shortcuts outside the list", () => {
     env.tmuxSpawn.mockImplementation(() => new Promise<boolean>((resolve) => { finish = resolve; }));
     const view = await draw(env);
     await press(view.stdin, KITTY.shiftEnter);
-    await vi.waitFor(() => { expect(view.status()).toBe(STATUS.opening); });
+    await vi.waitFor(() => { expect(view.status()).toMatch(spinning(STATUS.opening)); }); // The open runs with the spinner.
     await press(view.stdin, KITTY.shiftEnter, KITTY.ctrlEnter);
     finish(true);
     await vi.waitFor(() => { expect(view.status()).toContain("Opened in a new tmux window."); });
@@ -224,8 +224,10 @@ describe("today's keys with the kitty keyboard protocol on", () => {
     for (const escape of [KITTY.escape, ESCAPE]) {
       await press(view.stdin, "o");
       await vi.waitFor(() => { expect(view.frame()).toContain("╭─ Open in"); });
+      view.rerender(view.tree); // The menu takes keys only once its effects ran.
       await press(view.stdin, escape);
       await vi.waitFor(() => { expect(view.frame()).toContain("╭─ Details"); });
+      view.rerender(view.tree); // And the list again, for the next `o`, once the closed menu's effects ran.
     }
     expectNothingOpened(env);
   });

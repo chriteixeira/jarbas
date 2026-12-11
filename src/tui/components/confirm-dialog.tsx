@@ -8,6 +8,7 @@ import { confirmLayout } from "./confirm-layout.js";
 import { HintLine } from "./hint-line.js";
 import { confirmHintItems, fitHints } from "./hints.js";
 import { Options } from "./options.js";
+import { StatusLine } from "./status-line.js";
 import type { OptionItem } from "./options.js";
 
 /** One choice of the dialog: what `onChoose` gets, the label, and the key that chooses it at once (`y` for Yes), if any. */
@@ -30,6 +31,11 @@ export interface ConfirmDialogProps {
   initial?: number;
   /** A failure text, shown in red in the card under the options. */
   notice?: string;
+  /**
+   * What the shell waits for (a save, or the sync after it), with the spinner, on the line above the hints. It takes the row the layout keeps for
+   * the notice (the two never show at once), so the page keeps its height.
+   */
+  progress?: string;
   /** Rows the whole screen may use. */
   height: number;
   /** Columns of the terminal. */
@@ -54,7 +60,7 @@ export interface ConfirmDialogProps {
  * The selection is a `useLatest` value, so Right then Enter in one tick chooses the second option. Every line is one line of the width, cut and never wrapped.
  * It knows nothing of features or of the setup.
  */
-export function ConfirmDialog({ title, heading, lines, question, options, initial = 0, notice, height, width, active, blocked, onChoose, onBack, backLabel }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, heading, lines, question, options, initial = 0, notice, progress, height, width, active, blocked, onChoose, onBack, backLabel }: ConfirmDialogProps) {
   const [selected, getSelected, setSelected] = useLatest(initial);
 
   function choose(option: DialogOption | undefined): void {
@@ -73,7 +79,9 @@ export function ConfirmDialog({ title, heading, lines, question, options, initia
     else if (input !== "") choose(options.find((option) => option.key === input));
   }, { isActive: active });
 
-  const layout = confirmLayout(height, width, { explanation: lines.length, notice: notice !== undefined });
+  // The progress takes the notice's row: out of the card, directly above the hints, where the status line of the other screens is.
+  const layout = confirmLayout(height, width, { explanation: lines.length, notice: notice !== undefined || progress !== undefined });
+  const inCardNotice = layout.notice && progress === undefined;
   const marked = Math.min(selected, Math.max(0, options.length - 1));
   const inCard = layout.question || layout.options || layout.heading || layout.explanation > 0;
   return (
@@ -88,10 +96,11 @@ export function ConfirmDialog({ title, heading, lines, question, options, initia
           {layout.question && <Text wrap="truncate">{question}</Text>}
           {layout.optionsGap && <Text> </Text>}
           {layout.options && <Options options={options} selected={marked} />}
-          {layout.notice && <Text color={FAILURE_COLOR} wrap="truncate">{notice}</Text>}
+          {inCardNotice && <Text color={FAILURE_COLOR} wrap="truncate">{notice}</Text>}
         </Card>
       )}
       <Box flexGrow={1} />
+      {layout.notice && progress !== undefined && <StatusLine status={{ text: progress, busy: true }} width={width} />}
       {layout.hints && <HintLine items={fitHints(confirmHintItems(active, backLabel), width)} />}
     </Box>
   );

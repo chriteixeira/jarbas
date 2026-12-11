@@ -3,6 +3,7 @@ import { Box } from "ink";
 import { cleanup, render } from "ink-testing-library";
 import type { DetailsItem } from "./description.js";
 import { ScreenFooter } from "./screen-footer.js";
+import { spinning } from "../../../test/tui-fixtures.js";
 
 afterEach(() => { cleanup(); });
 
@@ -52,6 +53,17 @@ describe("ScreenFooter", () => {
     const lines = draw({ bar: false, notice: "Could not save.", details: { geometry: POPUP, scroll: 0 } });
     expect(lines.join("\n")).not.toContain("Could not save.");
     expect(lines.at(-1)).toBe(" ↑↓ jk scroll · ? back");
+  });
+
+  it("puts the progress, with the spinner, in the bar's line while the shell waits, and keeps the hints", () => {
+    const lines = draw({ progress: "Saving..." });
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(spinning("Saving..."));
+    expect(lines[1]).toBe(" j down · q quit");
+  });
+
+  it("draws no progress where the layout has no bar: the hint line keeps its row", () => {
+    expect(draw({ bar: false, progress: "Saving..." })).toEqual([" j down · q quit"]);
   });
 
   it("draws no hint line when the layout has no room for one", () => {

@@ -84,7 +84,8 @@ describe("runVersionCheck", () => {
 
   it("caps stdout at 4096 bytes: one byte more stops the child and counts as unknown, exactly the cap is read", async () => {
     const line = "2.1.150 ";
-    const over = check({ stdout: Buffer.concat([Buffer.from(line), Buffer.alloc(VERSION_MAX_BYTES + 1 - line.length, 0x20)]), hang: true }, { graceMs: 20 });
+    // The child ends on SIGTERM, so the test never waits for the grace: it is long only so that no SIGKILL can come first under load.
+    const over = check({ stdout: Buffer.concat([Buffer.from(line), Buffer.alloc(VERSION_MAX_BYTES + 1 - line.length, 0x20)]), hang: true }, { graceMs: 5000 });
     expect(await over.result).toBeUndefined();
     expect(over.children[0]?.signals).toEqual(["SIGTERM"]);
     const exact = check({ stdout: Buffer.concat([Buffer.from(line), Buffer.alloc(VERSION_MAX_BYTES - line.length, 0x20)]) });

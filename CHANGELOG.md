@@ -4,6 +4,11 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Changed
+
+- Enter on a running session, and the jump row of the `o` menu, now say "Looking for the running session..." while they look, and Escape cancels the wait.
+- While Jarbas is busy (a sync, an open, a save, or that wait), the status line shows a spinner and the key hints list only the keys that work then.
+
 ## [0.1.0] - 2026-12-10
 
 ### Added

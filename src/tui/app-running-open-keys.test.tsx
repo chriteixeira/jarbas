@@ -3,9 +3,9 @@ import { cleanup } from "ink-testing-library";
 import { tmuxAvailability } from "../launch/tmux.js";
 import type { RunningJump } from "../launch/jump.js";
 import { STATUS } from "./app.js";
-import { CTRL_C, ENTER, KITTY, enterArea, press, pressUntil } from "../../test/tui-fixtures.js";
+import { CTRL_C, ENTER, KITTY, enterArea, press, pressUntil, spinning } from "../../test/tui-fixtures.js";
 import { drawApp, fakeRunning, here, listLive, runningOf, selectedRow } from "../../test/home-app-fixtures.js";
-import { QUESTION, enterAndConfirmRunning, markedList, spinning, statusLine } from "../../test/running-open-fixtures.js";
+import { QUESTION, enterAndConfirmRunning, markedList, statusLine } from "../../test/running-open-fixtures.js";
 
 afterEach(() => { cleanup(); });
 
@@ -38,7 +38,7 @@ describe("App, Enter on a running session: keys, quit, and what stays as before"
     const alphaFirst = view.lines().findIndex((line) => line.includes("Alpha")) < view.lines().findIndex((line) => line.includes("Beta"));
     await pressUntil(view.stdin, alphaFirst ? "k" : "j", () => { expect(selectedRow(view)).toContain("Alpha"); });
     await press(view.stdin, ENTER);
-    await vi.waitFor(() => { expect(statusLine(view)).toMatch(spinning(STATUS.reading)); });
+    await vi.waitFor(() => { expect(statusLine(view)).toMatch(spinning(STATUS.looking)); });
     expect(running.read).toHaveBeenCalledTimes(2);
     running.answer(1, [runningOf(alpha, "busy")]);
     await vi.waitFor(() => { expect(statusLine(view)).toBe(STATUS.switched); });
@@ -49,7 +49,7 @@ describe("App, Enter on a running session: keys, quit, and what stays as before"
   it("holds the list's keys while it decides: o and j do nothing until the answer", async () => {
     const view = await markedList();
     await press(view.stdin, ENTER);
-    await vi.waitFor(() => { expect(statusLine(view)).toMatch(spinning(STATUS.reading)); });
+    await vi.waitFor(() => { expect(statusLine(view)).toMatch(spinning(STATUS.looking)); });
     await press(view.stdin, "o", "j", "r");
     view.running.answer(2, [runningOf(view.alpha, "busy")]);
     await vi.waitFor(() => { expect(view.held.jump).toHaveBeenCalledOnce(); });
@@ -88,6 +88,7 @@ describe("App, Enter on a running session: keys, quit, and what stays as before"
     const view = await markedList();
     await press(view.stdin, "o");
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
+    view.rerender(view.tree); // The menu takes keys only once its effects ran.
     await press(view.stdin, "2"); // The row after the jump row: here.
     await vi.waitFor(() => { expect(view.open).toHaveBeenCalledOnce(); });
     expect(view.running.read).toHaveBeenCalledTimes(2);

@@ -40,6 +40,8 @@ export interface SetupScreenProps {
   blocked?: () => boolean;
   /** A failure text (a save that did not work), shown in red in the place of the description, or of the hint row when the description bar does not fit. */
   notice?: string;
+  /** What the shell waits for (the save), with the spinner, in the place of the description. */
+  progress?: string;
   /** Enter: save these choices. */
   onSave: (draft: SetupDraft) => void;
   /** Escape, from Home's Settings: back without saving. Never called on the first start. */
@@ -96,7 +98,7 @@ function OptionLine({ item, checked, selected, found, margin }: { item: SetupIte
  * line of the width, cut and never wrapped; on the first start it has the art header and a welcome block above the lists, and the art goes first when the
  * screen is short. The description bar is dropped before an option line is, and the details open as a popup in its place (see `setupLayout`).
  */
-export function SetupScreen({ initial, installed, first, height, width, version = JARBAS_VERSION, active, blocked, notice, onSave, onLeave, onQuit }: SetupScreenProps) {
+export function SetupScreen({ initial, installed, first, height, width, version = JARBAS_VERSION, active, blocked, notice, progress, onSave, onLeave, onQuit }: SetupScreenProps) {
   const [draft, getDraft, setDraft] = useLatest(initial);
   const [selected, getSelected, setSelected] = useLatest(0);
   const focused = SETUP_ITEMS[selected];
@@ -164,7 +166,7 @@ export function SetupScreen({ initial, installed, first, height, width, version 
         )
         : SETUP_ITEMS.slice(top, top + layout.itemRows).map((item, index) => line(item, top + index))}
       <Box flexGrow={1} />
-      <ScreenFooter details={details} item={focused} width={width} bar={layout.bar} hints={layout.hints} items={setupHintItems(active, first)} notice={notice} />
+      <ScreenFooter details={details} item={focused} width={width} bar={layout.bar} hints={layout.hints} items={setupHintItems(active, first)} notice={notice} progress={progress} />
     </Box>
   );
 }

@@ -2,13 +2,10 @@ import { expect, vi } from "vitest";
 import type { JumpOutcome, RunningJump } from "../src/launch/jump.js";
 import type { TuiProps } from "../src/tui/app.js";
 import { STATUS } from "../src/tui/app.js";
-import { SPINNER_FRAMES } from "../src/tui/hooks/use-spinner.js";
 import { ALREADY_RUNNING_TEXT } from "../src/tui/screens/sessions/running-texts.js";
-import { ENTER, enterArea, press, pressUntil } from "./tui-fixtures.js";
+import { ENTER, enterArea, press, pressUntil, spinning } from "./tui-fixtures.js";
 import { drawApp, fakeRunning, here, listLive, runningOf, selectedRow } from "./home-app-fixtures.js";
 
-/** A busy line with any frame of the spinner before `text`. */
-export const spinning = (text: string): RegExp => new RegExp(`^ [${SPINNER_FRAMES.join("")}] ${text.replaceAll(".", "\\.")}$`);
 /** The question Enter asks on a running session Jarbas cannot switch to. */
 export const QUESTION = ALREADY_RUNNING_TEXT.question;
 
@@ -48,7 +45,7 @@ export const statusLine = (view: { lines: () => string[] }): string => view.line
 export async function enterAndConfirmRunning(view: Awaited<ReturnType<typeof markedList>>, key: string = ENTER): Promise<void> {
   await press(view.stdin, key);
   await vi.waitFor(() => { expect(view.running.read).toHaveBeenCalledTimes(3); });
-  await vi.waitFor(() => { expect(statusLine(view)).toMatch(spinning(STATUS.reading)); });
+  await vi.waitFor(() => { expect(statusLine(view)).toMatch(spinning(STATUS.looking)); });
   view.running.answer(2, [runningOf(view.alpha, "busy")]);
   await vi.waitFor(() => { expect(view.held.jump).toHaveBeenCalledOnce(); });
 }

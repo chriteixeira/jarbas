@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
-import { BOUNDARY_HEIGHTS, ENTER, ESCAPE, KITTY, press } from "../../../test/tui-fixtures.js";
+import { BOUNDARY_HEIGHTS, ENTER, ESCAPE, KITTY, press, spinning } from "../../../test/tui-fixtures.js";
 import { cellWidth } from "../../text.js";
 import { ConfirmDialog } from "./confirm-dialog.js";
 import type { ConfirmDialogProps } from "./confirm-dialog.js";
@@ -64,6 +64,30 @@ describe("ConfirmDialog, drawing", () => {
 
   it("shows only ctrl+c quit while the shell is busy", () => {
     expect(draw({ active: false }).lines().at(-1)).toBe(" ctrl+c quit");
+  });
+
+  it("draws the progress, with the spinner, on the line above the hints while the shell waits, and the card as it was", () => {
+    const plain = draw().lines();
+    cleanup();
+    const lines = draw({ active: false, progress: "Saving..." }).lines();
+    expect(lines).toHaveLength(24);
+    expect(lines.slice(0, -2)).toEqual(plain.slice(0, -2));
+    expect(lines.at(-2)).toMatch(spinning("Saving..."));
+    expect(lines.at(-1)).toBe(" ctrl+c quit");
+  });
+
+  it("gives the progress the notice's row at every boundary height: the page keeps its height, and the progress goes no sooner than a notice would", () => {
+    for (const height of [...BOUNDARY_HEIGHTS, 12, 13, 14, 24]) {
+      const withNotice = draw({ height, notice: "It failed." }).lines();
+      cleanup();
+      const lines = draw({ height, active: false, progress: "Saving..." }).lines();
+      if (height === 0) expect(lines.join("")).toBe("");
+      else {
+        expect(lines, `height ${height}`).toHaveLength(height);
+        expect(lines.some((line) => spinning("Saving...").test(line)), `height ${height}`).toBe(withNotice.some((line) => line.includes("It failed.")));
+      }
+      cleanup();
+    }
   });
 
   it("draws the card narrower with the terminal, never wider than 72 columns, and every line fits", () => {

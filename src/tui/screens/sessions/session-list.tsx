@@ -54,12 +54,14 @@ export interface SessionListProps {
   timeZone?: string;
   /** One line from the shell: a sync notice or the result of the last open. */
   status: string;
-  /** What runs while the shell waits for it (the sync, or the running read): drawn with a spinner on the status line, in place of `status`. */
+  /** What runs while the shell waits for it (the sync, an open, the decision on a running session) or beside it (the running read): drawn with a spinner on the status line, in place of `status`. */
   progress?: string;
   /** True while a refresh runs (the running read): `r` is then not listed. The shell ignores it then. */
   refreshing?: boolean;
   /** False while the shell is busy (syncing, opening): the screen then ignores keys. */
   active: boolean;
+  /** True while the shell is busy with work that Escape cancels (the shell owns that key then): the hints list only `esc cancel`. */
+  cancel?: boolean;
   /** Present while the "Open in" menu is open. */
   menu?: MenuView;
   /** True while another screen (Home or the MCP servers) covers the list: it draws nothing and ignores keys, but keeps its state (search, selection, scope, archived toggle). */
@@ -116,7 +118,7 @@ function Cells({ cells, agentTint, projectDim, tint = true }: { cells: RowCells;
  * The session list screen. It owns its selection, its scroll window, its search, and its keys.
  * Only the rows that fit are drawn, and every row is exactly one line.
  */
-export function SessionList({ entries, running, scope, height, width, home, timeZone, status, progress, refreshing = false, active, menu, hidden = false, blocked, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onHome, onReload }: SessionListProps) {
+export function SessionList({ entries, running, scope, height, width, home, timeZone, status, progress, refreshing = false, active, cancel = false, menu, hidden = false, blocked, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onHome, onReload }: SessionListProps) {
   const [searching, getSearching, setSearching] = useLatest(false);
   const [query, getQuery, setQuery] = useLatest("");
   const [showArchived, getShowArchived, setShowArchived] = useLatest(false);
@@ -264,7 +266,7 @@ export function SessionList({ entries, running, scope, height, width, home, time
       {layout.status && (!searching && progress !== undefined
         ? <StatusLine status={{ text: printable(progress), busy: true }} width={width} />
         : <Text wrap="truncate" dimColor={!searching}>{searching ? `/${printable(query)}_` : printable(status) || " "}</Text>)}
-      {layout.hints && <HintLine items={fitHints(hintItems({ active, menu: menu !== undefined, searching, query, showArchived, scoped: !global, refreshing }), width)} />}
+      {layout.hints && <HintLine items={fitHints(hintItems({ active, menu: menu !== undefined, searching, query, showArchived, scoped: !global, refreshing, cancel }), width)} />}
     </Box>
   );
 }

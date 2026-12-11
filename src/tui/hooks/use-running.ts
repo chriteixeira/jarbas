@@ -14,7 +14,7 @@ type Waiter = (sessions: RunningSession[] | undefined) => void;
  * is); `isReading` is the same for key handlers, so a second key in the same tick sees the read the first one started. One runner holds at most one
  * read: a new one aborts the read in flight and starts behind it, and the answer of an aborted read is dropped, so a late older answer never
  * overwrites a newer one. A read that fails (it should not: the read never rejects) clears the list. Unmounting aborts the read in flight; `abort`
- * and `stop` are for quit and for handing the terminal over, and end `reading` too (an aborted read never answers).
+ * is for quit and for Escape during a decision, `stop` for handing the terminal over, and both end `reading` too (an aborted read never answers).
  */
 export function useRunning(read: RunningRead | undefined) {
   // Taken once: the app's read is built once at start.

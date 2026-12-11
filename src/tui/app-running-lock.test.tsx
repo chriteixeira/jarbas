@@ -2,15 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { STATUS } from "./app.js";
 import type { TuiData } from "./app.js";
-import { press, pressUntil } from "../../test/tui-fixtures.js";
+import { press, pressUntil, spinning } from "../../test/tui-fixtures.js";
 import { drawApp, fakeRunning, here, listLive, selectedRow } from "../../test/home-app-fixtures.js";
-import { SPINNER_FRAMES } from "./hooks/use-spinner.js";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 const TWO = (): ReturnType<typeof here>[] => [here("Alpha"), here("Beta")];
-/** A busy line with any frame of the spinner before `text`. */
-const spinning = (text: string): RegExp => new RegExp(`^ [${SPINNER_FRAMES.join("")}] ${text.replaceAll(".", "\\.")}$`);
 const HOME_HINTS = " enter open · r sync · ? details · ↑↓ jk move · q quit";
 const HOME_HINTS_NO_R = " enter open · ? details · ↑↓ jk move · q quit";
 /** The selected area on Home, without the border. */
@@ -113,15 +110,16 @@ describe("App, r while the running read is in flight", () => {
     const running = fakeRunning();
     const view = drawApp({ entries: TWO(), running: running.read });
     await vi.waitFor(() => { expect(view.lines()[10]).toMatch(spinning(STATUS.reading)); });
-    expect(vi.getTimerCount()).toBe(1);
+    // The frame is written at commit, before the spinner's effect starts or clears its interval: the count is awaited, never read at once.
+    await vi.waitFor(() => { expect(vi.getTimerCount()).toBe(1); });
     running.answer(0, []);
     await vi.waitFor(() => { expect(view.lines()[10]).toBe(" Sync: nothing to sync"); });
-    expect(vi.getTimerCount()).toBe(0);
+    await vi.waitFor(() => { expect(vi.getTimerCount()).toBe(0); });
     await view.homeLive();
     await press(view.stdin, "r");
     await vi.waitFor(() => { expect(running.read).toHaveBeenCalledTimes(2); });
     await vi.waitFor(() => { expect(vi.getTimerCount()).toBe(1); });
     view.unmount();
-    expect(vi.getTimerCount()).toBe(0);
+    await vi.waitFor(() => { expect(vi.getTimerCount()).toBe(0); });
   });
 });

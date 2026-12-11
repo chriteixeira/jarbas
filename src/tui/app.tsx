@@ -72,11 +72,8 @@ export interface TuiProps extends TuiData {
   syncOnMount?: boolean;
   /** The stored "Sync on start" (the sync mode `auto`), which the Setup screen shows. True when nothing is stored: the default mode is `auto`. It is not part of `setup`. */
   syncOnStart: boolean;
-  /**
-   * "Check for updates" as the Setup screen shows it (`checkUpdatesShown`): the effective answer, which the CLI always passes. Left out (tests
-   * only), it is checked on the first start and unchecked with a saved setup; the real default for an older setup is `DEFAULT_WHEN_NOT_OFFERED`. It is not part of `setup`.
-   */
-  checkUpdates?: boolean;
+  /** "Check for updates" as the Setup screen shows it: the effective answer (`checkUpdatesShown`, which holds the one default). It is not part of `setup`. */
+  checkUpdates: boolean;
   /**
    * Asks for a newer Jarbas, once, right after the first draw when a setup was saved before (never on the first start, before the save). It reads the
    * config itself and does nothing unless "Check for updates" counts as checked. Aborted on quit and before the terminal is handed over. Absent: no check.
@@ -117,7 +114,7 @@ export interface TuiProps extends TuiData {
    * Asks which sessions run right now (Claude Code only), for the marks of the Sessions list and the count on Home. It reads the config itself and
    * starts nothing unless Show running sessions counts as checked. Called after the first draw when a setup was saved, each time Sessions opens
    * from Home, and on `r`, beside the sync, but never while a read is in flight: that one serves. Never busy, no timer; while it runs `r` does
-   * nothing and the status line says so. Aborted on quit and before the terminal is handed over. The answer stays in memory. Absent: no read, no mark.
+   * nothing and the status line says so. Aborted on quit, on Escape during a decision, and before the terminal is handed over. The answer stays in memory. Absent: no read, no mark.
    */
   running?: RunningRead;
   /**
@@ -152,6 +149,9 @@ export const STATUS = {
   saving: "Saving...",
   synced: "Sync finished.",
   reading: "Reading running sessions...",
+  // The whole decision on a running session (Enter, or the menu's jump row): the fresh read, then the search in tmux or iTerm2, then the switch.
+  looking: "Looking for the running session...",
+  cancelled: "Cancelled.",
   reloadFailed: "Sync again failed: the catalog could not be read.",
   noNewTab: "No new-tab target is available here.",
   noneHere: "No sessions in this folder, so all sessions are shown.",
@@ -211,7 +211,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   // The sync mode as the Setup screen shows it (`auto` is checked): the stored one, then the one the last save wrote. A turn-on from a page never changes it.
   const [syncOnStart, , setSyncOnStart] = useLatest(storedSyncOnStart);
   // "Check for updates" as the Setup screen shows it: the stored one, then the one the last save wrote.
-  const [checkUpdates, , setCheckUpdates] = useLatest(storedCheckUpdates ?? setup === undefined);
+  const [checkUpdates, , setCheckUpdates] = useLatest(storedCheckUpdates);
   // The newer Jarbas that Home shows, once the update check has found one.
   const [update, setUpdate] = useState<UpdateNotice | undefined>(undefined);
   // The update check that runs, if any: aborted on quit, before a handoff, and on unmount.
@@ -229,7 +229,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const runningReads = useRunning(running);
   // The question asked before a second copy of a running session opens, while it is shown. The list is hidden under it. Key handlers read the getter.
   const [confirm, getConfirm, setConfirm] = useLatest<PendingOpen | undefined>(undefined);
-  // The decision that runs for Enter on a running session, or for the menu's jump row (the fresh read, then the jump), if any: aborted on quit.
+  // The decision that runs for Enter on a running session, or for the menu's jump row (the fresh read, then the jump), if any: aborted on quit and on Escape (`cancelDecision`).
   const deciding = useRef<AbortController | undefined>(undefined);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
@@ -296,10 +296,6 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     setAgent(provider);
     goTo("agent");
   }
-
-  useInput((input, key) => {
-    if (key.ctrl && input === "c") quit();
-  });
 
   const handoff: Handoff = async (run) => {
     if (quitting.current) throw new Error("Jarbas is quitting");
@@ -406,29 +402,55 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   }
 
   /**
-   * Runs `step` busy from the first moment (`working` is set in the same tick, so a second key does nothing), with the reading status and its spinner,
-   * and gives it the signal that quit aborts. It gives back what `step` returns, or undefined when Jarbas quit meanwhile: nothing goes on after a quit.
+   * Runs `step` busy from the first moment (`working` is set in the same tick, so a second key does nothing), with the looking status and its spinner,
+   * and gives it the signal that quit and Escape abort. It gives back what `step` returns, or undefined when Jarbas quit or the user cancelled meanwhile:
+   * nothing goes on after either. A cancel has already freed the shell (`cancelDecision`), so a step that ends late leaves the shell alone.
    */
   async function whileReading<T>(step: (signal: AbortSignal) => Promise<T | undefined>): Promise<T | undefined> {
     working.current = true;
-    setBusy(STATUS.reading);
+    setBusy(STATUS.looking);
     const controller = new AbortController();
     deciding.current = controller;
     let result: T | undefined;
     try {
       result = await step(controller.signal);
     } finally {
-      deciding.current = undefined;
-      if (!quitting.current) {
-        working.current = false;
-        setBusy(undefined);
+      if (deciding.current === controller) {
+        deciding.current = undefined;
+        if (!quitting.current) {
+          working.current = false;
+          setBusy(undefined);
+        }
       }
     }
-    return quitting.current ? undefined : result;
+    return quitting.current || controller.signal.aborted ? undefined : result;
   }
 
   /**
-   * Enter on a session marked as running. Busy with the reading status (`whileReading`). One fresh read first: when the session no longer runs (or the read
+   * Escape while a decision runs: it ends at once. Its read and its jump are aborted (their programs are stopped by `runBounded`), the shell is free,
+   * and the status says so; a step that answers late shows nothing and opens nothing (`whileReading`). Escape at any other time does nothing here.
+   * `working` is released a microtask later, not now: the screen handlers that get this same Escape (or a key written right behind it) still see the
+   * shell busy, so the list never also takes it as "go Home".
+   */
+  function cancelDecision(): void {
+    const controller = deciding.current;
+    if (controller === undefined || quitting.current) return;
+    deciding.current = undefined;
+    controller.abort();
+    runningReads.abort();
+    setBusy(undefined);
+    setStatus(STATUS.cancelled);
+    queueMicrotask(() => { if (deciding.current === undefined && !quitting.current) working.current = false; });
+  }
+
+  // The shell's own keys, on every screen: Ctrl+C quits, and Escape cancels a decision on a running session while one runs.
+  useInput((input, key) => {
+    if (key.ctrl && input === "c") quit();
+    else if (key.escape) cancelDecision();
+  });
+
+  /**
+   * Enter on a session marked as running. Busy with the looking status, and Escape cancels it (`whileReading`). One fresh read first: when the session no longer runs (or the read
    * fails), it opens as before. When it runs, the jump switches to it where Jarbas can reach it (the status says how that went, and Jarbas stays where it
    * is); otherwise the question asks before a second copy opens. Nothing goes on after a quit.
    */
@@ -444,11 +466,12 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
    */
   async function readThenJump(entry: CatalogEntry, signal: AbortSignal): Promise<"gone" | JumpOutcome | undefined> {
     const fresh = await runningReads.fresh();
-    if (quitting.current) return undefined;
+    // An aborted read answers undefined, which is not "gone": after a quit or a cancel nothing goes on.
+    if (quitting.current || signal.aborted) return undefined;
     const pid = fresh === undefined ? undefined : runningPid(entry, fresh);
     if (pid === undefined) return "gone";
     const outcome = jump === undefined ? "unreachable" : await jump(pid, signal);
-    return quitting.current ? undefined : outcome;
+    return quitting.current || signal.aborted ? undefined : outcome;
   }
 
   /** The status for a jump that ended: switched or failed. */
@@ -641,7 +664,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     if (kind === undefined || feature === undefined) return undefined;
     return (
       <TurnOnPrompt
-        feature={feature} kind={kind} height={height ?? rows} width={width ?? columns} active={busy === undefined} notice={promptNotice}
+        feature={feature} kind={kind} height={height ?? rows} width={width ?? columns} active={busy === undefined} notice={promptNotice} progress={busy}
         blocked={() => promptBlocked(area)}
         onConfirm={() => { if (kind === "no-cli") goTo("settings"); else turnOn(feature); }}
         onBack={() => { goTo("home"); }}
@@ -653,11 +676,13 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   // Show running sessions (or Claude Code) hides the marks at once, without a read: the consent rule decides what is shown too.
   const runningShown = saved !== undefined && allows(choiceSetup(saved), "running", "claude-code");
   const runningMarks = runningShown ? runningByEntry(entries, runningReads.sessions) : NO_MARKS;
-  // While a read runs `r` is off, and the status says so, with a spinner, unless the shell is busy: the sync's own text wins (also with a spinner),
-  // and an open or a save keeps its plain text. Not while the saved choice hides the marks.
+  // While a read runs `r` is off, and the status says so, with a spinner, unless the shell is busy: then the busy text wins, also with a spinner.
+  // Not while the saved choice hides the marks.
   const reading = runningShown && runningReads.reading ? STATUS.reading : undefined;
-  // The read before Enter on a running session keeps the shell busy and shows the same text with the spinner.
-  const progress = busy === STATUS.syncing || busy === STATUS.reading ? busy : busy === undefined ? reading : undefined;
+  // Every busy state shows its text with the spinner: the sync, an open, a save, and the decision on a running session.
+  const progress = busy ?? reading;
+  // Only the decision on a running session can be cancelled (Escape): its hints then list only that key.
+  const cancellable = busy === STATUS.looking;
 
   const kinds = {
     mcp: promptKind(saved, "mcp"),
@@ -699,10 +724,11 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         width={width ?? columns}
         home={home}
         timeZone={timeZone}
-        status={busy !== undefined && busy !== STATUS.syncing ? busy : status}
+        status={status}
         progress={progress}
         refreshing={runningReads.reading}
         active={busy === undefined}
+        cancel={cancellable}
         menu={menu && { targets: menu.targets, onPick: pick, onClose: () => { showMenu(undefined); } }}
         hidden={screen !== "sessions" || kinds.sessions !== undefined || confirm !== undefined}
         blocked={() => blocked() || working.current}
@@ -716,7 +742,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       {screen === "settings" && (
         <SetupScreen
           initial={{ ...(saved ?? defaultChoice(installed)), syncOnStart, checkUpdates }} installed={installed} first={saved === undefined}
-          height={height ?? rows} width={width ?? columns} active={busy === undefined} notice={setupNotice}
+          height={height ?? rows} width={width ?? columns} active={busy === undefined} notice={setupNotice} progress={busy}
           blocked={() => getScreen() !== "settings" || working.current}
           onSave={save} onLeave={() => { goTo("home"); }} onQuit={quit}
         />

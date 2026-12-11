@@ -21,6 +21,8 @@ export interface TurnOnPromptProps {
   blocked?: () => boolean;
   /** A failure text (a save that did not work), shown in red in the card, under the options. */
   notice?: string;
+  /** What the shell waits for (the save, or the sync after it), with the spinner, above the hints. */
+  progress?: string;
   /** Yes, by Enter on it or by `y`: turn the feature on, or open Settings. */
   onConfirm: () => void;
   /** Not now, by Enter on it or by `n`, or Escape: back to Home. */

@@ -61,6 +61,10 @@ describe("SessionList with the Open in menu", () => {
     expect(drawWithMenu({ active: false }).lines().at(-1)).toBe(BUSY_KEYS);
   });
 
+  it("shows only esc cancel while the shell is busy with work Escape cancels", () => {
+    expect(draw({ active: false, cancel: true }).lines().at(-1)).toBe(" esc cancel");
+  });
+
   // One width, the narrowest: a line that is too wide wraps there and breaks the line count too. The layout values per height are `layout.test.ts`; the wide width is drawn by the other menu tests.
   it("lays out the boundary heights with the menu open in exactly that many lines at width 20, nothing overlapping", { timeout: 20_000 }, () => {
     const width = 20;

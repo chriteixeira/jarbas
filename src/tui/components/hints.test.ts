@@ -59,8 +59,14 @@ describe("hintItems", () => {
     expect(hintText(hintItems({ ...list, active: false, menu: true }))).toBe(" ctrl+c quit");
   });
 
+  it("shows only Escape to cancel while the shell is busy with work Escape cancels, and the cancel means nothing while the shell is free", () => {
+    expect(hintText(hintItems({ ...list, active: false, cancel: true }))).toBe(" esc cancel");
+    expect(hintText(hintItems({ ...list, active: false, cancel: true, refreshing: true }))).toBe(" esc cancel");
+    expect(hintItems({ ...list, cancel: true })).toEqual(hintItems(list));
+  });
+
   it("only uses keys that have a drop rank", () => {
-    const states: HintState[] = [list, { ...list, query: "x" }, { ...list, searching: true }, { ...list, active: false }, { ...list, menu: true }];
+    const states: HintState[] = [list, { ...list, query: "x" }, { ...list, searching: true }, { ...list, active: false }, { ...list, active: false, cancel: true }, { ...list, menu: true }];
     for (const state of states) {
       for (const item of hintItems(state)) expect(HINT_DROP_ORDER).toContain(item.shortKeys ?? item.keys);
     }

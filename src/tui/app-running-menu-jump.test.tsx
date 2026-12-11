@@ -2,18 +2,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { STATUS } from "./app.js";
 import { JUMP_LABEL } from "./screens/sessions/open-targets.js";
-import { CTRL_C, ENTER, press } from "../../test/tui-fixtures.js";
+import { CTRL_C, ENTER, press, settleLoop, spinning } from "../../test/tui-fixtures.js";
 import { runningOf } from "../../test/home-app-fixtures.js";
-import { QUESTION, markedList, spinning, statusLine } from "../../test/running-open-fixtures.js";
+import { QUESTION, markedList, statusLine } from "../../test/running-open-fixtures.js";
 
 afterEach(() => { cleanup(); });
 
 type MarkedView = Awaited<ReturnType<typeof markedList>>;
 
-/** `o` on the selected, marked Alpha: the menu is open with the jump row. */
+/** `o` on the selected, marked Alpha: the menu is open with the jump row, and takes keys (its pending effects have run). */
 async function openJumpMenu(view: MarkedView): Promise<void> {
   await press(view.stdin, "o");
   await vi.waitFor(() => { expect(view.frame()).toContain(JUMP_LABEL); });
+  view.rerender(view.tree);
 }
 
 /** The jump row confirmed: the fresh read (run 2) is in flight, with the reading status and its spinner. */
@@ -21,18 +22,13 @@ async function pickJump(view: MarkedView): Promise<void> {
   await openJumpMenu(view);
   await press(view.stdin, ENTER);
   await vi.waitFor(() => { expect(view.running.read).toHaveBeenCalledTimes(3); });
-  await vi.waitFor(() => { expect(statusLine(view)).toMatch(spinning(STATUS.reading)); });
+  await vi.waitFor(() => { expect(statusLine(view)).toMatch(spinning(STATUS.looking)); });
 }
 
 /** The read answers that Alpha still runs, and the jump is started. */
 async function stillRunning(view: MarkedView): Promise<void> {
   view.running.answer(2, [runningOf(view.alpha, "busy")]);
   await vi.waitFor(() => { expect(view.held.jump).toHaveBeenCalledOnce(); });
-}
-
-/** Turns the event loop a fixed number of times: for what must NOT happen. */
-async function settleLoop(): Promise<void> {
-  for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => { setImmediate(resolve); });
 }
 
 describe("App, the o menu's jump row", () => {
@@ -161,8 +157,8 @@ describe("App, the o menu's jump row", () => {
     await openJumpMenu(view);
     await press(view.stdin, "o");
     await vi.waitFor(() => { expect(view.frame()).not.toContain(JUMP_LABEL); });
-    await press(view.stdin, "o");
-    await vi.waitFor(() => { expect(view.frame()).toContain(JUMP_LABEL); });
+    view.rerender(view.tree); // The list takes keys again only once the effects of the closed menu ran.
+    await openJumpMenu(view);
     await press(view.stdin, "q");
     await vi.waitFor(() => { expect(view.frame()).not.toContain(JUMP_LABEL); });
     expect(view.running.read).toHaveBeenCalledTimes(2);

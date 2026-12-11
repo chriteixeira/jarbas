@@ -59,6 +59,7 @@ describe("App, coming back to Home with Escape", () => {
     const view = await drawSessions({ entries: TWO() });
     await press(view.stdin, "o");
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
+    view.rerender(view.tree); // The menu takes keys only once its effects ran.
     await press(view.stdin, ESCAPE);
     await vi.waitFor(() => { expect(view.frame()).not.toContain("Open in"); });
     expect(onHome(view)).toBe(false);

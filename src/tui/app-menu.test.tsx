@@ -120,6 +120,7 @@ describe("App Open in menu", () => {
     const view = await drawMenu({ open, prepare: real.prepare });
     await press(view.stdin, "o");
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
+    view.rerender(view.tree); // The menu takes keys only once its effects ran.
     await press(view.stdin, key);
     await vi.waitFor(() => {
       expect(view.frame()).toContain("╭─ Details");
@@ -202,6 +203,7 @@ describe("App Open in menu", () => {
     const view = await drawMenu({ open, prepare: real.prepare });
     await press(view.stdin, "o");
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
+    view.rerender(view.tree); // The menu takes keys only once its effects ran.
     view.stdin.write(ENTER);
     view.stdin.write(ENTER);
     await vi.waitFor(() => { expect(view.frame()).toContain("claude exited with code 0."); });

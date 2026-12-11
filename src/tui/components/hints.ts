@@ -22,6 +22,8 @@ export interface HintState {
   scoped: boolean;
   /** True while a refresh runs (the running read): `r` then does nothing and is not listed. Absent reads as false. */
   refreshing?: boolean;
+  /** True while the shell is busy with work that Escape cancels (the decision on a running session): Escape is then the one key listed. Absent reads as false. */
+  cancel?: boolean;
 }
 
 /** Between two hints: a dim middle dot with a space each side. */
@@ -49,9 +51,14 @@ const MENU_HINTS: readonly HintItem[] = [
   { keys: "↑↓ jk", label: "move" },
 ];
 
+/** The hints while the shell is busy: only the keys that work then. Escape when it cancels the work, else Ctrl+C, which quits from anywhere. */
+export function busyHintItems(cancel: boolean): HintItem[] {
+  return [cancel ? { keys: "esc", label: "cancel" } : { keys: "ctrl+c", label: "quit" }];
+}
+
 /** The hints that apply in the current mode. */
-export function hintItems({ active, menu, searching, query, showArchived, scoped, refreshing = false }: HintState): HintItem[] {
-  if (!active) return [{ keys: "ctrl+c", label: "quit" }];
+export function hintItems({ active, menu, searching, query, showArchived, scoped, refreshing = false, cancel = false }: HintState): HintItem[] {
+  if (!active) return busyHintItems(cancel);
   if (menu) return [...MENU_HINTS];
   if (searching) {
     return [
@@ -77,7 +84,7 @@ export function hintItems({ active, menu, searching, query, showArchived, scoped
  * read) `r` does nothing and is not listed, as in the list. The digits are not listed: the area lines show their numbers.
  */
 export function homeHintItems(active: boolean, refreshing = false): HintItem[] {
-  if (!active) return [{ keys: "ctrl+c", label: "quit" }];
+  if (!active) return busyHintItems(false);
   return [
     { keys: "enter", label: "open" },
     ...(refreshing ? [] : [{ keys: "r", label: "sync" }]),
@@ -92,7 +99,7 @@ export function homeHintItems(active: boolean, refreshing = false): HintItem[] {
  * From Home (`first` false) Escape goes back without saving, and `q` does nothing, so it is not listed. While the shell is busy (the save runs) only `ctrl+c quit` works.
  */
 export function setupHintItems(active: boolean, first: boolean): HintItem[] {
-  if (!active) return [{ keys: "ctrl+c", label: "quit" }];
+  if (!active) return busyHintItems(false);
   return [
     { keys: "space", label: "toggle" },
     { keys: "?", label: "details" },
@@ -145,7 +152,7 @@ export function areaHintItems(selectable: boolean): HintItem[] {
  * does anything (the options' own keys, `y` and `n`, are not listed). While the shell is busy (the save runs) only `ctrl+c quit` works.
  */
 export function confirmHintItems(active: boolean, back = "home"): HintItem[] {
-  if (!active) return [{ keys: "ctrl+c", label: "quit" }];
+  if (!active) return busyHintItems(false);
   return [
     { keys: "←→", label: "choose" },
     { keys: "enter", label: "confirm" },

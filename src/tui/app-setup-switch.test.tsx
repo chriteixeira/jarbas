@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
-import { ENTER, KITTY, press, cleanupUntilExit } from "../../test/tui-fixtures.js";
+import { ENTER, FIRST_START, KITTY, press, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import { drawApp, here, onHome, onSetup, setupLive } from "../../test/home-app-fixtures.js";
 const TWO = (): ReturnType<typeof here>[] => [here("Alpha"), here("Beta")];
 
@@ -56,7 +56,7 @@ describe("App, a key in the same tick as a switch to or from the Setup screen", 
 
   it("does not reach Home after the first save: a double Enter saves once and opens no session", async () => {
     const saveSetup = vi.fn(async () => undefined);
-    const view = drawApp({ setup: undefined, saveSetup, entries: TWO() });
+    const view = drawApp({ ...FIRST_START, saveSetup, entries: TWO() });
     await setupLive(view);
     for (const key of [ENTER, ENTER, "1"]) view.stdin.write(key);
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });

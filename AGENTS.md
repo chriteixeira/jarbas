@@ -102,7 +102,7 @@ This file holds the rules the code and tests do not show. `README.md` holds usag
 - Memory only: never in the catalog, a file, or JSON output. The `pid` is used only by the jump and never shown.
 - Any failure (old CLI, non-zero exit, timeout, bad JSON, too much output) is an empty list: no text, no stderr, no path.
 - TUI only: after the first draw (saved setup), when Sessions opens from Home, on `r`, for Enter on a running session, and for the menu's jump row. No timer, no polling. One-shot commands never run it.
-- Never two reads at once (`useRunning().isReading()`, a getter). Only the fresh read of Enter and of the jump row is busy. `abort` and `stop` end `reading` too. Aborted on quit and unmount; stopped before a handoff and `exit({ launch })`.
+- Never two reads at once (`useRunning().isReading()`, a getter). Only the fresh read of Enter and of the jump row is busy. `abort` and `stop` end `reading` too. Aborted on quit, unmount, and Escape during the decision; stopped before a handoff and `exit({ launch })`.
 
 ### Codex
 
@@ -221,7 +221,7 @@ Skills:
 - `locateRunning` (`src/launch/locate.ts`) stays provider-neutral, free of UI imports, and changes nothing. Exact arguments, through `runBounded`, exit 0 only: `ps` `["-o", "tty=", "-p", String(pid)]`; tmux `["list-panes", "-a", "-F", "#{pane_tty} #{pane_id}"]`; switch `[tmuxPath, "switch-client", "-t", pane]` via `spawnTmux`.
 - iTerm2 select (`selectItermSession`): constant `ITERM_SELECT_SCRIPT`, `spawnOsascriptSelect` only. `/dev/<tty>` and the own session ID travel only as arguments (`itermSelectArgs` rechecks both); never build script source from them. Stdout must be exactly `found`, `missing`, or `self` (`parseItermSelect`); anything else is `failed`. It never starts iTerm2.
 - Strict validation: a terminal name must match `^[A-Za-z0-9]+(?:/[A-Za-z0-9]+)*$` (max 32 characters; `??`, `?`, empty is no terminal; `isTtyName`, `src/launch/tty.ts`); a pane line must be exactly `/dev/<tty> %<digits>`, one match only; a pane ID must pass `^%\d+$`. Nothing else read from `ps` or tmux is used as an argument.
-- The pid, terminal name, pane ID, and iTerm2 session ID live only for that action: never stored, logged, or shown. Never show stderr, a path, AppleScript error text, or tmux or osascript output. Aborted on quit.
+- The pid, terminal name, pane ID, and iTerm2 session ID live only for that action: never stored, logged, or shown. Never show stderr, a path, AppleScript error text, or tmux or osascript output. Aborted on quit and on Escape.
 
 ### tmux targets
 
@@ -262,6 +262,8 @@ Skills:
 - `agentColor` and `providerStatus` are `Record<Provider, ...>` (the compiler enforces a new provider). UI names come from `src/tui/lib/row.ts` only (`agentLabel`, `CLI_DISPLAY_NAMES`, `cliName`).
 - Texts are data. Short texts are at most 78 visible characters, details lines at most 76; add every new fixed text to `src/status-texts.test.ts`. No path in a text except the fixed names that test allows. Backticks must be paired. A card line is at most 66 characters at 80 columns.
 - Show running sessions has no page and no turn-on dialog (`PAGE_FEATURES`).
+- Every busy state (`busy` in `App`) shows the spinner and hints only the keys that work: `esc cancel` where Escape cancels, else `ctrl+c quit`.
+- Escape cancels only the running-session decision (`cancelDecision`); never a sync, save, or open (they write or hand over the terminal).
 
 ## Testing rules
 

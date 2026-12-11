@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import type { TuiData } from "./app.js";
-import { CTRL_C, ENTER, KITTY, enterArea, press, pressUntil } from "../../test/tui-fixtures.js";
+import { CTRL_C, ENTER, FIRST_START, KITTY, enterArea, press, pressUntil } from "../../test/tui-fixtures.js";
 import type { OpenSession } from "../launch/open.js";
 import { drawApp, fakeRunning, here, listLive, onHome, onSetup, runningOf, setupLive } from "../../test/home-app-fixtures.js";
 
@@ -29,7 +29,7 @@ describe("App, running sessions", () => {
 
   it("reads nothing on the first start, before the setup is saved", async () => {
     const running = fakeRunning();
-    const view = drawApp({ setup: undefined, running: running.read });
+    const view = drawApp({ ...FIRST_START, running: running.read });
     await setupLive(view);
     expect(running.read).not.toHaveBeenCalled();
   });
@@ -157,6 +157,7 @@ describe("App, running sessions", () => {
     await vi.waitFor(() => { expect(atHandoff).toEqual([true]); });
     // The aborted read never answers to the app, but it no longer counts as in flight: `r` syncs again.
     await vi.waitFor(() => { expect(view.frame()).toContain("opened"); });
+    view.rerender(view.tree); // The list takes keys again only once the effects of the frame that ended the open ran.
     await press(view.stdin, "r");
     await vi.waitFor(() => { expect(view.reload).toHaveBeenCalledOnce(); });
     await vi.waitFor(() => { expect(running.read).toHaveBeenCalledTimes(3); });

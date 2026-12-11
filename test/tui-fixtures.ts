@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import type { CatalogEntry } from "../src/catalog/catalog.js";
 import type { TuiProps } from "../src/tui/app.js";
 import { DETAILS_HEIGHT, MENU_FRAME_LINES } from "../src/tui/lib/layout.js";
+import { SPINNER_FRAMES } from "../src/tui/hooks/use-spinner.js";
 import type { Layout } from "../src/tui/lib/layout.js";
 import type { ScopeStart } from "../src/tui/screens/sessions/scope.js";
 import { fakeId } from "./native-ids.js";
@@ -12,15 +13,19 @@ import { fakeId } from "./native-ids.js";
 let counter = 0;
 
 /**
- * The setup props of an app that was set up before: every CLI and every feature checked, every CLI found, and a save that works. An app
- * with these starts on Home, as most tests want. A test of the first start passes `setup: undefined` over them.
+ * The setup props of an app that was set up before: every CLI and every feature checked, every CLI found, Check for updates unchecked, and a save
+ * that works. An app with these starts on Home, as most tests want. A test of the first start passes `FIRST_START` over them.
  */
-export const SAVED_SETUP: Pick<TuiProps, "setup" | "syncOnStart" | "installed" | "saveSetup"> = {
+export const SAVED_SETUP: Pick<TuiProps, "setup" | "syncOnStart" | "checkUpdates" | "installed" | "saveSetup"> = {
   setup: { clis: ["claude-code", "codex", "opencode"], features: ["sync", "mcp", "skills", "running"] },
   syncOnStart: true,
+  checkUpdates: false,
   installed: new Set(["claude-code", "codex", "opencode"]),
   saveSetup: async () => undefined,
 };
+
+/** The props the CLI passes on the first start, before any save: no setup, and Check for updates checked (`checkUpdatesShown` with nothing stored). */
+export const FIRST_START: Pick<TuiProps, "setup" | "checkUpdates"> = { setup: undefined, checkUpdates: true };
 
 /** The probes of an app that reports nothing: the version checks end at once, and an area answers `not-checked`. Most tests never open an area. */
 export const NO_PROBES: Pick<TuiProps, "versions" | "mcp" | "skills" | "account"> = {
@@ -29,6 +34,14 @@ export const NO_PROBES: Pick<TuiProps, "versions" | "mcp" | "skills" | "account"
   skills: async () => ({ state: "not-checked" }),
   account: async () => ({ state: "not-checked" }),
 };
+
+/** A busy status line: any frame of the spinner, then `text`, after the one-column indent. */
+export const spinning = (text: string): RegExp => new RegExp(`^ [${SPINNER_FRAMES.join("")}] ${text.replaceAll(".", "\\.")}$`);
+
+/** Turns the event loop a fixed number of times: for what must NOT happen (the negative half of a test, after its positive marker). */
+export async function settleLoop(): Promise<void> {
+  for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => { setImmediate(resolve); });
+}
 
 /** Lines a list layout takes: equal to the height it was made for. */
 export function layoutLines(layout: Layout): number {
@@ -187,14 +200,15 @@ class FakeStdin extends EventEmitter {
 
 const exiting: { unmount: () => void; cleanup: () => void }[] = [];
 
-export function renderUntilExit(tree: ReactElement) {
+/** `interactive` is what the real screen sets (`RENDER_OPTIONS`): only then does Ink hand the terminal over in `suspendTerminal` and draw nothing meanwhile. */
+export function renderUntilExit(tree: ReactElement, { interactive = false }: { interactive?: boolean } = {}) {
   const stdout = new FakeStdout();
   const stdin = new FakeStdin();
   const instance = inkRender(tree, {
     stdout: stdout as unknown as NodeJS.WriteStream,
     stderr: new FakeStdout() as unknown as NodeJS.WriteStream,
     stdin: stdin as unknown as NodeJS.ReadStream,
-    debug: true, exitOnCtrlC: false, patchConsole: false,
+    debug: true, exitOnCtrlC: false, patchConsole: false, interactive,
   });
   exiting.push(instance);
   return {
