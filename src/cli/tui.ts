@@ -13,10 +13,14 @@ import { createAreaRead, createVersionProbe } from "../inventory/probe.js";
 import { realSkillFiles } from "../inventory/skills/skills-files.js";
 import { SKILLS_PROVIDERS, readSkillFolders, skillsFailed } from "../inventory/skills/skills-read.js";
 import type { SkillsRead, SkillsResult } from "../inventory/skills/skills-read.js";
-import { ACCOUNT_FAILED, ACCOUNT_READ_TIMEOUT_MS, readAccount } from "../inventory/account/account-read.js";
+import { ACCOUNT_READ_TIMEOUT_MS } from "../inventory/account/account-read.js";
+import type { AccountDeps } from "../inventory/account/account-read.js";
+import { ACCOUNTS_READ_TIMEOUT_MS, readAccountsWithin } from "../inventory/account/accounts-read.js";
+import type { AccountGate, AccountsRead } from "../inventory/account/accounts-read.js";
 import { ACCOUNT_PROVIDERS } from "../providers/account.js";
-import type { AccountRead, AccountResult } from "../inventory/account/account-read.js";
+import { READ_TIMEOUT_MS } from "../inventory/probe.js";
 import type { AreaRead, VersionProbe } from "../inventory/probe.js";
+import { within } from "../process/within.js";
 import { createOpener, createPreparer, describeOutcome, exitCodeFor, runGuarded } from "../launch/open.js";
 import type { LauncherDeps } from "../launch/open.js";
 import { ITERM_TEXTS, itermSessionId } from "../launch/iterm.js";
@@ -196,25 +200,31 @@ function createUpdates(context: CliContext, command: Command): UpdateCheck {
 }
 
 /**
- * The account read of Claude Code's and Codex's overviews, started every time one of them opens and never anywhere else. The setup, read from the
- * config every time, allows it when that CLI is checked; a config that cannot be read, or a setup never saved, allows nothing: no program is
- * started. It starts the program detection found (`claude` through the Claude Agent SDK and its one spawn module, or `codex app-server` through
- * its one spawn module) and keeps nothing: the result goes only to the page.
+ * The account reads of the terminal UI (the one-shot commands never ask), into the app's store, which keeps them in memory until Jarbas quits.
+ * The setup, read from the config every time (bounded), gates each CLI: without `only` every CLI with a reader that Show usage limits allows (the CLI
+ * and the option checked), with `only` that overview's CLI when it is checked. A config that cannot be read, or a setup never saved, allows nothing:
+ * no program is started. The CLIs are read one after the other, each through the program detection found (`claude` through the Claude Agent SDK and
+ * its one spawn module, or `codex app-server` through its one spawn module), bounded as a whole by `ACCOUNTS_READ_TIMEOUT_MS` (one CLI:
+ * `ACCOUNT_READ_TIMEOUT_MS`). Nothing is written, logged, or printed.
  */
-function createAccount(context: CliContext, command: Command, home: string): AreaRead<AccountResult> {
-  return createAreaRead<AccountRead>({
-    allowed: async () => new Set(allowedProviders((await context.config(command).read()).setup, "account", ACCOUNT_PROVIDERS)),
-    read: (allowed, signal) => readAccount(allowed, {
-      listers: context.listers,
-      detectTimeoutMs: context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS,
-      home,
-      codexSpawn: context.deps.codexSpawn,
-      claudeQuery: context.deps.claudeQuery,
-      claudeSpawn: context.deps.claudeSpawn,
-    }, signal),
-    failed: () => ACCOUNT_FAILED,
-    readTimeoutMs: context.deps.accountTimeoutMs ?? ACCOUNT_READ_TIMEOUT_MS,
-  });
+function createAccounts(context: CliContext, command: Command, home: string): AccountsRead {
+  const deps: AccountDeps = {
+    listers: context.listers,
+    detectTimeoutMs: context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS,
+    home,
+    codexSpawn: context.deps.codexSpawn,
+    claudeQuery: context.deps.claudeQuery,
+    claudeSpawn: context.deps.claudeSpawn,
+  };
+  return async (signal, onResult, only) => {
+    if (signal.aborted) return;
+    const setup = await within(async () => (await context.config(command).read()).setup, READ_TIMEOUT_MS);
+    if (signal.aborted) return;
+    const action = only === undefined ? "limits" : "account";
+    const gate: AccountGate = (provider) => setup !== undefined && allows(setup, action, provider);
+    const bound = context.deps.accountTimeoutMs ?? (only === undefined ? ACCOUNTS_READ_TIMEOUT_MS : ACCOUNT_READ_TIMEOUT_MS);
+    await readAccountsWithin(only === undefined ? ACCOUNT_PROVIDERS : [only], gate, deps, signal, onResult, bound);
+  };
 }
 
 /** The CLIs found on PATH, for the Setup screen's `(not found)` and its defaults. Nothing is started: this is the lister's `detect()`. */
@@ -298,7 +308,7 @@ export function registerTui(program: Command, context: CliContext): void {
       };
       const result = await (context.deps.runTui ?? runTui)({
         ...initial, setup, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, checkUpdates: saved.checkUpdates, updates: createUpdates(context, command), running: createRunning(context, command), jump: createJump(context, command, reach.tmux, reach.iterm), installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
-        versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home), account: createAccount(context, command, home),
+        versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home), accounts: createAccounts(context, command, home),
         terminals,
       });
       // "Here, quit Jarbas after": the screen is already gone. The same spawn module and signal guard

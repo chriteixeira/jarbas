@@ -55,10 +55,11 @@ const READERS: Record<AccountProvider, Reader> = {
 };
 
 /**
- * Asks the one CLI in `allowed` (the overview's CLI, when the setup allows it) for its account, plan, and usage limits: finds the program (nothing is
- * started for that), then runs that CLI's reader. Never rejects: every failure is `ACCOUNT_FAILED`, and its reason is dropped (it could be anything
- * the provider said). Nothing is stored, logged, or printed: the result goes only to the overview, which keeps it while it is open. `signal` stops
- * it, the child included. Anything but exactly one CLI with a reader is a failure, and nothing is started.
+ * Asks the one CLI in `allowed` (one CLI that `readAccounts` reads, when the setup allows it) for its account, plan, and usage limits: finds the
+ * program (nothing is started for that), then runs that CLI's reader. Never rejects: every failure is `ACCOUNT_FAILED`, and its reason is dropped (it
+ * could be anything the provider said). Nothing is stored, logged, or printed here: the result goes to the terminal UI's account store, which keeps
+ * it in memory until Jarbas quits and shows the email and organisation only on that CLI's overview. `signal` stops it, the child included. Anything
+ * but exactly one CLI with a reader is a failure, and nothing is started.
  */
 export async function readAccount(allowed: ReadonlySet<Provider>, deps: AccountDeps, signal: AbortSignal): Promise<AccountRead> {
   const [provider] = allowed;

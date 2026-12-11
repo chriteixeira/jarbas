@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
-import { BOUNDARY_HEIGHTS } from "../../../../test/tui-fixtures.js";
+import { BOUNDARY_HEIGHTS, KITTY, press } from "../../../../test/tui-fixtures.js";
 import { AgentScreen } from "./agent-screen.js";
 import type { AgentScreenProps } from "./agent-screen.js";
 import { agentOverview } from "./agent-overview.js";
@@ -23,7 +23,8 @@ const ROWS: Record<"codex" | "claude-code", InventoryRow> = {
   "claude-code": { provider: "claude-code", installed: "yes", method: "native", version: "2.1.400", sessions: 5, lastUsed: "2026-12-07T11:41:00.000Z" },
 };
 const page = (provider: "codex" | "claude-code", account: AccountResult | undefined, input: Partial<OverviewInput> = AREAS): AgentOverview => agentOverview({
-  row: ROWS[provider], saved: { clis: ["claude-code", "codex"], features: ["sync", "mcp", "skills"] }, mcp: undefined, skills: undefined, ...input, account, timeZone: "UTC", now: NOW,
+  row: ROWS[provider], saved: { clis: ["claude-code", "codex"], features: ["sync", "mcp", "skills"] }, mcp: undefined, skills: undefined, ...input, account,
+  accountReading: account === undefined, timeZone: "UTC", now: NOW, // No account yet: the store reads it.
 });
 const read = (account: Account): AccountResult => ({ state: "read", outcome: "read", account });
 const CHATGPT = read({
@@ -72,7 +73,7 @@ describe("AgentScreen, the Codex account", () => {
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       "",
       "",
-      " esc home",
+      " esc home · r refresh",
     ]);
   });
 
@@ -96,7 +97,7 @@ describe("AgentScreen, the Codex account", () => {
       "│ Plan         -                                                               │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       "",
-      " esc home",
+      " esc home · r refresh",
     ]);
   });
 
@@ -108,7 +109,7 @@ describe("AgentScreen, the Codex account", () => {
       "│ -                                                                            │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       " The account and usage limits could not be read.",
-      " esc home",
+      " esc home · r refresh",
     ]);
   });
 
@@ -129,7 +130,7 @@ describe("AgentScreen, the Codex account", () => {
       "│ Weekly       ███░░░░░░░░░░░░░░░░░  17% used, resets 12/12                    │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       "",
-      " esc home",
+      " esc home · r refresh",
     ]);
     expect(draw({ overview: FAILED, height: 12 }).lines()).toEqual([
       " Codex",
@@ -143,9 +144,9 @@ describe("AgentScreen, the Codex account", () => {
       " Plan         -",
       " -",
       " The account and usage limits could not be read.",
-      " esc home",
+      " esc home · r refresh",
     ]);
-    expect(draw({ overview: FAILED, height: 4 }).lines()).toEqual([" Codex", " Installed    yes, with Homebrew", " The account and usage limits could not be read.", " esc home"]);
+    expect(draw({ overview: FAILED, height: 4 }).lines()).toEqual([" Codex", " Installed    yes, with Homebrew", " The account and usage limits could not be read.", " esc home · r refresh"]);
   });
 
   it("drops the bars first on a narrow terminal, then the reset times, and cuts every line to the width", () => {
@@ -159,7 +160,7 @@ describe("AgentScreen, the Codex account", () => {
       "│ Weekly       17% used, resets 12/12      │",
       "╰──────────────────────────────────────────╯",
     ]);
-    expect(draw({ overview: FAILED, width: 30, height: 12 }).lines().slice(-2)).toEqual([" The account and usage limits…", " esc home"]);
+    expect(draw({ overview: FAILED, width: 30, height: 12 }).lines().slice(-2)).toEqual([" The account and usage limits…", " esc home · r refresh"]);
     expect(draw({ overview: CODEX, width: 30, height: 20 }).lines().slice(2, 15)).toEqual([
       " Installed    yes, with Home…",
       " Version      0.167.2",
@@ -186,6 +187,30 @@ describe("AgentScreen, the Codex account", () => {
         cleanup();
       }
     }
+  });
+});
+
+describe("AgentScreen, reading the account again", () => {
+  it("keeps the account that was read on screen while `r` reads it again, says so on the status line, and lists `r` only when no read runs", () => {
+    const refreshing = agentOverview({ row: ROWS.codex, saved: { clis: ["codex"], features: ["sync", "mcp", "skills"] }, ...AREAS, account: CHATGPT, accountReading: true, timeZone: "UTC", now: NOW });
+    const lines = draw({ overview: refreshing, height: 19 }).lines();
+    expect(lines.slice(0, 16)).toEqual(draw({ overview: CODEX, height: 19 }).lines().slice(0, 16));
+    expect(lines.slice(-2)).toEqual([" ⠋ Reading the Codex account and limits...", " esc home"]);
+  });
+
+  it("calls `onRefresh` on r, and not while the shell has taken the keys", async () => {
+    const onRefresh = vi.fn();
+    const onClose = vi.fn();
+    let taken = true;
+    const view = draw({ onRefresh, onClose, blocked: () => taken });
+    expect(view.lines().at(-1)).toBe(" esc home · r refresh");
+    await press(view.stdin, "r", KITTY.escape);
+    taken = false;
+    await press(view.stdin, KITTY.escape);
+    await vi.waitFor(() => { expect(onClose).toHaveBeenCalledOnce(); }); // The page takes keys: the r written while they were taken did nothing.
+    expect(onRefresh).not.toHaveBeenCalled();
+    await press(view.stdin, "r");
+    await vi.waitFor(() => { expect(onRefresh).toHaveBeenCalledOnce(); });
   });
 });
 
@@ -222,7 +247,7 @@ describe("AgentScreen, the Claude Code account", () => {
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       "",
       "",
-      " esc home",
+      " esc home · r refresh",
     ]);
   });
 

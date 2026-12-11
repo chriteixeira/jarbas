@@ -6,14 +6,14 @@ import type { Provider } from "../../catalog/catalog.js";
 import { allows } from "../../config/setup.js";
 import type { Setup } from "../../config/setup.js";
 import type { AccountProvider } from "../../providers/account.js";
-import { CLAUDE_WORST_CASE_MS } from "../../providers/claude/account.js";
+import { CLAUDE_GRACE_MS, CLAUDE_WORST_CASE_MS } from "../../providers/claude/account.js";
 import { DETECT_TIMEOUT_MS } from "../../providers/cli-detect.js";
 import { GRACE_MS, WORST_CASE_MS } from "../../providers/codex/app-server.js";
 import type { SpawnFn } from "../../providers/codex/app-server.js";
 import type { SessionLister } from "../../providers/types.js";
 import { ACCOUNT_FAILED, ACCOUNT_READ_TIMEOUT_MS, readAccount } from "./account-read.js";
 import type { AccountDeps, AccountResult } from "./account-read.js";
-import { ACCOUNTS_READ_TIMEOUT_MS, readAccounts } from "./accounts-read.js";
+import { ACCOUNTS_READ_TIMEOUT_MS, ACCOUNTS_STOP_WAIT_MS, readAccounts, readAccountsWithin } from "./accounts-read.js";
 import type { AccountGate } from "./accounts-read.js";
 
 const CLAUDE = "/opt/jarbas-test/bin/claude";
@@ -130,5 +130,50 @@ describe("readAccounts", () => {
     expect(ACCOUNTS_READ_TIMEOUT_MS).toBe(DETECT_TIMEOUT_MS + CLAUDE_WORST_CASE_MS + DETECT_TIMEOUT_MS + WORST_CASE_MS + GRACE_MS);
     expect(ACCOUNTS_READ_TIMEOUT_MS).toBe(14_100);
     expect(ACCOUNTS_READ_TIMEOUT_MS).toBeGreaterThan(ACCOUNT_READ_TIMEOUT_MS);
+  });
+});
+
+describe("readAccountsWithin", () => {
+  /** Runs it and gathers what it reported, in order. */
+  async function run(deps: AccountDeps, gate: AccountGate, signal: AbortSignal, timeoutMs: number): Promise<[AccountProvider, AccountResult][]> {
+    const seen: [AccountProvider, AccountResult][] = [];
+    await readAccountsWithin(ALL, gate, deps, signal, (provider, result) => { seen.push([provider, result]); }, timeoutMs);
+    return seen;
+  }
+
+  it("reports what `readAccounts` reports when the read ends in time", async () => {
+    const seen = await run(fakes().deps, always, live(), ACCOUNTS_READ_TIMEOUT_MS);
+    expect(seen.map(([provider]) => provider)).toEqual(["claude-code", "codex"]);
+    expect(seen.map(([, result]) => result)).toEqual(Object.values(await readAccounts(ALL, always, fakes().deps, live())));
+  });
+
+  it("past its bound stops the child and reports every CLI not reported yet: `failed` when the gate allows it, `not-checked` when not", async () => {
+    const claudeChild = new FakeChild();
+    claudeChild.exitOnStdinEnd = false;
+    const slow = fakes({ claude: { usage: "none" }, claudeChild });
+    const seen = await run(slow.deps, (provider) => provider === "claude-code", live(), 100);
+    expect(seen).toEqual([["claude-code", { state: "read", ...ACCOUNT_FAILED }], ["codex", { state: "not-checked" }]]);
+    expect(claudeChild.signals[0]).toBe("SIGTERM"); // Resolved only once the child was stopped.
+    expect(slow.codex.calls).toEqual([]);
+  });
+
+  it("reports nothing more after an abort, also when the abort comes before its bound, and nothing at all for a signal aborted before", async () => {
+    const claudeChild = new FakeChild();
+    claudeChild.exitOnStdinEnd = false;
+    const slow = fakes({ claude: { usage: "none" }, claudeChild });
+    const controller = new AbortController();
+    const pending = run(slow.deps, always, controller.signal, ACCOUNTS_READ_TIMEOUT_MS);
+    await expect.poll(() => slow.claude.record.usageCalls.length).toBe(1);
+    controller.abort();
+    expect(await pending).toEqual([]);
+    expect(claudeChild.signals[0]).toBe("SIGTERM");
+    const before = fakes();
+    expect(await run(before.deps, always, AbortSignal.abort(), ACCOUNTS_READ_TIMEOUT_MS)).toEqual([]);
+    expect(before.starts).toEqual([]);
+  });
+
+  it("waits, on a stop, long enough for a reader that was closing after an answer: three waits and one more", () => {
+    expect(ACCOUNTS_STOP_WAIT_MS).toBe(3 * Math.max(CLAUDE_GRACE_MS, GRACE_MS) + GRACE_MS);
+    expect(ACCOUNTS_STOP_WAIT_MS).toBe(1200);
   });
 });

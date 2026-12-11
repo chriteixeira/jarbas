@@ -23,6 +23,10 @@ describe("allows: an action runs only when its CLI and its feature are both chec
     ["the CLI is not checked: running", saved(["claude-code"], ["running"]), "running", false],
     ["the feature is not checked: running", saved(["codex"], ["sync", "mcp", "skills"]), "running", false],
     ["nothing is saved: running", { ...saved(["codex"], ["running"]), saved: false }, "running", false],
+    ["both checked: limits", saved(["codex"], ["limits"]), "limits", true],
+    ["the CLI is not checked: limits", saved(["claude-code"], ["limits"]), "limits", false],
+    ["the feature is not checked: limits", saved(["codex"], ["sync", "mcp", "skills", "running"]), "limits", false],
+    ["nothing is saved: limits", { ...saved(["codex"], ["limits"]), saved: false }, "limits", false],
     ["the version check needs the CLI only", saved(["codex"], []), "version", true],
     ["the version check of an unchecked CLI", saved(["claude-code"], ["sync", "mcp"]), "version", false],
     ["the account read needs the CLI only", saved(["codex"], []), "account", true],
@@ -38,9 +42,12 @@ describe("allows: an action runs only when its CLI and its feature are both chec
     expect(allowedProviders(defaultSetup(), "version", providerSchema.options)).toEqual([]);
   });
 
-  it("reads a setup saved by 0.0.1 (no offered list, no running feature) with Show running sessions on, and Read MCP servers and Read skills off as stored", () => {
+  it("reads a setup saved by 0.0.1 (no offered list, no running or limits feature) with Show running sessions and Show usage limits on, and Read MCP servers and Read skills off as stored", () => {
     const earlier = setupSchema.parse({ saved: true, clis: ["claude-code"], features: ["sync"], savedAt: NOW });
     expect(allows(earlier, "running", "claude-code")).toBe(true);
+    expect(allows(earlier, "limits", "claude-code")).toBe(true);
+    expect(allows({ ...earlier, offered: ["sync", "mcp", "skills", "running", "syncOnStart", "checkUpdates"] }, "limits", "claude-code")).toBe(true); // Saved before Show usage limits existed.
+    expect(allows({ ...earlier, offered: [...OPTIONS] }, "limits", "claude-code")).toBe(false); // Offered and left unchecked.
     expect(allows(earlier, "sync", "claude-code")).toBe(true);
     expect(allows(earlier, "mcp", "claude-code")).toBe(false);
     expect(allows(earlier, "skills", "claude-code")).toBe(false);
@@ -49,7 +56,7 @@ describe("allows: an action runs only when its CLI and its feature are both chec
 
   it("allows nothing before the first save, whatever the defaults", () => {
     const unsaved: Setup = { saved: false, clis: ["claude-code"], features: [] };
-    for (const action of ["sync", "mcp", "skills", "running", "version", "account"] as const) expect(allows(unsaved, action, "claude-code"), action).toBe(false);
+    for (const action of ["sync", "mcp", "skills", "running", "limits", "version", "account"] as const) expect(allows(unsaved, action, "claude-code"), action).toBe(false);
   });
 });
 
@@ -63,16 +70,16 @@ describe("isChecked: an option a saved setup was never offered", () => {
     expect(isChecked({ ...OLD, saved: false, offered: [] }, option, undefined)).toBe(false);
   });
 
-  it("starts Show running sessions and Check for updates checked for a setup from 0.0.1, and keeps the options 0.0.1 had as stored", () => {
-    expect(effectiveFeatures({ ...OLD, features: ["mcp"] })).toEqual(["mcp", "running"]);
+  it("starts Show running sessions, Show usage limits, and Check for updates checked for a setup from 0.0.1, and keeps the options 0.0.1 had as stored", () => {
+    expect(effectiveFeatures({ ...OLD, features: ["mcp"] })).toEqual(["mcp", "running", "limits"]);
     expect(effectiveCheckUpdates({ setup: OLD })).toBe(true);
-    expect(DEFAULT_WHEN_NOT_OFFERED).toMatchObject({ running: true, checkUpdates: true, sync: false, mcp: false, skills: false });
+    expect(DEFAULT_WHEN_NOT_OFFERED).toMatchObject({ running: true, limits: true, checkUpdates: true, sync: false, mcp: false, skills: false });
   });
 
   it("ignores an offered option this version does not know", () => {
     const parsed = setupSchema.parse({ ...OLD, offered: ["voice", "sync"] });
     expect(parsed.offered).toEqual(["sync"]);
-    expect(effectiveFeatures(parsed)).toEqual(["running"]);
+    expect(effectiveFeatures(parsed)).toEqual(["running", "limits"]);
   });
 
   it("reads a choice of the Setup screen as fully answered: nothing is inferred", () => {
@@ -82,13 +89,13 @@ describe("isChecked: an option a saved setup was never offered", () => {
 });
 
 describe("defaultChoice", () => {
-  it("checks the found stable CLIs, Read sessions, and Show running sessions, and leaves an experimental CLI and the other Read features unchecked", () => {
-    expect(defaultChoice(new Set(["claude-code", "codex", "opencode"]))).toEqual({ clis: ["claude-code", "codex"], features: ["sync", "running"] });
+  it("checks the found stable CLIs, Read sessions, Show running sessions, and Show usage limits, and leaves an experimental CLI and the other Read features unchecked", () => {
+    expect(defaultChoice(new Set(["claude-code", "codex", "opencode"]))).toEqual({ clis: ["claude-code", "codex"], features: ["sync", "running", "limits"] });
   });
 
   it("leaves a CLI that was not found unchecked", () => {
-    expect(defaultChoice(new Set(["codex"]))).toEqual({ clis: ["codex"], features: ["sync", "running"] });
-    expect(defaultChoice(new Set())).toEqual({ clis: [], features: ["sync", "running"] });
+    expect(defaultChoice(new Set(["codex"]))).toEqual({ clis: ["codex"], features: ["sync", "running", "limits"] });
+    expect(defaultChoice(new Set())).toEqual({ clis: [], features: ["sync", "running", "limits"] });
   });
 });
 

@@ -11,7 +11,7 @@ import type { SkillsProvider, SkillsResult } from "../../../inventory/skills/ski
 import { SKILLS_TEXTS, mergeSkills } from "../../../inventory/skills/skills-view.js";
 import type { AccountResult } from "../../../inventory/account/account-read.js";
 import { hasAccountReader } from "../../../providers/account.js";
-import type { Account, UsageWindow } from "../../../providers/account.js";
+import type { Account, AccountProvider, UsageWindow } from "../../../providers/account.js";
 import { DATE_WIDTH, formatDate, formatTime } from "../../lib/date.js";
 import { cliName } from "../../lib/row.js";
 import { printable } from "../../../text.js";
@@ -21,9 +21,10 @@ import { OVERVIEW_TEXTS } from "./agent-texts.js";
 export type LimitField = `limit-${string}`;
 
 /**
- * The fields of an overview. `account`, `plan`, and the usage windows (`limit-1`, `limit-2`, ...) are Claude Code's and Codex's, read each time their
- * overview opens when that CLI is checked in Settings (the `account` action of `allows`), and kept only while it is open. `limits` is the one line of
- * the Usage limits panel when it has no window to show (yet).
+ * The fields of an overview. `account`, `plan`, and the usage windows (`limit-1`, `limit-2`, ...) are Claude Code's and Codex's, from the app's account
+ * store, which keeps them in memory until Jarbas quits: read with Show usage limits, or when the overview opens with nothing read yet while that CLI is
+ * checked in Settings (the `account` action of `allows`), and again on `r` there. `limits` is the one line of the Usage limits panel when it has no
+ * window to show (yet).
  */
 export type OverviewField = "installed" | "version" | "sessions" | "mcp" | "skills" | "config" | "account" | "plan" | LimitField | "limits";
 
@@ -70,13 +71,15 @@ export interface OverviewStatus {
 
 /**
  * What the overview page draws: its title (the CLI's full name), its sections in order (the CLI's first, always there), the one note of a CLI that
- * is not checked in Settings, and the status line, when there is something to say.
+ * is not checked in Settings, the status line, when there is something to say, and whether `r` reads the account again (the hints list it).
  */
 export interface AgentOverview {
   title: string;
   sections: OverviewSection[];
   note?: string;
   status?: OverviewStatus;
+  /** True when the page has the Account panels and no account read runs: `r` then reads this CLI's account again. Absent reads as false. */
+  refresh?: boolean;
 }
 
 /** What the overview is built from: the agent's row of the Home table, the saved setup, and the results of the reads its page started. */
@@ -85,8 +88,12 @@ export interface OverviewInput {
   saved: SetupChoice | undefined;
   mcp: McpResult | undefined;
   skills: SkillsResult | undefined;
-  /** The account read, which only Claude Code's and Codex's overviews start. */
+  /** This CLI's account as the app's store holds it (Claude Code and Codex only), or undefined when nothing was read yet. */
   account?: AccountResult;
+  /** True while the store reads this CLI's account. An account that was read stays shown meanwhile; anything else shows as `reading`. */
+  accountReading?: boolean;
+  /** True while the store reads any account (another CLI's too): `r` is then ignored, so it is not offered. Absent: as `accountReading`. */
+  accountsBusy?: boolean;
   /** Time zone of the last-used date and the reset times. Defaults to the system zone; tests pass one. */
   timeZone?: string;
   /** The moment the page is drawn, to show a reset time today as a time and another as a date. Defaults to now; tests pass one. */
@@ -100,16 +107,20 @@ const hasSkills = (provider: Provider): provider is SkillsProvider => (SKILLS_PR
 /** Whether an overview has the Account and Usage limits panels: a CLI with an account reader (Claude Code, Codex), checked in Settings. Decided from the saved setup before any result. */
 const hasAccount = (provider: Provider, setup: Setup): boolean => hasAccountReader(provider) && allows(setup, "account", provider);
 
+/** Whether `provider`'s overview shows the account and may read it (on opening with nothing read yet, and on `r`): Claude Code or Codex, checked in Settings. */
+export function overviewHasAccount(saved: SetupChoice | undefined, provider: Provider): provider is AccountProvider {
+  return hasAccount(provider, choiceSetup(saved));
+}
+
 /**
- * The areas whose read an agent's overview may start when it opens: the CLI and the feature both checked, and a reader for that CLI. OpenCode has none.
- * The account read is Claude Code's and Codex's only, and needs the CLI only.
+ * The areas whose read an agent's overview starts when it opens: the CLI and the feature both checked, and a reader for that CLI. OpenCode has none.
+ * The account is not one of them: the app reads it into its store (`overviewHasAccount`).
  */
 export function overviewReads(saved: SetupChoice | undefined, provider: Provider): AreaKey[] {
   const setup = choiceSetup(saved);
   return [
     ...(hasMcp(provider) && allows(setup, "mcp", provider) ? ["mcp" as const] : []),
     ...(hasSkills(provider) && allows(setup, "skills", provider) ? ["skills" as const] : []),
-    ...(hasAccount(provider, setup) ? ["account" as const] : []),
   ];
 }
 
@@ -262,8 +273,8 @@ interface Pending {
 }
 
 /**
- * The status line: the failed account read, in red, once it has failed (it stays until the page is left, even while another read runs), else the
- * first pending part with a spinner, else nothing.
+ * The status line: the failed account read, in red, while the store holds that failure (until the next read of this CLI, even while another read
+ * of the page runs), else the first pending part with a spinner, else nothing.
  */
 function statusOf(pending: Pending, name: string): OverviewStatus | undefined {
   const words = OVERVIEW_TEXTS.status;
@@ -295,7 +306,7 @@ function cliLines(row: InventoryRow, setup: Setup, mcp: McpResult | undefined, s
  * never shown), the config file's fixed name, and for Claude Code and Codex the Account and Usage limits panels. A value not read yet is a dim `-`,
  * and the status line says what runs. Built from fixed texts, numbers, the Home table's date, and the account's whitelisted texts: never a path.
  */
-export function agentOverview({ row, saved, mcp, skills, account, timeZone, now = new Date() }: OverviewInput): AgentOverview {
+export function agentOverview({ row, saved, mcp, skills, account, accountReading = false, accountsBusy = accountReading, timeZone, now = new Date() }: OverviewInput): AgentOverview {
   const { provider } = row;
   const setup = choiceSetup(saved);
   const title = cliName(provider);
@@ -303,15 +314,22 @@ export function agentOverview({ row, saved, mcp, skills, account, timeZone, now 
   if (!allows(setup, "version", provider)) {
     const lines = [line("installed", installedValue(row)), line("sessions", sessionsValue(row, timeZone))];
     const status = statusOf({ detection: detecting, reads: false, account: false, failed: false }, title);
-    return { title, sections: [{ key: "cli", title, lines }], note: OVERVIEW_TEXTS.notChecked(title), ...(status === undefined ? {} : { status }) };
+    return { title, sections: [{ key: "cli", title, lines }], note: OVERVIEW_TEXTS.notChecked(title), refresh: false, ...(status === undefined ? {} : { status }) };
   }
   const lines = cliLines(row, setup, mcp, skills, timeZone);
-  const accountPart = accountSections(provider, setup, account, now, timeZone);
+  const shown = shownAccount(account, accountReading);
+  const accountPart = accountSections(provider, setup, shown, now, timeZone);
   const status = statusOf({
     detection: detecting || row.version === VERSION_CHECKING,
     reads: (hasMcp(provider) && allows(setup, "mcp", provider) && mcp === undefined) || (hasSkills(provider) && allows(setup, "skills", provider) && skills === undefined),
-    account: accountPart.length > 0 && account === undefined,
-    failed: account?.state === "read" && account.outcome === "failed" && accountPart.length > 0,
+    account: accountPart.length > 0 && (shown === undefined || accountReading),
+    failed: shown?.state === "read" && shown.outcome === "failed" && accountPart.length > 0,
   }, title);
-  return { title, sections: [{ key: "cli", title, lines }, ...accountPart], ...(status === undefined ? {} : { status }) };
+  return { title, sections: [{ key: "cli", title, lines }, ...accountPart], refresh: accountPart.length > 0 && !accountsBusy, ...(status === undefined ? {} : { status }) };
+}
+
+/** The account as the page shows it: while it is read again, an account that was read stays, and anything else (a failure, nothing yet) is `reading`. */
+function shownAccount(account: AccountResult | undefined, reading: boolean): AccountResult | undefined {
+  if (!reading || (account?.state === "read" && account.outcome === "read")) return account;
+  return undefined;
 }

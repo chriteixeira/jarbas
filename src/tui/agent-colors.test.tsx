@@ -234,7 +234,7 @@ describe("the Setup screen's colours", () => {
   const YELLOW = `${ESC}[33m`;
   const MAGENTA = `${ESC}[35m`;
   const RED = `${ESC}[31m`;
-  const draw = (notice?: string) => render(<SetupScreen initial={{ clis: ["claude-code"], features: ["sync"], syncOnStart: true, checkUpdates: false }} installed={new Set(["claude-code", "codex"])} first height={24} width={80} active notice={notice} onSave={vi.fn()} onLeave={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "";
+  const draw = (notice?: string) => render(<SetupScreen initial={{ clis: ["claude-code"], features: ["sync"], syncOnStart: true, checkUpdates: false }} installed={new Set(["claude-code", "codex"])} first height={25} width={80} active notice={notice} onSave={vi.fn()} onLeave={vi.fn()} onQuit={vi.fn()} />).lastFrame() ?? "";
 
   it("colours a checked box green, `(not found)` yellow, and `experimental` magenta, each only where it belongs, and leaves an unchecked box plain", () => {
     const frame = draw();
@@ -253,7 +253,7 @@ describe("the Setup screen's colours", () => {
   it("reads the same without colour: every box, label, and word is text", () => {
     const lines = strip(draw()).split("\n");
     const top = lines.findIndex((line) => line.startsWith("╭─ CLIs "));
-    expect(lines.slice(top + 1, top + 11)).toEqual([
+    expect(lines.slice(top + 1, top + 12)).toEqual([
       "│ ❯ [x] Claude Code                                                            │",
       "│   [ ] Codex                                                                  │",
       "│   [ ] OpenCode  experimental  (not found)                                    │",
@@ -263,6 +263,7 @@ describe("the Setup screen's colours", () => {
       "│   [ ] Read MCP servers                                                       │",
       "│   [ ] Read skills                                                            │",
       "│   [ ] Show running sessions                                                  │",
+      "│   [ ] Show usage limits                                                      │",
       "│   [x] Sync on start                                                          │",
     ]);
   });

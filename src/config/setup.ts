@@ -7,7 +7,7 @@ import { providerStatus } from "../providers/status.js";
  * What Jarbas may do besides starting a CLI to show its version: the features of the Setup screen. A saved setup that lacks a feature reads as
  * having it unchecked, unless the setup was never offered it (`isChecked`).
  */
-export const FEATURES = ["sync", "mcp", "skills", "running"] as const;
+export const FEATURES = ["sync", "mcp", "skills", "running", "limits"] as const;
 export type Feature = (typeof FEATURES)[number];
 
 /** Every option of the Setup screen's Options panel: the features, then Sync on start and Check for updates, which are not features. */
@@ -24,6 +24,7 @@ export const DEFAULT_WHEN_NOT_OFFERED: Record<SetupOption, boolean> = {
   mcp: false,
   skills: false,
   running: true,
+  limits: true,
   syncOnStart: false,
   checkUpdates: true,
 };
@@ -110,14 +111,15 @@ export function choiceSetup(choice: SetupChoice | undefined): Setup {
 
 /**
  * What a program can be asked to do: list sessions (`sync`), have its MCP config read (`mcp`), have its skill folders listed (`skills`), say which of
- * its sessions run right now (`running`, Claude Code only, in the terminal UI only), be started once with `--version` (`version`), or be asked for
- * its account, plan, and usage limits while its overview is open (`account`, Claude Code and Codex).
+ * its sessions run right now (`running`, Claude Code only, in the terminal UI only), be started once with `--version` (`version`), be asked for its
+ * account, plan, and usage limits when the terminal UI starts, on `r`, and after a session (`limits`, Claude Code and Codex), or be asked for them
+ * when its overview opens with nothing read yet, or on `r` there (`account`, Claude Code and Codex).
  */
 export type Action = Feature | "version" | "account";
 
 /**
  * The one rule: an action runs only when the setup was saved, its CLI is checked, and its feature is checked. The version check
- * and the account read need the CLI only. Every reader of what Jarbas may do goes through this function. Opening a session is not an action of the
+ * and the overview's account read (`account`) need the CLI only; the read of every CLI's limits (`limits`) needs the CLI and Show usage limits. Every reader of what Jarbas may do goes through this function. Opening a session is not an action of the
  * setup: it is never gated by it.
  */
 export function allows(setup: Setup, action: Action, provider: Provider): boolean {
@@ -170,10 +172,10 @@ export function withFeature(setup: Setup, feature: Feature, on: boolean, now: st
 }
 
 /**
- * What the Setup screen starts with when nothing was saved: the CLIs that were found and are stable, Read sessions, and Show running sessions. An
- * experimental CLI and the other Read features start unchecked: reading files and starting an unproven program are things the user turns on. A
- * saved setup that was never offered Show running sessions reads it as checked (`DEFAULT_WHEN_NOT_OFFERED`).
+ * What the Setup screen starts with when nothing was saved: the CLIs that were found and are stable, Read sessions, Show running sessions, and Show
+ * usage limits. An experimental CLI and the other Read features start unchecked: reading files and starting an unproven program are things the user
+ * turns on. A saved setup that was never offered Show running sessions or Show usage limits reads it as checked (`DEFAULT_WHEN_NOT_OFFERED`).
  */
 export function defaultChoice(found: ReadonlySet<Provider>): SetupChoice {
-  return { clis: providerSchema.options.filter((provider) => found.has(provider) && providerStatus(provider) === "stable"), features: ["sync", "running"] };
+  return { clis: providerSchema.options.filter((provider) => found.has(provider) && providerStatus(provider) === "stable"), features: ["sync", "running", "limits"] };
 }

@@ -12,9 +12,10 @@ This page says exactly what Jarbas reads, where it reads it, what it keeps, and 
   - An agent's overview (Enter on its row on Home) counts its MCP servers and skills under these same two rules, for that one CLI, each time it opens.
   - The running marks in Sessions need Claude Code and Show running sessions.
   - The version check on Home needs only the CLI.
-  - Claude Code's and Codex's overviews ask that CLI for your account, plan, and usage limits. Each needs only its CLI.
+  - Show usage limits asks Claude Code and Codex for your account, plan, and usage limits. Each needs its CLI and Show usage limits.
+  - Claude Code's and Codex's overviews ask that one CLI when they open with nothing read yet, and on `r` there. Each needs only its CLI.
   - The update check needs Check for updates (see below). It is not tied to a CLI.
-- An option added by an update starts checked for a setup saved before it existed. Today that is Check for updates (one request a day to the npm registry) and Show running sessions (starts `claude agents --json`). Uncheck them in Settings, or with `jarbas config update-check off` and `jarbas config feature running off`.
+- An option added by an update starts checked for a setup saved before it existed. Today that is Check for updates (one request a day to the npm registry), Show running sessions (starts `claude agents --json`), and Show usage limits (starts `claude` and `codex app-server` to ask for your account and limits). Uncheck them in Settings, or with `jarbas config update-check off`, `jarbas config feature running off`, and `jarbas config feature limits off`.
 - Opening a session is never gated by the setup. It always starts that session's CLI, because you asked for it.
 - Unchecking something stops future runs. It deletes nothing from the catalog.
 - `jarbas config cli <name> off` does the same from the command line. Add `--purge` to also delete the entries that discovery added for that CLI. Entries you added with `jarbas add` are kept. Native sessions are never touched.
@@ -82,9 +83,23 @@ This is the only network request Jarbas itself makes. With Check for updates che
 
 Uncheck it in Settings, or run `jarbas config update-check off`.
 
+## Account and usage limits
+
+With Show usage limits checked, the terminal UI asks Claude Code and Codex for your account, plan, and usage limits. Each CLI must be checked too. Today only each CLI's overview (Enter on its row on Home) shows the answer.
+
+- It asks when the terminal UI starts, once the start-up sync has ended (never beside it: the sync starts `codex app-server` too), after the sync of `r` on Home or in Sessions, and when you come back from a session opened in this terminal ("Here"). There is no timer. Commands such as `jarbas list` or `jarbas sync` never ask.
+- It asks Claude Code first, then Codex, one after the other: never two of these programs at once. Each answer shows as soon as it is in.
+- A sync or an open stops it. Before Jarbas hands the terminal to a session, before "Here, quit Jarbas after", and when you quit, it is stopped and Jarbas waits until the program has ended.
+- An overview that opens with nothing read for its CLI asks that one CLI, also with Show usage limits unchecked: this needs only the CLI checked. Leaving the page before the answer stops that read. While the read of every CLI is still on its way to this one, the page waits for it instead.
+- On an overview, `r` asks that one CLI again. The page keeps the values it had until the new answer is in. A failed read replaces them until the next read.
+- The answers, your email and organisation included, stay in memory until you quit Jarbas. They are never written to disk (not the catalog, not the config, no other file), never logged, never printed by a command, and shown only on that CLI's overview.
+- A setup saved before this option existed gets it checked.
+
+Uncheck it in Settings, or run `jarbas config feature limits off`.
+
 ## Codex account and usage limits
 
-Each time you open Codex's overview (Enter on its row on Home), Jarbas starts `codex app-server` with plugins switched off and asks it for the account (`account/read`). For a ChatGPT login it then asks for the usage limits (`account/rateLimits/read`). Codex contacts OpenAI over the network to answer. No prompt is sent and no model is called. This happens only when Codex is checked in Settings, once per opening. It is never repeated while the page is open, and it stops when you leave the page.
+When Jarbas asks Codex (see above), it starts `codex app-server` with plugins switched off and asks it for the account (`account/read`). For a ChatGPT login it then asks for the usage limits (`account/rateLimits/read`). Codex contacts OpenAI over the network to answer. No prompt is sent and no model is called. This happens only when Codex is checked in Settings.
 
 Jarbas takes only these things from the answers:
 
@@ -96,13 +111,13 @@ It ignores user and account IDs, credits, and everything else. It never asks Cod
 
 The page shows the email, the workspace name, the plan, and a bar with the share used for each window. An email or workspace name with a terminal control character, or longer than 80 characters, is left out. With an API key there are no plan limits, so the page shows only `API key`.
 
-These values stay in memory while the page is open, and are dropped when you leave it. They are never stored in the catalog or the config, never logged, and never shown anywhere else.
+These values stay in memory until you quit Jarbas. They are never stored in the catalog, the config, or any other file, never logged, and never shown anywhere but Codex's overview.
 
 If the read fails for any reason (Codex is missing, does not answer in time, is not logged in, or the network is down), the account fields stay empty (`-`) and the status line at the bottom of the page says: "The account and usage limits could not be read." It never shows what Codex said. The other lines of the page show as usual.
 
 ## Claude Code account and usage limits
 
-Each time you open Claude Code's overview (Enter on its row on Home), Jarbas starts the `claude` program that it found on your `PATH`, through the official Claude Agent SDK. It never starts the program bundled with the SDK. It asks for the account (`accountInfo`) and then, unless the account uses Amazon Bedrock, Google Vertex AI, or another cloud provider, for the usage limits. Claude Code contacts Anthropic over the network to answer. No prompt is sent and no model is called. This happens only when Claude Code is checked in Settings, once per opening. It is never repeated while the page is open, and it stops when you leave the page.
+When Jarbas asks Claude Code (see "Account and usage limits" above), it starts the `claude` program that it found on your `PATH`, through the official Claude Agent SDK. It never starts the program bundled with the SDK. It asks for the account (`accountInfo`) and then, unless the account uses Amazon Bedrock, Google Vertex AI, or another cloud provider, for the usage limits. Claude Code contacts Anthropic over the network to answer. No prompt is sent and no model is called. This happens only when Claude Code is checked in Settings.
 
 The usage request is an experimental method of the SDK. It may change or stop working in a later version of the SDK or of Claude Code. The page then shows the failure line below.
 
@@ -127,7 +142,7 @@ Jarbas takes only these things from the answers:
 
 It ignores the token and key sources, session costs, other usage windows, extra usage credits, and everything else.
 
-The page shows these the same way as for Codex, with the same length and control character rules. An API key, Amazon Bedrock, or Google Vertex AI shows only that name. Another kind of login shows only its email, when there is one. A subscription whose limits Claude Code cannot give shows the account and the plan, and `-` for the usage limits. These values stay in memory while the page is open, and are dropped when you leave it. They are never stored, never logged, and never shown anywhere else.
+The page shows these the same way as for Codex, with the same length and control character rules. An API key, Amazon Bedrock, or Google Vertex AI shows only that name. Another kind of login shows only its email, when there is one. A subscription whose limits Claude Code cannot give shows the account and the plan, and `-` for the usage limits. These values stay in memory until you quit Jarbas. They are never stored, never logged, and never shown anywhere but Claude Code's overview.
 
 If the read fails for any reason (Claude Code is missing, does not answer within 5 seconds, is not logged in, does not know the usage request, or the network is down), the page shows the same line at the bottom, and never what Claude Code said.
 

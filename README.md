@@ -27,7 +27,7 @@ jarbas
 
 The install is large (about 340 MB). The Claude Agent SDK dependency includes the native Claude Code binary, which Jarbas never runs.
 
-The first time, Jarbas asks what it may do: the CLIs, and the options Read sessions, Read MCP servers, Read skills, and Show running sessions. Show running sessions is checked by default: Jarbas then asks Claude Code which of its sessions run right now (`claude agents --json`) and marks them in Sessions as idle, busy, or waiting. Sync on start and Check for updates are checked by default too. With Sync on start, Jarbas syncs your sessions each time it starts, and with it unchecked only when you press `r`. With Check for updates, Jarbas asks the npm registry at most once a day whether a newer Jarbas is out, and Home then shows the command to update. Choose, then press Enter. Nothing runs before you save.
+The first time, Jarbas asks what it may do: the CLIs, and the options Read sessions, Read MCP servers, Read skills, Show running sessions, and Show usage limits. Show running sessions is checked by default: Jarbas then asks Claude Code which of its sessions run right now (`claude agents --json`) and marks them in Sessions as idle, busy, or waiting. Show usage limits is also checked by default: Jarbas then asks Claude Code and Codex for your plan and usage limits. Sync on start and Check for updates are checked by default too. With Sync on start, Jarbas syncs your sessions each time it starts, and with it unchecked only when you press `r`. With Check for updates, Jarbas asks the npm registry at most once a day whether a newer Jarbas is out, and Home then shows the command to update. Choose, then press Enter. Nothing runs before you save.
 
 Jarbas starts on Home, where you pick an area: Sessions, MCP servers, Skills, or Settings. You can also select an agent (Claude, Codex, or OpenCode) and press Enter for its overview: how it is installed, its version, its sessions, and its MCP servers and skills. The keys of each screen are shown on its last line, and `?` explains the selected item. While Jarbas is busy, a spinner says what it waits for, and the last line shows only the keys that work then.
 
@@ -63,7 +63,7 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 | `jarbas config update-check <on\|off>` | Choose whether the UI asks npm, at most once a day, for a newer Jarbas. Settings shows it as Check for updates. Other commands never check. |
 | `jarbas config include\|exclude <add\|remove> <path>` | Import only some projects, or leave some out. Exclude wins. |
 | `jarbas config cli <name> <on\|off>` | Check or uncheck `claude-code`, `codex`, or `opencode`. |
-| `jarbas config feature <name> <on\|off>` | Check or uncheck `sync` (Read sessions), `mcp`, `skills`, or `running` (Show running sessions). |
+| `jarbas config feature <name> <on\|off>` | Check or uncheck `sync` (Read sessions), `mcp`, `skills`, `running` (Show running sessions), or `limits` (Show usage limits). |
 
 ## Options
 
@@ -88,7 +88,7 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 - Skills lists folder names only and never opens a file.
 - Show running sessions starts `claude agents --json` in the UI only, when it starts, when you open Sessions, on `r`, on Enter on a running session, and on the jump row of the `o` menu. It uses the session ID, the process ID, and the status, keeps them in memory only, and sends no prompt. Claude Code only for now. Enter on a running session first asks again, then switches to its tmux pane or brings its iTerm2 tab to the front (it asks the system which terminal the process uses with `ps`, then tmux for its panes or iTerm2 for its tabs), or asks before it opens a second copy. Press Escape to cancel while it looks. The `o` menu of a running session starts with the row "Session already running. Jump to it": it asks again with the same command, then switches the same way, but never asks and opens nothing (it says when it cannot switch). The other rows of the menu open a copy without asking.
 - Check for updates is the only time Jarbas itself uses the network: one request to the npm registry for the newest version number, at most once a day, in the UI only. npm sees your IP address. Nothing about your sessions or machine is sent.
-- Claude Code's and Codex's overviews ask that CLI for your account, plan, and usage limits each time they open. Jarbas shows them on that page only and keeps nothing. For Claude Code this uses an experimental SDK method, with your settings, hooks, and MCP servers not loaded.
+- Show usage limits asks Claude Code, then Codex, for your account, plan, and usage limits, in the UI only: when it starts (after the sync), on `r` on Home or in Sessions (after the sync), and when you come back from a session opened in this terminal. Never on a timer, never two at once. With it off, an overview of Claude Code or Codex asks its own CLI when it opens with nothing read yet. On an overview, `r` asks that CLI again. The answer, email and organisation included, stays in memory until you quit, is never written to disk, and is shown on that CLI's overview only. For Claude Code this uses an experimental SDK method, with your settings, hooks, and MCP servers not loaded.
 
 The full detail is in [docs/privacy.md](docs/privacy.md).
 
@@ -136,7 +136,7 @@ Jarbas keeps three files of its own, in `~/.jarbas/`. It never changes the files
 - `config.json`: what you allowed on the Setup screen, the sync mode, the update check, and the include and exclude lists.
 - `update.json`: the newest version npm reported and when it was asked. It is written only with Check for updates on, next to `config.json` (it follows `--config`).
 
-A `config.json` older than 0.0.1 has no setup. Jarbas then shows the Setup screen first and replaces the file when you save. An option added by an update starts checked for a setup saved before it existed. Today that is Check for updates (one request a day to the npm registry) and Show running sessions (starts `claude agents --json`). Uncheck them in Settings, or with `jarbas config update-check off` and `jarbas config feature running off`. Before the first save, nothing runs.
+A `config.json` older than 0.0.1 has no setup. Jarbas then shows the Setup screen first and replaces the file when you save. An option added by an update starts checked for a setup saved before it existed. Today that is Check for updates (one request a day to the npm registry), Show running sessions (starts `claude agents --json`), and Show usage limits (starts `claude` and `codex app-server` to ask for your plan and usage limits). Uncheck them in Settings, or with `jarbas config update-check off`, `jarbas config feature running off`, and `jarbas config feature limits off`. Before the first save, nothing runs.
 
 ## Feedback
 

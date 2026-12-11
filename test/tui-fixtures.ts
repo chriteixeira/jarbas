@@ -13,8 +13,9 @@ import { fakeId } from "./native-ids.js";
 let counter = 0;
 
 /**
- * The setup props of an app that was set up before: every CLI and every feature checked, every CLI found, Check for updates unchecked, and a save
- * that works. An app with these starts on Home, as most tests want. A test of the first start passes `FIRST_START` over them.
+ * The setup props of an app that was set up before: every CLI and every feature but Show usage limits checked (so no account read starts by
+ * itself: a test of those reads passes a setup with `limits`), every CLI found, Check for updates unchecked, and a save that works. An app with
+ * these starts on Home, as most tests want. A test of the first start passes `FIRST_START` over them.
  */
 export const SAVED_SETUP: Pick<TuiProps, "setup" | "syncOnStart" | "checkUpdates" | "installed" | "saveSetup"> = {
   setup: { clis: ["claude-code", "codex", "opencode"], features: ["sync", "mcp", "skills", "running"] },
@@ -27,12 +28,12 @@ export const SAVED_SETUP: Pick<TuiProps, "setup" | "syncOnStart" | "checkUpdates
 /** The props the CLI passes on the first start, before any save: no setup, and Check for updates checked (`checkUpdatesShown` with nothing stored). */
 export const FIRST_START: Pick<TuiProps, "setup" | "checkUpdates"> = { setup: undefined, checkUpdates: true };
 
-/** The probes of an app that reports nothing: the version checks end at once, and an area answers `not-checked`. Most tests never open an area. */
-export const NO_PROBES: Pick<TuiProps, "versions" | "mcp" | "skills" | "account"> = {
+/** The probes of an app that reports nothing: the version checks end at once, an area answers `not-checked`, and an account read reports nothing. Most tests never open an area. */
+export const NO_PROBES: Pick<TuiProps, "versions" | "mcp" | "skills" | "accounts"> = {
   versions: async () => undefined,
   mcp: async () => ({ state: "not-checked" }),
   skills: async () => ({ state: "not-checked" }),
-  account: async () => ({ state: "not-checked" }),
+  accounts: async () => undefined,
 };
 
 /** A busy status line: any frame of the spinner, then `text`, after the one-column indent. */

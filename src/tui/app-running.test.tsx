@@ -116,7 +116,7 @@ describe("App, running sessions", () => {
     await enterArea(view, view.tree, "4");
     await vi.waitFor(() => { expect(onSetup(view)).toBe(true); });
     await setupLive(view); // The focus is on the last option, Check for updates.
-    await press(view.stdin, "k", "k", " "); // Show running sessions off.
+    await press(view.stdin, "k", "k", "k", " "); // Show running sessions off.
     await vi.waitFor(() => { expect(view.lines().find((line) => line.includes("Show running sessions"))).toContain("[ ]"); });
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });

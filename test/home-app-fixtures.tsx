@@ -9,6 +9,8 @@ import type { AreaRead, VersionProbe, VersionUpdate } from "../src/inventory/pro
 import type { RunningRead, RunningSession, RunningStatus } from "../src/providers/running.js";
 import type { SkillsResult } from "../src/inventory/skills/skills-read.js";
 import type { AccountResult } from "../src/inventory/account/account-read.js";
+import type { AccountsRead, OnAccount } from "../src/inventory/account/accounts-read.js";
+import type { AccountProvider } from "../src/providers/account.js";
 import { App } from "../src/tui/app.js";
 import type { TuiData, TuiProps } from "../src/tui/app.js";
 import { terminalsFor } from "./terminal-fixtures.js";
@@ -37,6 +39,41 @@ function fakeArea<T>(unused: T) {
   return { probe, runs, emit: (run: number, result: T): void => { runs[run]?.(result); } };
 }
 
+/** One call of the fake account read: the CLI it was asked for (`only`, undefined for every CLI), its signal, how to answer and end it, and whether it has ended. */
+interface AccountsRun {
+  only: AccountProvider | undefined;
+  signal: AbortSignal;
+  onResult: OnAccount;
+  end: () => void;
+  ended: boolean;
+}
+
+/**
+ * The account reads the test drives: `answer(run, provider, result)` reports one CLI of the run it names, and `end(run)` ends it (the read has
+ * resolved, its child gone). An aborted run ends at once, as the real read does, unless the fake was made with `holdOnAbort`: it then stays open until
+ * the test ends it, so a test can see what waits for the child to be gone.
+ */
+export function fakeAccounts({ holdOnAbort = false }: { holdOnAbort?: boolean } = {}) {
+  const runs: AccountsRun[] = [];
+  const read = vi.fn<AccountsRead>((signal, onResult, only) => new Promise<void>((resolve) => {
+    const run: AccountsRun = { only, signal, onResult, ended: false, end: () => { run.ended = true; resolve(); } };
+    runs.push(run);
+    if (!holdOnAbort) signal.addEventListener("abort", () => { run.end(); }, { once: true });
+  }));
+  return {
+    read, runs,
+    answer: (run: number, provider: AccountProvider, result: AccountResult): void => { runs[run]?.onResult(provider, result); },
+    end: (run: number): void => { runs[run]?.end(); },
+    /** Answers the run's one CLI (`only`) and ends it: the overview's own read. */
+    answerOnly: (run: number, result: AccountResult): void => {
+      const own = runs[run];
+      if (own?.only === undefined) throw new Error("the test answered a run that reads every CLI");
+      own.onResult(own.only, result);
+      own.end();
+    },
+  };
+}
+
 /**
  * A running read the test answers: `answer(run, ...)` settles the run it names, once, and `fail(run)` rejects it (the read should never reject; the hook
  * still copes). An aborted run stays open until the test answers it, so a late answer can be sent.
@@ -60,14 +97,14 @@ export type AppProps = Partial<TuiProps> & { tmux?: TmuxAvailability; iterm?: It
 
 /**
  * The whole app over fakes, on Home: 24 rows, 80 columns, the folder `FOLDER` as `--path` scope, and no tmux or iTerm2. `versions`, `mcp`, `skills`,
- * and `account` are the fake probes the test drives. `entries` is the catalog the app starts with and the one a reload returns (unless `reload` is passed).
+ * and `accounts` are the fake probes the test drives (`accounts` is replaced by passing `accounts` as a prop). `entries` is the catalog the app starts with and the one a reload returns (unless `reload` is passed).
  * The terminals are built over `tmux` and `iterm` with the recording `openTmux` and `openIterm`. A suite that wants another size, scope, or probe passes it as a prop.
  */
 export function drawApp({ tmux = { available: false, reason: "not inside tmux" }, iterm = { available: false, reason: "not in iTerm2" }, ...props }: AppProps = {}) {
   const versions = fakeProbe();
   const mcp = fakeArea<McpResult>({ state: "not-checked" });
   const skills = fakeArea<SkillsResult>({ state: "not-checked" });
-  const account = fakeArea<AccountResult>({ state: "not-checked" });
+  const accounts = fakeAccounts();
   const open = vi.fn<OpenSession>(async () => "opened");
   const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "the test did not expect a check" }));
   const openTmux = vi.fn<OpenInTmux>(async () => "the test did not expect a tmux open");
@@ -77,7 +114,7 @@ export function drawApp({ tmux = { available: false, reason: "not inside tmux" }
     <App
       {...SAVED_SETUP} entries={[]} notices={[]} reload={reload} open={open} prepare={prepare}
       terminals={terminalsFor(tmux, iterm, { tmux: openTmux, iterm: openIterm })}
-      versions={versions.probe} mcp={mcp.probe} skills={skills.probe} account={account.probe} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }} {...props}
+      versions={versions.probe} mcp={mcp.probe} skills={skills.probe} accounts={accounts.read} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }} {...props}
     />
   );
   const view = render(tree);
@@ -99,7 +136,7 @@ export function drawApp({ tmux = { available: false, reason: "not inside tmux" }
     await vi.waitFor(() => { expect(skills.runs.length).toBeGreaterThan(0); }); // The run starts when the area opens.
     await liveBy({ frame }, () => { skills.emit(skills.runs.length - 1, { state: "not-checked" }); }, /Skills: not checked/);
   };
-  return { ...view, tree, versions, mcp, skills, account, open, prepare, openTmux, openIterm, reload, frame, lines, selected, homeLive, mcpLive, skillsLive, running: () => view.stdin.listenerCount("readable") > 0 };
+  return { ...view, tree, versions, mcp, skills, accounts, open, prepare, openTmux, openIterm, reload, frame, lines, selected, homeLive, mcpLive, skillsLive, running: () => view.stdin.listenerCount("readable") > 0 };
 }
 
 /** `drawApp`, then the real `1` key into the Sessions area: the session list as most tests want it, ready for keys. */

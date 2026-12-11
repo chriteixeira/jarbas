@@ -160,7 +160,7 @@ export function confirmHintItems(active: boolean, back = "home"): HintItem[] {
   ];
 }
 
-/** The hints of an agent's overview: its lines are not selectable, so Escape back to Home is the one key. */
-export function agentHintItems(): HintItem[] {
-  return [{ keys: "esc", label: "home" }];
+/** The hints of an agent's overview: its lines are not selectable, so Escape back to Home, and `r` when it reads the account again (`refresh`). */
+export function agentHintItems(refresh = false): HintItem[] {
+  return [{ keys: "esc", label: "home" }, ...(refresh ? [{ keys: "r", label: "refresh" }] : [])];
 }

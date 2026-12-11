@@ -55,7 +55,7 @@ describe("the unframed Settings and first-start page colours", () => {
   });
 
   it("draws the first start's panels green too, under the art and the welcome block, which keep their own styles", () => {
-    const lines = draw().lines();
+    const lines = draw({ height: 25 }).lines();
     expect(lineWith(lines, "╭─ CLIs").startsWith(GREEN)).toBe(true);
     expect(lineWith(lines, "Welcome to Jarbas.")).toBe(`${BOLD} Welcome to Jarbas.${ESC}[22m`);
     expect(lineWith(lines, "Before you start")).toBe(" Before you start, choose what Jarbas may do.");

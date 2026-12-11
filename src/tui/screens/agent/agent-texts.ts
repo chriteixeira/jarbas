@@ -27,7 +27,7 @@ export const OVERVIEW_TEXTS = {
     reading: "Reading MCP servers and skills...",
     account: (name: string): string => `Reading the ${name} account and limits...`,
   },
-  /** The status line of Claude Code's or Codex's overview when its account read failed, whatever the reason, in red, until the page is left. Never the provider's text. */
+  /** The status line of Claude Code's or Codex's overview when its last account read failed, whatever the reason, in red, until the next read of it. Never the provider's text. */
   accountFailed: "The account and usage limits could not be read.",
   /** The Account value of a login that has no plan limits. */
   accountKinds: { apiKey: "API key", amazonBedrock: "Amazon Bedrock", googleCloud: "Google Cloud", googleVertex: "Google Vertex AI" } satisfies Record<AccountKind, string>,

@@ -220,3 +220,42 @@ describe("agentOverview, the Claude Code account", () => {
     expect(shown.status).toEqual({ text: "Reading the Claude Code account and limits...", busy: true });
   });
 });
+
+describe("agentOverview, the account from the store while it is read again", () => {
+  const READING_STATUS = { text: "Reading the Codex account and limits...", busy: true };
+
+  it("keeps an account that was read while it is read again, says so on the status line, and has no `r` until that read ends", () => {
+    const again = overview({ ...READ_AREAS, accountReading: true });
+    expect(accountPairs(again)).toEqual(accountPairs(overview(READ_AREAS)));
+    expect(limitPairs(again)).toEqual(limitPairs(overview(READ_AREAS)));
+    expect(again.status).toEqual(READING_STATUS);
+    expect(again.refresh).toBe(false);
+    expect(overview(READ_AREAS).refresh).toBe(true);
+  });
+
+  it("shows `reading` in place of a failure, a `not-checked`, or nothing while the CLI is read, and the failure once that read has ended", () => {
+    for (const account of [FAILED, { state: "not-checked" } as const, undefined]) {
+      const again = overview({ ...READ_AREAS, account, accountReading: true });
+      expect(accountPairs(again), JSON.stringify(account)).toEqual(DASHES);
+      expect(limitPairs(again), JSON.stringify(account)).toEqual([["", "reading"]]);
+      expect(again.status, JSON.stringify(account)).toEqual(READING_STATUS);
+    }
+    const failed = overview({ ...READ_AREAS, account: FAILED });
+    expect(failed.status).toEqual(FAILED_STATUS);
+    expect(failed.refresh).toBe(true);
+  });
+
+  it("has no `r` while another CLI's account is read (the store ignores `r` then), and no spinner or `reading` for this one", () => {
+    const busy = overview({ ...READ_AREAS, accountsBusy: true });
+    expect(busy.refresh).toBe(false);
+    expect(busy.status).toBeUndefined();
+    expect(accountPairs(busy)).toEqual(accountPairs(overview(READ_AREAS)));
+    expect(overview({ ...READ_AREAS, accountsBusy: false }).refresh).toBe(true);
+  });
+
+  it("has no `r` without the account panels: a CLI that is not checked, OpenCode, or an account the setup refused at read time", () => {
+    expect(overview({ saved: { clis: ["claude-code"], features: ALL.features } }).refresh).toBe(false);
+    expect(overview({ row: { ...CODEX, provider: "opencode" } }).refresh).toBe(false);
+    expect(overview({ account: { state: "not-checked" } }).refresh).toBe(false);
+  });
+});

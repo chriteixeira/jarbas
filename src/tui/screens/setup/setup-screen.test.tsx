@@ -9,8 +9,8 @@ import { cellWidth } from "../../../text.js";
 afterEach(() => { cleanup(); });
 
 describe("SetupScreen", () => {
-  it("draws, at 80 by 24 on the first start, the art header, the welcome block, the CLIs and Options panels, the description bar of the focused option, and the hints", () => {
-    expect(draw().lines()).toEqual([
+  it("draws, at 80 by 25 on the first start, the art header, the welcome block, the CLIs and Options panels, the description bar of the focused option, and the hints", () => {
+    expect(draw({ height: 25 }).lines()).toEqual([
       "   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀",
       " █▄█ █▀█ █▀▄ █▄█ █▀█ ▄█  0.0.0",
       " Find your sessions and keep an eye on your coding agents.",
@@ -30,6 +30,7 @@ describe("SetupScreen", () => {
       "│   [ ] Read MCP servers                                                       │",
       "│   [ ] Read skills                                                            │",
       "│   [ ] Show running sessions                                                  │",
+      "│   [ ] Show usage limits                                                      │",
       "│   [x] Sync on start                                                          │",
       "│   [x] Check for updates                                                      │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
@@ -38,8 +39,8 @@ describe("SetupScreen", () => {
     ]);
   });
 
-  it("draws the first start unframed, with the headings, the new mark, and the art still there, one line short of the panels (23), and one column short of them (39)", () => {
-    expect(draw({ height: 23 }).lines()).toEqual([
+  it("draws the first start unframed, with the headings, the new mark, and the art still there, one line short of the panels (24), and one column short of them (39)", () => {
+    expect(draw({ height: 24 }).lines()).toEqual([
       "   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀",
       " █▄█ █▀█ █▀▄ █▄█ █▀█ ▄█  0.0.0",
       " Find your sessions and keep an eye on your coding agents.",
@@ -59,13 +60,14 @@ describe("SetupScreen", () => {
       "   [ ] Read MCP servers",
       "   [ ] Read skills",
       "   [ ] Show running sessions",
+      "   [ ] Show usage limits",
       "   [x] Sync on start",
       "   [x] Check for updates",
       " Lists your Claude Code sessions and runs claude --version at start.",
       " space toggle · ? details · enter save · ↑↓ jk move · q quit",
     ]);
-    expect(draw({ height: 24 }).lines()[9]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
-    expect(draw({ width: 39, height: 24 }).lines().filter((line) => /[╭│╰]/.test(line))).toEqual([]);
+    expect(draw({ height: 25 }).lines()[9]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
+    expect(draw({ width: 39, height: 25 }).lines().filter((line) => /[╭│╰]/.test(line))).toEqual([]);
   });
 
   it("draws Settings, at 80 by 24, with the title, the CLIs and Options panels, the one description line of the focused option directly above the hints, and the freed lines left empty", () => {
@@ -82,16 +84,17 @@ describe("SetupScreen", () => {
       "│   [ ] Read MCP servers                                                       │",
       "│   [ ] Read skills                                                            │",
       "│   [ ] Show running sessions                                                  │",
+      "│   [ ] Show usage limits                                                      │",
       "│   [x] Sync on start                                                          │",
       "│   [x] Check for updates                                                      │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
-      "", "", "", "", "", "", "",
+      "", "", "", "", "", "",
       " Lists your Claude Code sessions and runs claude --version at start.",
       " space toggle · ? details · enter save · ↑↓ jk move · esc back",
     ]);
   });
 
-  it("draws Settings unframed, with the headings and the new mark, one line short of the panels (16), and below 40 columns", () => {
+  it("draws Settings unframed, with the headings and the new mark, one line short of the panels (17), and below 40 columns", () => {
     const unframed = [
       " Settings",
       "",
@@ -105,12 +108,13 @@ describe("SetupScreen", () => {
       "   [ ] Read MCP servers",
       "   [ ] Read skills",
       "   [ ] Show running sessions",
+      "   [ ] Show usage limits",
       "   [x] Sync on start",
       "   [x] Check for updates",
     ];
-    expect(draw({ first: false, height: 16 }).lines().slice(0, 14)).toEqual(unframed);
-    expect(draw({ first: false, height: 24, width: 39 }).lines().slice(0, 14)).toEqual(unframed.map((line) => (line.includes("OpenCode") ? "   [ ] OpenCode  experimental  (not fo…" : line)));
-    expect(draw({ first: false, height: 17 }).lines()[2]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
+    expect(draw({ first: false, height: 17 }).lines().slice(0, 15)).toEqual(unframed);
+    expect(draw({ first: false, height: 24, width: 39 }).lines().slice(0, 15)).toEqual(unframed.map((line) => (line.includes("OpenCode") ? "   [ ] OpenCode  experimental  (not fo…" : line)));
+    expect(draw({ first: false, height: 18 }).lines()[2]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
   });
 
   it("has the welcome block pinned, and no art, no welcome block, and the title Settings, when it is opened from Home", () => {
@@ -129,8 +133,8 @@ describe("SetupScreen", () => {
   it("drops the art first when the height or the width is short, before the welcome block and the description bar", () => {
     const noArt = (lines: string[]): boolean => !lines.join("\n").includes("█");
     const has = (lines: string[], text: string): boolean => lines.join("\n").includes(text);
-    expect(draw({ height: 23 }).lines()[0]).toBe("   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀"); // 23 lines show everything, art included.
-    const short = draw({ height: 22 }).lines(); // One line short of the art: the whole block stays.
+    expect(draw({ height: 24 }).lines()[0]).toBe("   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀"); // 24 lines show everything, art included.
+    const short = draw({ height: 23 }).lines(); // One line short of the art: the whole block stays.
     expect(noArt(short)).toBe(true);
     expect(short[0]).toBe(" Set up Jarbas");
     expect(has(short, "never contents.")).toBe(true);
@@ -138,10 +142,10 @@ describe("SetupScreen", () => {
     expect(noArt(narrow)).toBe(true);
     expect(narrow[0]).toBe(" Set up Jarbas");
     expect(has(narrow, "Lists your Claude Code")).toBe(true);
-    const small = draw({ height: 15 }).lines(); // The block, the blank line, and the title are gone: the bar and every option stay (`setup-layout.test.ts` has every height).
+    const small = draw({ height: 16 }).lines(); // The block, the blank line, and the title are gone: the bar and every option stay (`setup-layout.test.ts` has every height).
     expect(has(small, "Welcome")).toBe(false);
     expect(has(small, "Lists your Claude Code")).toBe(true);
-    expect(small.filter((line) => /\[[x ]\]/.test(line))).toHaveLength(9);
+    expect(small.filter((line) => /\[[x ]\]/.test(line))).toHaveLength(10);
   });
 
   it("is called Settings, with esc back in the hints, when it is opened from Home", () => {
@@ -151,7 +155,7 @@ describe("SetupScreen", () => {
   });
 
   it("shows `(not found)` on a CLI that is not installed, whatever its box says, and never on a feature", () => {
-    const lines = draw({ initial: { clis: ["opencode"], features: [], syncOnStart: false, checkUpdates: false }, installed: new Set() }).lines();
+    const lines = draw({ initial: { clis: ["opencode"], features: [], syncOnStart: false, checkUpdates: false }, installed: new Set(), height: 25 }).lines();
     expect(lines.filter((line) => line.includes("(not found)"))).toEqual([
       "│ ❯ [ ] Claude Code  (not found)                                               │", "│   [ ] Codex  (not found)                                                     │", "│   [x] OpenCode  experimental  (not found)                                    │",
     ]);
@@ -168,6 +172,9 @@ describe("SetupScreen", () => {
     await press(view.stdin, "j", ARROW_DOWN, "j", "j", "j");
     await vi.waitFor(() => { expect(opt(view, "Show running sessions")).toBe("❯ [ ] Show running sessions"); });
     expect(view.lines().at(-2)).toBe(" Starts claude agents --json to mark the Claude Code sessions running now.");
+    await press(view.stdin, "j");
+    await vi.waitFor(() => { expect(opt(view, "Show usage limits")).toBe("❯ [ ] Show usage limits"); });
+    expect(view.lines().at(-2)).toBe(" Starts Claude Code and Codex to ask for your plan and usage limits.");
     await press(view.stdin, "j");
     await vi.waitFor(() => { expect(opt(view, "Sync on start")).toBe("❯ [x] Sync on start"); });
     expect(view.lines().at(-2)).toBe(" Syncs your sessions every time Jarbas starts. Off: sync only when you press r.");
@@ -186,7 +193,7 @@ describe("SetupScreen", () => {
     await vi.waitFor(() => { expect(opt(view, "OpenCode")).toBe("❯ [x] OpenCode  experimental  (not found)"); });
     await press(view.stdin, "j", "j", " "); // Read MCP servers on.
     await vi.waitFor(() => { expect(opt(view, "Read MCP servers")).toBe("❯ [x] Read MCP servers"); });
-    await press(view.stdin, "j", "j", "j", " "); // Sync on start off (past Read skills and Show running sessions).
+    await press(view.stdin, "j", "j", "j", "j", " "); // Sync on start off (past Read skills, Show running sessions, and Show usage limits).
     await vi.waitFor(() => { expect(opt(view, "Sync on start")).toBe("❯ [ ] Sync on start"); });
     await press(view.stdin, "j", " "); // Check for updates off.
     await vi.waitFor(() => { expect(opt(view, "Check for updates")).toBe("❯ [ ] Check for updates"); });
@@ -200,7 +207,7 @@ describe("SetupScreen", () => {
     await press(view.stdin, "j", "j", "j", " "); // Read sessions off.
     await vi.waitFor(() => { expect(opt(view, "Read sessions")).toBe("❯ [ ] Read sessions"); });
     expect(opt(view, "Sync on start")).toBe("  [x] Sync on start");
-    await press(view.stdin, "j", "j", "j", "j", " "); // Sync on start off, with Read sessions off.
+    await press(view.stdin, "j", "j", "j", "j", "j", " "); // Sync on start off, with Read sessions off.
     await vi.waitFor(() => { expect(opt(view, "Sync on start")).toBe("❯ [ ] Sync on start"); });
     expect(opt(view, "Read sessions")).toBe("  [ ] Read sessions");
     await press(view.stdin, ENTER);
@@ -262,7 +269,7 @@ describe("SetupScreen", () => {
   });
 
   it("shows a failure text, in the place of the description, and keeps the checked boxes", () => {
-    const lines = draw({ notice: "The setup could not be saved: the config file could not be used." }).lines();
+    const lines = draw({ notice: "The setup could not be saved: the config file could not be used.", height: 25 }).lines();
     expect(lines.at(-2)).toBe(" The setup could not be saved: the config file could not be used.");
     expect(lines.join("\n")).not.toContain("Lists your Claude Code"); // The failure takes the description's line.
     expect(lines.find((line) => line.includes("Claude Code"))).toBe("│ ❯ [x] Claude Code                                                            │");
@@ -271,8 +278,8 @@ describe("SetupScreen", () => {
   it("shows the failure on the hint row when the description bar does not fit, so a failed save is never silent", () => {
     const notice = "The setup could not be saved: the config file could not be used.";
     expect(draw({ notice, height: 9 }).lines().at(-1)).toBe(` ${notice}`);
-    expect(draw({ notice, height: 15 }).lines().at(-1)).toContain("space toggle"); // The bar has room: the hints stay.
-    expect(draw({ notice, height: 15 }).lines().at(-2)).toBe(` ${notice}`);
+    expect(draw({ notice, height: 16 }).lines().at(-1)).toContain("space toggle"); // The bar has room: the hints stay.
+    expect(draw({ notice, height: 16 }).lines().at(-2)).toBe(` ${notice}`);
     expect(draw({ height: 9 }).lines().at(-1)).toContain("space toggle");
   });
 

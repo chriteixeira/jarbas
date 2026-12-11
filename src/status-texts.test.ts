@@ -235,9 +235,9 @@ describe("fixed status texts", () => {
       ...mcpRows,
     ];
 
-    it("has a text for every CLI of the catalog, the four features, Sync on start, Check for updates, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
+    it("has a text for every CLI of the catalog, the five features, Sync on start, Check for updates, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
       expect(items.map((item) => item.name)).toEqual([
-        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "feature running", "sync-on-start", "check-updates", "area sessions", "area mcp", "area skills", "area settings",
+        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "feature running", "feature limits", "sync-on-start", "check-updates", "area sessions", "area mcp", "area skills", "area settings",
         "agent claude-code", "agent codex", "agent opencode",
         ...rows.map(({ name }) => name),
         ...mcpRows.map(({ name }) => name),
@@ -313,6 +313,19 @@ describe("fixed status texts", () => {
         "when you press r", "No prompt is sent and no model is called", "uses only the session ID, the process ID, and the status", "Nothing is stored", "`jarbas list` never ask",
         "when you press Enter on a running session", "asks the system which terminal it uses", "(`ps`), then tmux for its panes or iTerm2 for its tabs, to switch to it",
       ]);
+      const limits = SETUP_ITEMS.find((item) => item.kind === "feature" && item.feature === "limits")?.texts;
+      expect(limits?.short).toBe("Starts Claude Code and Codex to ask for your plan and usage limits.");
+      has(limits, [
+        "starts the local `claude` program, then `codex` in its app-server", "one after the other", "when the terminal UI starts (after the sync)",
+        "when you press r on Home or in Sessions", "when you come back from a session opened in this terminal", "Never on a timer",
+        "Claude Code contacts Anthropic and Codex contacts OpenAI", "No prompt is sent and no model is called",
+        "your email and organisation included, stays in memory until you quit Jarbas", "never written to disk", "Only a CLI's overview shows the email and organisation",
+        "still asks when you open it before anything was read, and when you press r there", "`jarbas list` never ask", "It needs the CLI checked",
+      ]);
+      for (const texts of [claude, codex]) {
+        has(texts, ["stays in memory until you quit Jarbas and is never written to disk", "Show usage limits is checked", "press r"]);
+        expect((texts?.details ?? []).join(" ")).not.toContain("keeps nothing");
+      }
       const syncOnStart = SETUP_ITEMS.find((item) => item.kind === "sync-on-start")?.texts;
       expect(syncOnStart?.short).toBe("Syncs your sessions every time Jarbas starts. Off: sync only when you press r.");
       has(syncOnStart, [

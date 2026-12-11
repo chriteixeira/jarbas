@@ -27,6 +27,8 @@ export interface AgentScreenProps {
   blocked?: () => boolean;
   /** Escape: back to Home. */
   onClose: () => void;
+  /** `r`: reads this CLI's account again. The app decides whether it may (the hints list `r` only when `overview.refresh`). Absent: `r` does nothing. */
+  onRefresh?: () => void;
 }
 
 /** One drawn line of the overview: the label dim, the bar of a usage limit in its level's colour, and the value (dim when it is not there yet). */
@@ -52,16 +54,17 @@ function shownSections(sections: readonly OverviewSection[], count: number): Ove
  * An agent's overview: the CLI's own green panel, titled with its full name, then for Claude Code and Codex the Account and Usage limits panels,
  * each a two-column list of labels (dim) and values, not selectable, with the label column shared so the values line up. A value not read yet is a
  * dim `-`; a usage limit has a bar before its text. The note of a CLI that is not checked is under the panels, and the status line (what runs, with
- * a spinner, or the failed account read in red) is directly above the hint line. Read-only. Escape goes back to Home, and every other key is ignored
- * (`q` does nothing here: it quits only on Home, and Ctrl+C is the shell's). Where the height has no room for the panels the sections share one
+ * a spinner, or the failed account read in red) is directly above the hint line. Read-only. Escape goes back to Home, `r` reads the account again
+ * (`onRefresh`), and every other key is ignored (`q` does nothing here: it quits only on Home, and Ctrl+C is the shell's). Where the height has no room for the panels the sections share one
  * frame, a blank line between them, and with less room (or below 40 columns) the page is unframed: the title, a blank line, and the lines (see
  * `agentLayout`). Every line is one line of the width, cut and never wrapped.
  */
-export function AgentScreen({ overview, height, width, blocked, onClose }: AgentScreenProps) {
-  useInput((_input, key) => {
+export function AgentScreen({ overview, height, width, blocked, onClose, onRefresh }: AgentScreenProps) {
+  useInput((input, key) => {
     // The screen's props only take effect after a render, so a key that arrives in the same tick as the Escape that closed it (`blocked`) still reaches this handler.
     if (blocked?.() || key.ctrl || key.meta) return;
     if (key.escape) onClose();
+    else if (input === "r") onRefresh?.();
   });
 
   const { sections } = overview;
@@ -88,7 +91,7 @@ export function AgentScreen({ overview, height, width, blocked, onClose }: Agent
       {layout.note && overview.note !== undefined && <Text wrap="truncate">{INDENT}{fit(overview.note, inner, false)}</Text>}
       <Box flexGrow={1} />
       {layout.status && <StatusLine status={overview.status} width={width} />}
-      {layout.hints && <HintLine items={fitHints(agentHintItems(), width)} />}
+      {layout.hints && <HintLine items={fitHints(agentHintItems(overview.refresh), width)} />}
     </Box>
   );
 }

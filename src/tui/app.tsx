@@ -12,7 +12,8 @@ import type { McpResult } from "../inventory/mcp/mcp-read.js";
 import { mcpView } from "../inventory/mcp/mcp-view.js";
 import type { SkillsResult } from "../inventory/skills/skills-read.js";
 import { skillsView } from "../inventory/skills/skills-view.js";
-import type { AccountResult } from "../inventory/account/account-read.js";
+import type { AccountsRead } from "../inventory/account/accounts-read.js";
+import { ACCOUNT_PROVIDERS, hasAccountReader } from "../providers/account.js";
 import { inventoryRows } from "../inventory/rows.js";
 import type { AreaRead, VersionProbe } from "../inventory/probe.js";
 import type { RunningRead } from "../providers/running.js";
@@ -30,13 +31,14 @@ import type { ScopeStart } from "./screens/sessions/scope.js";
 import { SessionList } from "./screens/sessions/session-list.js";
 import { SkillsScreen } from "./screens/areas/skills/skills-screen.js";
 import { AgentScreen } from "./screens/agent/agent-screen.js";
-import { agentOverview, overviewReads } from "./screens/agent/agent-overview.js";
+import { agentOverview, overviewHasAccount, overviewReads } from "./screens/agent/agent-overview.js";
 import { SETUP_TEXTS } from "./screens/setup/setup-items.js";
 import { SetupScreen } from "./screens/setup/setup-screen.js";
 import { syncState } from "./screens/home/sync-line.js";
 import type { SyncOutcome, SyncState } from "./screens/home/sync-line.js";
 import type { UpdateCheck, UpdateNotice } from "../update/check.js";
 import { useInventoryProbe } from "./hooks/use-inventory-probe.js";
+import { hasAccountResult, useAccounts } from "./hooks/use-accounts.js";
 import { useLatest } from "./hooks/use-latest.js";
 import { useRunning } from "./hooks/use-running.js";
 import { runningByEntry, runningPid } from "./lib/running.js";
@@ -102,10 +104,14 @@ export interface TuiProps extends TuiData {
   /** Lists the skill folders and returns the result. Called every time the Skills area or an agent's overview opens (then for that one CLI), never on Home. Never rejects. */
   skills: AreaRead<SkillsResult>;
   /**
-   * Asks Claude Code or Codex for its account, plan, and usage limits. Called every time that CLI's overview opens while it is checked in Settings, never anywhere
-   * else; its result is dropped when the page closes. Never rejects.
+   * Asks Claude Code and Codex for the account, plan, and usage limits, one after the other, into one store that keeps them in memory until Jarbas quits
+   * (`useAccounts`). Without `only` (every CLI Show usage limits allows; never before the first save, never on a timer): after the start-up sync (or the
+   * first draw when there is none), after the sync of `r` on Home or in Sessions, and when the terminal comes back from a session opened here. With
+   * `only`: an overview that opens with nothing read for its CLI (Claude Code or Codex, checked in Settings), and `r` there. One read at a time; aborted
+   * when a sync or an open starts and when the overview whose own read runs is left; stopped before a handoff, before "Here, quit Jarbas after", and on
+   * quit. Never rejects.
    */
-  account: AreaRead<AccountResult>;
+  accounts: AccountsRead;
   /**
    * Asks which sessions run right now (Claude Code only), for the marks of the Sessions list and the count on Home. It reads the config itself and
    * starts nothing unless Show running sessions counts as checked. Called after the first draw when a setup was saved, each time Sessions opens
@@ -182,7 +188,7 @@ interface PendingOpen {
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Jarbas.
  */
-export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, running, jump, installed, saveSetup, open, prepare, terminals, versions, mcp, skills, account, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, running, jump, installed, saveSetup, open, prepare, terminals, versions, mcp, skills, accounts, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
@@ -220,7 +226,9 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const [syncing, setSyncing] = useState<SyncState>(() => (startSync ? { kind: "running" } : syncState(sync, notices)));
   // The version checks (from the first paint, or after the start-up sync, again on `r` at Home) and the MCP servers and Skills reads (when their area, or an agent's overview, opens). See `useInventoryProbe`.
   // No version check runs next to the start-up sync: they start when it has ended (`reloadAndShow`).
-  const probe = useInventoryProbe(versions, { mcp, skills, account }, setup !== undefined && !startSync);
+  const probe = useInventoryProbe(versions, { mcp, skills }, setup !== undefined && !startSync);
+  // The accounts of Claude Code and Codex (email and organisation included), in memory until Jarbas quits (`readLimits`, `enterAccount`, `refreshAccount`).
+  const accountStore = useAccounts(accounts);
   // The sessions that run right now, as the last read reported them (`readRunning`).
   const runningReads = useRunning(running);
   // The question asked before a second copy of a running session opens, while it is shown. The list is hidden under it. Key handlers read the getter.
@@ -237,21 +245,22 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const reloading = useRef<Promise<void> | undefined>(undefined);
 
   /**
-   * Quits. While a reload is writing, the first quit waits for it for at most `QUIT_WAIT_MS` and then exits;
-   * a second quit does not wait.
+   * Quits. The first quit waits until an account read has ended, its child gone (bounded by `ACCOUNTS_STOP_WAIT_MS`), and, while a reload is
+   * writing, for that reload for at most `QUIT_WAIT_MS`; then it exits. A second quit does not wait.
    */
   function quit(): void {
     updateCheck.current?.abort();
     runningReads.abort();
     deciding.current?.abort();
+    // Aborted now; resolves once an account child, also one aborted before (a sync, a left overview), is gone (bounded by the stop wait).
+    const accountsStopped = accountStore.stop();
     const pending = reloading.current;
-    if (quitting.current || !pending) {
-      quitting.current = true;
+    if (quitting.current) {
       exit();
       return;
     }
     quitting.current = true;
-    void within(() => pending, quitWaitMs ?? QUIT_WAIT_MS).then(() => { exit(); });
+    void Promise.all([accountsStopped, pending && within(() => pending, quitWaitMs ?? QUIT_WAIT_MS)]).then(() => { exit(); });
   }
 
   /** True while the "Open in" menu or the running question is open or another screen is shown, so the list's own callbacks do nothing. */
@@ -265,9 +274,41 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     if (next === "settings") setSetupNotice(undefined);
     setPromptNotice(undefined);
     probe.leave(from);
-    // An agent's overview reads what the saved setup allows for that one CLI, as an area page reads when it opens.
-    if (next === "agent") probe.enterAgent(getAgent(), overviewReads(getSaved(), getAgent()));
-    else probe.enter(next);
+    // Leaving an overview stops only its own account read: a read of every CLI goes on, and what the store holds stays.
+    const left = getAgent();
+    if (from === "agent" && hasAccountReader(left)) accountStore.abortOne(left);
+    // An agent's overview reads what the saved setup allows for that one CLI, as an area page reads when it opens, and its account when the store has none.
+    if (next === "agent") {
+      probe.enterAgent(getAgent(), overviewReads(getSaved(), getAgent()));
+      enterAccount(getAgent());
+    } else probe.enter(next);
+  }
+
+  /**
+   * The account of an overview that opens: a result in the store (read or failed) is shown as it is and nothing starts; a read of every CLI that will
+   * still report this one serves (the page shows `reading` until its answer); otherwise this CLI alone is read, as before the store, when it is checked.
+   */
+  function enterAccount(provider: Provider): void {
+    if (!overviewHasAccount(getSaved(), provider) || hasAccountResult(accountStore.getAccounts()[provider])) return;
+    accountStore.readOne(provider); // Ignored while a read runs.
+  }
+
+  /** `r` on an overview: reads this CLI's account again, when the page shows it and no account read runs. Never while the shell is busy. */
+  function refreshAccount(): void {
+    const provider = getAgent();
+    if (getScreen() !== "agent" || working.current || quitting.current || !overviewHasAccount(getSaved(), provider)) return;
+    accountStore.readOne(provider); // Ignored while a read runs: `r` is not listed then.
+  }
+
+  /**
+   * Asks every CLI that Show usage limits allows for its account (never before the first save, never once Jarbas is quitting, never beside a sync: the
+   * callers start it after one). Ignored while an account read runs.
+   */
+  function readLimits(): void {
+    const choice = getSaved();
+    if (choice === undefined || quitting.current) return;
+    const allowed = choiceSetup(choice);
+    accountStore.readAll(ACCOUNT_PROVIDERS.filter((provider) => allows(allowed, "limits", provider)));
   }
 
   /**
@@ -296,9 +337,11 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const handoff: Handoff = async (run) => {
     if (quitting.current) throw new Error("Jarbas is quitting");
     updateCheck.current?.abort(); // Nothing may draw while the native CLI has the terminal.
-    await Promise.all([probe.stop(), runningReads.stop()]); // No version check or running read may be alive when the terminal is handed over.
+    // No version check, running read, or account read may be alive when the terminal is handed over.
+    await Promise.all([probe.stop(), runningReads.stop(), accountStore.stop()]);
     if (quitting.current) throw new Error("Jarbas is quitting");
     await suspendTerminal(run);
+    readLimits(); // The terminal is back: the session may have used up some of the limits.
   };
 
   /**
@@ -313,6 +356,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     working.current = true;
     // `prepare` and `open` start the provider's own programs (OpenCode's listing and existence check among them): no version check may run next to them.
     probe.abortVersions("unknown");
+    accountStore.abort();
     setBusy(STATUS.opening);
     let leaving = false;
     try {
@@ -336,7 +380,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     if (id === "here-quit") {
       // Leaves Ink with the command; the CLI starts it once the terminal is free.
       updateCheck.current?.abort();
-      await Promise.all([probe.stop(), runningReads.stop()]); // No version check or running read may be alive when the terminal is handed over.
+      // No version check, running read, or account read may be alive when the terminal is handed over.
+      await Promise.all([probe.stop(), runningReads.stop(), accountStore.stop()]);
       if (quitting.current) return false;
       // Nothing may draw after this: Ink unmounts at once and the CLI takes the terminal.
       quitting.current = true;
@@ -499,7 +544,11 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     if (answer === "yes") void openTarget(pending.id, pending.entry);
   }
 
-  async function reloadAndShow(rerunVersions: boolean, explicit: boolean, lead: readonly string[] = []): Promise<void> {
+  /**
+   * Syncs and shows the result. `versions` starts the version checks again once the sync has ended, and `limits` the read of every CLI's account
+   * (`readLimits`); `explicit` is a sync the user asked for (`r`); `lead` goes first on the status line.
+   */
+  async function reloadAndShow({ versions: rerunVersions, explicit, limits, lead = [] }: { versions: boolean; explicit: boolean; limits: boolean; lead?: readonly string[] }): Promise<void> {
     try {
       const data = await reload(explicit);
       setEntries(data.entries);
@@ -516,8 +565,11 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       reloading.current = undefined;
       setBusy(undefined);
     }
-    // Only now, after the sync has ended (whatever it came to) and never when Jarbas is quitting: no version check runs next to the sync.
-    if (rerunVersions && !quitting.current) probe.restartVersions();
+    // Only now, after the sync has ended (whatever it came to) and never when Jarbas is quitting: no version check or account read runs next to the
+    // sync (it starts `codex app-server` too).
+    if (quitting.current) return;
+    if (rerunVersions) probe.restartVersions();
+    if (limits) readLimits();
   }
 
   /**
@@ -526,11 +578,15 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
    */
   const startUp = useEffectEvent(() => {
     if (quitting.current) return;
-    reloading.current = reloadAndShow(true, false, view.fellBack ? [STATUS.noneHere] : []);
+    reloading.current = reloadAndShow({ versions: true, explicit: false, limits: true, lead: view.fellBack ? [STATUS.noneHere] : [] });
   });
   useEffect(() => {
     if (startSync) startUp();
   }, [startSync]);
+
+  /** With no start-up sync, the accounts are read right after the first draw (`readLimits`: only with a saved setup). Unmounting aborts it (`useAccounts`). */
+  const startLimits = useEffectEvent(() => { if (!startSync) readLimits(); });
+  useEffect(() => { startLimits(); }, []);
 
   /**
    * The update check, once, right after the first draw, beside whatever else runs: it never makes the shell busy and never holds a key. Only with a
@@ -562,8 +618,9 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     setBusy(STATUS.syncing);
     setSyncing({ kind: "running" });
     probe.abortVersions(rerunVersions ? "checking" : "unknown");
+    accountStore.abort(); // The sync starts `codex app-server` too: the accounts are read again once it has ended.
     readRunning(); // Beside the sync, not after it: the marks do not wait for the listing.
-    reloading.current = reloadAndShow(rerunVersions, true);
+    reloading.current = reloadAndShow({ versions: rerunVersions, explicit: true, limits: true });
   }
 
   /**
@@ -595,9 +652,10 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     setCheckUpdates(updatesOn);
     setSyncing({ kind: "running" });
     probe.abortVersions("checking");
+    accountStore.abort();
     goTo("home");
     setBusy(STATUS.syncing);
-    await reloadAndShow(true, false);
+    await reloadAndShow({ versions: true, explicit: false, limits: false });
   }
 
   /**
@@ -631,8 +689,9 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       // As `r` in the list: an explicit sync, and the version checks are not run again. The list appears with the sync.
       setSyncing({ kind: "running" });
       probe.abortVersions("unknown");
+      accountStore.abort();
       setBusy(STATUS.syncing);
-      await reloadAndShow(false, true);
+      await reloadAndShow({ versions: false, explicit: true, limits: false });
       return;
     }
     working.current = false;
@@ -686,6 +745,10 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   // The CLI table of Home, and the row of the agent whose overview is open: the same data, so the two never disagree. There is a row for every agent.
   const inventory = inventoryRows(entries, probe.state);
   const agentRow = inventory.find((row) => row.provider === agent);
+  // The overview's account, from the store: only an overview of Claude Code or Codex has one.
+  const agentAccount = hasAccountReader(agent)
+    ? { account: accountStore.accounts[agent], accountReading: accountStore.reading.has(agent), accountsBusy: accountStore.reading.size > 0 }
+    : {};
 
   return (
     <>
@@ -756,8 +819,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       ))}
       {screen === "agent" && agentRow !== undefined && (
         <AgentScreen
-          overview={agentOverview({ row: agentRow, saved, mcp: probe.state.mcp, skills: probe.state.skills, account: probe.state.account, timeZone })}
-          height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "agent"} onClose={() => { goTo("home"); }}
+          overview={agentOverview({ row: agentRow, saved, mcp: probe.state.mcp, skills: probe.state.skills, ...agentAccount, timeZone })}
+          height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "agent"} onClose={() => { goTo("home"); }} onRefresh={refreshAccount}
         />
       )}
     </>

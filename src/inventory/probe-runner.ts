@@ -1,6 +1,6 @@
 import { within } from "../process/within.js";
 import { PROBE_STOP_WAIT_MS } from "./check.js";
-import type { AreaRead, VersionProbe, Probe, VersionUpdate } from "./probe.js";
+import type { AreaRead, Probe } from "./probe.js";
 
 /** The lifecycle of the checks behind Home and the areas that read on open: one run alive at a time, cancelled by an abort signal, stopped within a bounded wait. */
 export interface ProbeRunner {
@@ -8,9 +8,10 @@ export interface ProbeRunner {
    * Starts a run behind the one in flight, which is aborted first: at most one run is ever alive (three live children, a
    * bounded number of process listeners), and a run that was aborted before its turn starts nothing. `onUpdate` and
    * `onFailure` are called only while the run has not been aborted, so nothing of a run that was cancelled reaches the
-   * screen. A probe that throws or rejects (it should not) leaves no unhandled rejection and calls `onFailure` once.
+   * screen. A probe that throws or rejects (it should not) leaves no unhandled rejection and calls `onFailure` once. The version checks report
+   * `VersionUpdate`s; the account reads report one update per CLI.
    */
-  start(probe: VersionProbe, onUpdate: (update: VersionUpdate) => void, onFailure: () => void): void;
+  start<U>(probe: Probe<U>, onUpdate: (update: U) => void, onFailure: () => void): void;
   /** The same for an area's read, which has one result: `onResult` gets it, only while the run has not been aborted. A read that rejects (it should not) calls `onFailure` once. */
   startRead<T>(read: AreaRead<T>, onResult: (result: T) => void, onFailure: () => void): void;
   /** Aborts the run in flight, if any. Safe to call twice. */

@@ -79,21 +79,24 @@ This file holds the rules the code and tests do not show. `README.md` holds usag
 
 - Only two files import the SDK at run time, both by injection: `src/providers/claude/lister.ts` (`listSessions`, `getSessionInfo`) and `src/providers/claude/account.ts` (`query`). Others import types only.
 - `exists` tries `getSessionInfo(id, { dir })`, then `getSessionInfo(id)`; only a miss in both is "not found". Keep only the boolean.
-- Account read (overview): `query()` in streaming-input form with an input that never yields. Never send a prompt or user message, never call a model. Keep the input open until the answers are in.
+- Account read (into the account store, see "Account data"): `query()` in streaming-input form with an input that never yields. Never send a prompt or user message, never call a model. Keep the input open until the answers are in.
   - Calls only `accountInfo()` and `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`, the second only for Anthropic's own API (not Bedrock, Vertex, or another `apiProvider`).
   - Always pass `skipBehaviors: true` to the usage method (without it Claude Code scans every local transcript). A test pins it.
   - `pathToClaudeCodeExecutable` is the detected path; `spawnClaudeCodeProcess` refuses any other command and a second start. Never let the SDK start its bundled binary.
   - Isolation options, each pinned by a test: `settingSources: []`, `strictMcpConfig: true` with no `mcpServers`, `persistSession: false`, `tools: []`, `permissionMode: "dontAsk"`, `cwd` = home. Never pass `hooks`, `plugins`, `agents`, `allowedTools`, `canUseTool`, `env`, `stderr`, `debug`, or `debugFile`.
   - Whitelist into a fresh object: from `accountInfo()` `email`, `organization`, `subscriptionType`, `apiKeySource` (matched against known sources, never shown), `apiProvider`; from usage `subscription_type`, `rate_limits_available`, and `utilization`, `resets_at` of `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`. Never read `tokenSource`, `session`, `behaviors`, `seven_day_oauth_apps`, `model_scoped`, or `extra_usage`.
-  - Bounded by `CLAUDE_ACCOUNT_DEADLINE_MS` plus its stop (`CLAUDE_WORST_CASE_MS`) inside `ACCOUNT_READ_TIMEOUT_MS`; aborted when the page is left.
+  - Bounded by `CLAUDE_ACCOUNT_DEADLINE_MS` plus its stop (`CLAUDE_WORST_CASE_MS`) inside `ACCOUNT_READ_TIMEOUT_MS`; aborted and stopped as "Account data" says.
 
 ### Account data (Claude Code and Codex overviews)
 
-- Email, organization, and workspace name appear on the agent's overview page only. They pass `visibleText` (no `UNSAFE` character, length cap) or are left out.
-- Memory only: the account (email and organisation included) may be kept for the whole run, in one app-level store. Never written to disk, logged, or printed by a command. (Today the overview still drops it when left, `FORGET_ON_LEAVE` in `use-inventory-probe.ts`.)
+- Email, organization, and workspace name appear on the agent's overview page only, never on Home, Sessions, or any other page (`app-limits.test.tsx` checks every frame of a walk through the pages). They pass `visibleText` (no `UNSAFE` character, length cap) or are left out.
+- Memory only: one app-level store, `useAccounts` (`src/tui/hooks/use-accounts.ts`), a hook at the top of `App` passed down by props (no React context), keeps every account (email and organisation included) until Jarbas quits. Never written to disk, logged, or printed by a command.
+- Every account read goes through the store's one runner (`ACCOUNT_PROVIDERS`, `src/providers/account.ts`; the `accounts` prop, `createAccounts` in `src/cli/tui.ts`): never two account children at once. A request while a read runs is ignored (the read in flight serves when it covers that CLI). Each CLI's result replaces its value as it comes in; until then a CLI keeps its last value; a failed read replaces it with `failed`.
+- Read moments, TUI only, never before the first save, never on a timer: the read of every CLI that `allows(setup, "limits", provider)` (Show usage limits) after the start-up sync ends (or after the first draw when there is none), never beside a sync; after the sync of `r` on Home and in Sessions; after a handoff returns (a session opened here). An overview that opens with no `read` result for its CLI reads that CLI alone under `allows(setup, "account", provider)` (`overviewHasAccount`); a stored result (read or failed) is shown and starts nothing; a read of every CLI still due to report it serves. `r` on the overview reads that CLI alone again.
+- Stops: aborted when a sync or an open starts (next to `probe.abortVersions`); an overview's own read is aborted when that overview is left (`abortOne`), a read of every CLI is not; stopped and awaited (`stop`, `ACCOUNTS_STOP_WAIT_MS`) before a handoff and `exit({ launch })`, and on quit (the first quit waits for it, a second does not).
 - Any failure is one fixed red line on the page's status line, never provider error text.
-- Started once per opening (`ACCOUNT_PROVIDERS`, `src/providers/account.ts`), never polled. Both readers return the provider-neutral `Account`.
-- `readAccounts` (`src/inventory/account/accounts-read.ts`) reads several CLIs through the single `readAccount`, one at a time, never two children at once; bounded by `ACCOUNTS_READ_TIMEOUT_MS`.
+- Both readers return the provider-neutral `Account`.
+- `readAccounts` (`src/inventory/account/accounts-read.ts`) reads several CLIs through the single `readAccount`, one at a time, never two children at once. `readAccountsWithin` enforces the bound (`ACCOUNTS_READ_TIMEOUT_MS`; one CLI `ACCOUNT_READ_TIMEOUT_MS`) by aborting, and reports a CLI it did not reach as `failed`.
 
 ### Running sessions (`claude agents --json`)
 
@@ -114,7 +117,7 @@ This file holds the rules the code and tests do not show. `README.md` holds usag
 - Account read (`src/providers/codex/account.ts`): only `account/read` with `{}` and, for a ChatGPT login only, `account/rateLimits/read` with no params. Never send `refreshToken`; never call `getAuthStatus`, `config/read`, or any other method.
   - Whitelist into a fresh object: `type`, `email`, `planType`, `workspaceName`, and per window `usedPercent`, `windowDurationMins`, `resetsAt`. Never read or keep user or account IDs, credits, `rateLimitsByLimitId`, `workspaceRouting`, or anything else.
   - The client tells apart only code -32600 with `data.reason` `usageUnavailable` (`E_UNAVAILABLE`); it never reads an error message.
-  - Bounded by `ACCOUNT_READ_TIMEOUT_MS`; aborted when the page is left.
+  - Bounded by `ACCOUNT_READ_TIMEOUT_MS`; aborted and stopped as "Account data" says.
 
 ### OpenCode
 
@@ -159,10 +162,10 @@ Skills:
 
 ## Consent (Setup)
 
-- One helper: `allows(setup, action, provider)` in `src/config/setup.ts` (or `allowedProviders`). Any code asking "may Jarbas start or read this?" calls it and nothing else. An action runs only when the setup was saved, its CLI is checked, and its feature is checked; the version check and the overview account read (`account`) need the CLI only.
+- One helper: `allows(setup, action, provider)` in `src/config/setup.ts` (or `allowedProviders`). Any code asking "may Jarbas start or read this?" calls it and nothing else. An action runs only when the setup was saved, its CLI is checked, and its feature is checked; the version check and the overview account read (`account`) need the CLI only. Show usage limits (`limits`) is a feature: the CLI and it.
 - Re-read the config each time a check, sync, or area read starts. An unreadable config or an unsaved setup allows nothing.
 - Nothing runs before the first save: no sync, no version check, no config file read, no skill listing, no update check. Only PATH detection (no spawn) runs before it.
-- Defaults on first start: found `stable` CLIs, Read sessions, Show running sessions, Sync on start, Check for updates. Experimental CLIs, Read MCP servers, and Read skills start unchecked. The config version stays 3; version 1 or 2 reads as "not set up". Reading never writes.
+- Defaults on first start: found `stable` CLIs, Read sessions, Show running sessions, Show usage limits, Sync on start, Check for updates. Experimental CLIs, Read MCP servers, and Read skills start unchecked. The config version stays 3; version 1 or 2 reads as "not set up". Reading never writes.
 - Sync on start is `discovery.syncMode` (`auto`/`manual`), not a feature: `allows`, `FEATURES`, the setup block, and the config version do not know it.
 - Check for updates is the optional top-level `checkUpdates`, not a feature. Its rule is `updateCheckAllowed` (`src/update/check.ts`: saved setup, `effectiveCheckUpdates`, no `CI` or `NO_UPDATE_NOTIFIER`). An absent `checkUpdates` never forces the Setup screen.
 - The Setup save writes setup, mode, and `checkUpdates` in one `updateConfig` call (`saveSetup(choice, syncOnStart, checkUpdates)`). A turn-on from a page calls `saveSetup(choice)` and never touches the mode.
@@ -264,7 +267,7 @@ Skills:
 - Colour is never the only signal: every colour has a word or mark next to it. Write texts that read right without colour.
 - `agentColor` and `providerStatus` are `Record<Provider, ...>` (the compiler enforces a new provider). UI names come from `src/tui/lib/row.ts` only (`agentLabel`, `CLI_DISPLAY_NAMES`, `cliName`).
 - Texts are data. Short texts are at most 78 visible characters, details lines at most 76; add every new fixed text to `src/status-texts.test.ts`. No path in a text except the fixed names that test allows. Backticks must be paired. A card line is at most 66 characters at 80 columns.
-- Show running sessions has no page and no turn-on dialog (`PAGE_FEATURES`).
+- Show running sessions and Show usage limits have no page and no turn-on dialog (`PAGE_FEATURES`).
 - Every busy state (`busy` in `App`) shows the spinner and hints only the keys that work: `esc cancel` where Escape cancels, else `ctrl+c quit`.
 - Escape cancels only the running-session decision (`cancelDecision`); never a sync, save, or open (they write or hand over the terminal).
 

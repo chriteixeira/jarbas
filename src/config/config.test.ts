@@ -35,7 +35,7 @@ describe("Check for updates as the Setup screen shows it", () => {
 describe("effectiveConfig", () => {
   it("shows a 0.0.1 setup with the options it never offered checked, the others as stored, and no offered list", () => {
     const old = { ...defaultConfig(), setup: { saved: true, clis: ["codex" as const], features: ["sync" as const], savedAt: NOW } };
-    expect(effectiveConfig(old)).toEqual({ ...old, setup: { ...old.setup, features: ["sync", "running"] }, checkUpdates: true });
+    expect(effectiveConfig(old)).toEqual({ ...old, setup: { ...old.setup, features: ["sync", "running", "limits"] }, checkUpdates: true });
     const answered = { ...defaultConfig(), setup: savedSetup({ clis: ["codex"], features: ["mcp"] }, NOW), checkUpdates: false };
     expect(effectiveConfig(answered)).toEqual({ ...answered, setup: { saved: true, clis: ["codex"], features: ["mcp"], savedAt: NOW } });
   });
@@ -77,7 +77,7 @@ describe("ConfigStore", () => {
 
   it("writes privately, atomically, and without leftovers", async () => {
     const config = await store.updateConfig((current, now) => { current.setup = savedSetup({ clis: ["claude-code"], features: ["sync"] }, now); return true; });
-    expect(config.setup).toEqual({ saved: true, clis: ["claude-code"], features: ["sync"], offered: ["sync", "mcp", "skills", "running", "syncOnStart", "checkUpdates"], savedAt: NOW });
+    expect(config.setup).toEqual({ saved: true, clis: ["claude-code"], features: ["sync"], offered: ["sync", "mcp", "skills", "running", "limits", "syncOnStart", "checkUpdates"], savedAt: NOW });
     expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual(config);
     expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
     expect((await fs.stat(path.dirname(file))).mode & 0o777).toBe(0o700);
@@ -144,7 +144,7 @@ describe("ConfigStore", () => {
       discovery: { ...SAVED.discovery, depth: 3 },
       setup: { ...SAVED.setup, clis: ["gemini", "codex"], features: ["voice", "sync"], offered: ["theme", "sync"], profile: "work" },
     };
-    const ALL_OFFERED = ["sync", "mcp", "skills", "running", "syncOnStart", "checkUpdates"];
+    const ALL_OFFERED = ["sync", "mcp", "skills", "running", "limits", "syncOnStart", "checkUpdates"];
 
     it("reads its known parts and ignores an unknown feature, CLI, or key at any level, and a higher version", async () => {
       await fs.mkdir(path.dirname(file));

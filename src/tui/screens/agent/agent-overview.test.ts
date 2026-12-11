@@ -8,7 +8,7 @@ import { NO_PROBE, applyUpdate, inventoryRows } from "../../../inventory/rows.js
 import type { ProbeState } from "../../../inventory/rows.js";
 import { createVersionProbe } from "../../../inventory/probe.js";
 import { providerSchema } from "../../../catalog/catalog.js";
-import { agentOverview, overviewReads } from "./agent-overview.js";
+import { agentOverview, overviewHasAccount, overviewReads } from "./agent-overview.js";
 import type { AgentOverview, OverviewInput } from "./agent-overview.js";
 
 const ALL: SetupChoice = { clis: ["claude-code", "codex", "opencode"], features: ["sync", "mcp", "skills"] };
@@ -137,19 +137,20 @@ describe("the path of a CLI, from detection to the page", () => {
   });
 });
 
-describe("overviewReads", () => {
-  it.each<[string, SetupChoice | undefined, Provider, string[]]>([
-    ["both and the account for a checked Claude Code with both features", ALL, "claude-code", ["mcp", "skills", "account"]],
-    ["both and the account for a checked Codex with both features", ALL, "codex", ["mcp", "skills", "account"]],
-    ["the account for a checked Codex with no feature on", { clis: ["codex"], features: [] }, "codex", ["account"]],
-    ["no account for a Codex that is not checked", { clis: ["claude-code"], features: ALL.features }, "codex", []],
-    ["no account before the first save", undefined, "codex", []],
-    ["none for OpenCode, which has no reader", ALL, "opencode", []],
-    ["none for a CLI that is not checked", { clis: ["codex"], features: ALL.features }, "claude-code", []],
-    ["only the feature that is on, and the account", { clis: ALL.clis, features: ["skills"] }, "claude-code", ["skills", "account"]],
-    ["the account alone with no feature on", { clis: ALL.clis, features: ["sync"] }, "claude-code", ["account"]],
-    ["none before the first save", undefined, "claude-code", []],
-  ])("starts %s", (_name, saved, provider, reads) => {
-    expect(overviewReads(saved, provider)).toEqual(reads);
+describe("overviewReads and overviewHasAccount", () => {
+  it.each<[string, SetupChoice | undefined, Provider, string[], boolean]>([
+    ["both and the account for a checked Claude Code with both features", ALL, "claude-code", ["mcp", "skills"], true],
+    ["both and the account for a checked Codex with both features", ALL, "codex", ["mcp", "skills"], true],
+    ["the account for a checked Codex with no feature on", { clis: ["codex"], features: [] }, "codex", [], true],
+    ["no account for a Codex that is not checked", { clis: ["claude-code"], features: ALL.features }, "codex", [], false],
+    ["no account before the first save", undefined, "codex", [], false],
+    ["none for OpenCode, which has no reader", ALL, "opencode", [], false],
+    ["none for a CLI that is not checked", { clis: ["codex"], features: ALL.features }, "claude-code", [], false],
+    ["only the feature that is on, and the account", { clis: ALL.clis, features: ["skills"] }, "claude-code", ["skills"], true],
+    ["the account alone with no feature on", { clis: ALL.clis, features: ["sync"] }, "claude-code", [], true],
+    ["none before the first save", undefined, "claude-code", [], false],
+  ])("starts %s", (_name, saved, provider, reads, account) => {
+    expect(overviewReads(saved, provider)).toEqual(reads); // The account is never one of them: the app's store reads it.
+    expect(overviewHasAccount(saved, provider)).toBe(account);
   });
 });

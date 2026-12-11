@@ -64,7 +64,7 @@ describe("jarbas tui: Show running sessions", () => {
     await writeConfig(JSON.stringify({ version: 3, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: { saved: true, clis: ["claude-code"], features: ["sync"], savedAt: "2026-11-18T12:00:00.000Z" } }));
     const agents = fakeAgents();
     const props = await openTui({ runningSpawn: agents.spawnProcess });
-    expect(props.setup).toEqual({ clis: ["claude-code"], features: ["sync", "running"] });
+    expect(props.setup).toEqual({ clis: ["claude-code"], features: ["sync", "running", "limits"] });
     expect(await ask(props)).toHaveLength(1);
     expect(agents.calls).toEqual([{ command: PROGRAM, args: ["agents", "--json"] }]);
   });
@@ -72,7 +72,7 @@ describe("jarbas tui: Show running sessions", () => {
   it("keeps it off after Settings saves it unchecked, across a reload", async () => {
     await writeConfig(JSON.stringify({ version: 3, discovery: { syncMode: "auto", include: [], exclude: [] }, setup: { saved: true, clis: ["claude-code"], features: ["sync"], savedAt: "2026-11-18T12:00:00.000Z" } }));
     await (await openTui()).saveSetup({ clis: ["claude-code"], features: ["sync"] }, true, false);
-    expect(await harness.readJson(harness.configFile)).toMatchObject({ checkUpdates: false, setup: { features: ["sync"], offered: ["sync", "mcp", "skills", "running", "syncOnStart", "checkUpdates"] } });
+    expect(await harness.readJson(harness.configFile)).toMatchObject({ checkUpdates: false, setup: { features: ["sync"], offered: ["sync", "mcp", "skills", "running", "limits", "syncOnStart", "checkUpdates"] } });
     const agents = fakeAgents();
     const props = await openTui({ runningSpawn: agents.spawnProcess });
     expect(props.setup).toEqual({ clis: ["claude-code"], features: ["sync"] });

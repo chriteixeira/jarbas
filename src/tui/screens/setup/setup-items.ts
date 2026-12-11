@@ -57,12 +57,14 @@ const CLI_TEXTS: Record<Provider, ItemTexts> = {
       "time Jarbas starts and when you press r, to show its version. Opening a",
       "session in this CLI always starts it, whatever this box says.",
       "",
-      "Opening Claude Code's overview on Home starts the `claude` program to ask",
-      "for your account, plan, and usage limits. Claude Code contacts Anthropic",
-      "over the network for this. No prompt is sent and no model is called. Your",
-      "own settings, hooks, and MCP servers are not loaded for it. Claude Code",
-      "may update its own files when it starts; Jarbas has not checked this.",
-      "Jarbas shows the result and keeps nothing.",
+      "Jarbas starts the `claude` program to ask for your account, plan, and",
+      "usage limits: when Show usage limits is checked (see that option), and",
+      "when you open Claude Code's overview before they were read, or press r",
+      "there. Claude Code contacts Anthropic over the network for this. No",
+      "prompt is sent and no model is called. Your own settings, hooks, and MCP",
+      "servers are not loaded for it. Claude Code may update its own files when",
+      "it starts; Jarbas has not checked this. The answer stays in memory until",
+      "you quit Jarbas and is never written to disk.",
       "",
       "With Show running sessions checked, Jarbas also starts `claude` with",
       "`agents --json` to see which sessions run (see that option).",
@@ -85,9 +87,11 @@ const CLI_TEXTS: Record<Provider, ItemTexts> = {
       "and when you press r, to show its version. Opening a session in this CLI",
       "always starts it, whatever this box says.",
       "",
-      "Opening Codex's overview on Home asks Codex for your account, plan, and",
-      "usage limits. Codex contacts OpenAI over the network for this. No prompt is",
-      "sent and no model is called. Jarbas shows them and keeps nothing.",
+      "Jarbas asks Codex for your account, plan, and usage limits: when Show",
+      "usage limits is checked (see that option), and when you open Codex's",
+      "overview before they were read, or press r there. Codex contacts OpenAI",
+      "over the network for this. No prompt is sent and no model is called. The",
+      "answer stays in memory until you quit Jarbas and is never written to disk.",
     ],
   },
   opencode: {
@@ -123,7 +127,7 @@ const CLI_TEXTS: Record<Provider, ItemTexts> = {
   },
 };
 
-const FEATURE_LABELS: Record<Feature, string> = { sync: "Read sessions", mcp: "Read MCP servers", skills: "Read skills", running: "Show running sessions" };
+const FEATURE_LABELS: Record<Feature, string> = { sync: "Read sessions", mcp: "Read MCP servers", skills: "Read skills", running: "Show running sessions", limits: "Show usage limits" };
 
 const FEATURE_TEXTS: Record<Feature, ItemTexts> = {
   sync: {
@@ -193,6 +197,29 @@ const FEATURE_TEXTS: Record<Feature, ItemTexts> = {
       "Nothing is stored.",
       "",
       "Commands such as `jarbas list` never ask. It needs Claude Code checked.",
+    ],
+  },
+  limits: {
+    short: "Starts Claude Code and Codex to ask for your plan and usage limits.",
+    details: [
+      "Asks Claude Code and Codex for your account, plan, and usage limits, so",
+      "Jarbas can show them.",
+      "",
+      "Jarbas starts the local `claude` program, then `codex` in its app-server",
+      "mode, one after the other: when the terminal UI starts (after the sync),",
+      "when you press r on Home or in Sessions, and when you come back from a",
+      "session opened in this terminal. Never on a timer. Claude Code contacts",
+      "Anthropic and Codex contacts OpenAI over the network for this. No prompt",
+      "is sent and no model is called.",
+      "",
+      "The answer, your email and organisation included, stays in memory until",
+      "you quit Jarbas. It is never written to disk. Only a CLI's overview shows",
+      "the email and organisation.",
+      "",
+      "When this is off, a CLI's overview still asks when you open it before",
+      "anything was read, and when you press r there.",
+      "",
+      "Commands such as `jarbas list` never ask. It needs the CLI checked.",
     ],
   },
 };

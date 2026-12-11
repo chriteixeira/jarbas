@@ -5,11 +5,14 @@ import type { AreaId } from "./areas.js";
 /** What a page shows in place of its content: the question to turn its feature on, or the note that no CLI is checked. */
 export type PromptKind = "turn-on" | "no-cli";
 
-/** A feature that a page needs and can ask to turn on. Show running sessions has no page of its own: it only adds a mark to the Sessions list. */
-export type PageFeature = Exclude<Feature, "running">;
+/** The features with no page of their own: Show running sessions only adds a mark to the Sessions list, and Show usage limits only reads what other pages show. */
+const NO_PAGE: readonly Feature[] = ["running", "limits"];
+
+/** A feature that a page needs and can ask to turn on. */
+export type PageFeature = Exclude<Feature, "running" | "limits">;
 
 /** The page features, in the order of `FEATURES`. */
-export const PAGE_FEATURES: readonly PageFeature[] = FEATURES.filter((feature): feature is PageFeature => feature !== "running");
+export const PAGE_FEATURES: readonly PageFeature[] = FEATURES.filter((feature): feature is PageFeature => !NO_PAGE.includes(feature));
 
 /** The feature each page needs, by area. Settings needs none. */
 export const FEATURE_OF_AREA: Partial<Record<AreaId, PageFeature>> = { sessions: "sync", mcp: "mcp", skills: "skills" };
