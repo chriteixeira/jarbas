@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { AccountResult } from "../../../inventory/account/account-read.js";
 import type { Account, UsageWindow } from "../../../providers/account.js";
-import { homeLimit, limitSegments, nameColumn } from "./limit-lines.js";
-import type { HomeLimit, LimitSegment, LimitSource } from "./limit-lines.js";
+import { homeLimit } from "../../lib/limits.js";
+import type { HomeLimit, LimitSegment, LimitSource } from "../../lib/limits.js";
+import { limitSegments, nameColumn } from "./limit-lines.js";
 
 const NOW = new Date("2026-12-08T12:00:00.000Z");
 const seconds = (iso: string): number => Date.parse(iso) / 1000;

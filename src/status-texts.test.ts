@@ -34,7 +34,8 @@ import { cliName } from "./tui/lib/row.js";
 import { SPINNER_FRAMES } from "./tui/hooks/use-spinner.js";
 import { ACCOUNT_PROVIDERS } from "./providers/account.js";
 import type { AccountProvider } from "./providers/account.js";
-import { LIMIT_LINE_TEXTS, limitSegments } from "./tui/screens/home/limit-lines.js";
+import { LIMIT_LINE_TEXTS, limitWarning } from "./tui/lib/limits.js";
+import { limitSegments } from "./tui/screens/home/limit-lines.js";
 
 /**
  * The status line is one line of the terminal, and the screen is meant to work at 80 columns. A longer
@@ -62,6 +63,12 @@ function widestLimitLine(provider: AccountProvider): string {
   const windows = [{ ...full, label: LIMIT_LINE_TEXTS.windows.fiveHours }, { ...full, label: LIMIT_LINE_TEXTS.windows.week }];
   const segments = limitSegments({ provider, windows, read: "23:59", failed: "23:59" }, Math.max(...ACCOUNT_PROVIDERS.map((name) => cliName(name).length)), 74);
   return segments.map((segment) => segment.text).join("");
+}
+
+/** The widest piece of the Sessions usage warning for `provider`: its weekly window full, with a reset date. */
+function widestWarningPiece(provider: AccountProvider): string {
+  const week = { label: LIMIT_LINE_TEXTS.windows.week, percent: 100, level: "critical" as const, reset: "30/12" };
+  return limitWarning([{ provider, windows: [week] }], 200).map((segment) => segment.text).join("");
 }
 
 const texts: [string, string][] = [
@@ -146,6 +153,8 @@ const texts: [string, string][] = [
   ["LIMIT_LINE_TEXTS.separator", LIMIT_LINE_TEXTS.separator],
   ["LIMIT_LINE_TEXTS.gap", LIMIT_LINE_TEXTS.gap],
   ...ACCOUNT_PROVIDERS.map((provider): [string, string] => [`Home limit line (${provider}) at 80 columns`, widestLimitLine(provider)]),
+  // The Sessions usage warning: one piece, a full window with its reset date (several are joined and fitted to the width when drawn).
+  ...ACCOUNT_PROVIDERS.map((provider): [string, string] => [`Sessions limit warning (${provider}), one window`, widestWarningPiece(provider)]),
   // The account (Claude Code, Codex): the identity is data (cut to the width when drawn), measured here with a common size; a limit line with its bar is the widest fixed part.
   ["OVERVIEW_TEXTS.identity(email, workspace)", overviewValue(OVERVIEW_TEXTS.identity("first.last@example.com", "Example workspace"))],
   ["OVERVIEW_TEXTS.windows.hours(23)", OVERVIEW_TEXTS.windows.hours(23)],

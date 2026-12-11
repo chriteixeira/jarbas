@@ -14,10 +14,10 @@ import { areaLine, sessionsDetail, titleLines, updateLine } from "./home-lines.j
 import type { UpdateNotice } from "../../../update/check.js";
 import { INDENT } from "../../lib/indent.js";
 import { homeLayout } from "./home-layout.js";
-import { PANEL_HEADER_STYLE, EXPERIMENTAL_COLOR, FAILURE_COLOR, agentColor } from "../../lib/row.js";
-import { LIMIT_COLORS } from "../../lib/limits.js";
+import { PANEL_HEADER_STYLE, EXPERIMENTAL_COLOR, agentColor } from "../../lib/row.js";
+import type { HomeLimit } from "../../lib/limits.js";
 import { limitSegments, nameColumn } from "./limit-lines.js";
-import type { HomeLimit, LimitSegment } from "./limit-lines.js";
+import { LimitSegments } from "../../components/limit-segments.js";
 import { ACCENT_COLOR, DIVIDER_COLOR, WARN_COLOR } from "../../components/accent.js";
 import { PANEL_FRAME_WIDTH, Panel } from "../../components/panel.js";
 import { ROW_MARK_WIDTH, RowMark } from "../../components/row-mark.js";
@@ -97,9 +97,6 @@ function detailOf(area: Area, sessionCount: number, runningCount: number): strin
 
 const NO_LIMITS: readonly HomeLimit[] = [];
 
-/** The colour of a piece of a limit line: a share in its level's colour, a failed refresh in red. */
-const segmentColor = (segment: LimitSegment): string | undefined => (segment.failed ? FAILURE_COLOR : segment.level === undefined ? undefined : LIMIT_COLORS[segment.level]);
-
 /**
  * The usage limit lines, under the CLI rows and in from the rows' mark columns: the CLI's name in its agent colour, each share in its level's colour
  * (the percent is written), the read time dim, and a failed refresh in red (its words say it). Each is cut to `width`, never wrapped.
@@ -111,7 +108,7 @@ function LimitLines({ limits, margin, width }: { limits: readonly HomeLimit[]; m
     return (
       <Text key={limit.provider} wrap="truncate">
         {margin}{" ".repeat(ROW_MARK_WIDTH)}<Text color={agentColor(limit.provider)}>{name?.text}</Text>
-        {rest.map((segment, index) => <Text key={index} color={segmentColor(segment)} dimColor={segment.dim === true}>{segment.text}</Text>)}
+        <LimitSegments segments={rest} />
       </Text>
     );
   });

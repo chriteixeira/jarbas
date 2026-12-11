@@ -22,7 +22,7 @@ import { FEATURE_OF_AREA, promptKind, withFeatureOn } from "./lib/turn-on.js";
 import type { PromptKind } from "./lib/turn-on.js";
 import { TurnOnPrompt } from "./components/turn-on-prompt.js";
 import { HomeScreen } from "./screens/home/home-screen.js";
-import { homeLimit } from "./screens/home/limit-lines.js";
+import { homeLimit } from "./lib/limits.js";
 import { McpScreen } from "./screens/areas/mcp/mcp-screen.js";
 import { newTabOrder, newTabTarget, openTargets, withJump } from "./screens/sessions/open-targets.js";
 import type { MenuItem, OpenTargetId } from "./screens/sessions/open-targets.js";
@@ -756,7 +756,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       accountReadAt: accountStore.readAt[agent], accountFailedAt: accountStore.failedAt[agent],
     }
     : {};
-  // Home's usage limit lines: only for a CLI that Show usage limits allows under the saved choice, and only shares and times (never the email or organisation).
+  // Home's usage limit lines and the warning on the Sessions status line: only for a CLI that Show usage limits allows under the saved choice, and only
+  // shares and times (never the email or organisation).
   const limitsShown = saved === undefined ? [] : ACCOUNT_PROVIDERS.filter((provider) => allows(choiceSetup(saved), "limits", provider));
   const homeLimits = limitsShown.flatMap((provider) => {
     const line = homeLimit({ provider, result: accountStore.accounts[provider], readAt: accountStore.readAt[provider], failedAt: accountStore.failedAt[provider] }, new Date(), timeZone);
@@ -795,6 +796,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         timeZone={timeZone}
         status={status}
         progress={progress}
+        limits={homeLimits}
         refreshing={runningReads.reading}
         active={busy === undefined}
         cancel={cancellable}

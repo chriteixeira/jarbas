@@ -10,6 +10,9 @@ import type { Selection } from "../../lib/selection.js";
 import { fitHints, hintItems } from "../../components/hints.js";
 import { HintLine } from "../../components/hint-line.js";
 import { StatusLine } from "../../components/status-line.js";
+import { LimitSegments } from "../../components/limit-segments.js";
+import { limitWarning } from "../../lib/limits.js";
+import type { HomeLimit } from "../../lib/limits.js";
 import { printable } from "../../../text.js";
 import { appendTyped, deleteLast } from "./query.js";
 import { DetailsContent } from "./details-box.js";
@@ -56,6 +59,12 @@ export interface SessionListProps {
   status: string;
   /** What runs while the shell waits for it (the sync, an open, the decision on a running session) or beside it (the running read): drawn with a spinner on the status line, in place of `status`. */
   progress?: string;
+  /**
+   * The usage limits the app's store has, for each CLI that Show usage limits allows (the app decides which, as for Home). Only the windows at 80% or
+   * more are shown, as a warning on the status line, and only while it has nothing else to say. Never an email or an organisation. Absent or none at 80%:
+   * the status line as it is.
+   */
+  limits?: readonly HomeLimit[];
   /** True while a refresh runs (the running read): `r` is then not listed. The shell ignores it then. */
   refreshing?: boolean;
   /** False while the shell is busy (syncing, opening): the screen then ignores keys. */
@@ -90,6 +99,30 @@ function emptyText(entries: CatalogEntry[], query: string, scopedFolder: string 
   return "No sessions to show. Press a to show archived ones.";
 }
 
+const NO_LIMITS: readonly HomeLimit[] = [];
+
+interface StatusRowProps {
+  searching: boolean;
+  query: string;
+  progress: string | undefined;
+  status: string;
+  limits: readonly HomeLimit[];
+  width: number;
+}
+
+/**
+ * The status line, one row whatever it shows, by priority: the typed search while searching, else what runs (with a spinner), else the shell's status
+ * (dim), else the usage warning (each share in its level's colour, the rest dim), else a blank line.
+ */
+function StatusRow({ searching, query, progress, status, limits, width }: StatusRowProps) {
+  if (searching) return <Text wrap="truncate">{`/${printable(query)}_`}</Text>;
+  if (progress !== undefined) return <StatusLine status={{ text: printable(progress), busy: true }} width={width} />;
+  const text = printable(status);
+  const warning = text === "" ? limitWarning(limits, width) : [];
+  if (warning.length > 0) return <Text wrap="truncate"><LimitSegments segments={warning} /></Text>;
+  return <Text wrap="truncate" dimColor>{text || " "}</Text>;
+}
+
 /**
  * The text at the right of the Sessions box's top border: the kept search, the archived toggle,
  * then the position. The position comes last, so it is what stays when the border is narrow.
@@ -118,7 +151,7 @@ function Cells({ cells, agentTint, projectDim, tint = true }: { cells: RowCells;
  * The session list screen. It owns its selection, its scroll window, its search, and its keys.
  * Only the rows that fit are drawn, and every row is exactly one line.
  */
-export function SessionList({ entries, running, scope, height, width, home, timeZone, status, progress, refreshing = false, active, cancel = false, menu, hidden = false, blocked, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onHome, onReload }: SessionListProps) {
+export function SessionList({ entries, running, scope, height, width, home, timeZone, status, progress, limits = NO_LIMITS, refreshing = false, active, cancel = false, menu, hidden = false, blocked, onOpen, onOpenMenu, onOpenAndQuit, onOpenNewTab, onHome, onReload }: SessionListProps) {
   const [searching, getSearching, setSearching] = useLatest(false);
   const [query, getQuery, setQuery] = useLatest("");
   const [showArchived, getShowArchived, setShowArchived] = useLatest(false);
@@ -263,9 +296,7 @@ export function SessionList({ entries, running, scope, height, width, home, time
           <DetailsContent entry={items[selected]} home={home} width={inner} timeZone={timeZone} />
         </Panel>
       )}
-      {layout.status && (!searching && progress !== undefined
-        ? <StatusLine status={{ text: printable(progress), busy: true }} width={width} />
-        : <Text wrap="truncate" dimColor={!searching}>{searching ? `/${printable(query)}_` : printable(status) || " "}</Text>)}
+      {layout.status && <StatusRow searching={searching} query={query} progress={progress} status={status} limits={limits} width={width} />}
       {layout.hints && <HintLine items={fitHints(hintItems({ active, menu: menu !== undefined, searching, query, showArchived, scoped: !global, refreshing, cancel }), width)} />}
     </Box>
   );

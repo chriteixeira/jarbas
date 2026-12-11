@@ -5,7 +5,7 @@ vi.hoisted(() => { process.env.FORCE_COLOR = "3"; });
 
 import { cleanup } from "ink-testing-library";
 import { draw } from "../../../../test/home-screen-fixtures.js";
-import type { HomeLimit } from "./limit-lines.js";
+import type { HomeLimit } from "../../lib/limits.js";
 
 afterEach(() => { cleanup(); });
 
