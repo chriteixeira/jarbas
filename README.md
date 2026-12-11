@@ -138,6 +138,10 @@ Jarbas keeps three files of its own, in `~/.jarbas/`. It never changes the files
 
 A `config.json` older than 0.0.1 has no setup. Jarbas then shows the Setup screen first and replaces the file when you save. An option added by an update starts checked for a setup saved before it existed. Today that is Check for updates (one request a day to the npm registry) and Show running sessions (starts `claude agents --json`). Uncheck them in Settings, or with `jarbas config update-check off` and `jarbas config feature running off`. Before the first save, nothing runs.
 
+## Feedback
+
+Found a bug or have an idea? [Open an issue](https://github.com/chriteixeira/jarbas/issues/new/choose). Please leave out session titles, prompts, and folder paths. For a security problem, see [SECURITY.md](SECURITY.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

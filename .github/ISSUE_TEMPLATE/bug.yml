@@ -1,0 +1,55 @@
+name: Bug report
+description: Something in Jarbas does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please do not paste session titles, prompts, folder paths, account emails, or tokens. A security problem does not belong here: see the security policy.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw. Fixed messages from Jarbas (the status line, an error line) help a lot.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Jarbas version
+      description: The output of `jarbas --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: cli
+    attributes:
+      label: Which CLI is it about
+      multiple: true
+      options:
+        - Claude Code
+        - Codex
+        - OpenCode
+        - None of them, Jarbas itself
+    validations:
+      required: true
+  - type: input
+    id: cli-version
+    attributes:
+      label: Version of that CLI
+      description: For example the output of `claude --version` or `codex --version`.
+  - type: input
+    id: system
+    attributes:
+      label: System and terminal
+      description: For example macOS 15, iTerm2, inside tmux.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How Jarbas is installed
+      options:
+        - npm install -g
+        - pnpm add -g
+        - From the source
+        - Other

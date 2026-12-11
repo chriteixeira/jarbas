@@ -1,0 +1,31 @@
+name: Feature request
+description: An idea for something Jarbas could do.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Jarbas finds, labels, and opens sessions of the native CLIs. It runs no model, reads no conversation text, and uses only documented ways of each CLI. An idea inside those limits has the best chance.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The situation, not the solution. What is slow or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What Jarbas could do
+      description: How you imagine it. A sketch of the screen or the command is welcome.
+  - type: dropdown
+    id: cli
+    attributes:
+      label: Which CLI is it about
+      multiple: true
+      options:
+        - Claude Code
+        - Codex
+        - OpenCode
+        - Another CLI
+        - All of them, or Jarbas itself
