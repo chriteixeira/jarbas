@@ -1,17 +1,15 @@
 import { Box, Text, useInput } from "ink";
 import { agentHintItems, fitHints } from "../../components/hints.js";
 import { HintLine } from "../../components/hint-line.js";
-import { ACCENT_COLOR, LIMIT_HIGH_COLOR } from "../../components/accent.js";
+import { ACCENT_COLOR } from "../../components/accent.js";
 import { PANEL_FRAME_WIDTH, Panel } from "../../components/panel.js";
 import { INDENT } from "../../lib/indent.js";
-import { FAILURE_COLOR, PANEL_HEADER_STYLE } from "../../lib/row.js";
+import { PANEL_HEADER_STYLE } from "../../lib/row.js";
+import { LIMIT_COLORS } from "../../lib/limits.js";
 import { StatusLine } from "../../components/status-line.js";
 import { cellWidth, fit } from "../../../text.js";
 import { agentLayout, labelWidth, overviewLine } from "./agent-layout.js";
-import type { AgentOverview, LimitLevel, OverviewLine, OverviewSection } from "./agent-overview.js";
-
-/** The colour of a usage limit's used part: the Jarbas green below 80%, the amber from 80%, red from 95%. The percent is always written next to it. */
-export const LIMIT_COLORS: Record<LimitLevel, string> = { low: ACCENT_COLOR, high: LIMIT_HIGH_COLOR, critical: FAILURE_COLOR };
+import type { AgentOverview, OverviewLine, OverviewSection } from "./agent-overview.js";
 
 export interface AgentScreenProps {
   /** What the page shows: the title, the sections, the note, and the status. */

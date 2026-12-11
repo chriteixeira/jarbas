@@ -22,6 +22,7 @@ import { FEATURE_OF_AREA, promptKind, withFeatureOn } from "./lib/turn-on.js";
 import type { PromptKind } from "./lib/turn-on.js";
 import { TurnOnPrompt } from "./components/turn-on-prompt.js";
 import { HomeScreen } from "./screens/home/home-screen.js";
+import { homeLimit } from "./screens/home/limit-lines.js";
 import { McpScreen } from "./screens/areas/mcp/mcp-screen.js";
 import { newTabOrder, newTabTarget, openTargets, withJump } from "./screens/sessions/open-targets.js";
 import type { MenuItem, OpenTargetId } from "./screens/sessions/open-targets.js";
@@ -106,7 +107,8 @@ export interface TuiProps extends TuiData {
   /**
    * Asks Claude Code and Codex for the account, plan, and usage limits, one after the other, into one store that keeps them in memory until Jarbas quits
    * (`useAccounts`). Without `only` (every CLI Show usage limits allows; never before the first save, never on a timer): after the start-up sync (or the
-   * first draw when there is none), after the sync of `r` on Home or in Sessions, and when the terminal comes back from a session opened here. With
+   * first draw when there is none), after the sync of `r` on Home or in Sessions, after the refresh that follows a Setup save, and when the terminal
+   * comes back from a session opened here. With
    * `only`: an overview that opens with nothing read for its CLI (Claude Code or Codex, checked in Settings), and `r` there. One read at a time; aborted
    * when a sync or an open starts and when the overview whose own read runs is left; stopped before a handoff, before "Here, quit Jarbas after", and on
    * quit. Never rejects.
@@ -624,7 +626,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   }
 
   /**
-   * Enter on the Setup screen: saves, goes to Home, and refreshes it under the new choices (the version checks, and a sync that obeys the sync mode).
+   * Enter on the Setup screen: saves, goes to Home, and refreshes it under the new choices (the version checks, and a sync that obeys the sync mode),
+   * then reads the accounts once when Show usage limits allows it.
    * Busy from the first moment (`working` is set in the same tick, so a second Enter does nothing, and Home takes no key until the refresh has
    * ended). A save that fails leaves the screen as it is with a fixed failure text. Quit waits for it like it waits for a reload.
    */
@@ -655,7 +658,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     accountStore.abort();
     goTo("home");
     setBusy(STATUS.syncing);
-    await reloadAndShow({ versions: true, explicit: false, limits: false });
+    // Once the refresh has ended (its sync too, when one runs): the accounts are read under the choice just saved (`readLimits`: only with Show usage limits).
+    await reloadAndShow({ versions: true, explicit: false, limits: true });
   }
 
   /**
@@ -747,8 +751,17 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const agentRow = inventory.find((row) => row.provider === agent);
   // The overview's account, from the store: only an overview of Claude Code or Codex has one.
   const agentAccount = hasAccountReader(agent)
-    ? { account: accountStore.accounts[agent], accountReading: accountStore.reading.has(agent), accountsBusy: accountStore.reading.size > 0 }
+    ? {
+      account: accountStore.accounts[agent], accountReading: accountStore.reading.has(agent), accountsBusy: accountStore.reading.size > 0,
+      accountReadAt: accountStore.readAt[agent], accountFailedAt: accountStore.failedAt[agent],
+    }
     : {};
+  // Home's usage limit lines: only for a CLI that Show usage limits allows under the saved choice, and only shares and times (never the email or organisation).
+  const limitsShown = saved === undefined ? [] : ACCOUNT_PROVIDERS.filter((provider) => allows(choiceSetup(saved), "limits", provider));
+  const homeLimits = limitsShown.flatMap((provider) => {
+    const line = homeLimit({ provider, result: accountStore.accounts[provider], readAt: accountStore.readAt[provider], failedAt: accountStore.failedAt[provider] }, new Date(), timeZone);
+    return line === undefined ? [] : [line];
+  });
 
   return (
     <>
@@ -761,6 +774,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         width={width ?? columns}
         timeZone={timeZone}
         update={update}
+        limits={homeLimits}
         reading={reading}
         refreshing={runningReads.reading}
         active={busy === undefined}

@@ -12,7 +12,9 @@ import { SKILLS_TEXTS, mergeSkills } from "../../../inventory/skills/skills-view
 import type { AccountResult } from "../../../inventory/account/account-read.js";
 import { hasAccountReader } from "../../../providers/account.js";
 import type { Account, AccountProvider, UsageWindow } from "../../../providers/account.js";
-import { DATE_WIDTH, formatDate, formatTime } from "../../lib/date.js";
+import { formatDate, formatTime } from "../../lib/date.js";
+import { WEEK_MINS, limitLevel, resetText } from "../../lib/limits.js";
+import type { LimitLevel } from "../../lib/limits.js";
 import { cliName } from "../../lib/row.js";
 import { printable } from "../../../text.js";
 import { OVERVIEW_TEXTS } from "./agent-texts.js";
@@ -27,9 +29,6 @@ export type LimitField = `limit-${string}`;
  * window to show (yet).
  */
 export type OverviewField = "installed" | "version" | "sessions" | "mcp" | "skills" | "config" | "account" | "plan" | LimitField | "limits";
-
-/** How full a usage limit is, for the colour of its bar: below 80%, from 80%, and from 95%. The percent is always written next to it. */
-export type LimitLevel = "low" | "high" | "critical";
 
 /** The parts of a usage limit line, so the layout can drop the bar first and then the reset time when the width is short. */
 export interface LimitParts {
@@ -94,6 +93,10 @@ export interface OverviewInput {
   accountReading?: boolean;
   /** True while the store reads any account (another CLI's too): `r` is then ignored, so it is not offered. Absent: as `accountReading`. */
   accountsBusy?: boolean;
+  /** When the account shown was read (ISO), from the store. */
+  accountReadAt?: string;
+  /** When a refresh of this CLI's account failed over the account shown (ISO), from the store: the page keeps the numbers and says so in red. */
+  accountFailedAt?: string;
   /** Time zone of the last-used date and the reset times. Defaults to the system zone; tests pass one. */
   timeZone?: string;
   /** The moment the page is drawn, to show a reset time today as a time and another as a date. Defaults to now; tests pass one. */
@@ -178,35 +181,15 @@ const limitsPlaceholder = (value: string): OverviewLine => ({ field: "limits", l
 
 const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
-const MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY;
 
 /** The label of a usage window: `Weekly` for a week, else whole days or whole hours, else its position (`Limit 1`, `Limit 2`). */
 export function windowLabel(minutes: number | undefined, position: number): string {
   const words = OVERVIEW_TEXTS.windows;
   if (minutes === undefined) return words.position(position);
-  if (minutes === MINUTES_PER_WEEK) return words.weekly;
+  if (minutes === WEEK_MINS) return words.weekly;
   if (minutes % MINUTES_PER_DAY === 0) return words.days(minutes / MINUTES_PER_DAY);
   if (minutes % MINUTES_PER_HOUR === 0) return words.hours(minutes / MINUTES_PER_HOUR);
   return words.position(position);
-}
-
-/** The bar's colour level: amber from 80%, red from 95%. */
-export function limitLevel(percent: number): LimitLevel {
-  if (percent >= 95) return "critical";
-  if (percent >= 80) return "high";
-  return "low";
-}
-
-/** When a window resets, in the app's time zone: the time when it is the same day as `now`, else the day and month. Undefined when it cannot be shown. */
-export function resetText(seconds: number | undefined, now: Date, timeZone: string | undefined): string | undefined {
-  if (seconds === undefined) return undefined;
-  const moment = new Date(seconds * 1000);
-  if (Number.isNaN(moment.getTime()) || Number.isNaN(now.getTime())) return undefined;
-  const date = formatDate(moment.toISOString(), timeZone);
-  const today = formatDate(now.toISOString(), timeZone);
-  if (date.trim() === "" || today.trim() === "") return undefined;
-  const day = (text: string): string => text.slice(0, DATE_WIDTH - " HH:mm".length); // dd/MM/yy
-  return day(date) === day(today) ? formatTime(moment.toISOString(), timeZone) : date.slice(0, "dd/MM".length);
 }
 
 /** The label of a usage window as shown: its length's label, and the model after it for a window of one model (`Weekly Opus`). */
@@ -270,15 +253,19 @@ interface Pending {
   reads: boolean;
   account: boolean;
   failed: boolean;
+  /** The text of a refresh that failed over the account shown, when there is one and no read of this CLI runs. */
+  refreshFailed?: string;
 }
 
 /**
  * The status line: the failed account read, in red, while the store holds that failure (until the next read of this CLI, even while another read
- * of the page runs), else the first pending part with a spinner, else nothing.
+ * of the page runs), or a refresh that failed over the account shown, in red, while no read of this CLI runs; else the first pending part with a
+ * spinner, else nothing.
  */
 function statusOf(pending: Pending, name: string): OverviewStatus | undefined {
   const words = OVERVIEW_TEXTS.status;
   if (pending.failed) return { text: OVERVIEW_TEXTS.accountFailed, busy: false };
+  if (pending.refreshFailed !== undefined) return { text: pending.refreshFailed, busy: false };
   if (pending.detection) return { text: words.checking, busy: true };
   if (pending.reads) return { text: words.reading, busy: true };
   if (pending.account) return { text: words.account(name), busy: true };
@@ -306,7 +293,7 @@ function cliLines(row: InventoryRow, setup: Setup, mcp: McpResult | undefined, s
  * never shown), the config file's fixed name, and for Claude Code and Codex the Account and Usage limits panels. A value not read yet is a dim `-`,
  * and the status line says what runs. Built from fixed texts, numbers, the Home table's date, and the account's whitelisted texts: never a path.
  */
-export function agentOverview({ row, saved, mcp, skills, account, accountReading = false, accountsBusy = accountReading, timeZone, now = new Date() }: OverviewInput): AgentOverview {
+export function agentOverview({ row, saved, mcp, skills, account, accountReading = false, accountsBusy = accountReading, accountReadAt, accountFailedAt, timeZone, now = new Date() }: OverviewInput): AgentOverview {
   const { provider } = row;
   const setup = choiceSetup(saved);
   const title = cliName(provider);
@@ -324,8 +311,16 @@ export function agentOverview({ row, saved, mcp, skills, account, accountReading
     reads: (hasMcp(provider) && allows(setup, "mcp", provider) && mcp === undefined) || (hasSkills(provider) && allows(setup, "skills", provider) && skills === undefined),
     account: accountPart.length > 0 && (shown === undefined || accountReading),
     failed: shown?.state === "read" && shown.outcome === "failed" && accountPart.length > 0,
+    ...(accountPart.length > 0 && !accountReading ? refreshFailedText(shown, accountReadAt, accountFailedAt, timeZone) : {}),
   }, title);
   return { title, sections: [{ key: "cli", title, lines }, ...accountPart], refresh: accountPart.length > 0 && !accountsBusy, ...(status === undefined ? {} : { status }) };
+}
+
+/** The red line of a refresh that failed over an account that was read, with both times; nothing when there is no such failure or a time cannot be shown. */
+function refreshFailedText(shown: AccountResult | undefined, readAt: string | undefined, failedAt: string | undefined, timeZone: string | undefined): { refreshFailed?: string } {
+  if (shown?.state !== "read" || shown.outcome !== "read" || readAt === undefined || failedAt === undefined) return {};
+  const [failed, read] = [formatTime(failedAt, timeZone), formatTime(readAt, timeZone)];
+  return failed === "" || read === "" ? {} : { refreshFailed: OVERVIEW_TEXTS.refreshFailed(failed, read) };
 }
 
 /** The account as the page shows it: while it is read again, an account that was read stays, and anything else (a failure, nothing yet) is `reading`. */

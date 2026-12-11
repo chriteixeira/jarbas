@@ -15,7 +15,7 @@ const used = (layout: SetupLayout): number =>
   + Number(layout.gap) + layout.welcome;
 
 describe("setupLayout", () => {
-  it("adds the parts in order as the height grows: hints, the option lines, the headings, the title, the description bar, the blank line, the welcome block a line at a time, the art, and the two panels last", () => {
+  it("adds the parts in order as the height grows: hints, the option lines, the headings, the title, the description bar, the blank line, the welcome block a line at a time, the two panels, and the art last", () => {
     const at = (height: number): SetupLayout => setupLayout(height, 80, ITEMS, BAR, FIRST);
     expect(at(0)).toEqual({ hints: false, itemRows: 0, headings: false, title: false, bar: false, gap: false, welcome: 0, art: false, framed: false });
     expect(at(1)).toMatchObject({ hints: true, itemRows: 0 });
@@ -29,11 +29,14 @@ describe("setupLayout", () => {
     expect(at(15)).toMatchObject({ welcome: 1, art: false });
     expect(at(16)).toMatchObject({ welcome: 2 });
     expect(at(17)).toMatchObject({ welcome: 3 });
-    expect(at(18)).toMatchObject({ welcome: 4, art: false });
-    expect(at(20)).toMatchObject({ welcome: 4, art: false, framed: false });
-    expect(at(21)).toMatchObject({ welcome: 4, art: true, framed: false });
-    expect(at(21 + FRAME_EXTRA_LINES)).toMatchObject({ welcome: 4, art: true, framed: true });
-    expect(at(24)).toEqual({ hints: true, itemRows: 7, headings: true, title: true, bar: true, gap: true, welcome: 4, art: true, framed: true }); // 80 by 24 shows everything, framed.
+    expect(at(18)).toMatchObject({ welcome: 4, art: false, framed: false });
+    expect(at(18 + FRAME_EXTRA_LINES)).toMatchObject({ welcome: 4, art: false, framed: true });
+    expect(at(18 + FRAME_EXTRA_LINES + ART_HEIGHT - 1)).toMatchObject({ welcome: 4, art: false, framed: true });
+    expect(at(18 + FRAME_EXTRA_LINES + ART_HEIGHT)).toMatchObject({ welcome: 4, art: true, framed: true });
+    expect(at(24)).toEqual({ hints: true, itemRows: 7, headings: true, title: true, bar: true, gap: true, welcome: 4, art: true, framed: true }); // With seven option lines, 80 by 24 shows everything, framed.
+    // With the screen's ten options (three CLIs, seven options), 80 by 24 is one line short of everything: the art goes and the panels stay.
+    expect(setupLayout(24, 80, 10, BAR, FIRST)).toEqual({ hints: true, itemRows: 10, headings: true, title: true, bar: true, gap: true, welcome: 4, art: false, framed: true });
+    expect(setupLayout(25, 80, 10, BAR, FIRST)).toMatchObject({ art: true, framed: true });
   });
 
   it("frames Settings (no welcome block, no art) as soon as the lists, the title, the bar, and the blank line are there and one more line is", () => {
@@ -62,26 +65,26 @@ describe("setupLayout", () => {
     expect(setupLayout(24, need - 1, ITEMS, BAR, FIRST)).toMatchObject({ art: false, welcome: WELCOME_TEXT_LINES, framed: true });
   });
 
-  it("drops the panels first, then the art, then the welcome block from its last line upward (its title line last), then the blank line, and the description bar before an option line: no height has the bar with fewer than all the option lines", () => {
+  it("drops the art first, then the panels, then the welcome block from its last line upward (its title line last), then the blank line, and the description bar before an option line: no height has the bar with fewer than all the option lines", () => {
     for (let height = 0; height <= 40; height += 1) {
       const layout = setupLayout(height, 80, ITEMS, BAR, FIRST);
-      if (layout.framed) expect(layout.art, `panels at ${String(height)}`).toBe(true);
-      if (layout.art) expect(layout.welcome, `art at ${String(height)}`).toBe(WELCOME_TEXT_LINES);
+      if (layout.art) expect(layout.framed, `art at ${String(height)}`).toBe(true);
+      if (layout.framed) expect(layout.welcome, `panels at ${String(height)}`).toBe(WELCOME_TEXT_LINES);
       if (layout.welcome > 0) expect(layout.bar && layout.gap, `welcome at ${String(height)}`).toBe(true);
       if (layout.gap) expect(layout.bar, `gap at ${String(height)}`).toBe(true);
       if (layout.bar) expect(layout.itemRows, `bar at ${String(height)}`).toBe(ITEMS);
     }
   });
 
-  it("lets the header follow the title when there is no bar to draw (the popup has its place): the blank line, the welcome block, the art, and the panels are added in the same order", () => {
+  it("lets the header follow the title when there is no bar to draw (the popup has its place): the blank line, the welcome block, the panels, and the art are added in the same order", () => {
     const at = (height: number): SetupLayout => setupLayout(height, 80, ITEMS, 0, FIRST);
     expect(at(12)).toMatchObject({ title: true, gap: false });
     expect(at(13)).toMatchObject({ gap: true, welcome: 0 });
     expect(at(14)).toMatchObject({ welcome: 1, art: false });
     expect(at(17)).toMatchObject({ welcome: 4, art: false, framed: false });
-    expect(at(19)).toMatchObject({ welcome: 4, art: false, framed: false });
-    expect(at(20)).toMatchObject({ welcome: 4, art: true, framed: false });
-    expect(at(20 + FRAME_EXTRA_LINES)).toMatchObject({ welcome: 4, art: true, framed: true });
+    expect(at(17 + FRAME_EXTRA_LINES)).toMatchObject({ welcome: 4, art: false, framed: true });
+    expect(at(17 + FRAME_EXTRA_LINES + ART_HEIGHT - 1)).toMatchObject({ art: false, framed: true });
+    expect(at(17 + FRAME_EXTRA_LINES + ART_HEIGHT)).toMatchObject({ welcome: 4, art: true, framed: true });
     expect(at(30).bar).toBe(false);
   });
 

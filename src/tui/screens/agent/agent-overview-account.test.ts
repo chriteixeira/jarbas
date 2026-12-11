@@ -3,7 +3,7 @@ import type { SetupChoice } from "../../../config/setup.js";
 import type { InventoryRow } from "../../../inventory/rows.js";
 import type { AccountResult } from "../../../inventory/account/account-read.js";
 import type { Account } from "../../../providers/account.js";
-import { agentOverview, limitLevel, resetText, windowLabel } from "./agent-overview.js";
+import { agentOverview, windowLabel } from "./agent-overview.js";
 import type { AgentOverview, OverviewInput, SectionKey } from "./agent-overview.js";
 
 const ALL: SetupChoice = { clis: ["claude-code", "codex", "opencode"], features: ["sync", "mcp", "skills"] };
@@ -46,14 +46,6 @@ describe("agentOverview, the Codex account", () => {
     expect(shown.sections[2]?.lines.map((line) => line.limit)).toEqual([{ percent: 42, level: "low", reset: "16:30" }, { percent: 17, level: "low", reset: "12/12" }]);
   });
 
-  it("shows the reset in the app's time zone, so the same moment can be today in one zone and tomorrow in another", () => {
-    const late = seconds("2026-12-08T23:30:00.000Z");
-    expect(resetText(late, NOW, "UTC")).toBe("23:30");
-    expect(resetText(late, NOW, "Asia/Tokyo")).toBe("09/12"); // 08:30 on the 9th there, and now is 21:00 on the 8th.
-    expect(resetText(undefined, NOW, "UTC")).toBeUndefined();
-    expect(resetText(9e15, NOW, "UTC")).toBeUndefined(); // Beyond what a date can hold.
-  });
-
   it.each<[string, Partial<Subscription>, string]>([
     ["the email alone", { organization: undefined }, "name@example.com"],
     ["the workspace alone", { email: undefined }, "(Workspace name)"],
@@ -82,10 +74,6 @@ describe("agentOverview, the Codex account", () => {
     expect(windowLabel(undefined, 2)).toBe("Limit 2");
     const unnamed = overview({ account: read({ ...CHATGPT, limits: [{ usedPercent: 5 }, { usedPercent: 6 }] }) });
     expect(limitPairs(unnamed)).toEqual([["Limit 1", "5% used"], ["Limit 2", "6% used"]]);
-  });
-
-  it("colours the bar by how full it is: green below 80%, amber from 80%, red from 95%", () => {
-    expect([0, 79, 80, 94, 95, 100].map(limitLevel)).toEqual(["low", "low", "high", "high", "critical", "critical"]);
   });
 
   it("shows a single window when Codex gave only one", () => {
@@ -138,6 +126,16 @@ describe("agentOverview, the Codex account", () => {
     expect(panel(shown, "cli")?.map(([label]) => label)).toEqual(["Installed", "Version", "Sessions", "MCP servers", "Skills", "Config"]);
     expect(shown.status).toEqual(FAILED_STATUS);
     expect(overview({ account: FAILED }).status).toEqual(FAILED_STATUS); // The MCP servers and skills are still being read.
+  });
+
+  it("keeps the numbers read before when a refresh failed, and says when in red, with no provider text; a read of this CLI again shows its spinner instead", () => {
+    const times = { accountReadAt: "2026-12-08T10:05:00.000Z", accountFailedAt: "2026-12-08T11:40:00.000Z" };
+    const shown = overview({ ...READ_AREAS, ...times });
+    expect(limitPairs(shown)).toEqual([["5-hour", "42% used, resets 16:30"], ["Weekly", "17% used, resets 12/12"]]);
+    expect(shown.status).toEqual({ text: "Refresh failed at 11:40. Showing the numbers read at 10:05.", busy: false });
+    expect(shown.refresh).toBe(true);
+    expect(overview({ ...READ_AREAS, ...times, accountReading: true }).status).toEqual({ text: "Reading the Codex account and limits...", busy: true });
+    expect(overview({ ...READ_AREAS, accountReadAt: times.accountReadAt }).status).toBeUndefined(); // No failure noted: the store cleared it.
   });
 
   it("shows no account panel and nothing on the status line when the read found Codex not checked after all (the config changed since)", () => {

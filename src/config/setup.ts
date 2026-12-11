@@ -112,7 +112,7 @@ export function choiceSetup(choice: SetupChoice | undefined): Setup {
 /**
  * What a program can be asked to do: list sessions (`sync`), have its MCP config read (`mcp`), have its skill folders listed (`skills`), say which of
  * its sessions run right now (`running`, Claude Code only, in the terminal UI only), be started once with `--version` (`version`), be asked for its
- * account, plan, and usage limits when the terminal UI starts, on `r`, and after a session (`limits`, Claude Code and Codex), or be asked for them
+ * account, plan, and usage limits when the terminal UI starts, on `r`, after a Setup save, and after a session (`limits`, Claude Code and Codex), or be asked for them
  * when its overview opens with nothing read yet, or on `r` there (`account`, Claude Code and Codex).
  */
 export type Action = Feature | "version" | "account";

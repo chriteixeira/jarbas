@@ -6,11 +6,14 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 ### Added
 
-- Show usage limits, a new option in Settings (`jarbas config feature limits`): Jarbas asks Claude Code and Codex for your plan and usage limits when it starts, on `r`, and when you come back from a session. The answer, email included, stays in memory until you quit. It is on by default, also for a setup saved before it existed.
+- Show usage limits, a new option in Settings (`jarbas config feature limits`): Jarbas asks Claude Code and Codex for your plan and usage limits when it starts, on `r`, after you save Settings, and when you come back from a session. The answer, email included, stays in memory until you quit. It is on by default, also for a setup saved before it existed.
+- Home shows a line per CLI under the CLI table with its 5-hour and weekly usage, when each resets, and when they were read, in green, amber from 80%, and red from 95%. Never your email or organisation. On a short terminal these lines go before the CLI table does.
 
 ### Changed
 
 - The Claude Code and Codex overviews no longer ask for your account each time they open: they show what Jarbas already read, and `r` there asks again. The account stays in memory until you quit, never on disk.
+- When asking for the usage limits again fails, Home and the overview keep the last numbers and say in red when the refresh failed.
+- On a short terminal (24 rows) the first Setup screen leaves out the logo, so the CLIs and Options frames and the welcome text still fit.
 
 - Enter on a running session, and the jump row of the `o` menu, now say "Looking for the running session..." while they look, and Escape cancels the wait.
 - While Jarbas is busy (a sync, an open, a save, or that wait), the status line shows a spinner and the key hints list only the keys that work then.

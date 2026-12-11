@@ -11,8 +11,10 @@ afterEach(() => { cleanup(); cleanupUntilExit(); });
 
 /** Every CLI and every feature checked, Show usage limits included. */
 const LIMITS: SetupChoice = { clis: ["claude-code", "codex", "opencode"], features: ["sync", "mcp", "skills", "running", "limits"] };
-const CLAUDE: AccountResult = { state: "read", outcome: "read", account: { type: "subscription", service: "claude", email: "claude.user@example.com", organization: "Claude org", plan: "max" } };
-const CODEX: AccountResult = { state: "read", outcome: "read", account: { type: "subscription", service: "chatgpt", email: "codex.user@example.com", organization: "Codex workspace", plan: "plus" } };
+/** Both windows Home shows, so the walk below draws Home's limit lines too. */
+const WINDOWS = [{ usedPercent: 42, windowDurationMins: 300 }, { usedPercent: 17, windowDurationMins: 10080 }];
+const CLAUDE: AccountResult = { state: "read", outcome: "read", account: { type: "subscription", service: "claude", email: "claude.user@example.com", organization: "Claude org", plan: "max", limits: WINDOWS } };
+const CODEX: AccountResult = { state: "read", outcome: "read", account: { type: "subscription", service: "chatgpt", email: "codex.user@example.com", organization: "Codex workspace", plan: "plus", limits: WINDOWS } };
 const TWO = () => [here("Alpha"), here("Beta")];
 
 /** A reload the test ends: the sync runs until `finish` is called. */
@@ -73,10 +75,30 @@ describe("App, when the accounts of every CLI are read (Show usage limits)", () 
     expect(accounts.read).not.toHaveBeenCalled();
   });
 
-  it("reads nothing before the first save, nor after it: the next start, r, or a session read the accounts", async () => {
+  it("reads nothing before the first save, then every allowed CLI once, after the save's refresh (and its sync) has ended", async () => {
+    const accounts = fakeAccounts();
+    const held = heldReload();
+    const view = drawApp({ ...FIRST_START, reload: held.reload, accounts: accounts.read });
+    await setupLive(view);
+    await settleLoop();
+    expect(accounts.read).not.toHaveBeenCalled();
+    await press(view.stdin, ENTER); // The screen's defaults: Show usage limits is checked.
+    await vi.waitFor(() => { expect(held.reload).toHaveBeenCalledOnce(); });
+    await settleLoop();
+    expect(accounts.read).not.toHaveBeenCalled(); // Never beside the sync.
+    held.finish();
+    await vi.waitFor(() => { expect(accounts.read).toHaveBeenCalledOnce(); });
+    expect(accounts.runs[0]?.only).toBeUndefined();
+    await settleLoop();
+    expect(accounts.read).toHaveBeenCalledOnce();
+  });
+
+  it("reads nothing after a save with Show usage limits unchecked", async () => {
     const accounts = fakeAccounts();
     const view = drawApp({ ...FIRST_START, accounts: accounts.read });
-    await setupLive(view);
+    await setupLive(view); // The focus is on Check for updates, the last option.
+    await press(view.stdin, "k", "k", " ");
+    await vi.waitFor(() => { expect(view.lines().some((line) => /\[ \] Show usage limits/.test(line))).toBe(true); });
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(view.reload).toHaveBeenCalledOnce(); });
     await vi.waitFor(() => { expect(view.versions.probe).toHaveBeenCalledOnce(); }); // The refresh after the save has ended.
@@ -199,6 +221,7 @@ describe("App, when the accounts of every CLI are read (Show usage limits)", () 
     accounts.answer(0, "codex", CODEX);
     accounts.end(0);
     await view.homeLive();
+    await vi.waitFor(() => { expect(view.frame()).toMatch(/Claude Code {2}5h 42%[\s\S]*Codex {8}5h 42%/); }); // Home's limit lines, in the walk.
     for (const key of ["1", "2", "3", "4"]) {
       await enterArea(view, view.tree, key);
       await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });

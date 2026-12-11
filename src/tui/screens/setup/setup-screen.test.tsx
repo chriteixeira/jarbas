@@ -39,12 +39,37 @@ describe("SetupScreen", () => {
     ]);
   });
 
-  it("draws the first start unframed, with the headings, the new mark, and the art still there, one line short of the panels (24), and one column short of them (39)", () => {
+  it("draws the first start at 80 by 24 framed and without the art: the art goes before the panels, and the title line and the welcome block stay", () => {
     expect(draw({ height: 24 }).lines()).toEqual([
-      "   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀",
-      " █▄█ █▀█ █▀▄ █▄█ █▀█ ▄█  0.0.0",
-      " Find your sessions and keep an eye on your coding agents.",
+      " Set up Jarbas",
+      " Welcome to Jarbas.",
+      " Before you start, choose what Jarbas may do.",
+      " It keeps only session metadata, and shows MCP and skill names, never contents.",
+      " It never copies conversations, secrets, or tokens. Titles come from each CLI.",
       "",
+      "╭─ CLIs ───────────────────────────────────────────────────────────────────────╮",
+      "│ ❯ [x] Claude Code                                                            │",
+      "│   [x] Codex                                                                  │",
+      "│   [ ] OpenCode  experimental  (not found)                                    │",
+      "╰──────────────────────────────────────────────────────────────────────────────╯",
+      "╭─ Options ────────────────────────────────────────────────────────────────────╮",
+      "│   [x] Read sessions                                                          │",
+      "│   [ ] Read MCP servers                                                       │",
+      "│   [ ] Read skills                                                            │",
+      "│   [ ] Show running sessions                                                  │",
+      "│   [ ] Show usage limits                                                      │",
+      "│   [x] Sync on start                                                          │",
+      "│   [x] Check for updates                                                      │",
+      "╰──────────────────────────────────────────────────────────────────────────────╯",
+      "", "",
+      " Lists your Claude Code sessions and runs claude --version at start.",
+      " space toggle · ? details · enter save · ↑↓ jk move · q quit",
+    ]);
+  });
+
+  it("draws the first start unframed, with the headings and the new mark, one line short of the panels (21), and one column short of them (39)", () => {
+    expect(draw({ height: 21 }).lines()).toEqual([
+      " Set up Jarbas",
       " Welcome to Jarbas.",
       " Before you start, choose what Jarbas may do.",
       " It keeps only session metadata, and shows MCP and skill names, never contents.",
@@ -66,7 +91,7 @@ describe("SetupScreen", () => {
       " Lists your Claude Code sessions and runs claude --version at start.",
       " space toggle · ? details · enter save · ↑↓ jk move · q quit",
     ]);
-    expect(draw({ height: 25 }).lines()[9]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
+    expect(draw({ height: 22 }).lines()[6]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
     expect(draw({ width: 39, height: 25 }).lines().filter((line) => /[╭│╰]/.test(line))).toEqual([]);
   });
 
@@ -130,14 +155,15 @@ describe("SetupScreen", () => {
     expect(settings.join("\n")).not.toContain("█");
   });
 
-  it("drops the art first when the height or the width is short, before the welcome block and the description bar", () => {
+  it("drops the art first when the height or the width is short, before the panels, the welcome block, and the description bar", () => {
     const noArt = (lines: string[]): boolean => !lines.join("\n").includes("█");
     const has = (lines: string[], text: string): boolean => lines.join("\n").includes(text);
-    expect(draw({ height: 24 }).lines()[0]).toBe("   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀"); // 24 lines show everything, art included.
-    const short = draw({ height: 23 }).lines(); // One line short of the art: the whole block stays.
+    expect(draw({ height: 25 }).lines()[0]).toBe("   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀"); // 25 lines show everything, art included.
+    const short = draw({ height: 24 }).lines(); // One line short of the art: the panels and the whole block stay.
     expect(noArt(short)).toBe(true);
     expect(short[0]).toBe(" Set up Jarbas");
     expect(has(short, "never contents.")).toBe(true);
+    expect(has(short, "╭─ CLIs")).toBe(true);
     const narrow = draw({ width: artLineWidth("0.0.0") - 1 }).lines(); // One column less than the art header needs.
     expect(noArt(narrow)).toBe(true);
     expect(narrow[0]).toBe(" Set up Jarbas");

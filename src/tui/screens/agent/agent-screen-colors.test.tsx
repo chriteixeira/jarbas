@@ -5,7 +5,8 @@ vi.hoisted(() => { process.env.FORCE_COLOR = "3"; });
 
 import { cleanup, render } from "ink-testing-library";
 import { AgentScreen } from "./agent-screen.js";
-import type { AgentOverview, LimitLevel } from "./agent-overview.js";
+import type { AgentOverview } from "./agent-overview.js";
+import type { LimitLevel } from "../../lib/limits.js";
 
 afterEach(() => { cleanup(); });
 

@@ -29,6 +29,8 @@ export const OVERVIEW_TEXTS = {
   },
   /** The status line of Claude Code's or Codex's overview when its last account read failed, whatever the reason, in red, until the next read of it. Never the provider's text. */
   accountFailed: "The account and usage limits could not be read.",
+  /** The status line, in red, when a refresh failed and the page still shows the numbers read before: when it failed, and when they were read. Never the provider's text. */
+  refreshFailed: (failed: string, read: string): string => `Refresh failed at ${failed}. Showing the numbers read at ${read}.`,
   /** The Account value of a login that has no plan limits. */
   accountKinds: { apiKey: "API key", amazonBedrock: "Amazon Bedrock", googleCloud: "Google Cloud", googleVertex: "Google Vertex AI" } satisfies Record<AccountKind, string>,
   /** The Account value of a subscription that gave no email and no organisation that may be shown. */

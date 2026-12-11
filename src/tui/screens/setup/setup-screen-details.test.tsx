@@ -52,14 +52,14 @@ describe("the details popup", () => {
   });
 
   it("drops the art header first to make room on the first start, and keeps the lists", async () => {
-    const view = draw();
+    const view = draw({ height: 25 });
     expect(view.lines()[0]).toBe("   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀");
     await press(view.stdin, "?");
     await vi.waitFor(() => { expect(popupTitle(view)).toMatch(/^╭─ Claude Code ─+╮$/); });
     expect(view.lines().join("\n")).not.toContain("█");
     expect(view.lines().join("\n")).not.toContain("Welcome"); // The welcome block is hidden while the popup is open.
     expect(opt(view, "Claude Code")).toBe("❯ [x] Claude Code");
-    expect(view.lines()).toHaveLength(24);
+    expect(view.lines()).toHaveLength(25);
   });
 
   it("takes no option key while it is open: space, Enter, and q do nothing, and the checked boxes are as they were", async () => {

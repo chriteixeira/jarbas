@@ -17,16 +17,16 @@ const NOW = new Date("2026-12-11T09:30:00.000Z");
 type Store = ReturnType<typeof useAccounts>;
 
 /** The hook in a component. `shown` is what its last render held: the results, their times, and the CLIs still being read. */
-function draw(read: AccountsRead) {
+function draw(read: AccountsRead, now: () => Date = () => NOW) {
   const api: { current?: Store } = {};
   function Host() {
-    const store = useAccounts(read, () => NOW);
+    const store = useAccounts(read, now);
     api.current = store;
     return <Text>{store.reading.size}</Text>;
   }
   const view = render(<Host />);
   const store = (): Store => { if (!api.current) throw new Error("not drawn"); return api.current; };
-  const shown = () => ({ accounts: store().accounts, readAt: store().readAt, reading: [...store().reading] });
+  const shown = () => ({ accounts: store().accounts, readAt: store().readAt, failedAt: store().failedAt, reading: [...store().reading] });
   return { ...view, store, shown };
 }
 
@@ -71,18 +71,42 @@ describe("useAccounts, the account store of the run", () => {
     expect(fake.runs[1]?.only).toBe("codex");
   });
 
-  it("keeps a CLI's value while it is read again, and a failed read replaces it with the failure", async () => {
+  it("keeps a CLI's value while it is read again, keeps it with its time when the refresh fails (noting only when), and clears the note on the next good read", async () => {
     const fake = fakeAccounts();
-    const view = draw(fake.read);
+    const times = ["2026-12-11T09:00:00.000Z", "2026-12-11T09:10:00.000Z", "2026-12-11T09:20:00.000Z"];
+    let tick = 0;
+    const view = draw(fake.read, () => new Date(times[Math.min(tick, times.length - 1)] ?? ""));
     view.store().readOne("codex");
     await vi.waitFor(() => { expect(fake.read).toHaveBeenCalledOnce(); });
     fake.answerOnly(0, CODEX);
     await vi.waitFor(() => { expect(view.shown().reading).toEqual([]); });
+    expect(view.shown().readAt).toEqual({ codex: times[0] });
+    tick = 1;
     view.store().readOne("codex");
     await vi.waitFor(() => { expect(view.shown().reading).toEqual(["codex"]); });
     expect(view.shown().accounts.codex).toEqual(CODEX);
     fake.answerOnly(1, FAILED);
+    await vi.waitFor(() => { expect(view.shown().failedAt).toEqual({ codex: times[1] }); });
+    expect(view.shown().accounts.codex).toEqual(CODEX);
+    expect(view.shown().readAt).toEqual({ codex: times[0] });
+    tick = 2;
+    await vi.waitFor(() => { expect(view.shown().reading).toEqual([]); });
+    view.store().readOne("codex");
+    await vi.waitFor(() => { expect(fake.read).toHaveBeenCalledTimes(3); });
+    fake.answerOnly(2, CODEX);
+    await vi.waitFor(() => { expect(view.shown().failedAt).toEqual({}); });
+    expect(view.shown().readAt).toEqual({ codex: times[2] });
+  });
+
+  it("stores a failure as it is when no account was read before it, with its time and no note", async () => {
+    const fake = fakeAccounts();
+    const view = draw(fake.read);
+    view.store().readOne("codex");
+    await vi.waitFor(() => { expect(fake.read).toHaveBeenCalledOnce(); });
+    fake.answerOnly(0, FAILED);
     await vi.waitFor(() => { expect(view.shown().accounts.codex).toEqual(FAILED); });
+    expect(view.shown().readAt).toEqual({ codex: NOW.toISOString() });
+    expect(view.shown().failedAt).toEqual({});
   });
 
   it("keeps a `not-checked` result without a time: the setup refused that CLI when it was read", async () => {

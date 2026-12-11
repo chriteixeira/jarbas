@@ -17,11 +17,11 @@ export interface SetupLayout {
   gap: boolean;
   /** How many of the welcome block's `WELCOME_TEXT_LINES` text lines show, from the top (0 for none, and always 0 for Settings). */
   welcome: number;
-  /** The art header of the first start, in place of the plain title line, with a blank line under it. */
+  /** The art header of the first start, in place of the plain title line, with a blank line under it. The first thing dropped on a short terminal. */
   art: boolean;
   /**
    * The two panels, CLIs and Options, in place of the two headings and the blank line between the lists: both or neither, never one. Their four border
-   * lines are one more than those three lines, so they cost one more.
+   * lines are one more than those three lines, so they cost one more. Dropped after the art, before the welcome block.
    */
   framed: boolean;
 }
@@ -43,9 +43,9 @@ export const WELCOME_TEXT_LINES = 4;
 /**
  * What fits in `height` lines. As the height grows the parts are added in this order: the key hints, the option lines (all of them), the
  * headings, the title, the description bar (`barRows` lines, 0 for none, dropped whole), the blank line under the title, and on the first
- * start (`header`) the welcome block, a line at a time from the top, then the art (`ART_HEIGHT` lines, in place of the one title line), and last the two panels
- * (`FRAME_EXTRA_LINES` more line than the headings they replace, at `MIN_FRAMED_WIDTH` columns, once everything else shows). The panels are the first thing dropped, then the art, then the welcome block
- * from its last line upward (the title line stays longest), and the description bar goes
+ * start (`header`) the welcome block, a line at a time from the top, then the two panels (`FRAME_EXTRA_LINES` more line than the headings they replace,
+ * at `MIN_FRAMED_WIDTH` columns, once the text is whole), and last the art (`ART_HEIGHT` lines, in place of the one title line). The art is the first
+ * thing dropped, then the panels, then the welcome block from its last line upward (the title line stays longest), and the description bar goes
  * before an option line does. Something hidden at one height is hidden at every smaller one.
  */
 export function setupLayout(height: number, width: number, itemCount: number, barRows: number, header?: SetupHeader): SetupLayout {
@@ -70,11 +70,12 @@ export function setupLayout(height: number, width: number, itemCount: number, ba
       welcome += 1;
     }
   }
-  const art = welcome === WELCOME_TEXT_LINES && header !== undefined && wholeLines(width) >= artLineWidth(header.version) && left >= ART_HEIGHT;
-  left -= art ? ART_HEIGHT : 0;
-  // The panels come after the last thing the screen can have: the art when the first start has room for it, else the welcome block, else the blank line.
-  const artPossible = header !== undefined && wholeLines(width) >= artLineWidth(header.version);
-  const everything = gap && (header === undefined || (welcome === WELCOME_TEXT_LINES && (art || !artPossible)));
-  const framed = headings && everything && wholeLines(width) >= MIN_FRAMED_WIDTH && left >= FRAME_EXTRA_LINES;
+  // The panels come once the text is whole: the welcome block on the first start, else the blank line. The art waits for them.
+  const framesPossible = headings && wholeLines(width) >= MIN_FRAMED_WIDTH;
+  const textWhole = gap && (header === undefined || welcome === WELCOME_TEXT_LINES);
+  const framed = framesPossible && textWhole && left >= FRAME_EXTRA_LINES;
+  left -= framed ? FRAME_EXTRA_LINES : 0;
+  // The art is the last thing added, so the first dropped: it needs the panels too, where the width allows them.
+  const art = header !== undefined && textWhole && (framed || !framesPossible) && wholeLines(width) >= artLineWidth(header.version) && left >= ART_HEIGHT;
   return { hints, itemRows, headings, title, bar, gap, welcome, art, framed };
 }

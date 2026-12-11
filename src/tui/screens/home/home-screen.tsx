@@ -14,7 +14,10 @@ import { areaLine, sessionsDetail, titleLines, updateLine } from "./home-lines.j
 import type { UpdateNotice } from "../../../update/check.js";
 import { INDENT } from "../../lib/indent.js";
 import { homeLayout } from "./home-layout.js";
-import { PANEL_HEADER_STYLE, EXPERIMENTAL_COLOR, agentColor } from "../../lib/row.js";
+import { PANEL_HEADER_STYLE, EXPERIMENTAL_COLOR, FAILURE_COLOR, agentColor } from "../../lib/row.js";
+import { LIMIT_COLORS } from "../../lib/limits.js";
+import { limitSegments, nameColumn } from "./limit-lines.js";
+import type { HomeLimit, LimitSegment } from "./limit-lines.js";
 import { ACCENT_COLOR, DIVIDER_COLOR, WARN_COLOR } from "../../components/accent.js";
 import { PANEL_FRAME_WIDTH, Panel } from "../../components/panel.js";
 import { ROW_MARK_WIDTH, RowMark } from "../../components/row-mark.js";
@@ -46,6 +49,11 @@ export interface HomeScreenProps {
   version?: string;
   /** A newer Jarbas, shown as one amber line under the title block. Absent: no line, and the page is laid out as without it. */
   update?: UpdateNotice;
+  /**
+   * The usage limit lines under the CLI table, one per CLI with limits to show (the app decides which: Show usage limits allows it and the store has
+   * them). Only shares, reset times, and read times: never an email or an organisation. Absent or empty: no line, and the page is laid out as without them.
+   */
+  limits?: readonly HomeLimit[];
   /** What runs beside Home (the running read), drawn with a spinner on the sync line while no sync runs. Absent: the sync line as it is. */
   reading?: string;
   /** True while a refresh runs (the running read): `r` is then not listed. The shell ignores it then. */
@@ -87,6 +95,28 @@ function detailOf(area: Area, sessionCount: number, runningCount: number): strin
   return area.id === "sessions" ? sessionsDetail(sessionCount, runningCount) : "";
 }
 
+const NO_LIMITS: readonly HomeLimit[] = [];
+
+/** The colour of a piece of a limit line: a share in its level's colour, a failed refresh in red. */
+const segmentColor = (segment: LimitSegment): string | undefined => (segment.failed ? FAILURE_COLOR : segment.level === undefined ? undefined : LIMIT_COLORS[segment.level]);
+
+/**
+ * The usage limit lines, under the CLI rows and in from the rows' mark columns: the CLI's name in its agent colour, each share in its level's colour
+ * (the percent is written), the read time dim, and a failed refresh in red (its words say it). Each is cut to `width`, never wrapped.
+ */
+function LimitLines({ limits, margin, width }: { limits: readonly HomeLimit[]; margin: string; width: number }) {
+  const names = nameColumn(limits);
+  return limits.map((limit) => {
+    const [name, ...rest] = limitSegments(limit, names, width);
+    return (
+      <Text key={limit.provider} wrap="truncate">
+        {margin}{" ".repeat(ROW_MARK_WIDTH)}<Text color={agentColor(limit.provider)}>{name?.text}</Text>
+        {rest.map((segment, index) => <Text key={index} color={segmentColor(segment)} dimColor={segment.dim === true}>{segment.text}</Text>)}
+      </Text>
+    );
+  });
+}
+
 /** The sync line: a running sync, else a running read, with a spinner; else what the last sync came to, dim, as before. */
 function SyncLine({ sync, reading, width, timeZone }: { sync: SyncState; reading: string | undefined; width: number; timeZone: string | undefined }) {
   const progress = sync.kind === "running" ? syncLine(sync, timeZone) : reading;
@@ -99,14 +129,14 @@ function SyncLine({ sync, reading, width, timeZone }: { sync: SyncState; reading
  * open, and a line under the title block when a newer Jarbas is out. It owns its selection and its keys, and stays mounted (hidden) while an area is open, so the selection is kept. Every line is
  * one line of the width, cut and never wrapped. The art is the first thing dropped when the screen is small (see `homeLayout`).
  */
-export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height, width, timeZone, version = JARBAS_VERSION, update, reading, refreshing = false, active, hidden = false, blocked, onOpenArea, onOpenAgent, onReload, onQuit }: HomeScreenProps) {
+export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height, width, timeZone, version = JARBAS_VERSION, update, limits = NO_LIMITS, reading, refreshing = false, active, hidden = false, blocked, onOpenArea, onOpenAgent, onReload, onQuit }: HomeScreenProps) {
   const [chosen, getChosen, setChosen] = useLatest(FIRST_AREA);
   // An agent row that the height leaves undrawn (the areas come first as the height grows) cannot be selected: the selection is then the first area.
   const firstShown = (cliRows: number): number => (cliRows > 0 ? 0 : FIRST_AREA);
   const shownAt = (index: number, cliRows: number): number => Math.max(firstShown(cliRows), index);
   // The selection as last drawn: `?` and the bar follow it. The layout below needs the bar, so the agents' room is taken from the height alone first.
   const updateRows = update === undefined ? 0 : 1;
-  const plain = homeLayout(height, width, version, AREAS.length, 1, updateRows);
+  const plain = homeLayout(height, width, version, AREAS.length, 1, updateRows, limits.length);
   const selected = shownAt(chosen, plain.cliRows);
   const focused = FOCUS[selected];
   // `?` opens the details of the focused row in place of Home. With an agent focused the popup keeps the agent rows as well as the areas.
@@ -150,7 +180,7 @@ export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height,
   const item = itemOf(focused);
   if (details.geometry?.mode === "full" && item) return <DetailsView title={item.label} details={item.texts.details} scroll={details.scroll} height={height} width={width} />;
   // With the popup open it takes the place of the description bar, and what is left of the height is laid out as usual: the art goes first.
-  const layout = homeLayout(height - details.popupRows, width, version, AREAS.length, details.bar, updateRows);
+  const layout = homeLayout(height - details.popupRows, width, version, AREAS.length, details.bar, updateRows, limits.length);
   const margin = layout.framed ? "" : INDENT;
   const inner = Math.max(0, layout.framed ? width - PANEL_FRAME_WIDTH : width - 2 * cellWidth(INDENT));
   const [title, tagline] = titleLines(version);
@@ -172,6 +202,7 @@ export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height,
           </Text>
         );
       })}
+      <LimitLines limits={limits.slice(0, layout.limits)} margin={margin} width={tableWidth} />
     </>
   );
   const areaLines = AREAS.slice(top, top + layout.areaRows).map((area, offset) => {
@@ -195,7 +226,7 @@ export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height,
       {layout.update && update && <Text color={WARN_COLOR} wrap="truncate">{INDENT}{updateLine(update)}</Text>}
       {layout.gaps && <Text> </Text>}
       {layout.framed
-        ? <Panel title="Agents" width={width} rows={Number(layout.cliHeader) + layout.cliRows} framed color={ACCENT_COLOR}>{cliTable}</Panel>
+        ? <Panel title="Agents" width={width} rows={Number(layout.cliHeader) + layout.cliRows + layout.limits} framed color={ACCENT_COLOR}>{cliTable}</Panel>
         : cliTable}
       {layout.sync && <SyncLine sync={sync} reading={reading} width={width} timeZone={timeZone} />}
       {layout.gaps && !layout.framed && <Text> </Text>}

@@ -33,6 +33,8 @@ import { AGENTS, agentTexts } from "./tui/lib/agents.js";
 import { cliName } from "./tui/lib/row.js";
 import { SPINNER_FRAMES } from "./tui/hooks/use-spinner.js";
 import { ACCOUNT_PROVIDERS } from "./providers/account.js";
+import type { AccountProvider } from "./providers/account.js";
+import { LIMIT_LINE_TEXTS, limitSegments } from "./tui/screens/home/limit-lines.js";
 
 /**
  * The status line is one line of the terminal, and the screen is meant to work at 80 columns. A longer
@@ -53,6 +55,14 @@ const overviewStrings = (prefix: string, value: unknown): [string, string][] => 
   if (typeof value !== "object" || value === null) return [];
   return Object.entries(value).flatMap(([key, inner]) => overviewStrings(`${prefix}.${key}`, inner));
 };
+
+/** The widest usage limit line Home draws for `provider` in its framed Agents panel at 80 columns (76 inside the borders, less the rows' two mark columns). */
+function widestLimitLine(provider: AccountProvider): string {
+  const full = { label: "", percent: 100, level: "critical" as const, reset: "30/12" };
+  const windows = [{ ...full, label: LIMIT_LINE_TEXTS.windows.fiveHours }, { ...full, label: LIMIT_LINE_TEXTS.windows.week }];
+  const segments = limitSegments({ provider, windows, read: "23:59", failed: "23:59" }, Math.max(...ACCOUNT_PROVIDERS.map((name) => cliName(name).length)), 74);
+  return segments.map((segment) => segment.text).join("");
+}
 
 const texts: [string, string][] = [
   ...Object.entries(REFUSALS).map(([name, text]): [string, string] => [`REFUSALS.${name}`, text]),
@@ -125,6 +135,17 @@ const texts: [string, string][] = [
   ...Object.entries(OVERVIEW_TEXTS.status).filter(([, text]) => typeof text === "string").map(([name, text]): [string, string] => [`OVERVIEW_TEXTS.status.${name} with its spinner`, `${SPINNER_FRAMES[0]} ${String(text)}`]),
   ...ACCOUNT_PROVIDERS.map((provider): [string, string] => [`OVERVIEW_TEXTS.status.account(${provider}) with its spinner`, `${SPINNER_FRAMES[0]} ${OVERVIEW_TEXTS.status.account(cliName(provider))}`]),
   ["OVERVIEW_TEXTS.accountFailed on the status line", OVERVIEW_TEXTS.accountFailed],
+  ["OVERVIEW_TEXTS.refreshFailed(23:59, 23:59) on the status line", OVERVIEW_TEXTS.refreshFailed("23:59", "23:59")],
+  // Home's usage limit lines: each fixed word, and the widest line as drawn at 80 columns (both windows full, every time, a failed refresh; the parts that do not fit are dropped).
+  ["LIMIT_LINE_TEXTS.windows.fiveHours", LIMIT_LINE_TEXTS.windows.fiveHours],
+  ["LIMIT_LINE_TEXTS.windows.week", LIMIT_LINE_TEXTS.windows.week],
+  ["LIMIT_LINE_TEXTS.share(100)", LIMIT_LINE_TEXTS.share(100)],
+  ["LIMIT_LINE_TEXTS.reset(30/12)", LIMIT_LINE_TEXTS.reset("30/12")],
+  ["LIMIT_LINE_TEXTS.read(23:59)", LIMIT_LINE_TEXTS.read("23:59")],
+  ["LIMIT_LINE_TEXTS.refreshFailed(23:59)", LIMIT_LINE_TEXTS.refreshFailed("23:59")],
+  ["LIMIT_LINE_TEXTS.separator", LIMIT_LINE_TEXTS.separator],
+  ["LIMIT_LINE_TEXTS.gap", LIMIT_LINE_TEXTS.gap],
+  ...ACCOUNT_PROVIDERS.map((provider): [string, string] => [`Home limit line (${provider}) at 80 columns`, widestLimitLine(provider)]),
   // The account (Claude Code, Codex): the identity is data (cut to the width when drawn), measured here with a common size; a limit line with its bar is the widest fixed part.
   ["OVERVIEW_TEXTS.identity(email, workspace)", overviewValue(OVERVIEW_TEXTS.identity("first.last@example.com", "Example workspace"))],
   ["OVERVIEW_TEXTS.windows.hours(23)", OVERVIEW_TEXTS.windows.hours(23)],
@@ -136,7 +157,7 @@ const texts: [string, string][] = [
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */
-const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, ALREADY_RUNNING_TEXT, UPDATE_TEXTS, OVERVIEW_TEXTS };
+const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, ALREADY_RUNNING_TEXT, UPDATE_TEXTS, OVERVIEW_TEXTS, LIMIT_LINE_TEXTS };
 
 /** The path of every string and function in a table, such as `OPEN_TEXTS.sessionGone.codex` or `TMUX_TEXTS.opened`. */
 function textPaths(prefix: string, value: unknown): string[] {

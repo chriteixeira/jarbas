@@ -19,7 +19,8 @@ function firstStart(props: Parameters<typeof drawApp>[0] = {}) {
 describe("App on its first start (no saved setup)", () => {
   it("starts on the Setup screen with the defaults for what was found: found and stable CLIs, Read sessions, and Sync on start checked, the rest unchecked", () => {
     const view = firstStart();
-    expect(view.lines()[0]).toBe("   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀"); // The art header of the first start.
+    expect(view.lines()[0]).toBe(" Set up Jarbas"); // The first start's title: at 80 by 24 the art goes, and the panels stay.
+    expect(view.lines()[6]).toMatch(/^╭─ CLIs ─/);
     expect(view.frame()).toContain("Welcome to Jarbas.");
     expect(option(view, "Claude Code")).toBe("❯ [x] Claude Code");
     expect(option(view, "Codex")).toBe("  [ ] Codex  (not found)");
