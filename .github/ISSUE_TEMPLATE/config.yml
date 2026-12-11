@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Troubleshooting
+    url: https://github.com/chriteixeira/jarbas#troubleshooting
+    about: Common problems and their fixes. Worth a look before a bug report.
   - name: Security problem
     url: https://github.com/chriteixeira/jarbas/security/advisories/new
     about: Report it privately, not as a public issue.

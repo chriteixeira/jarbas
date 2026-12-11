@@ -6,6 +6,13 @@ body:
     attributes:
       value: |
         Jarbas finds, labels, and opens sessions of the native CLIs. It runs no model, reads no conversation text, and uses only documented ways of each CLI. An idea inside those limits has the best chance.
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the open and closed issues and did not find this idea.
+          required: true
   - type: textarea
     id: problem
     attributes:

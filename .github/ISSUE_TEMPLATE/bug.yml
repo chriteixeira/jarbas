@@ -6,11 +6,29 @@ body:
     attributes:
       value: |
         Thanks for the report. Please do not paste session titles, prompts, folder paths, account emails, or tokens. A security problem does not belong here: see the security policy.
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the open and closed issues and did not find this one.
+          required: true
   - type: textarea
     id: what
     attributes:
       label: What happened
-      description: What you did, what you expected, and what you saw. Fixed messages from Jarbas (the status line, an error line) help a lot.
+      description: What you expected and what you saw. Fixed messages from Jarbas (the status line, an error line) help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The keys or commands, one per line, from starting Jarbas to the problem.
+      placeholder: |
+        1. Start jarbas
+        2. Press 1 for Sessions
+        3. ...
     validations:
       required: true
   - type: input
