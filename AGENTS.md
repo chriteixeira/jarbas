@@ -90,9 +90,10 @@ This file holds the rules the code and tests do not show. `README.md` holds usag
 ### Account data (Claude Code and Codex overviews)
 
 - Email, organization, and workspace name appear on the agent's overview page only. They pass `visibleText` (no `UNSAFE` character, length cap) or are left out.
-- Memory only, while the page is open (`FORGET_ON_LEAVE` in `use-inventory-probe.ts`): never stored, logged, or shown elsewhere.
+- Memory only: the account (email and organisation included) may be kept for the whole run, in one app-level store. Never written to disk, logged, or printed by a command. (Today the overview still drops it when left, `FORGET_ON_LEAVE` in `use-inventory-probe.ts`.)
 - Any failure is one fixed red line on the page's status line, never provider error text.
 - Started once per opening (`ACCOUNT_PROVIDERS`, `src/providers/account.ts`), never polled. Both readers return the provider-neutral `Account`.
+- `readAccounts` (`src/inventory/account/accounts-read.ts`) reads several CLIs through the single `readAccount`, one at a time, never two children at once; bounded by `ACCOUNTS_READ_TIMEOUT_MS`.
 
 ### Running sessions (`claude agents --json`)
 
