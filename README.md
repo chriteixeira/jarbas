@@ -2,6 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/chriteixeira/jarbas/actions/workflows/ci.yml"><img src="https://github.com/chriteixeira/jarbas/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="https://www.npmjs.com/package/jarbas"><img src="https://img.shields.io/npm/v/jarbas" alt="npm version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey" alt="Platform: macOS or Linux">
   <img src="https://img.shields.io/badge/status-alpha-orange" alt="Status: alpha">

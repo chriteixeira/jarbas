@@ -319,6 +319,7 @@ Skills:
 - Read the section first; change or merge an existing line when it covers the same thing. One short line per change, written for a user.
 - No entry for refactors, tests, docs, or CI.
 - A release renames `[Unreleased]` to the version and date and adds a new empty `[Unreleased]`.
+- `scripts/release.sh X.Y.Z` does the release steps and asks before each push; it never runs `npm publish` and no npm token is stored anywhere. The owner publishes by hand.
 - Every release first upgrades each provider library (today `@anthropic-ai/claude-agent-sdk`) to its latest version, pinned exactly, and is checked against the latest native CLIs. They change often.
 
 ## Working rules
