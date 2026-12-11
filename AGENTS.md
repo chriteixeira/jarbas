@@ -283,6 +283,7 @@ Skills:
 - Assert with `vi.waitFor` or an awaited promise, never after a fixed sleep or `tick`.
 - A negative test waits for a positive marker first and names the input that would break it. After exit, turn the event loop a fixed number of times.
 - `pressUntil` only for harmless keys (`j`, `k`, Escape) with a check true after one press. Never for toggles, Enter, Ctrl+Enter, or the key a negative test is about.
+- A key for a menu or dialog that just appeared is sent only after waiting for its frame and a `rerender` of the tree (a frame is written before passive effects run, so the key can be lost). `openMenu` (`test/tui-fixtures.ts`) does this for the "Open in" menu; use it in place of `press(stdin, "o", key)`.
 - Every App test starts on Home and reaches a screen with real keys (`drawSessions`, `enterArea`). No test-only start screen.
 - For a key in the same tick as a screen switch, write the kitty Escape (`KITTY.escape`).
 

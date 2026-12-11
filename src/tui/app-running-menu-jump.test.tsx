@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { STATUS } from "./app.js";
 import { JUMP_LABEL } from "./screens/sessions/open-targets.js";
-import { CTRL_C, ENTER, press, settleLoop, spinning } from "../../test/tui-fixtures.js";
+import { CTRL_C, ENTER, openMenu, press, settleLoop, spinning } from "../../test/tui-fixtures.js";
 import { runningOf } from "../../test/home-app-fixtures.js";
 import { QUESTION, markedList, statusLine } from "../../test/running-open-fixtures.js";
 
@@ -12,9 +12,7 @@ type MarkedView = Awaited<ReturnType<typeof markedList>>;
 
 /** `o` on the selected, marked Alpha: the menu is open with the jump row, and takes keys (its pending effects have run). */
 async function openJumpMenu(view: MarkedView): Promise<void> {
-  await press(view.stdin, "o");
-  await vi.waitFor(() => { expect(view.frame()).toContain(JUMP_LABEL); });
-  view.rerender(view.tree);
+  await openMenu(view, JUMP_LABEL);
 }
 
 /** The jump row confirmed: the fresh read (run 2) is in flight, with the reading status and its spinner. */

@@ -153,6 +153,22 @@ export async function enterArea(
   view.rerender(tree);
 }
 
+/**
+ * Opens the "Open in" menu of the session list with the real `o` key and leaves it ready for the next key. The frame is written before the menu's
+ * passive effects run, and the menu subscribes to keys in one, so a key sent as soon as the frame shows can be lost. A render first flushes the
+ * pending effects of the list (so the `o` is not lost after a menu closed or an open ended), and a render after the frame flushes the menu's, so its
+ * key subscription is in place. `o` toggles the menu, so it is written once. `shows` is the text the open menu must draw (the jump row, for one).
+ * `tree` is the element the view was rendered with.
+ */
+export async function openMenu(
+  view: { stdin: { write: (data: string) => void }; frame: () => string; rerender: (tree: ReactElement) => void; tree: ReactElement }, shows = "Open in",
+): Promise<void> {
+  view.rerender(view.tree);
+  await press(view.stdin, "o");
+  await vi.waitFor(() => { expect(view.frame()).toContain(shows); });
+  view.rerender(view.tree);
+}
+
 /** Writes each key and waits after it, longer after a lone Escape. */
 export async function press(stdin: { write: (data: string) => void }, ...keys: string[]): Promise<void> {
   for (const key of keys) {

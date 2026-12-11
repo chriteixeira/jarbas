@@ -219,7 +219,8 @@ describe("selectItermSession", () => {
       vi.useRealTimers();
     }
     const controller = new AbortController();
-    const aborted = select({ hang: true }, { signal: controller.signal });
+    // Real timers from here: a long grace, so a busy machine cannot let the SIGKILL timer fire before the child's exit is seen.
+    const aborted = select({ hang: true }, { signal: controller.signal, graceMs: 5000 });
     const result = aborted.run("ttys005");
     await vi.waitFor(() => { expect(aborted.osascript.calls).toHaveLength(1); });
     controller.abort();

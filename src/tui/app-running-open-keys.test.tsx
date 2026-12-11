@@ -3,7 +3,7 @@ import { cleanup } from "ink-testing-library";
 import { tmuxAvailability } from "../launch/tmux.js";
 import type { RunningJump } from "../launch/jump.js";
 import { STATUS } from "./app.js";
-import { CTRL_C, ENTER, KITTY, enterArea, press, pressUntil, spinning } from "../../test/tui-fixtures.js";
+import { CTRL_C, ENTER, KITTY, enterArea, openMenu, press, pressUntil, spinning } from "../../test/tui-fixtures.js";
 import { drawApp, fakeRunning, here, listLive, runningOf, selectedRow } from "../../test/home-app-fixtures.js";
 import { QUESTION, enterAndConfirmRunning, markedList, statusLine } from "../../test/running-open-fixtures.js";
 
@@ -86,9 +86,7 @@ describe("App, Enter on a running session: keys, quit, and what stays as before"
 
   it("leaves the other o menu rows as they were: no read, no jump, and they open another copy (the jump row has its own tests)", async () => {
     const view = await markedList();
-    await press(view.stdin, "o");
-    await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
-    view.rerender(view.tree); // The menu takes keys only once its effects ran.
+    await openMenu(view);
     await press(view.stdin, "2"); // The row after the jump row: here.
     await vi.waitFor(() => { expect(view.open).toHaveBeenCalledOnce(); });
     expect(view.running.read).toHaveBeenCalledTimes(2);

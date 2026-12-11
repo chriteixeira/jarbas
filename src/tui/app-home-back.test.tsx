@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
-import { ARROW_DOWN, ENTER, ESCAPE, KITTY, entry, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
+import { ARROW_DOWN, ENTER, ESCAPE, KITTY, entry, openMenu, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import { areaLine, drawApp, drawSessions, here, listLive, onHome, onMcp, selectedRow } from "../../test/home-app-fixtures.js";
 
 afterEach(() => { cleanup(); cleanupUntilExit(); });
@@ -57,9 +57,7 @@ describe("App, coming back to Home with Escape", () => {
 
   it("closes the Open in menu on Escape and stays on the list: the menu is the narrower thing to cancel", async () => {
     const view = await drawSessions({ entries: TWO() });
-    await press(view.stdin, "o");
-    await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
-    view.rerender(view.tree); // The menu takes keys only once its effects ran.
+    await openMenu(view);
     await press(view.stdin, ESCAPE);
     await vi.waitFor(() => { expect(view.frame()).not.toContain("Open in"); });
     expect(onHome(view)).toBe(false);

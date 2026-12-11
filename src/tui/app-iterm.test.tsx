@@ -11,7 +11,7 @@ import type { ItermAvailability, OsascriptSpawn } from "../launch/iterm.js";
 import { encodePayload } from "../launch/native-payload.js";
 import type { NativeRequest } from "../launch/native-payload.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { ENTER, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, entry, press } from "../../test/tui-fixtures.js";
+import { ENTER, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, entry, openMenu, press } from "../../test/tui-fixtures.js";
 import { App } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 
@@ -54,7 +54,7 @@ async function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
   const lines = (): string[] => frame().split("\n");
   const status = (): string => lines().at(-2) ?? "";
   const running = (): boolean => view.stdin.listenerCount("readable") > 0;
-  return { ...view, open, openTmux, frame, lines, status, running };
+  return { ...view, tree, open, openTmux, frame, lines, status, running };
 }
 
 const alpha = (overrides: Partial<CatalogEntry> = {}): CatalogEntry => entry({ title: "Alpha", nativeSessionId: "0a1fa000-0000-4000-8000-000000000001", projectPath: "/work/alpha", ...overrides });
@@ -84,22 +84,21 @@ describe("App iTerm2 targets", () => {
   ])("%s: gives osascript the exact array, closes the menu, keeps Jarbas open on the list with a fixed status", async (_name, keys, mode) => {
     const env = setup();
     const view = await draw([alpha()], env);
-    await press(view.stdin, "o", ...keys);
+    await openMenu(view);
+    await press(view.stdin, ...keys);
     await vi.waitFor(() => { expect(view.frame()).toContain(`Opened in a new iTerm2 ${mode}.`); });
     expect(env.osascriptCalls).toHaveBeenCalledExactlyOnceWith(osascriptArgv(mode, textFor(REQUEST)));
     expectListBack(view);
     expect(env.nativeSpawn).not.toHaveBeenCalled();
     expect(view.open).not.toHaveBeenCalled();
-    await vi.waitFor(() => {
-      view.stdin.write("o");
-      expect(view.frame()).toContain("╭─ Open in");
-    });
+    await openMenu(view, "╭─ Open in");
   });
 
   it("shows both targets dim with the reason outside iTerm2 and never starts anything for them", async () => {
     const env = setup({}, async () => "ok", NO_ITERM);
     const view = await draw([alpha()], env);
-    await press(view.stdin, "o", "5", ENTER, "6", ENTER);
+    await openMenu(view);
+    await press(view.stdin, "5", ENTER, "6", ENTER);
     await vi.waitFor(() => { expect(view.frame()).toContain("> 6 New iTerm2 window (not in iTerm2)"); });
     expect(view.frame()).toContain("5 New iTerm2 tab (not in iTerm2)");
     expect(view.frame()).toContain("╭─ Open in");
@@ -113,7 +112,8 @@ describe("App iTerm2 targets", () => {
     for (const digit of ["5", "6"]) {
       const env = setup(deps);
       const view = await draw([alpha(fields)], env);
-      await press(view.stdin, "o", digit);
+      await openMenu(view);
+      await press(view.stdin, digit);
       // The status line is cut at the width: compare the start.
       await vi.waitFor(() => { expect(view.frame()).toContain(text.slice(0, 70)); });
       expect(env.osascriptCalls).not.toHaveBeenCalled();
@@ -126,7 +126,8 @@ describe("App iTerm2 targets", () => {
   it("refuses with the install path text when Jarbas cannot write a safe command text", async () => {
     const env = setup({}, async () => "ok", ITERM, "unknown");
     const view = await draw([alpha()], env);
-    await press(view.stdin, "o", "5");
+    await openMenu(view);
+    await press(view.stdin, "5");
     await vi.waitFor(() => { expect(view.status()).toContain("Cannot open in iTerm2: Jarbas's install path is not supported."); });
     expect(env.osascriptCalls).not.toHaveBeenCalled();
     expectListBack(view);
@@ -139,7 +140,8 @@ describe("App iTerm2 targets", () => {
   ])("maps a %s open that ends badly to its fixed text, with nothing of the failure", async (_mode, digit, osascript, text) => {
     const env = setup({}, osascript);
     const view = await draw([alpha()], env);
-    await press(view.stdin, "o", digit);
+    await openMenu(view);
+    await press(view.stdin, digit);
     await vi.waitFor(() => { expect(view.frame()).toContain(text.slice(0, 60)); });
     expectListBack(view);
     expect(view.status()).not.toMatch(/0a1fa000-0000-4000-8000-000000000001|\/work\/alpha|jarbas-test|-1743/);
@@ -148,7 +150,8 @@ describe("App iTerm2 targets", () => {
   it.each([["tab", "5"]] as const)("opens the %s once when Enter arrives twice in the same tick, because the menu closes at the first one", async (mode, digit) => {
     const env = setup();
     const view = await draw([alpha()], env);
-    await press(view.stdin, "o", ...Array.from({ length: Number(digit) - 1 }, () => "j"));
+    await openMenu(view);
+    await press(view.stdin, ...Array.from({ length: Number(digit) - 1 }, () => "j"));
     await vi.waitFor(() => { expect(view.frame()).toContain(`> ${digit} New iTerm2 ${mode}`); });
     view.stdin.write(ENTER);
     view.stdin.write(ENTER);
@@ -161,7 +164,8 @@ describe("App iTerm2 targets", () => {
     let finish: (outcome: "ok") => void = () => undefined;
     const env = setup({}, () => new Promise((resolve) => { finish = resolve; }));
     const view = await draw([alpha()], env);
-    await press(view.stdin, "o", "5");
+    await openMenu(view);
+    await press(view.stdin, "5");
     await vi.waitFor(() => { expect(view.frame()).toContain("Opening..."); expect(env.osascriptCalls).toHaveBeenCalledOnce(); });
     await press(view.stdin, "o", "q", "r");
     expect(view.frame()).not.toContain("Open in");
@@ -176,7 +180,8 @@ describe("App iTerm2 targets", () => {
     const slow: SessionLister = { ...lister("claude-code", { cli: "not-found" }), detect: () => new Promise<CliDetection>((resolve) => { found = resolve; }) };
     const env = setup({ listers: [slow] });
     const view = await draw([alpha()], env);
-    await press(view.stdin, "o", "5", "\u0003");
+    await openMenu(view);
+    await press(view.stdin, "5", "\u0003");
     await vi.waitFor(() => { expect(view.running()).toBe(false); });
     found({ cli: "found", path: CLAUDE });
     await vi.waitFor(() => { expect(env.prepare).toHaveBeenCalledOnce(); });

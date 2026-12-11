@@ -9,7 +9,7 @@ import type { ChildOutcome } from "../launch/spawn.js";
 import { createTmuxOpener, tmuxAvailability } from "../launch/tmux.js";
 import type { TmuxAvailability, TmuxSpawn } from "../launch/tmux.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { ENTER, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, cleanupUntilExit, entry, press } from "../../test/tui-fixtures.js";
+import { ENTER, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, cleanupUntilExit, entry, openMenu, press } from "../../test/tui-fixtures.js";
 import { App } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 
@@ -51,7 +51,7 @@ async function draw(items: CatalogEntry[], env: ReturnType<typeof setup>) {
   /** The status line: the one above the key hints. */
   const status = (): string => lines().at(-2) ?? "";
   const running = (): boolean => view.stdin.listenerCount("readable") > 0;
-  return { ...view, open, frame, lines, status, running };
+  return { ...view, tree, open, frame, lines, status, running };
 }
 
 const alpha = (overrides: Partial<CatalogEntry> = {}): CatalogEntry => entry({ title: "Alpha", nativeSessionId: "0a1fa000-0000-4000-8000-000000000001", projectPath: "/work/alpha", ...overrides });
@@ -72,7 +72,8 @@ describe("App tmux targets", () => {
   ])("%s: gives tmux the exact array, closes the menu, keeps Jarbas open on the list with a fixed status", async (_name, keys, argv, text) => {
     const env = setup();
     const view = await draw([alpha()], env);
-    await press(view.stdin, "o", ...keys);
+    await openMenu(view);
+    await press(view.stdin, ...keys);
     await vi.waitFor(() => { expect(view.frame()).toContain(text); });
     expect(env.tmuxCalls).toHaveBeenCalledExactlyOnceWith(argv);
     expectListBack(view);
@@ -80,16 +81,14 @@ describe("App tmux targets", () => {
     expect(env.nativeSpawn).not.toHaveBeenCalled();
     expect(view.open).not.toHaveBeenCalled();
     // The list takes keys again.
-    await vi.waitFor(() => {
-      view.stdin.write("o");
-      expect(view.frame()).toContain("╭─ Open in");
-    });
+    await openMenu(view, "╭─ Open in");
   });
 
   it("shows the target dim with its reason outside tmux and never starts anything for it", async () => {
     const env = setup({}, async () => true, OUTSIDE);
     const view = await draw([alpha()], env);
-    await press(view.stdin, "o", "3", ENTER, "4", ENTER);
+    await openMenu(view);
+    await press(view.stdin, "3", ENTER, "4", ENTER);
     await vi.waitFor(() => { expect(view.frame()).toContain("> 4 New tmux split (not inside tmux)"); });
     expect(view.frame()).toContain("╭─ Open in");
     expect(env.prepare).not.toHaveBeenCalled();
@@ -103,7 +102,8 @@ describe("App tmux targets", () => {
     for (const digit of ["3", "4"]) {
       const env = setup(deps);
       const view = await draw([alpha(fields)], env);
-      await press(view.stdin, "o", digit);
+      await openMenu(view);
+      await press(view.stdin, digit);
       await vi.waitFor(() => { expect(view.frame()).toContain(text); });
       expect(env.tmuxCalls).not.toHaveBeenCalled();
       expect(env.nativeSpawn).not.toHaveBeenCalled();
@@ -116,7 +116,8 @@ describe("App tmux targets", () => {
   it.each([["window", "3"]] as const)("opens the %s once when Enter arrives twice in the same tick, because the menu closes at the first one", async (mode, digit) => {
     const env = setup();
     const view = await draw([alpha()], env);
-    await press(view.stdin, "o", ...Array.from({ length: Number(digit) - 1 }, () => "j"));
+    await openMenu(view);
+    await press(view.stdin, ...Array.from({ length: Number(digit) - 1 }, () => "j"));
     await vi.waitFor(() => { expect(view.frame()).toContain(`> ${digit} New tmux ${mode}`); });
     view.stdin.write(ENTER);
     view.stdin.write(ENTER);
@@ -129,7 +130,8 @@ describe("App tmux targets", () => {
     let finish: (ok: boolean) => void = () => undefined;
     const env = setup({}, () => new Promise<boolean>((resolve) => { finish = resolve; }));
     const view = await draw([alpha()], env);
-    await press(view.stdin, "o", "3");
+    await openMenu(view);
+    await press(view.stdin, "3");
     await vi.waitFor(() => { expect(view.frame()).toContain("Opening..."); expect(env.tmuxCalls).toHaveBeenCalledOnce(); });
     expect(view.lines().at(-1)).toContain("ctrl+c quit");
     await press(view.stdin, "o", "q", "r");
@@ -144,7 +146,8 @@ describe("App tmux targets", () => {
     for (const failure of [async () => false, async () => { throw new Error(`tmux ${CLAUDE} 0a1fa000-0000-4000-8000-000000000001 /work/alpha failed`); }]) {
       const env = setup({}, failure);
       const view = await draw([alpha()], env);
-      await press(view.stdin, "o", digit);
+      await openMenu(view);
+      await press(view.stdin, digit);
       await vi.waitFor(() => { expect(view.frame()).toContain(`Cannot open in tmux: the new ${mode} could not be created.`); });
       expectListBack(view);
       expect(view.status()).not.toMatch(/0a1fa000-0000-4000-8000-000000000001|\/work\/alpha|jarbas-test/);
@@ -157,7 +160,8 @@ describe("App tmux targets", () => {
     const slow: SessionLister = { ...lister("claude-code", { cli: "not-found" }), detect: () => new Promise<CliDetection>((resolve) => { found = resolve; }) };
     const env = setup({ listers: [slow] });
     const view = await draw([alpha()], env);
-    await press(view.stdin, "o", "3", "\u0003");
+    await openMenu(view);
+    await press(view.stdin, "3", "\u0003");
     await vi.waitFor(() => { expect(view.running()).toBe(false); });
     found({ cli: "found", path: CLAUDE });
     await vi.waitFor(() => { expect(env.prepare).toHaveBeenCalledOnce(); });

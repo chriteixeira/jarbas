@@ -12,7 +12,7 @@ import { encodePayload } from "../launch/native-payload.js";
 import { createTmuxOpener, tmuxAvailability } from "../launch/tmux.js";
 import type { TmuxAvailability, TmuxSpawn } from "../launch/tmux.js";
 import type { CliDetection, SessionLister } from "../providers/types.js";
-import { ALT_Q, ARROW_DOWN, BACKSPACE, CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, KITTY, PAGE_DOWN, PAGE_UP, cleanupUntilExit, entry, press, renderUntilExit, spinning } from "../../test/tui-fixtures.js";
+import { ALT_Q, ARROW_DOWN, BACKSPACE, CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, KITTY, PAGE_DOWN, PAGE_UP, cleanupUntilExit, entry, openMenu, press, renderUntilExit, spinning } from "../../test/tui-fixtures.js";
 import { App, STATUS } from "./app.js";
 import type { TuiData, TuiProps } from "./app.js";
 import { isTuiResult } from "./screens/sessions/result.js";
@@ -163,7 +163,8 @@ describe("the shortcuts outside the list", () => {
   it("are ignored in the menu: it stays open and nothing is confirmed", async () => {
     const env = setup(IN_TMUX, ITERM);
     const view = await draw(env);
-    await press(view.stdin, "o", KITTY.ctrlEnter, KITTY.shiftEnter, "j");
+    await openMenu(view);
+    await press(view.stdin, KITTY.ctrlEnter, KITTY.shiftEnter, "j");
     await vi.waitFor(() => { expect(view.frame()).toMatch(/│ > 2 Here, quit Jarbas after +ctrl\+enter │/); });
     expect(view.frame()).toContain("╭─ Open in");
     expectNothingOpened(env);
@@ -222,9 +223,7 @@ describe("today's keys with the kitty keyboard protocol on", () => {
     const env = setup(NO_TMUX, NO_ITERM);
     const view = await draw(env);
     for (const escape of [KITTY.escape, ESCAPE]) {
-      await press(view.stdin, "o");
-      await vi.waitFor(() => { expect(view.frame()).toContain("╭─ Open in"); });
-      view.rerender(view.tree); // The menu takes keys only once its effects ran.
+      await openMenu(view, "╭─ Open in");
       await press(view.stdin, escape);
       await vi.waitFor(() => { expect(view.frame()).toContain("╭─ Details"); });
       view.rerender(view.tree); // And the list again, for the next `o`, once the closed menu's effects ran.
@@ -245,10 +244,11 @@ describe("today's keys with the kitty keyboard protocol on", () => {
   });
 
   it.each([["the kitty form", KITTY.ctrlC], ["the legacy form", CTRL_C]])("quits on Ctrl+C in %s, from the list and from the menu", async (_name, ctrlC) => {
-    for (const keys of [[ctrlC], ["o", ctrlC]]) {
+    for (const fromMenu of [false, true]) {
       const env = setup(NO_TMUX, NO_ITERM);
       const view = await draw(env);
-      await press(view.stdin, ...keys);
+      if (fromMenu) await openMenu(view);
+      await press(view.stdin, ctrlC);
       await vi.waitFor(() => { expect(view.running()).toBe(false); });
       view.unmount();
     }

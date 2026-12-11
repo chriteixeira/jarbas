@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { STATUS } from "./app.js";
 import { JUMP_LABEL } from "./screens/sessions/open-targets.js";
-import { ENTER, ESCAPE, KITTY, press, pressUntil, settleLoop, spinning } from "../../test/tui-fixtures.js";
+import { ENTER, ESCAPE, KITTY, openMenu, press, pressUntil, settleLoop, spinning } from "../../test/tui-fixtures.js";
 import { listLive, onHome, runningOf, selectedRow } from "../../test/home-app-fixtures.js";
 import { QUESTION, enterAndConfirmRunning, markedList, statusLine } from "../../test/running-open-fixtures.js";
 
@@ -97,9 +97,7 @@ describe("App, Escape while it looks for a running session", () => {
 
   it("cancels the menu's jump row the same way: no status of the jump after it", async () => {
     const view = await markedList();
-    await press(view.stdin, "o");
-    await vi.waitFor(() => { expect(view.frame()).toContain(JUMP_LABEL); });
-    view.rerender(view.tree); // The menu takes keys only once its effects ran.
+    await openMenu(view, JUMP_LABEL);
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(statusLine(view)).toMatch(spinning(STATUS.looking)); });
     expect(view.lines().at(-1)).toBe(" esc cancel");

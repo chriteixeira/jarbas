@@ -4,7 +4,7 @@ import type { CatalogEntry } from "../catalog/catalog.js";
 import { runGuarded } from "../launch/open.js";
 import type { LauncherDeps, OpenSession, PrepareOpen } from "../launch/open.js";
 import type { ChildOutcome } from "../launch/spawn.js";
-import { CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, entry, press, pressUntil, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
+import { CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, enterArea, entry, openMenu, press, pressUntil, renderUntilExit, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import { CLAUDE, OUTSIDE, NOT_ITERM, INSIDE, opener } from "../../test/app-fixtures.js";
 import { drawSessions } from "../../test/home-app-fixtures.js";
 import { App } from "./app.js";
@@ -103,7 +103,8 @@ describe("App Open in menu", () => {
 
   it("turns the list's keys off while open: j, /, r, g, and a change nothing in the list", async () => {
     const view = await drawMenu();
-    await press(view.stdin, "o", "/", "r", "a", "G");
+    await openMenu(view);
+    await press(view.stdin, "/", "r", "a", "G");
     await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
     expect(view.selected()).toContain("Alpha");
     expect(view.frame().split("\n").at(-2)).not.toContain("_");
@@ -118,9 +119,7 @@ describe("App Open in menu", () => {
     const real = opener();
     const open = vi.fn(real.open);
     const view = await drawMenu({ open, prepare: real.prepare });
-    await press(view.stdin, "o");
-    await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
-    view.rerender(view.tree); // The menu takes keys only once its effects ran.
+    await openMenu(view);
     await press(view.stdin, key);
     await vi.waitFor(() => {
       expect(view.frame()).toContain("╭─ Details");
@@ -139,8 +138,7 @@ describe("App Open in menu", () => {
 
   it("quits on Ctrl+C from the menu", async () => {
     const view = await drawMenu();
-    await press(view.stdin, "o");
-    await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
+    await openMenu(view);
     expect(view.stdin.listenerCount("readable")).toBeGreaterThan(0);
     await press(view.stdin, CTRL_C);
     await vi.waitFor(() => { expect(view.stdin.listenerCount("readable")).toBe(0); });
@@ -186,7 +184,9 @@ describe("App Open in menu", () => {
     const real = opener();
     const open = vi.fn(real.open);
     const view = await drawMenu({ open, prepare: real.prepare });
-    await press(view.stdin, "j", "o", ENTER);
+    await press(view.stdin, "j");
+    await openMenu(view);
+    await press(view.stdin, ENTER);
     await vi.waitFor(() => {
       expect(real.spawn).toHaveBeenCalledExactlyOnceWith({ command: CLAUDE, args: ["--resume", expect.any(String)], cwd: "/work/app" });
       expect(view.frame()).toContain("claude exited with code 0.");
@@ -201,9 +201,7 @@ describe("App Open in menu", () => {
     const real = opener();
     const open = vi.fn(real.open);
     const view = await drawMenu({ open, prepare: real.prepare });
-    await press(view.stdin, "o");
-    await vi.waitFor(() => { expect(view.frame()).toContain("Open in"); });
-    view.rerender(view.tree); // The menu takes keys only once its effects ran.
+    await openMenu(view);
     view.stdin.write(ENTER);
     view.stdin.write(ENTER);
     await vi.waitFor(() => { expect(view.frame()).toContain("claude exited with code 0."); });
@@ -217,7 +215,8 @@ describe("App Open in menu", () => {
     const open = vi.fn<OpenSession>(async () => "claude exited with code 0.");
     const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "no" }));
     const view = await drawMenu({ open, prepare });
-    await press(view.stdin, "o", digit);
+    await openMenu(view);
+    await press(view.stdin, digit);
     await vi.waitFor(() => {
       if (expected === "open") expect(open).toHaveBeenCalledOnce();
       else expect(prepare).toHaveBeenCalledOnce();
@@ -229,7 +228,8 @@ describe("App Open in menu", () => {
     const open = vi.fn<OpenSession>(async () => "claude exited with code 0.");
     const prepare = vi.fn<PrepareOpen>(async () => ({ refusal: "no" }));
     const view = await drawMenu({ open, prepare });
-    await press(view.stdin, "o", "7", "0", "9");
+    await openMenu(view);
+    await press(view.stdin, "7", "0", "9");
     await vi.waitFor(() => { expect(menuSelected(view.frame())).toBe("> 1 Here, return to Jarbas after"); });
     expect(open).not.toHaveBeenCalled();
     expect(prepare).not.toHaveBeenCalled();
@@ -261,7 +261,7 @@ async function drawExiting(props: Partial<TuiProps> = {}) {
   await enterArea(view, tree);
   let exited: { value: unknown } | undefined;
   const done = view.waitUntilExit().then((value) => { exited = { value }; });
-  return { ...view, done, exited: () => exited, running: () => view.stdin.listenerCount("readable") > 0 };
+  return { ...view, tree, done, exited: () => exited, running: () => view.stdin.listenerCount("readable") > 0 };
 }
 
 describe("App Here, quit Jarbas after", () => {
@@ -269,7 +269,9 @@ describe("App Here, quit Jarbas after", () => {
     const real = opener();
     const prepare = vi.fn(real.prepare);
     const view = await drawExiting({ prepare });
-    await press(view.stdin, "j", "o", "j", ENTER);
+    await press(view.stdin, "j");
+    await openMenu(view);
+    await press(view.stdin, "j", ENTER);
     await view.done;
     const result = view.exited()?.value;
     expect(isTuiResult(result)).toBe(true);
@@ -284,7 +286,8 @@ describe("App Here, quit Jarbas after", () => {
     const spawn = vi.fn((): ChildOutcome => { readableAtSpawn = view.stdin.listenerCount("readable"); return { status: 7, signal: null, failed: false }; });
     const real = opener({ spawn });
     const view = await drawExiting({ prepare: real.prepare });
-    await press(view.stdin, "o", "2");
+    await openMenu(view);
+    await press(view.stdin, "2");
     await view.done;
     const result = view.exited()?.value;
     if (!isTuiResult(result)) throw new Error("the app did not exit with a command");
@@ -297,7 +300,8 @@ describe("App Here, quit Jarbas after", () => {
 
   it("draws no list after it has left: nothing is written once the exit has settled", async () => {
     const view = await drawExiting({ prepare: opener().prepare });
-    await press(view.stdin, "o", "2");
+    await openMenu(view);
+    await press(view.stdin, "2");
     await view.done;
     const written = view.frames.length;
     // Nothing is left to draw, so there is no positive marker: the event loop is turned a fixed number of times (not a wall-clock wait) so that anything pending would have drawn.
@@ -310,7 +314,8 @@ describe("App Here, quit Jarbas after", () => {
   ])("refuses on the status line when %s, and Jarbas stays open", async (_label, deps, fields, text) => {
     const real = opener(deps);
     const view = await drawExiting({ prepare: real.prepare, entries: [entry({ title: "Alpha", ...fields })] });
-    await press(view.stdin, "o", "2");
+    await openMenu(view);
+    await press(view.stdin, "2");
     await vi.waitFor(() => { expect(view.lastFrame()).toContain(text); });
     expect(view.exited()).toBeUndefined();
     expect(view.running()).toBe(true);
@@ -318,17 +323,15 @@ describe("App Here, quit Jarbas after", () => {
     expect(view.lastFrame()).toContain("╭─ Details");
     expect(view.lastFrame()).not.toContain("-x");
     // The list takes keys again.
-    await vi.waitFor(() => {
-      view.stdin.write("o");
-      expect(view.lastFrame()).toContain("Open in");
-    });
+    await openMenu(view);
   });
 
   it("checks and exits once when Enter arrives twice in the same tick", async () => {
     const real = opener();
     const prepare = vi.fn(real.prepare);
     const view = await drawExiting({ prepare });
-    await press(view.stdin, "o", "j");
+    await openMenu(view);
+    await press(view.stdin, "j");
     await vi.waitFor(() => { expect(menuSelected(view.lastFrame())).toBe("> 2 Here, quit Jarbas after"); });
     view.stdin.write(ENTER);
     view.stdin.write(ENTER);
@@ -340,7 +343,9 @@ describe("App Here, quit Jarbas after", () => {
   it("does not quit on q in the list: the open after it still leaves Ink with its command", async () => {
     const real = opener();
     const view = await drawExiting({ prepare: real.prepare });
-    await press(view.stdin, "q", "o", "2");
+    await press(view.stdin, "q");
+    await openMenu(view);
+    await press(view.stdin, "2");
     await view.done;
     expect(isTuiResult(view.exited()?.value)).toBe(true); // A quit by the `q` would have left no result.
   });
