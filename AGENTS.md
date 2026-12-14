@@ -220,7 +220,7 @@ Skills:
 ### Open targets
 
 - A terminal (tmux, iTerm2) is one `Terminal` entry built by its factory in its own file (`src/launch/tmux-terminal.ts`, `iterm-terminal.ts`): the factory does its detection and builds its actions over the injected spawns. Add its id to `TerminalId` and `TERMINAL_ORDER` and its factory to `TERMINAL_FACTORIES` (`src/launch/terminal.ts`, a `Record`: the compiler enforces it).
-- The menu rows (`open-targets.ts`), Shift+Enter (each terminal's `newTab`, in list order), and the open step (`action.open` in `App`'s `launch`) come from the list. No per-terminal code in `App`. "Here" and "Here, quit Jarbas after" stay built in.
+- The menu rows (`open-targets.ts`), Shift+Enter (each terminal's `newTab`, in list order), and the open step (`action.open` in `launch`, `src/tui/hooks/use-open-flow.ts`) come from the list. No per-terminal code in `App` or `useOpenFlow`. "Here" and "Here, quit Jarbas after" stay built in.
 - The jump is not on the list yet: `createJump` reads the tmux and iTerm2 availability from it (`jumpReach`, `src/cli/tui.ts`).
 - An unavailable item shows a fixed reason and is never confirmed.
 
@@ -351,7 +351,7 @@ Rules from the review of 2026-12-14. Follow them in new code; fix old code when 
 - `src/inventory/` - Home CLI table, version checks, `mcp/`, `skills/`, `account/`; `probe.ts`, `probe-runner.ts`.
 - `src/storage/` - private files, atomic writes, lock, paths, unknown-key helpers.
 - `src/update/` - `registry-fetch.ts`, `latest.ts`, `cache.ts`, `install-method.ts`, `check.ts`.
-- `src/tui/` - `app.tsx` (shell, `openTarget`), `screens/`, `components/`, `hooks/`, `lib/`.
+- `src/tui/` - `app.tsx` (shell), `screens/`, `components/`, `hooks/` (`use-open-flow.ts` holds `openTarget`), `lib/`.
   - Import rule (lint, `no-restricted-imports` in `eslint.config.js`): a screen never imports another screen's folder (`areas/mcp` and `areas/skills` may import `areas/`); `components/`, `hooks/`, `lib/` never import `screens/`.
 - `src/text.ts`, `src/version.ts` - text helpers; `JARBAS_VERSION`.
 - `test/` - `setup.ts` (global fakes), harnesses, fake children, TUI fixtures. Tests live next to their source (`foo.test.ts`).

@@ -4,7 +4,7 @@ import { useApp, useInput, useWindowSize } from "ink";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 import { allows, choiceSetup, defaultChoice } from "../config/setup.js";
 import type { SetupChoice, SetupOption } from "../config/setup.js";
-import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch/open.js";
+import type { OpenSession, PrepareOpen } from "../launch/open.js";
 import type { Terminal } from "../launch/terminal.js";
 import type { JumpOutcome, RunningJump } from "../launch/jump.js";
 import { within } from "../process/within.js";
@@ -45,6 +45,7 @@ import { BUSY, useBusy } from "./hooks/use-busy.js";
 import { useRunning } from "./hooks/use-running.js";
 import { joinNotices, SYNC_TEXTS, useSync } from "./hooks/use-sync.js";
 import { useNewOptions } from "./hooks/use-new-options.js";
+import { useOpenFlow } from "./hooks/use-open-flow.js";
 import { useSetupSave } from "./hooks/use-setup-save.js";
 import { useUpdateCheck } from "./hooks/use-update-check.js";
 import type { AnnounceOptions } from "./hooks/use-new-options.js";
@@ -265,6 +266,14 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     show: { syncLine: { running: () => { setSyncing({ kind: "running" }); } }, optionsSeen: optionsNotice.seen },
     syncs,
   });
+  // The one open flow, for every target: the handoff to the native CLI and the return from it, "Here, quit Jarbas after", and the terminals' actions.
+  const { openTarget } = useOpenFlow({
+    targets: { open, prepare, terminals },
+    terminal: { suspend: suspendTerminal, leave: (launch) => { exit({ launch } satisfies TuiResult); } },
+    shell: { busy, probe, accounts: accountStore, running: runningReads, updates: updateChecks, quitting },
+    show: { setStatus },
+    reads: { readLimits },
+  });
 
   /**
    * Quits. The first quit waits until an account read has ended, its child gone (bounded by `ACCOUNTS_STOP_WAIT_MS`), and, while a reload is
@@ -356,65 +365,6 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     if (busy.isBusy()) return;
     setAgent(provider);
     goTo("agent");
-  }
-
-  const handoff: Handoff = async (run) => {
-    if (quitting.current) throw new Error("Jarbas is quitting");
-    updateChecks.abort(); // Nothing may draw while the native CLI has the terminal.
-    // No version check, running read, or account read may be alive when the terminal is handed over.
-    await Promise.all([probe.stop(), runningReads.stop(), accountStore.stop()]);
-    if (quitting.current) throw new Error("Jarbas is quitting");
-    await suspendTerminal(run);
-    readLimits(); // The terminal is back: the session may have used up some of the limits.
-  };
-
-  /**
-   * The one open flow, for every target. Busy guard first (`busy.begin` takes the shell in the same tick, so a second key that
-   * arrives before a render opens nothing). "Here" checks and opens inside `open`; every other target runs the same checks
-   * (`prepare`) and then its own last step (`launch`). A refusal is the status as it is. Nothing starts after a quit.
-   * Leaving Jarbas keeps the shell busy: nothing may draw after `exit`.
-   */
-  async function openTarget(id: OpenTargetId, entry: CatalogEntry): Promise<void> {
-    // Defence in depth, not reachable today: the list's `blocked`, the menu closing before `pick`, and `openNewTab` already cover it, and no test fails without it.
-    if (!busy.begin("opening")) return;
-    // `prepare` and `open` start the provider's own programs (OpenCode's listing and existence check among them): no version check may run next to them.
-    probe.abortVersions("unknown");
-    accountStore.abort();
-    let leaving = false;
-    try {
-      if (id === "here") {
-        setStatus(await open(entry, handoff));
-      } else {
-        const prepared = await prepare(entry);
-        if ("refusal" in prepared) setStatus(prepared.refusal);
-        else leaving = await launch(id, entry, prepared);
-      }
-    } finally {
-      if (!leaving) busy.end();
-    }
-  }
-
-  /** What each target does once its checks passed. True when Jarbas is leaving, so the shell stays busy. */
-  async function launch(id: Exclude<OpenTargetId, "here">, entry: CatalogEntry, prepared: LaunchRequest): Promise<boolean> {
-    if (id === "here-quit") {
-      // Leaves Ink with the command; the CLI starts it once the terminal is free.
-      updateChecks.abort();
-      // No version check, running read, or account read may be alive when the terminal is handed over.
-      await Promise.all([probe.stop(), runningReads.stop(), accountStore.stop()]);
-      if (quitting.current) return false;
-      // Nothing may draw after this: Ink unmounts at once and the CLI takes the terminal.
-      quitting.current = true;
-      exit({ launch: prepared } satisfies TuiResult);
-      return true;
-    }
-    // A terminal's action keeps the terminal with Jarbas and the list on screen: no handoff, nothing to wait for but the other program.
-    if (quitting.current) return false;
-    const action = terminals.flatMap((terminal) => terminal.actions).find((candidate) => candidate.id === id);
-    // Every row but the two here ones comes from an action of `terminals`, so this always finds one.
-    if (action === undefined) return false;
-    const { command } = prepared;
-    setStatus(await action.open({ command, native: { cwd: command.cwd, provider: entry.provider, id: entry.nativeSessionId, cliPath: command.command } }));
-    return false;
   }
 
   /** A menu row was confirmed: the menu closes, then the jump row jumps (after a fresh read) and every other row opens a copy. */
