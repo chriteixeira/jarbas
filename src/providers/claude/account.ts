@@ -62,7 +62,9 @@ export interface ClaudeAccountOptions {
  * path detection found. No settings file is loaded (`settingSources: []`: no user or project hooks, plugins, permissions, or CLAUDE.md), no MCP
  * server but the ones given, and none is given (`strictMcpConfig`), no transcript is written (`persistSession: false`), no built-in tool exists
  * (`tools: []`), and the strictest permission mode that still lets the control requests answer (`dontAsk`: whatever is not pre-approved is denied,
- * and nothing is). No `hooks`, `plugins`, `mcpServers`, `agents`, `allowedTools`, `canUseTool`, or `env` (the SDK passes the environment on unchanged).
+ * and nothing is). No `hooks`, `plugins`, `mcpServers`, `agents`, `allowedTools`, `canUseTool`, or `env`: the SDK then starts `claude` with Jarbas's
+ * environment and a few changes of its own (it sets `CLAUDE_CODE_ENTRYPOINT` when that is unset, removes `NODE_OPTIONS`, removes `DEBUG` unless
+ * `DEBUG_CLAUDE_AGENT_SDK` is on, and sets `BUN_ENABLE_CRASH_REPORTING=0` unless a Bun crash report variable has a value).
  * No `stderr` callback: the spawn module does not open stderr, so there is nothing to drop.
  */
 export function accountQueryOptions(command: string, home: string, abortController: AbortController, spawnProcess: (options: SpawnOptions) => ClaudeProcess): Options {
@@ -277,14 +279,22 @@ function rejectOnAbort(signal: AbortSignal): Promise<never> {
 }
 
 /**
+ * True when `DEBUG_CLAUDE_AGENT_SDK` is set. The SDK reads it from `process.env` itself, not from an option: it then writes to stderr (while Ink is
+ * mounted) and logs what it starts, the detected `claude` path included, to a debug file. The read is refused before the SDK is called; the variable
+ * is left as it is.
+ */
+const sdkDebugSet = (): boolean => process.env.DEBUG_CLAUDE_AGENT_SDK !== undefined;
+
+/**
  * Asks the `claude` that detection found for the account, plan, and usage limits through the Claude Agent SDK, with no prompt and no model call:
  * a streaming query whose input never yields, `accountInfo()`, and the SDK's experimental usage method with `skipBehaviors: true`. Nothing else is
  * asked. Resolves with a whitelisted copy that lives only in memory; rejects with `ClaudeAccountError` (fixed text) on any failure, the deadline,
  * or an abort. However it ends, the query is closed and the child is stopped: after a success `claude` gets one wait to exit on its own, after a
- * failure SIGTERM goes out at once; then SIGKILL. The worst case is `CLAUDE_WORST_CASE_MS`.
+ * failure SIGTERM goes out at once; then SIGKILL. The worst case is `CLAUDE_WORST_CASE_MS`. With `DEBUG_CLAUDE_AGENT_SDK` set it fails at once and
+ * calls nothing (`sdkDebugSet`).
  */
 export async function readClaudeAccount(options: ClaudeAccountOptions): Promise<Account> {
-  if (!path.isAbsolute(options.command) || !path.isAbsolute(options.home) || options.signal.aborted) throw new ClaudeAccountError();
+  if (!path.isAbsolute(options.command) || !path.isAbsolute(options.home) || options.signal.aborted || sdkDebugSet()) throw new ClaudeAccountError();
   const graceMs = options.graceMs ?? CLAUDE_GRACE_MS;
   const slot = childSlot(options.command, options.home, options.spawnProcess ?? spawnClaude, graceMs, options.processHook ?? process);
   const controller = new AbortController();

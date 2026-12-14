@@ -38,6 +38,7 @@
     "jarbas:fresh": "d=$(mktemp -d) && echo \"Clean state in $d\" && tsx bin/jarbas.ts --config \"$d/config.json\" --catalog \"$d/catalog.json\"",
     "clean": "node -e \"process.getBuiltinModule('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "build": "pnpm clean && tsc -p tsconfig.build.json",
+    "prepublishOnly": "node scripts/prepublish-check.mjs",
     "prepack": "pnpm build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

@@ -15,6 +15,7 @@ import { DETAILS_MAX_WIDTH, TEXT_MAX_WIDTH } from "./tui/components/description.
 import { CARD_TEXT_MAX, NO_CLI_TEXT, TURN_ON_TEXTS } from "./tui/components/turn-on-texts.js";
 import { ALREADY_RUNNING_OPTIONS, ALREADY_RUNNING_TEXT } from "./tui/screens/sessions/running-texts.js";
 import { JUMP_LABEL } from "./tui/screens/sessions/open-targets.js";
+import { EMPTY_TEXTS } from "./tui/screens/sessions/empty-texts.js";
 import { SETUP_ITEMS, SETUP_TEXTS } from "./tui/screens/setup/setup-items.js";
 import { TYPE_TEXTS, mcpTexts } from "./tui/screens/areas/mcp/mcp-texts.js";
 import { skillTexts } from "./tui/screens/areas/skills/skills-texts.js";
@@ -111,6 +112,8 @@ const texts: [string, string][] = [
   ["SYNC_TEXTS.finished(23:59, 1 notice)", SYNC_TEXTS.finished("23:59", 1)],
   ["SYNC_TEXTS.finished(23:59, 999999 notices)", SYNC_TEXTS.finished("23:59", 999_999)],
   ...Object.entries(STATUS).map(([name, text]): [string, string] => [`STATUS.${name}`, text]),
+  // The line of an empty Sessions box. It is drawn as plain text, so it carries no backtick.
+  ...Object.entries(EMPTY_TEXTS).map(([name, text]): [string, string] => [`EMPTY_TEXTS.${name}`, text]),
   // The update line on Home, with a version longer than any Jarbas will reach soon, alone and with each command.
   ["UPDATE_TEXTS.available(999.999.999)", UPDATE_TEXTS.available("999.999.999")],
   ...Object.values(UPDATE_COMMANDS).map((command): [string, string] => [`UPDATE_TEXTS.withCommand(999.999.999, ${command})`, UPDATE_TEXTS.withCommand("999.999.999", command)]),
@@ -168,7 +171,7 @@ const texts: [string, string][] = [
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */
-const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, ALREADY_RUNNING_TEXT, UPDATE_TEXTS, OVERVIEW_TEXTS, LIMIT_LINE_TEXTS };
+const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, EMPTY_TEXTS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, ALREADY_RUNNING_TEXT, UPDATE_TEXTS, OVERVIEW_TEXTS, LIMIT_LINE_TEXTS };
 
 /** The path of every string and function in a table, such as `OPEN_TEXTS.sessionGone.codex` or `TMUX_TEXTS.opened`. */
 function textPaths(prefix: string, value: unknown): string[] {
@@ -232,6 +235,11 @@ describe("fixed status texts", () => {
       expect(line.length, line).toBeLessThanOrEqual(CARD_TEXT_MAX);
       expect(line, line).not.toContain("\u2014");
     }
+  });
+
+  it("draws the empty Sessions texts as plain text, so none carries a backtick, and points to r for a sync", () => {
+    for (const [name, text] of Object.entries(EMPTY_TEXTS)) expect(text, name).not.toContain("`");
+    expect(EMPTY_TEXTS.noSessions).toBe("No sessions. Press r to sync.");
   });
 
   it("fits an 80 column status line, for every text", () => {

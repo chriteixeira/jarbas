@@ -43,8 +43,21 @@ describe("SessionList layout", () => {
     expect(draw({ status: "claude exited with code 0." }).frame()).toContain("claude exited with code 0.");
   });
 
-  it("says so when there are no sessions at all", () => {
-    expect(draw({ entries: [entry({ missing: true })] }).frame()).toContain("No sessions. Quit and run `jarbas sync` to find them.");
+  it("says so when there are no sessions at all, and to press r only while r syncs (the hints list it)", () => {
+    const none = [entry({ missing: true })];
+    expect(draw({ entries: none }).frame()).toContain("No sessions. Press r to sync.");
+    for (const props of [{ refreshing: true }, { active: false }]) {
+      const frame = draw({ entries: none, ...props }).frame();
+      expect(frame, JSON.stringify(props)).toContain("No sessions.");
+      expect(frame, JSON.stringify(props)).not.toContain("Press r");
+    }
+  });
+
+  it("leaves enter open and o open in out of the hints while no row is shown", () => {
+    const hints = draw({ entries: [entry({ missing: true })] }).lines().at(-1) ?? "";
+    expect(hints).toContain("/ search");
+    expect(hints).not.toContain("enter open");
+    expect(hints).not.toContain("o open in");
   });
 
   it("points to the archived toggle when every session is archived", () => {

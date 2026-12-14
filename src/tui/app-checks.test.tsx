@@ -39,10 +39,14 @@ describe("App version checks that outlive Home", () => {
     await vi.waitFor(() => { expect(real.fake.children.length).toBeGreaterThan(3); });
     await press(view.stdin, "q");
     await vi.waitFor(() => { expect(view.running()).toBe(false); });
-    await vi.waitFor(() => { expect(real.live()).toBe(0); }, { timeout: 3000 });
+    // The fake child counts as ended (`exitCode`) as soon as it is killed, but emits `exit` and `close` one turn later, and the guard's handlers go
+    // only then: so the handler count is waited for too, not read at once after the children end.
+    await vi.waitFor(() => {
+      expect(real.live()).toBe(0);
+      expect(real.state().handlers).toBe(0);
+    }, { timeout: 3000 });
     expect(real.peakLive()).toBeLessThanOrEqual(3);
     expect(real.peakHandlers()).toBeLessThanOrEqual(3);
-    expect(real.state().handlers).toBe(0);
   });
 
   it("stops the checks when Jarbas quits, with SIGTERM and then SIGKILL", async () => {

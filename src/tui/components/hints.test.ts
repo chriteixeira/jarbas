@@ -3,7 +3,7 @@ import { HINT_DROP_ORDER, areaHintItems, fitHints, hintItems, hintText, homeHint
 import type { HintState } from "./hints.js";
 import { cellWidth } from "../../text.js";
 
-const list: HintState = { active: true, menu: false, searching: false, query: "", showArchived: false, scoped: true };
+const list: HintState = { active: true, menu: false, searching: false, query: "", showArchived: false, scoped: true, selectable: true };
 
 describe("hintItems", () => {
   it("lists the list keys, with enter open and o open in first and no q quit (q quits only on Home)", () => {
@@ -23,6 +23,10 @@ describe("hintItems", () => {
     expect(hintText(hintItems({ ...list, refreshing: true }))).toBe(" enter open · o open in · / search · esc home · a archived · s global · ↑↓ jk pgup pgdn g/G move");
     expect(hintText(hintItems({ ...list, refreshing: false }))).toBe(hintText(hintItems(list)));
     expect(hintText(hintItems({ ...list, refreshing: true, active: false }))).toBe(" ctrl+c quit");
+  });
+
+  it("leaves enter open and o open in out while no row can be selected (an empty list), and only them", () => {
+    expect(hintText(hintItems({ ...list, selectable: false }))).toBe(" / search · esc home · a archived · s global · r sync · ↑↓ jk pgup pgdn g/G move");
   });
 
   it("says hide archived while archived sessions are shown", () => {

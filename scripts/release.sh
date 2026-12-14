@@ -19,7 +19,7 @@ git fetch --quiet --tags origin
 [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || fail "main is not equal to origin/main."
 [[ -z "$(git tag --list "$tag")" ]] || fail "the tag $tag already exists."
 current="$(node -p "require('./package.json').version")"
-node -e "const [a,b]=process.argv.slice(1).map(v=>v.split('.').map(Number));process.exit(a>b?0:1)" "$version" "$current" \
+node -e "const [a,b]=process.argv.slice(1).map(v=>v.split('.').map(Number));const d=a.map((x,i)=>x-b[i]).find(x=>x!==0)??0;process.exit(d>0?0:1)" "$version" "$current" \
   || fail "$version is not higher than $current."
 
 # 2. The provider library must be the latest one (the native CLIs change often).
@@ -82,7 +82,7 @@ rm -f "$notes"
 
 cat <<EOF
 
-Done up to here. Publishing is yours:
+Done up to here. Publishing is yours (npm publish refuses unless the tree is clean and HEAD is $tag):
 
   npm whoami
   npm publish

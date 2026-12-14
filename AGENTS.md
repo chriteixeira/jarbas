@@ -85,6 +85,7 @@ This file holds the rules the code and tests do not show. `README.md` holds usag
   - `pathToClaudeCodeExecutable` is the detected path; `spawnClaudeCodeProcess` refuses any other command and a second start. Never let the SDK start its bundled binary.
   - Isolation options, each pinned by a test: `settingSources: []`, `strictMcpConfig: true` with no `mcpServers`, `persistSession: false`, `tools: []`, `permissionMode: "dontAsk"`, `cwd` = home. Never pass `hooks`, `plugins`, `agents`, `allowedTools`, `canUseTool`, `env`, `stderr`, `debug`, or `debugFile`.
   - Whitelist into a fresh object: from `accountInfo()` `email`, `organization`, `subscriptionType`, `apiKeySource` (matched against known sources, never shown), `apiProvider`; from usage `subscription_type`, `rate_limits_available`, and `utilization`, `resets_at` of `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`. Never read `tokenSource`, `session`, `behaviors`, `seven_day_oauth_apps`, `model_scoped`, or `extra_usage`.
+  - Refuses with the fixed error before `query()` when `DEBUG_CLAUDE_AGENT_SDK` is set: with it the SDK writes to stderr under Ink and logs the detected path.
   - Bounded by `CLAUDE_ACCOUNT_DEADLINE_MS` plus its stop (`CLAUDE_WORST_CASE_MS`) inside `ACCOUNT_READ_TIMEOUT_MS`; aborted and stopped as "Account data" says.
 
 ### Account data (Claude Code and Codex overviews)
@@ -251,6 +252,7 @@ Skills:
 - Dev mode uses the tsx loader through `node_modules/tsx`, never tsx's `cli.mjs`.
 - Payload: lowercase hex JSON with a size cap; fails closed on an invalid `pathEnv` or above the cap.
 - `jarbas open-native <payload>` is hidden and treats the payload as untrusted:
+  - It detects the CLI again on the `PATH` the child gets and refuses unless the result equals the payload's `cliPath`.
   - exactly one argument; any option (`-h`, `-V`, root options), `--`, or extra argument prints one fixed line and exits 1;
   - never echo the payload or arguments;
   - strict schema, ID through `isNativeId`, `cwd` an existing absolute directory, `cliPath` an existing absolute executable named exactly one of `CLI_NAMES`;
@@ -272,6 +274,36 @@ Skills:
 - Show running sessions and Show usage limits have no page and no turn-on dialog (`PAGE_FEATURES`).
 - Every busy state (`busy` in `App`) shows the spinner and hints only the keys that work: `esc cancel` where Escape cancels, else `ctrl+c quit`.
 - Escape cancels only the running-session decision (`cancelDecision`); never a sync, save, or open (they write or hand over the terminal).
+
+## Code shape
+
+Rules from the review of 2026-12-14. Follow them in new code; fix old code when you touch it.
+
+### Providers and terminals
+
+- A provider's code lives in its own folder under `src/providers/<id>/`.
+- Never compare against a provider name (`=== "claude-code"`) outside that provider's folder. Ask for a capability instead.
+- Never write a list of providers by hand. Use a `Record<Provider, ...>` so the compiler finds a missing one, or derive it from the list of providers.
+- A terminal is one entry in `src/launch/terminal.ts`. The UI never names a terminal.
+
+### React
+
+- Before building a row, a list, a frame, a status line, a hint line or a dialog, look in `src/tui/components/` and reuse what is there. If two screens need the same thing, make one component.
+- One fact, one state. Do not keep the same fact in two variables that must be updated together.
+- Never decide behaviour by comparing a display text.
+- A value that a key handler reads goes through `useLatest`, never plain `useState`.
+- A key and its hint are defined together. A hint is shown only when its key does something.
+- `app.tsx` only wires things together. New logic goes in a hook under `src/tui/hooks/` or a pure function under `src/tui/lib/`.
+- Logic that can be a pure function is a pure function, tested without Ink.
+
+### General
+
+- User-facing texts live in a texts module, not inside components.
+- Use the same word for the same thing on every screen.
+- One way to inject dependencies: the function takes them as a parameter, and only the composition root (`src/cli/`) passes the real ones.
+- A function that can fail returns a result with fixed states. It does not throw for the caller to catch and convert back.
+- A comment says why, in one or two lines. It does not repeat this file.
+- No export that nothing else uses.
 
 ## Testing rules
 

@@ -7,7 +7,7 @@ import { CYAN } from "../lib/row.js";
 describe("HintLine", () => {
   it("draws the plain text of the items on one line", () => {
     // The test terminal is 100 columns wide, so only the items that fit it are drawn.
-    const items = fitHints(hintItems({ active: true, menu: false, searching: false, query: "", showArchived: false, scoped: true }), 100);
+    const items = fitHints(hintItems({ active: true, menu: false, searching: false, query: "", showArchived: false, scoped: true, selectable: true }), 100);
     const view = render(<HintLine items={items} />);
     expect(view.lastFrame()).toBe(hintText(items));
     view.unmount();

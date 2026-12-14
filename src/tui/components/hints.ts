@@ -20,6 +20,8 @@ export interface HintState {
   showArchived: boolean;
   /** True while the list is scoped to a folder, false while it shows the whole machine. */
   scoped: boolean;
+  /** True while the list shows a row to select: `enter` and `o` then have a session to open, else they do nothing and are not listed. */
+  selectable: boolean;
   /** True while a refresh runs (the running read): `r` then does nothing and is not listed. Absent reads as false. */
   refreshing?: boolean;
   /** True while the shell is busy with work that Escape cancels (the decision on a running session): Escape is then the one key listed. Absent reads as false. */
@@ -57,7 +59,7 @@ export function busyHintItems(cancel: boolean): HintItem[] {
 }
 
 /** The hints that apply in the current mode. */
-export function hintItems({ active, menu, searching, query, showArchived, scoped, refreshing = false, cancel = false }: HintState): HintItem[] {
+export function hintItems({ active, menu, searching, query, showArchived, scoped, selectable, refreshing = false, cancel = false }: HintState): HintItem[] {
   if (!active) return busyHintItems(cancel);
   if (menu) return [...MENU_HINTS];
   if (searching) {
@@ -68,8 +70,7 @@ export function hintItems({ active, menu, searching, query, showArchived, scoped
     ];
   }
   return [
-    { keys: "enter", label: "open" },
-    { keys: "o", label: "open in" },
+    ...(selectable ? [{ keys: "enter", label: "open" }, { keys: "o", label: "open in" }] : []),
     { keys: "/", label: "search" },
     { keys: "esc", label: query !== "" ? "clear" : "home" },
     { keys: "a", label: showArchived ? "hide archived" : "archived" },

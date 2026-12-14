@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
-import { ARROW_DOWN, CTRL_C, ENTER, ESCAPE, KITTY, press } from "../../../../test/tui-fixtures.js";
+import { ARROW_DOWN, CTRL_C, ENTER, ESCAPE, KITTY, press, pressUntil } from "../../../../test/tui-fixtures.js";
 import { OpenMenu } from "./open-menu.js";
 import type { OpenMenuProps } from "./open-menu.js";
 import { JUMP_LABEL, withJump } from "./open-targets.js";
@@ -58,6 +58,16 @@ describe("OpenMenu", () => {
     await press(view.stdin, "j", ENTER);
     await vi.waitFor(() => { expect(view.onPick).toHaveBeenCalledExactlyOnceWith(QUIT); });
     expect(view.onClose).not.toHaveBeenCalled();
+  });
+
+  it("counts keys written in the same tick: Enter right behind Down confirms the row Down reached", async () => {
+    const view = draw();
+    await pressUntil(view.stdin, "j", () => { expect(view.selected()).toContain("2 Here, quit"); }); // It takes keys (`j` and `k` clamp).
+    await pressUntil(view.stdin, "k", () => { expect(view.selected()).toContain("1 Here, return"); });
+    view.stdin.write(ARROW_DOWN);
+    view.stdin.write(ENTER);
+    await vi.waitFor(() => { expect(view.onPick).toHaveBeenCalledOnce(); });
+    expect(view.onPick).toHaveBeenCalledWith(QUIT);
   });
 
   it.each([["Escape", ESCAPE], ["o", "o"], ["q", "q"]])("closes on %s and picks nothing", async (_name, key) => {

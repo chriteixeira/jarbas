@@ -118,6 +118,33 @@ describe("jarbas config", () => {
     expect(JSON.parse(before).discovery.exclude).toEqual(["/x"]);
   });
 
+  it.each([
+    [["sync-mode", "sometimes"], "<mode>: must be one of auto, manual"],
+    [["update-check", "sometimes"], "<state>: must be one of on, off"],
+    [["include", "sometimes", "/x"], "<action>: must be one of add, remove"],
+    [["exclude", "sometimes", "/x"], "<action>: must be one of add, remove"],
+    [["cli", "sometimes", "on"], "<name>: must be one of claude-code, codex, opencode"],
+    [["cli", "codex", "sometimes"], "<state>: must be one of on, off"],
+    [["feature", "sometimes", "on"], "<name>: must be one of sync, mcp, skills, running, limits"],
+    [["feature", "mcp", "sometimes"], "<state>: must be one of on, off"],
+  ])("refuses config %j with one line that names the allowed values and never the typed one, without writing", async (args, message) => {
+    const error = await harness.run(["config", ...args]).then(() => undefined, (caught: unknown) => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(message);
+    expect(harness.stderr + harness.stdout).not.toContain("sometimes");
+    expect(await harness.exists(harness.configFile)).toBe(false);
+  });
+
+  it("still lists the allowed values of every choice argument for the help", () => {
+    const config = harness.program().commands.find((command) => command.name() === "config");
+    const choices = Object.fromEntries((config?.commands ?? []).map((command) => [command.name(), command.registeredArguments.map((argument) => argument.argChoices ?? null)]));
+    expect(choices).toEqual({
+      show: [], "sync-mode": [["auto", "manual"]], "update-check": [["on", "off"]], include: [["add", "remove"], null], exclude: [["add", "remove"], null],
+      cli: [["claude-code", "codex", "opencode"], ["on", "off"]], feature: [["sync", "mcp", "skills", "running", "limits"], ["on", "off"]],
+    });
+    expect(config?.commands.find((command) => command.name() === "include")?.helpInformation()).toContain('action      (choices: "add", "remove")');
+  });
+
   it("rejects unsafe paths and unknown actions without writing", async () => {
     await expect(harness.run(["config", "include", "add", "bad\u001bpath"])).rejects.toThrow();
     await expect(harness.run(["config", "include", "toggle", "/x"])).rejects.toThrow();

@@ -15,7 +15,7 @@ import { limitWarning, shareStatusRow, widthOf } from "../../lib/limits.js";
 import type { HomeLimit, LimitSegment } from "../../lib/limits.js";
 import { INDENT } from "../../lib/indent.js";
 import { SPINNER_FRAMES } from "../../hooks/use-spinner.js";
-import { cellWidth, fit, printable } from "../../../text.js";
+import { cellWidth, fit, fitStart, printable } from "../../../text.js";
 import { appendTyped, deleteLast } from "./query.js";
 import { DetailsContent } from "./details-box.js";
 import { screenLayout } from "../../lib/layout.js";
@@ -27,6 +27,7 @@ import { RowMark } from "../../components/row-mark.js";
 import { hasSessionsIn, scopeLabel } from "./scope.js";
 import { useLatest } from "../../hooks/use-latest.js";
 import { scrollTop } from "../../lib/window.js";
+import { EMPTY_TEXTS } from "./empty-texts.js";
 
 /** The "Open in" menu while it is open. Its presence turns the list's keys off and shows the menu where the Details box would be. */
 interface MenuView {
@@ -94,11 +95,12 @@ export interface SessionListProps {
   onReload: () => void;
 }
 
-function emptyText(entries: CatalogEntry[], query: string, scopedFolder: string | undefined): string {
-  if (!entries.some((entry) => !entry.missing)) return "No sessions. Quit and run `jarbas sync` to find them.";
-  if (scopedFolder !== undefined && !hasSessionsIn(entries, scopedFolder)) return "No sessions in this folder. Press s to show all.";
-  if (query !== "") return "No session matches the search.";
-  return "No sessions to show. Press a to show archived ones.";
+/** The line of an empty Sessions box. With no session at all it says to press `r` only while `r` syncs (`syncListed`: the hints list it). */
+function emptyText(entries: CatalogEntry[], query: string, scopedFolder: string | undefined, syncListed: boolean): string {
+  if (!entries.some((entry) => !entry.missing)) return syncListed ? EMPTY_TEXTS.noSessions : EMPTY_TEXTS.noSessionsNoSync;
+  if (scopedFolder !== undefined && !hasSessionsIn(entries, scopedFolder)) return EMPTY_TEXTS.noneInFolder;
+  if (query !== "") return EMPTY_TEXTS.noMatch;
+  return EMPTY_TEXTS.allArchived;
 }
 
 const NO_LIMITS: readonly HomeLimit[] = [];
@@ -138,7 +140,8 @@ function SharedStatus({ busy, text, left, warning, width }: { busy: boolean; tex
  * how the width is shared). With neither, the warning at the left, else a blank line.
  */
 function StatusRow({ searching, query, progress, status, limits, width }: StatusRowProps) {
-  if (searching) return <Text wrap="truncate">{`/${printable(query)}_`}</Text>;
+  // Cut from the start, so the end of a long search and the cursor stay visible.
+  if (searching) return <Text wrap="truncate">{`/${fitStart(`${printable(query)}_`, width - 1)}`}</Text>;
   const busy = progress !== undefined;
   const text = printable(busy ? progress : status);
   if (!busy && text === "") {
@@ -301,12 +304,13 @@ export function SessionList({ entries, running, scope, height, width, home, time
   const rows = items.slice(top, top + listHeight).map((entry) => ({ entry, parts: rowParts(entry, timeZone, running?.get(entry.id)) }));
   const longest = longestProject(rows.map((row) => row.parts));
   const right = printable(borderRight(selected, items.length, showArchived, query, searching));
+  const hints = hintItems({ active, menu: menu !== undefined, searching, query, showArchived, scoped: !global, selectable: items.length > 0, refreshing, cancel });
   return (
     <Box flexDirection="column" width={width} height={Math.max(0, height)}>
       <Panel title="Sessions" detail={printable(scopeLabel(scope.folder, global, home))} right={right} width={width} rows={listHeight + Number(layout.header) + Number(layout.rule)} framed={layout.borders} color={ACCENT_COLOR}>
         {layout.header && <Text {...PANEL_HEADER_STYLE} wrap="truncate">{"  "}<Cells cells={rowCells(HEADER_PARTS, inner, longest)} projectDim={false} /></Text>}
         {layout.rule && <Text dimColor wrap="truncate">{"─".repeat(inner)}</Text>}
-        {rows.length === 0 && listHeight > 0 && <Text dimColor wrap="truncate">{emptyText(entries, query, folder)}</Text>}
+        {rows.length === 0 && listHeight > 0 && <Text dimColor wrap="truncate">{emptyText(entries, query, folder, hints.some((item) => item.keys === "r"))}</Text>}
         {rows.map(({ entry, parts }, offset) => {
           const isSelected = top + offset === selected;
           const style = rowStyle(isSelected);
@@ -326,7 +330,7 @@ export function SessionList({ entries, running, scope, height, width, home, time
         </Panel>
       )}
       {layout.status && <StatusRow searching={searching} query={query} progress={progress} status={status} limits={limits} width={width} />}
-      {layout.hints && <HintLine items={fitHints(hintItems({ active, menu: menu !== undefined, searching, query, showArchived, scoped: !global, refreshing, cancel }), width)} />}
+      {layout.hints && <HintLine items={fitHints(hints, width)} />}
     </Box>
   );
 }

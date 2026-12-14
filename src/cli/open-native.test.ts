@@ -12,6 +12,7 @@ import { createProgram } from "./program.js";
 
 const harness = new CliHarness();
 let bin = "";
+let elsewhere = "";
 let project = "";
 
 beforeEach(async () => {
@@ -22,6 +23,10 @@ beforeEach(async () => {
   await fs.mkdir(project);
   for (const name of ["claude", "codex", "opencode", "opencode2"]) await fs.writeFile(path.join(bin, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   await fs.writeFile(path.join(bin, "not-executable"), "", { mode: 0o644 });
+  // A second, real `claude` in a folder of its own: detection finds it only where it comes first on the PATH.
+  elsewhere = path.join(harness.project, "elsewhere");
+  await fs.mkdir(elsewhere);
+  await fs.writeFile(path.join(elsewhere, "claude"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 });
 afterEach(() => harness.teardown());
 
@@ -31,13 +36,13 @@ function request(overrides: Partial<NativeRequest> = {}): NativeRequest {
 
 const hexOf = (value: unknown): string => Buffer.from(JSON.stringify(value), "utf8").toString("hex");
 
-/** Runs `jarbas open-native ...args` with a recording spawn and exit code. */
-async function run(args: string[], outcome: ChildOutcome = { status: 0, signal: null, failed: false }, env: NodeJS.ProcessEnv = {}) {
+/** Runs `jarbas open-native ...args` with a recording spawn and exit code. Jarbas's own PATH holds the fake CLIs, so detection finds them there. */
+async function run(args: string[], outcome: ChildOutcome = { status: 0, signal: null, failed: false }, env: NodeJS.ProcessEnv = { PATH: bin }) {
   return runWhole(["open-native", ...args], outcome, env);
 }
 
 /** Runs the given arguments as they are, for options that come before the command name. */
-async function runWhole(args: string[], outcome: ChildOutcome = { status: 0, signal: null, failed: false }, env: NodeJS.ProcessEnv = {}) {
+async function runWhole(args: string[], outcome: ChildOutcome = { status: 0, signal: null, failed: false }, env: NodeJS.ProcessEnv = { PATH: bin }) {
   const launchSpawn = vi.fn<(command: ResumeCommand) => ChildOutcome>(() => outcome);
   const setExitCode = vi.fn<(code: number) => void>();
   await harness.run(args, { launchSpawn, setExitCode, env });
@@ -73,20 +78,20 @@ describe("jarbas open-native", () => {
   });
 
   it("leaves the environment of the child untouched when the request has no PATH", async () => {
-    const { launchSpawn } = await run([encodePayload(request()) ?? ""], undefined, { PATH: "/outer/bin", HOME: "/home/outer" });
+    const { launchSpawn } = await run([encodePayload(request()) ?? ""], undefined, { PATH: bin, HOME: "/home/outer" });
     expect(launchSpawn.mock.calls[0]?.[0]).not.toHaveProperty("env");
   });
 
   it("gives the child its own environment with only PATH replaced by the one in the request", async () => {
     const outer = { PATH: "/outer/bin", HOME: "/home/outer", NODE_OPTIONS: "--no-warnings", EMPTY: undefined };
-    const { launchSpawn } = await run([encodePayload(request({ pathEnv: "/nvm/node/bin:/usr/bin" })) ?? ""], undefined, outer);
-    expect(launchSpawn.mock.calls[0]?.[0].env).toEqual({ HOME: "/home/outer", NODE_OPTIONS: "--no-warnings", PATH: "/nvm/node/bin:/usr/bin" });
+    const { launchSpawn } = await run([encodePayload(request({ pathEnv: `${bin}:/nvm/node/bin:/usr/bin` })) ?? ""], undefined, outer);
+    expect(launchSpawn.mock.calls[0]?.[0].env).toEqual({ HOME: "/home/outer", NODE_OPTIONS: "--no-warnings", PATH: `${bin}:/nvm/node/bin:/usr/bin` });
     expect(Object.keys(launchSpawn.mock.calls[0]?.[0].env ?? {}).sort()).toEqual(["EMPTY", "HOME", "NODE_OPTIONS", "PATH"]);
   });
 
   it("adds PATH to the child's environment even when the tab has none of its own", async () => {
-    const { launchSpawn } = await run([encodePayload(request({ pathEnv: "/nvm/node/bin" })) ?? ""], undefined, { HOME: "/home/outer" });
-    expect(launchSpawn.mock.calls[0]?.[0].env).toEqual({ HOME: "/home/outer", PATH: "/nvm/node/bin" });
+    const { launchSpawn } = await run([encodePayload(request({ pathEnv: `${bin}:/nvm/node/bin` })) ?? ""], undefined, { HOME: "/home/outer" });
+    expect(launchSpawn.mock.calls[0]?.[0].env).toEqual({ HOME: "/home/outer", PATH: `${bin}:/nvm/node/bin` });
   });
 
   it("runs a CLI that is a `#!/usr/bin/env node` script, though Jarbas's own PATH has no node, because the request carries the PATH", async () => {
@@ -96,7 +101,8 @@ describe("jarbas open-native", () => {
     const script = path.join(bin, "claude");
     await fs.writeFile(script, `#!/usr/bin/env node\nrequire("node:fs").writeFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(" ") + "|" + process.env.HOME);\n`, { mode: 0o755 });
     const setExitCode = vi.fn<(code: number) => void>();
-    const pathEnv = `${path.dirname(process.execPath)}:/usr/bin:/bin`;
+    // The fake CLI's folder first: detection stops there and never looks at a `claude` the real node folder may hold.
+    const pathEnv = `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`;
     await harness.run(["open-native", encodePayload(request({ pathEnv })) ?? ""], { launchSpawn: spawnNative, setExitCode, env: { PATH: "/usr/bin:/bin", HOME: "/home/outer" } });
     expect(harness.stderr).toBe("");
     expect(setExitCode).toHaveBeenCalledExactlyOnceWith(0);
@@ -110,6 +116,24 @@ describe("jarbas open-native", () => {
     await fs.symlink(path.join(versions, "2.1.329"), path.join(bin, "claude"));
     const { launchSpawn } = await run([encodePayload(request()) ?? ""]);
     expect(launchSpawn).toHaveBeenCalledOnce();
+  });
+
+  it("starts the CLI the request names when detection on the child's PATH finds that same path: the request's PATH, else Jarbas's own", async () => {
+    const own = await run([encodePayload(request({ cliPath: path.join(elsewhere, "claude") })) ?? ""], undefined, { PATH: `${elsewhere}:${bin}` });
+    expect(own.launchSpawn.mock.calls[0]?.[0].command).toBe(path.join(elsewhere, "claude"));
+    const carried = await run([encodePayload(request({ cliPath: path.join(elsewhere, "claude"), pathEnv: `${elsewhere}:${bin}` })) ?? ""]);
+    expect(carried.launchSpawn.mock.calls[0]?.[0].command).toBe(path.join(elsewhere, "claude"));
+  });
+
+  it.each<[string, () => NodeJS.ProcessEnv]>([
+    ["a PATH without it", () => ({ PATH: "/outer/bin" })],
+    ["no PATH at all", () => ({})],
+    ["another claude earlier on the PATH", () => ({ PATH: `${elsewhere}:${bin}` })],
+  ])("refuses a request with no PATH of its own when Jarbas's own environment has %s, starting nothing", async (_name, env) => {
+    const { launchSpawn, setExitCode } = await run([encodePayload(request()) ?? ""], undefined, env());
+    expect(launchSpawn).not.toHaveBeenCalled();
+    expect(setExitCode).toHaveBeenCalledExactlyOnceWith(1);
+    expect(harness.stderr).toBe(`${OPEN_NATIVE_REFUSAL}\n`);
   });
 
   it("exits with 128 plus the signal number when a signal ends the CLI", async () => {
@@ -160,6 +184,9 @@ describe("jarbas open-native", () => {
     ["a CLI that is a folder", () => [hexOf(request({ cliPath: path.join(harness.project, "claude") }))]],
     ["a CLI that is not executable", () => [hexOf(request({ cliPath: path.join(bin, "not-executable") }))]],
     ["the other provider's CLI", () => [hexOf(request({ cliPath: path.join(bin, "codex") }))]],
+    ["a CLI that detection on the PATH does not find there", () => [hexOf(request({ cliPath: path.join(elsewhere, "claude") }))]],
+    ["a CLI that another one earlier on the request's PATH shadows", () => [hexOf(request({ pathEnv: `${elsewhere}:${bin}` }))]],
+    ["a CLI that is not on the request's PATH", () => [hexOf(request({ pathEnv: "/nvm/node/bin" }))]],
   ];
 
   it.each(invalid)("refuses %s with the fixed line and exit 1, starting nothing and echoing nothing", async (_name, args) => {

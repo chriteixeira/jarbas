@@ -1,10 +1,10 @@
 import type { Provider } from "../../catalog/catalog.js";
 import { ACCOUNT_PROVIDERS } from "../../providers/account.js";
 import type { AccountProvider } from "../../providers/account.js";
-import { CLAUDE_GRACE_MS, CLAUDE_WORST_CASE_MS } from "../../providers/claude/account.js";
+import { CLAUDE_GRACE_MS } from "../../providers/claude/account.js";
 import { DETECT_TIMEOUT_MS } from "../../providers/cli-detect.js";
-import { GRACE_MS, WORST_CASE_MS } from "../../providers/codex/app-server.js";
-import { ACCOUNT_FAILED, readAccount } from "./account-read.js";
+import { GRACE_MS } from "../../providers/codex/app-server.js";
+import { ACCOUNT_FAILED, READER_WORST_CASE_MS, readAccount } from "./account-read.js";
 import type { AccountDeps, AccountResult } from "./account-read.js";
 
 /** The result of each CLI that was read or refused. A CLI with no reader (OpenCode), or one not reached before an abort, is absent. */
@@ -15,9 +15,6 @@ export type AccountGate = (provider: AccountProvider) => boolean;
 
 /** Told each CLI's result as soon as it is in, so a page can draw one CLI while the next is still read. */
 export type OnAccount = (provider: AccountProvider, result: AccountResult) => void;
-
-/** Each reader's own worst case, its stop included. A `Record`: a new CLI with a reader needs its entry here, and the bound grows with it. */
-const READER_WORST_CASE_MS: Record<AccountProvider, number> = { "claude-code": CLAUDE_WORST_CASE_MS, codex: WORST_CASE_MS };
 
 /**
  * The most the whole sequence may take, in milliseconds: the reads run one after the other, so it is the sum, for each CLI with a reader, of finding

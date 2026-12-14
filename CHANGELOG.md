@@ -19,6 +19,19 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 - Enter on a running session, and the jump row of the `o` menu, now say "Looking for the running session..." while they look, and Escape cancels the wait.
 - While Jarbas is busy (a sync, an open, a save, or that wait), the status line shows a spinner and the key hints list only the keys that work then.
+- A wrong value for `jarbas config` (such as `sync-mode sometimes`) now names the allowed values and no longer repeats what you typed.
+
+### Fixed
+
+- In the `o` menu, Enter pressed right after a move (in the same instant) opens the row the move reached, not the one before it.
+- An empty Sessions list says to press `r` to sync, instead of telling you to quit and run `jarbas sync`.
+- On an empty Sessions list the key hints no longer offer `enter open` and `o open in`, which had nothing to open.
+- A search longer than the Sessions status line keeps its end and the cursor visible.
+
+### Security
+
+- A session opened in a new iTerm2 tab or window starts only when its CLI is the one Jarbas finds on that tab's `PATH`.
+- Claude Code is not asked for your account while `DEBUG_CLAUDE_AGENT_SDK` is set: the SDK would write to the terminal and log the program's path.
 
 ## [0.1.0] - 2026-12-10
 

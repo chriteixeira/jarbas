@@ -23,13 +23,6 @@ export type AccountResult = AreaResult<AccountRead>;
 
 export const ACCOUNT_FAILED: AccountRead = { outcome: "failed" };
 
-/**
- * The most the account read may take, in milliseconds: finding the program, then the slower reader's own worst case (Codex: the app-server client's
- * deadline and the three waits of its stop sequence; Claude Code: its deadline and the three waits of its stop), and one more wait. Each reader's
- * own deadline ends a slow program first; this bound is the net behind it. A test pins it.
- */
-export const ACCOUNT_READ_TIMEOUT_MS = DETECT_TIMEOUT_MS + Math.max(WORST_CASE_MS, CLAUDE_WORST_CASE_MS) + GRACE_MS;
-
 /** What the account read needs. */
 export interface AccountDeps {
   /** The listers, for their `detect()`: the program started is the absolute path the CLI's lister finds. None means not found. */
@@ -53,6 +46,18 @@ const READERS: Record<AccountProvider, Reader> = {
   "claude-code": (program, deps, signal) => readClaudeAccount({ command: program, home: deps.home, signal, query: deps.claudeQuery, spawnProcess: deps.claudeSpawn }),
   codex: (program, deps, signal) => readCodexAccount({ command: program, spawnProcess: deps.codexSpawn, signal }),
 };
+
+/**
+ * Each reader's own worst case, its stop included (Codex: the app-server client's deadline and the three waits of its stop sequence; Claude Code:
+ * its deadline and the three waits of its stop). A `Record`, as `READERS`: a new CLI with a reader needs its entry here, and both bounds grow with it.
+ */
+export const READER_WORST_CASE_MS: Record<AccountProvider, number> = { "claude-code": CLAUDE_WORST_CASE_MS, codex: WORST_CASE_MS };
+
+/**
+ * The most the account read may take, in milliseconds: finding the program, then the slowest reader's own worst case, and one more wait. Each
+ * reader's own deadline ends a slow program first; this bound is the net behind it. A test pins it.
+ */
+export const ACCOUNT_READ_TIMEOUT_MS = DETECT_TIMEOUT_MS + Math.max(...Object.values(READER_WORST_CASE_MS)) + GRACE_MS;
 
 /**
  * Asks the one CLI in `allowed` (one CLI that `readAccounts` reads, when the setup allows it) for its account, plan, and usage limits: finds the

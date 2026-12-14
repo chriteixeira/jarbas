@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CLAUDE_INFO, CLAUDE_JUNK, CLAUDE_USAGE, RESET_5H, RESET_WEEK, fakeClaude } from "../../../test/fake-claude.js";
 import type { ClaudeScript } from "../../../test/fake-claude.js";
 import { FakeChild } from "../../../test/fake-codex.js";
@@ -24,6 +24,8 @@ async function read(script: ClaudeScript = {}, extra: { signal?: AbortSignal; de
 const withInfo = (info: Record<string, unknown>, usage: unknown = CLAUDE_USAGE) => read({ accountInfo: { value: { ...CLAUDE_INFO, ...info } }, usage: { value: usage } });
 const withUsage = (usage: Record<string, unknown>) => read({ usage: { value: { ...CLAUDE_USAGE, ...usage } } });
 const NO_LIMITS = { session: CLAUDE_USAGE.session, subscription_type: null, rate_limits_available: false, rate_limits: null, behaviors: null };
+
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("readClaudeAccount", () => {
   it("reads a subscription with every window into a fresh object of the whitelisted fields only, in the page's units", async () => {
@@ -208,6 +210,17 @@ describe("readClaudeAccount", () => {
       expect(error, JSON.stringify(Object.keys(extra))).toEqual(new ClaudeAccountError());
       expect(record.options).toEqual([]);
       expect(record.spawned).toEqual([]);
+    }
+  });
+
+  it("calls nothing and fails while DEBUG_CLAUDE_AGENT_SDK is set (the SDK would write to stderr and log the program path), and leaves the variable as it is", async () => {
+    for (const value of ["1", "0", ""]) {
+      vi.stubEnv("DEBUG_CLAUDE_AGENT_SDK", value);
+      const { error, record } = await read();
+      expect(error, value).toEqual(new ClaudeAccountError());
+      expect(record.options, value).toEqual([]);
+      expect(record.spawned, value).toEqual([]);
+      expect(process.env.DEBUG_CLAUDE_AGENT_SDK, value).toBe(value);
     }
   });
 

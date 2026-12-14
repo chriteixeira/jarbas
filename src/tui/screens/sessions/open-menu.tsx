@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Text, useInput } from "ink";
 import type { Key } from "ink";
 import type { MenuItem } from "./open-targets.js";
@@ -6,6 +5,7 @@ import { JUMP_COLOR } from "../../components/accent.js";
 import { PANEL_FRAME_WIDTH, Panel } from "../../components/panel.js";
 import { cellWidth, fit, printable } from "../../../text.js";
 import { scrollTop } from "../../lib/window.js";
+import { useLatest } from "../../hooks/use-latest.js";
 
 export interface OpenMenuProps {
   targets: MenuItem[];
@@ -66,7 +66,8 @@ function Row({ target, index, selected, width }: { target: MenuItem; index: numb
  * A target with a direct key in the list shows it dim at the right of its row when there is room. The jump row (first, for a session that runs) is drawn in the amber.
  */
 export function OpenMenu({ targets, rows, framed, width, active, onPick, onClose }: OpenMenuProps) {
-  const [selected, setSelected] = useState(() => firstAvailable(targets));
+  // Handlers read `getSelected`: keys of one read arrive with no render between them (Down, then Enter, must confirm the row Down reached).
+  const [selected, getSelected, setSelected] = useLatest(firstAvailable(targets));
   const inner = framed ? Math.max(0, width - PANEL_FRAME_WIDTH) : width;
 
   function move(index: number): void {
@@ -82,13 +83,14 @@ export function OpenMenu({ targets, rows, framed, width, active, onPick, onClose
     // Ctrl and Alt combinations are not menu keys (Ctrl+C is the shell's, in App). Neither is Shift+Enter,
     // the list's direct key, which some terminals report: it must not confirm a row by accident.
     if (key.ctrl || key.meta || (key.return && key.shift)) return;
-    if (key.upArrow) move(selected - 1);
-    else if (key.downArrow) move(selected + 1);
-    else if (key.return) confirm(selected);
+    const at = getSelected();
+    if (key.upArrow) move(at - 1);
+    else if (key.downArrow) move(at + 1);
+    else if (key.return) confirm(at);
     else if (key.escape) onClose();
     // As in the list, keys that arrive in one read (a paste) form one string and match nothing here.
-    else if (input === "j") move(selected + 1);
-    else if (input === "k") move(selected - 1);
+    else if (input === "j") move(at + 1);
+    else if (input === "k") move(at - 1);
     else if (input === "o" || input === "q") onClose();
     else if (/^[1-9]$/.test(input) && Number(input) <= targets.length) {
       move(Number(input) - 1);

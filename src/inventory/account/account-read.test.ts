@@ -75,6 +75,7 @@ describe("readAccount", () => {
   it("allows detection and each reader's whole worst case before its own bound ends the read", () => {
     expect(ACCOUNT_READ_TIMEOUT_MS).toBeGreaterThan(DETECT_TIMEOUT_MS + WORST_CASE_MS);
     expect(ACCOUNT_READ_TIMEOUT_MS).toBeGreaterThan(DETECT_TIMEOUT_MS + CLAUDE_WORST_CASE_MS);
+    expect(ACCOUNT_READ_TIMEOUT_MS).toBe(8_200);
   });
 
   it("runs Claude Code's reader for Claude Code, with the program detection found and the home as its working directory", async () => {

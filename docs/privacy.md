@@ -31,7 +31,7 @@ Jarbas skips sessions in projects inside temporary folders.
 - **Codex.** Jarbas starts `codex app-server` with plugins switched off and asks it for its session index. It does not read conversation files. No prompt is sent and no model is called. Archived Codex sessions are not imported. Starting Codex may update its own housekeeping files in `~/.codex`. The preview text of a session is never kept.
 - **OpenCode (experimental).** Jarbas first runs `opencode --version`. Only version 2.0 or newer is used. Then it runs `opencode api session.list` with `--standalone`. With that flag OpenCode does not start its background service. According to OpenCode's documentation, it then uses a private, password-protected server on a local port that lives only for that one command. Jarbas has not verified this, and it never sets or reads that password. Jarbas itself opens no port. It does not read conversation files. Child (subagent) sessions and archived sessions are not imported. Starting OpenCode may create or upgrade its own database. If you only used OpenCode 1.x before, this can upgrade the database to the 2.x format.
 
-Every program is started by its absolute path, with an argument list, without a shell, and with your environment unchanged. The `codex` and `opencode` programs start with your home folder as the working directory, so no project file can change how they behave.
+Every program is started by its absolute path, with an argument list, and without a shell. It gets your environment unchanged, with two exceptions: the Claude Agent SDK, which starts `claude` for the account read, changes a few variables of its own (it sets `CLAUDE_CODE_ENTRYPOINT` when it is not set, removes `NODE_OPTIONS` and `DEBUG`, and turns off Bun's crash reports unless you set them yourself), and a session opened in a new iTerm2 tab or window gets the `PATH` Jarbas had in place of the tab's. The `codex` and `opencode` programs start with your home folder as the working directory, so no project file can change how they behave.
 
 ## Version checks
 
@@ -70,7 +70,7 @@ Uncheck it in Settings, or run `jarbas config feature running off`.
 
 This is the only network request Jarbas itself makes. With Check for updates checked, the terminal UI asks the npm registry for the newest version of Jarbas: one GET of `https://registry.npmjs.org/jarbas/latest`.
 
-- It runs only when the terminal UI starts, after Home is drawn, and at most once a day. Commands such as `jarbas list` or `jarbas sync` never check.
+- It runs only when the terminal UI starts, after Home is drawn, and at most once a day. When its file (`update.json`, below) cannot be written, it asks on each start. Commands such as `jarbas list` or `jarbas sync` never check.
 - It never runs before you save the Setup screen. A setup saved before this option existed (version 0.0.1) gets it checked.
 - It does not run while the `CI` or `NO_UPDATE_NOTIFIER` environment variable is set.
 - Jarbas adds no header. Node.js sends only its standard ones, which name neither you nor your machine. npm sees your IP address, as any website does. Nothing about your sessions, projects, or CLIs is sent.
@@ -117,7 +117,7 @@ If the read fails for any reason (Codex is missing, does not answer in time, is 
 
 ## Claude Code account and usage limits
 
-When Jarbas asks Claude Code (see "Account and usage limits" above), it starts the `claude` program that it found on your `PATH`, through the official Claude Agent SDK. It never starts the program bundled with the SDK. It asks for the account (`accountInfo`) and then, unless the account uses Amazon Bedrock, Google Vertex AI, or another cloud provider, for the usage limits. Claude Code contacts Anthropic over the network to answer. No prompt is sent and no model is called. This happens only when Claude Code is checked in Settings.
+When Jarbas asks Claude Code (see "Account and usage limits" above), it starts the `claude` program that it found on your `PATH`, through the official Claude Agent SDK. It never starts the program bundled with the SDK. It asks for the account (`accountInfo`) and then, unless the account uses Amazon Bedrock, Google Vertex AI, or another cloud provider, for the usage limits. Claude Code contacts Anthropic over the network to answer. No prompt is sent and no model is called. This happens only when Claude Code is checked in Settings. While the `DEBUG_CLAUDE_AGENT_SDK` environment variable is set, Jarbas does not ask at all and the read fails (the SDK would write to the terminal and log the program's path to a debug file).
 
 The usage request is an experimental method of the SDK. It may change or stop working in a later version of the SDK or of Claude Code. The page then shows the failure line below.
 

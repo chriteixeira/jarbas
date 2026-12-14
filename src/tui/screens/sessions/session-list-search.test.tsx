@@ -122,6 +122,12 @@ describe("SessionList search", () => {
     },
   );
 
+  it("cuts a search longer than the line from the start, so its end and the cursor stay visible", async () => {
+    const view = draw({ entries: namedSessions(), width: 12 });
+    await press(view.stdin, "/", "abcdefghijklmno");
+    await vi.waitFor(() => { expect(view.lines().at(-2)).toBe("/…ghijklmno_"); });
+  });
+
   it("shows the keys that work in search mode", async () => {
     const view = draw();
     await press(view.stdin, "/");

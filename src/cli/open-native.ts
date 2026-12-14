@@ -6,7 +6,7 @@ import type { NativeRequest } from "../launch/native-payload.js";
 import { describeOutcome, exitCodeFor, isExistingDirectory, runGuarded } from "../launch/open.js";
 import { spawnNative } from "../launch/spawn.js";
 import { OPEN_NATIVE_COMMAND } from "../launch/self-command.js";
-import { isExecutableFile } from "../providers/cli-detect.js";
+import { DETECT_TIMEOUT_MS, detectCli, detectWithTimeout, isExecutableFile } from "../providers/cli-detect.js";
 import type { CliContext } from "./context.js";
 
 /** The one line `open-native` prints for any request it refuses. It never quotes the payload. */
@@ -17,12 +17,24 @@ function childEnvironment(request: NativeRequest, env: NodeJS.ProcessEnv): NodeJ
   return request.pathEnv === undefined ? undefined : { ...env, PATH: request.pathEnv };
 }
 
+/**
+ * True when the provider's CLI, detected as the parent detects it (`detectCli` on the program name) on the `PATH` the child gets, is exactly the
+ * request's `cliPath`. The parent wrote `cliPath` from that same detection on that same `PATH`, so an honest request passes (a link keeps its own
+ * name: detection never resolves it). The path is never printed.
+ */
+async function detectedHere(request: NativeRequest, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<boolean> {
+  const childPath = request.pathEnv ?? env.PATH;
+  const found = await detectWithTimeout(() => detectCli(CLI_NAMES[request.provider], { env: { PATH: childPath } }), timeoutMs);
+  return found.cli === "found" && found.path === request.cliPath;
+}
+
 /** Every check of an untrusted request; the command to run when all of them pass. */
-async function commandFor(parts: string[], env: NodeJS.ProcessEnv): Promise<{ request: NativeRequest; command: ResumeCommand } | undefined> {
+async function commandFor(parts: string[], env: NodeJS.ProcessEnv, timeoutMs: number): Promise<{ request: NativeRequest; command: ResumeCommand } | undefined> {
   const [payload] = parts;
   if (parts.length !== 1 || payload === undefined) return undefined;
   const request = decodePayload(payload);
   if (!request || !(await checkRequest(request, { isDirectory: isExistingDirectory, isExecutableFile }))) return undefined;
+  if (!(await detectedHere(request, env, timeoutMs))) return undefined;
   try {
     const target = { provider: request.provider, nativeSessionId: request.id, projectPath: request.cwd, missing: false };
     const childEnv = childEnvironment(request, env);
@@ -59,7 +71,7 @@ function takeArgumentsUnparsed(program: Command, command: Command): void {
  * lowercase hex of `{ cwd, provider, id, cliPath, pathEnv? }`, written by the iTerm2 opener. It accepts
  * exactly one argument, the payload: no help flag, no option, no root option, and nothing else
  * influences it. The payload is read as untrusted input (`decodePayload`, then the folder and the CLI
- * file are checked), the arguments come from `resumeCommand`, and the native CLI starts through the same
+ * file are checked, and the CLI must be the one detection finds on the child's `PATH`), the arguments come from `resumeCommand`, and the native CLI starts through the same
  * spawn and signal guard as an open in place. Its environment is Jarbas's own with `PATH` replaced by
  * the payload's `pathEnv` (a CLI that is a `#!/usr/bin/env node` script needs `node` on it, and a new
  * tab does not have the parent's `PATH`): the one deliberate exception to an unchanged environment.
@@ -74,7 +86,7 @@ export function registerOpenNative(program: Command, context: CliContext): void 
     .allowUnknownOption();
   takeArgumentsUnparsed(program, command);
   command.action(context.action(async (parts: string[], _options: unknown, self: Command) => {
-    const checked = givenRootOption(self) ? undefined : await commandFor(parts, context.env);
+    const checked = givenRootOption(self) ? undefined : await commandFor(parts, context.env, context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS);
     if (!checked) {
       context.writeError(`${OPEN_NATIVE_REFUSAL}\n`);
       context.setExitCode(1);
