@@ -4,6 +4,8 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
 ### Added
 
 - Show usage limits, a new option in Settings (`jarbas config feature limits`): Jarbas asks Claude Code and Codex for your plan and usage limits when it starts, on `r`, after you save Settings, and when you come back from a session. The answer, email included, stays in memory until you quit. It is on by default, also for a setup saved before it existed.
