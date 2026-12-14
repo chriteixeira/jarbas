@@ -9,7 +9,7 @@ import type { AnnounceOptions } from "./hooks/use-new-options.js";
 afterEach(() => { cleanup(); });
 
 const OLD: NewOptionsInput = { setup: { saved: true, clis: ["claude-code"], features: ["sync"] } }; // Saved by 0.0.1: no offered list.
-const LINE = " On: Show running sessions, Show usage limits, Check for updates. 4 Settings";
+const LINE = " 3 new options added and enabled. Check Settings for details.";
 
 /**
  * A config the test keeps between two starts of the app: each start gets the options to name from it as the CLI computes them (`newOptions`), and
@@ -43,7 +43,7 @@ describe("App, the line that names the options an update turned on", () => {
 
     const second = drawApp(config.start());
     await second.homeLive();
-    expect(second.frame()).not.toContain("On: ");
+    expect(second.frame()).not.toContain("Check Settings for details");
     expect(config.announce).toHaveBeenCalledOnce(); // Nothing new: the second start writes nothing.
   });
 
@@ -59,7 +59,7 @@ describe("App, the line that names the options an update turned on", () => {
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(saveSetup).toHaveBeenCalledOnce(); });
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
-    await vi.waitFor(() => { expect(view.frame()).not.toContain("On: "); });
+    await vi.waitFor(() => { expect(view.frame()).not.toContain("Check Settings for details"); });
   });
 
   it("keeps the line after Escape from Settings without a save", async () => {
@@ -95,7 +95,7 @@ describe("App, the line that names the options an update turned on", () => {
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
     await view.homeLive();
-    expect(view.frame()).not.toContain("On: ");
+    expect(view.frame()).not.toContain("Check Settings for details");
     expect(config.announce).not.toHaveBeenCalled();
   });
 
@@ -104,6 +104,6 @@ describe("App, the line that names the options an update turned on", () => {
     const view = drawApp({ newOptions: ["limits"], announce, setup: { clis: ["claude-code", "codex"], features: ["sync", "limits"] } });
     await vi.waitFor(() => { expect(announce).toHaveBeenCalledOnce(); });
     await vi.waitFor(() => { expect(view.accounts.read).toHaveBeenCalledOnce(); });
-    expect(view.lines()).toContain(" On: Show usage limits. 4 Settings");
+    expect(view.lines()).toContain(" New and enabled: Show usage limits. Check Settings for details.");
   });
 });

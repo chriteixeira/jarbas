@@ -76,21 +76,24 @@ export function updateLine(notice: UpdateNotice): string {
 }
 
 /**
- * The words of the line that names, once, the options an update added that are on for a setup saved before them: the options' Setup labels, then the
- * Home key and name of Settings. Short so that the three options a 0.0.1 setup never had fit in 78 characters.
+ * The words of the line that says, once, that an update added options that are on for a setup saved before them. The options are named with their
+ * Setup labels when the sentence fits the line, counted when it does not.
  */
 const NEW_OPTIONS_TEXTS = {
-  on: (labels: string, key: string, area: string): string => `On: ${labels}. ${key} ${area}`,
+  named: (labels: string, area: string): string => `New and enabled: ${labels}. Check ${area} for details.`,
+  counted: (count: number, area: string): string => `${count} new options added and enabled. Check ${area} for details.`,
 } as const;
 
-/** Settings as Home lists it: the digit that opens it and its label. */
-function settingsArea(): { key: string; label: string } {
-  const settings = AREAS.find((area) => area.id === "settings");
-  return { key: String(settings?.number ?? ""), label: settings?.label ?? "" };
+/** The widest line that is whole at 80 columns with the indent. */
+const NEW_OPTIONS_MAX = 78;
+
+/** The name of Settings as Home lists it. */
+function settingsLabel(): string {
+  return AREAS.find((area) => area.id === "settings")?.label ?? "";
 }
 
-/** The line on Home: `On: Show usage limits. 4 Settings`. Several options are joined with commas, in the order given. */
+/** The line on Home: `New and enabled: Show usage limits. Check Settings for details.` With more options than fit: `3 new options added and enabled. ...`. */
 export function newOptionsLine(options: readonly SetupOption[]): string {
-  const { key, label } = settingsArea();
-  return NEW_OPTIONS_TEXTS.on(options.map((option) => OPTION_LABELS[option]).join(", "), key, label);
+  const named = NEW_OPTIONS_TEXTS.named(options.map((option) => OPTION_LABELS[option]).join(", "), settingsLabel());
+  return named.length <= NEW_OPTIONS_MAX ? named : NEW_OPTIONS_TEXTS.counted(options.length, settingsLabel());
 }
