@@ -43,6 +43,7 @@ import { hasAccountResult, useAccounts } from "./hooks/use-accounts.js";
 import { useLatest } from "./hooks/use-latest.js";
 import { BUSY, useBusy } from "./hooks/use-busy.js";
 import { useRunning } from "./hooks/use-running.js";
+import { joinNotices, SYNC_TEXTS, useSync } from "./hooks/use-sync.js";
 import { useNewOptions } from "./hooks/use-new-options.js";
 import { useUpdateCheck } from "./hooks/use-update-check.js";
 import type { AnnounceOptions } from "./hooks/use-new-options.js";
@@ -162,11 +163,11 @@ export const STATUS = {
   syncing: BUSY.syncing.text,
   opening: BUSY.opening.text,
   saving: BUSY.saving.text,
-  synced: "Sync finished.",
+  synced: SYNC_TEXTS.synced,
   reading: "Reading running sessions...",
   looking: BUSY.looking.text,
   cancelled: "Cancelled.",
-  reloadFailed: "Sync again failed: the catalog could not be read.",
+  reloadFailed: SYNC_TEXTS.reloadFailed,
   noNewTab: "No new-tab target is available here.",
   noneHere: "No sessions in this folder, so all sessions are shown.",
   switched: "Switched to the running session.",
@@ -175,8 +176,6 @@ export const STATUS = {
   // The same words as the question's first line: the menu's jump says them as a status, as it asks nothing.
   cannotSwitch: ALREADY_RUNNING_TEXT.lines[0],
 } as const;
-
-const joinNotices = (notices: string[]): string => notices.join("  ");
 
 /** No running mark: before the first answer, and while the saved choice does not allow the read. */
 const NO_MARKS: ReadonlyMap<string, never> = new Map<string, never>();
@@ -239,7 +238,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   // What the sync line on Home says.
   const [syncing, setSyncing] = useState<SyncState>(() => (startSync ? { kind: "running" } : syncState(sync, notices)));
   // The version checks (from the first paint, or after the start-up sync, again on `r` at Home) and the MCP servers and Skills reads (when their area, or an agent's overview, opens). See `useInventoryProbe`.
-  // No version check runs next to the start-up sync: they start when it has ended (`reloadAndShow`).
+  // No version check runs next to the start-up sync: they start when it has ended (`useSync`).
   const probe = useInventoryProbe(versions, { mcp, skills }, setup !== undefined && !startSync);
   // The accounts of Claude Code and Codex (email and organisation included), in memory until Jarbas quits (`readLimits`, `enterAccount`, `refreshAccount`).
   const accountStore = useAccounts(accounts);
@@ -251,9 +250,18 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const deciding = useRef<AbortController | undefined>(undefined);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
-  // The reload that is running, if any. A reload writes the catalog, so quit waits for it (a short while)
-  // instead of ending the process in the middle of the write, which would leave the lock file behind.
-  const reloading = useRef<Promise<void> | undefined>(undefined);
+
+  // Every sync of the catalog and what follows it: the start-up sync, `r`, and the refresh after a save. Declared here, not beside the other first-draw effects, because `quit` reads it.
+  const syncs = useSync({
+    reload,
+    startUp: { run: startSync, lead: view.fellBack ? [STATUS.noneHere] : [] },
+    show: {
+      setEntries, setStatus, getScreen,
+      syncLine: { running: () => { setSyncing({ kind: "running" }); }, ended: (data) => { setSyncing(syncState(data.sync, data.notices)); }, failed: (text) => { setSyncing({ kind: "skipped", text }); } },
+    },
+    shell: { busy, probe, accounts: accountStore, running: runningReads, quitting },
+    reads: { readLimits, readRunning },
+  });
 
   /**
    * Quits. The first quit waits until an account read has ended, its child gone (bounded by `ACCOUNTS_STOP_WAIT_MS`), and, while a reload is
@@ -265,7 +273,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     deciding.current?.abort();
     // Aborted now; resolves once an account child, also one aborted before (a sync, a left overview), is gone (bounded by the stop wait).
     const accountsStopped = accountStore.stop();
-    const pending = reloading.current;
+    const pending = syncs.pending();
     if (quitting.current) {
       exit();
       return;
@@ -550,49 +558,6 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   }
 
   /**
-   * Syncs and shows the result. `versions` starts the version checks again once the sync has ended, and `limits` the read of every CLI's account
-   * (`readLimits`); `explicit` is a sync the user asked for (`r`); `lead` goes first on the status line.
-   */
-  async function reloadAndShow({ versions: rerunVersions, explicit, limits, lead = [] }: { versions: boolean; explicit: boolean; limits: boolean; lead?: readonly string[] }): Promise<void> {
-    try {
-      const data = await reload(explicit);
-      setEntries(data.entries);
-      // Only a sync asked for with `r` in the list says it finished there. A sync at start, after a save, or from Home's `r` leaves no such line: Home's
-      // own sync line says it, and the list would show it later as if it had just synced. `lead` goes first (the start's fallback to all sessions).
-      const result = data.notices.length > 0 ? data.notices : explicit && getScreen() === "sessions" ? [STATUS.synced] : [];
-      setStatus(joinNotices([...lead, ...result]));
-      setSyncing(syncState(data.sync, data.notices));
-    } catch {
-      setStatus(STATUS.reloadFailed);
-      setSyncing({ kind: "skipped", text: STATUS.reloadFailed });
-    } finally {
-      busy.end();
-      reloading.current = undefined;
-    }
-    // Only now, after the sync has ended (whatever it came to) and never when Jarbas is quitting: no version check or account read runs next to the
-    // sync (it starts `codex app-server` too).
-    if (quitting.current) return;
-    if (rerunVersions) probe.restartVersions();
-    if (limits) readLimits();
-  }
-
-  /**
-   * The start-up sync, right after the first draw: as the refresh after a save (it obeys Sync on start, then the version checks start). The busy state
-   * was set from the first render (`startSync`), so this only starts it. Quit waits for it like it waits for a reload.
-   */
-  const startUp = useEffectEvent(() => {
-    if (quitting.current) return;
-    reloading.current = reloadAndShow({ versions: true, explicit: false, limits: true, lead: view.fellBack ? [STATUS.noneHere] : [] });
-  });
-  useEffect(() => {
-    if (startSync) startUp();
-  }, [startSync]);
-
-  /** With no start-up sync, the accounts are read right after the first draw (`readLimits`: only with a saved setup). Unmounting aborts it (`useAccounts`). */
-  const startLimits = useEffectEvent(() => { if (!startSync) readLimits(); });
-  useEffect(() => { startLimits(); }, []);
-
-  /**
    * The update check, once right after the first draw and again each time `goTo` shows Home after another screen (`useUpdateCheck`). Only with a setup saved
    * before this start: on the first start nothing runs before the save.
    */
@@ -604,20 +569,6 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   useEffect(() => { startRunning(); }, []);
 
   /**
-   * `r`: syncs again. It does nothing while a refresh runs, the sync (`busy`) or a running read (`isReading`), so a refresh never starts twice.
-   * The version checks are aborted first, so none runs next to the sync (it starts provider programs of its own). On Home they then start again from `checking` once the sync has ended, so what is installed is as fresh as the sessions. After a sync started in
-   * the list the cells that were still being checked stay `unknown` until Home's `r`: the list's `r` only syncs.
-   */
-  function resync(rerunVersions: boolean): void {
-    if (runningReads.isReading() || !busy.begin("syncing")) return;
-    setSyncing({ kind: "running" });
-    probe.abortVersions(rerunVersions ? "checking" : "unknown");
-    accountStore.abort(); // The sync starts `codex app-server` too: the accounts are read again once it has ended.
-    readRunning(); // Beside the sync, not after it: the marks do not wait for the listing.
-    reloading.current = reloadAndShow({ versions: rerunVersions, explicit: true, limits: true });
-  }
-
-  /**
    * Enter on the Setup screen: saves, goes to Home, and refreshes it under the new choices (the version checks, and a sync that obeys the sync mode),
    * then reads the accounts once when Show usage limits allows it.
    * Busy from the first moment (set in the same tick, so a second Enter does nothing, and Home takes no key until the refresh has
@@ -626,7 +577,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   function save(draft: SetupDraft): void {
     if (!busy.begin("saving")) return;
     setSetupNotice(undefined);
-    reloading.current = saveAndShow(draft);
+    syncs.track(saveAndShow(draft));
   }
 
   async function saveAndShow({ syncOnStart: mode, checkUpdates: updatesOn, ...choice }: SetupDraft): Promise<void> {
@@ -634,7 +585,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       await saveSetup(choice, mode, updatesOn);
     } catch {
       busy.end();
-      reloading.current = undefined;
+      syncs.untrack();
       setSetupNotice(SETUP_TEXTS.saveFailed);
       return;
     }
@@ -649,7 +600,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     goTo("home");
     busy.change("syncing");
     // Once the refresh has ended (its sync too, when one runs): the accounts are read under the choice just saved (`readLimits`: only with Show usage limits).
-    await reloadAndShow({ versions: true, explicit: false, limits: true });
+    await syncs.reloadAndShow({ versions: true, explicit: false, limits: true });
   }
 
   /**
@@ -662,7 +613,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     // The prompt's `blocked` already covers a busy shell; this is defence in depth, as in `openTarget`, and no test fails without it.
     if (current === undefined || !busy.begin("saving")) return;
     setPromptNotice(undefined);
-    reloading.current = turnOnAndShow(feature, withFeatureOn(current, feature));
+    syncs.track(turnOnAndShow(feature, withFeatureOn(current, feature)));
   }
 
   async function turnOnAndShow(feature: Feature, choice: SetupChoice): Promise<void> {
@@ -670,7 +621,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       await saveSetup(choice);
     } catch {
       busy.end();
-      reloading.current = undefined;
+      syncs.untrack();
       setPromptNotice(SETUP_TEXTS.saveFailed);
       return;
     }
@@ -682,11 +633,11 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       probe.abortVersions("unknown");
       accountStore.abort();
       busy.change("syncing");
-      await reloadAndShow({ versions: false, explicit: true, limits: false });
+      await syncs.reloadAndShow({ versions: false, explicit: true, limits: false });
       return;
     }
     busy.end();
-    reloading.current = undefined;
+    syncs.untrack();
     // Only that area's read starts again (it reads the saved setup itself), and only while the page is still the screen.
     if (getScreen() === feature) {
       probe.leave(feature);
@@ -768,7 +719,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         blocked={() => getScreen() !== "home" || busy.isBusy()}
         onOpenArea={openArea}
         onOpenAgent={openAgent}
-        onReload={() => { resync(true); }}
+        onReload={() => { syncs.resync(true); }}
         onQuit={quit}
       />
       <SessionList
@@ -793,7 +744,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         onOpenAndQuit={(entry) => { openChecked("here-quit", entry); }}
         onOpenNewTab={openNewTab}
         onHome={() => { if (!blocked()) goTo("home"); }}
-        onReload={() => { if (!blocked()) resync(false); }}
+        onReload={() => { if (!blocked()) syncs.resync(false); }}
       />
       {screen === "settings" && (
         <SetupScreen
