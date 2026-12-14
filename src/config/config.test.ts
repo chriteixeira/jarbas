@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfigStore, checkUpdatesShown, defaultConfig, effectiveConfig, syncModeFor, syncsOnStart } from "./config.js";
-import { savedSetup } from "./setup.js";
+import { newOptions, savedSetup, withAnnounced } from "./setup.js";
 import type { Setup } from "./setup.js";
 
 const NOW = "2026-11-18T12:00:00.000Z";
@@ -104,6 +104,26 @@ describe("ConfigStore", () => {
     await expect(store.read()).rejects.toThrow("invalid or unsupported config");
   });
 
+  it("reads and writes the list of announced options, refuses a repeat or a name that is not a string, and changes no option by it", async () => {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    const old = { ...defaultConfig(), setup: { saved: true, clis: ["codex" as const], features: ["sync" as const], savedAt: NOW } }; // 0.0.1.
+    await fs.writeFile(file, JSON.stringify(old));
+    const before = await store.read();
+    expect(before.announced).toBeUndefined();
+    expect(newOptions(before)).toEqual(["running", "limits", "checkUpdates"]);
+    await store.updateConfig((current) => { current.announced = withAnnounced(current.announced, newOptions(current)); return true; });
+    expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual({ ...old, announced: ["running", "limits", "checkUpdates"] });
+    const after = await store.read();
+    expect(newOptions(after)).toEqual([]);
+    const { announced, ...rest } = effectiveConfig(after);
+    expect(announced).toEqual(["running", "limits", "checkUpdates"]);
+    expect(rest).toEqual(effectiveConfig(before)); // Every option counts exactly as before.
+    for (const bad of [["limits", "limits"], [5], "limits"]) {
+      await fs.writeFile(file, JSON.stringify({ ...old, announced: bad }));
+      await expect(store.read(), JSON.stringify(bad)).rejects.toThrow("invalid or unsupported config");
+    }
+  });
+
   it("writes nothing, not even a directory or lock, when the change reports none", async () => {
     await store.update(() => false);
     await expect(fs.stat(path.dirname(file))).rejects.toMatchObject({ code: "ENOENT" });
@@ -177,7 +197,18 @@ describe("ConfigStore", () => {
       expect(await store.read()).toEqual({ ...SAVED, version: 4, discovery: { ...SAVED.discovery, syncMode: "manual" }, setup: { saved: true, clis: ["claude-code"], features: ["mcp"], offered: ALL_OFFERED, savedAt: NOW } });
     });
 
-    it("adds no offered list and no update answer to a 0.0.1 file on a discovery change: nothing is made explicit but the setup's own save", async () => {
+    it("reads an announced list without the options it does not know, and keeps them, after the known ones, when it records more", async () => {
+      await fs.mkdir(path.dirname(file));
+      await fs.writeFile(file, JSON.stringify({ ...NEWER, announced: ["voice", "running"] }));
+      expect((await store.read()).announced).toEqual(["running"]);
+      await store.updateConfig((current) => { current.announced = withAnnounced(current.announced, ["limits"]); return true; });
+      expect(JSON.parse(await fs.readFile(file, "utf8"))).toMatchObject({ theme: { name: "dark" }, announced: ["running", "limits", "voice"] });
+      await fs.writeFile(file, JSON.stringify({ ...NEWER, announced: ["voice"] })); // Only names this version does not know: still kept on a save.
+      await store.update((discovery) => { discovery.syncMode = "manual"; return true; });
+      expect(JSON.parse(await fs.readFile(file, "utf8"))).toMatchObject({ announced: ["voice"] });
+    });
+
+    it("adds no offered list, no update answer, and no announced list to a 0.0.1 file on a discovery change: nothing is made explicit but the setup's own save", async () => {
       await fs.mkdir(path.dirname(file));
       await fs.writeFile(file, JSON.stringify(SAVED));
       await store.update((discovery) => { discovery.syncMode = "manual"; return true; });

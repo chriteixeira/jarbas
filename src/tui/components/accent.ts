@@ -11,7 +11,7 @@ export const ACCENT_COLOR = "#6FA86A";
  */
 export const DIVIDER_COLOR = "#E5C07B";
 
-/** The amber as a notice that asks for attention without being a failure: Home's line about a newer Jarbas. The words carry the meaning. */
+/** The amber as a notice that asks for attention without being a failure: Home's line about a newer Jarbas, and its line naming the options an update turned on. The words carry the meaning. */
 export const WARN_COLOR = DIVIDER_COLOR;
 
 /** The used part of a usage limit's bar from 80% (and below 95%) on Claude Code's and Codex's overviews: the amber, under a name that says what it marks. The percent is written next to it. */

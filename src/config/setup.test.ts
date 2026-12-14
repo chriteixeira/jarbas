@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_WHEN_NOT_OFFERED, OPTIONS, allowedProviders, allows, choiceSetup, defaultChoice, defaultSetup, effectiveCheckUpdates, effectiveFeatures, isChecked, savedSetup, setupSchema, withCli, withFeature } from "./setup.js";
+import { DEFAULT_WHEN_NOT_OFFERED, OPTIONS, allowedProviders, allows, choiceSetup, defaultChoice, defaultSetup, effectiveCheckUpdates, effectiveFeatures, isChecked, newOptions, savedSetup, setupSchema, withAnnounced, withCli, withFeature } from "./setup.js";
 import type { Action, Setup } from "./setup.js";
 import { providerSchema } from "../catalog/catalog.js";
 
@@ -85,6 +85,45 @@ describe("isChecked: an option a saved setup was never offered", () => {
   it("reads a choice of the Setup screen as fully answered: nothing is inferred", () => {
     expect(allows(choiceSetup({ clis: ["claude-code"], features: ["sync"] }), "running", "claude-code")).toBe(false);
     expect(choiceSetup(undefined)).toEqual(defaultSetup());
+  });
+});
+
+describe("newOptions: the options an update turned on that Home names once", () => {
+  const OLD: Setup = { saved: true, clis: ["claude-code"], features: ["sync"], savedAt: NOW }; // 0.0.1: no offered list.
+  const BEFORE_LIMITS: Setup = { ...saved(["claude-code"], ["sync"]), offered: OPTIONS.filter((option) => option !== "limits") };
+  it.each<[string, Parameters<typeof newOptions>[0], string[]]>([
+    ["a setup saved by 0.0.1: every option added since that starts checked, in the Setup order", { setup: OLD }, ["running", "limits", "checkUpdates"]],
+    ["a setup saved before Show usage limits existed: that one", { setup: BEFORE_LIMITS }, ["limits"]],
+    ["a setup saved by this version: none", { setup: saved(["claude-code"], ["sync"]) }, []],
+    ["a setup saved by this version with nothing checked: none, unchecked is an answer", { setup: saved([], []) }, []],
+    ["a first run, nothing saved: none (the Setup screen shows every option)", { setup: defaultSetup() }, []],
+    ["a first run with an offered list missing options: still none", { setup: { ...defaultSetup(), offered: [] } }, []],
+    ["an option never offered whose default is off (Read MCP servers): not named", { setup: { ...OLD, offered: OPTIONS.filter((option) => option !== "mcp") } }, []],
+    ["a feature never offered but stored as checked (an answer of its own): not named", { setup: { ...OLD, features: ["sync", "running"] } }, ["limits", "checkUpdates"]],
+    ["Check for updates answered on the command line (on or off) without an offered list: not named", { setup: OLD, checkUpdates: false }, ["running", "limits"]],
+    ["Check for updates answered on, too", { setup: OLD, checkUpdates: true }, ["running", "limits"]],
+    ["the options Home already named: not named again", { setup: OLD, announced: ["running", "checkUpdates"] }, ["limits"]],
+    ["all of them named: none", { setup: OLD, announced: ["checkUpdates", "limits", "running"] }, []],
+  ])("%s", (_name, input, expected) => {
+    expect(newOptions(input)).toEqual(expected);
+  });
+
+  it("names only options that count as checked, so recording them as announced changes no option", () => {
+    for (const option of newOptions({ setup: OLD })) expect(isChecked(OLD, option, undefined), option).toBe(true);
+    expect(effectiveFeatures(OLD)).toEqual(["sync", "running", "limits"]);
+    expect(effectiveCheckUpdates({ setup: OLD })).toBe(true);
+  });
+});
+
+describe("withAnnounced", () => {
+  it("adds the options not in the list yet, after the ones it has, once each", () => {
+    expect(withAnnounced(undefined, ["running", "limits"])).toEqual(["running", "limits"]);
+    expect(withAnnounced(["limits"], ["running", "limits", "running"])).toEqual(["limits", "running"]);
+  });
+
+  it("reports nothing to write, as undefined, when the list already holds them all or there are none", () => {
+    expect(withAnnounced(["running", "limits"], ["limits"])).toBeUndefined();
+    expect(withAnnounced(undefined, [])).toBeUndefined();
   });
 });
 

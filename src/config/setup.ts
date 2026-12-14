@@ -38,7 +38,7 @@ const unique = <T>(items: readonly T[]): boolean => new Set(items).size === item
  * A list of names a newer version may extend: each item must be a string and none may repeat, but a name this version does not know
  * is dropped from what the program sees instead of failing the file (the config store keeps it on a save).
  */
-function extensibleList<T extends string>(known: readonly T[], name: string) {
+export function extensibleList<T extends string>(known: readonly T[], name: string) {
   const isKnown = (item: string): item is T => (known as readonly string[]).includes(item);
   return z.array(z.string()).refine(unique, `${name} must not repeat`).transform((items) => items.filter(isKnown));
 }
@@ -97,6 +97,42 @@ export function isChecked(setup: Pick<Setup, "saved" | "offered">, option: Setup
 export function effectiveFeatures(setup: Setup): Feature[] {
   const inferred = FEATURES.filter((feature) => !setup.features.includes(feature) && isChecked(setup, feature, undefined));
   return [...setup.features, ...inferred];
+}
+
+/** What decides which options are new for a saved setup: the setup, the stored "Check for updates", and the options Home already named once. */
+export interface NewOptionsInput {
+  setup: Setup;
+  checkUpdates?: boolean;
+  announced?: readonly SetupOption[];
+}
+
+const isFeature = (option: SetupOption): option is Feature => (FEATURES as readonly string[]).includes(option);
+
+/** Whether an option not a feature has a stored answer. Sync on start is always stored (`discovery.syncMode`). */
+const STORED_ANSWER: Record<Exclude<SetupOption, Feature>, (input: NewOptionsInput) => boolean> = {
+  syncOnStart: () => true,
+  checkUpdates: (input) => input.checkUpdates !== undefined,
+};
+
+/** Whether `option` has an answer of its own: a checked feature is in `features` (an unchecked one is only absent), the others as `STORED_ANSWER` says. */
+function hasStoredAnswer(input: NewOptionsInput, option: SetupOption): boolean {
+  return isFeature(option) ? input.setup.features.includes(option) : STORED_ANSWER[option](input);
+}
+
+/**
+ * The options an update added that count as checked for this saved setup only by their default (never offered, no answer of their own), and that Home
+ * has not named yet, in `OPTIONS` order. Empty before the first save (the Setup screen shows every option then) and for an option whose default is off.
+ */
+export function newOptions(input: NewOptionsInput): SetupOption[] {
+  const announced = input.announced ?? [];
+  return OPTIONS.filter((option) => !hasStoredAnswer(input, option) && isChecked(input.setup, option, undefined) && !announced.includes(option));
+}
+
+/** The announced list with `options` added after the ones it has, or undefined when it already holds them all (nothing to write). */
+export function withAnnounced(announced: readonly SetupOption[] | undefined, options: readonly SetupOption[]): SetupOption[] | undefined {
+  const known = announced ?? [];
+  const added = options.filter((option, index) => !known.includes(option) && options.indexOf(option) === index);
+  return added.length === 0 ? undefined : [...known, ...added];
 }
 
 /** Whether "Check for updates" counts as checked: the stored `checkUpdates`, else as `isChecked` decides. */

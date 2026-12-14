@@ -3,8 +3,8 @@ import type { Command } from "commander";
 import { canonicalProject, providerSchema } from "../catalog/catalog.js";
 import type { Provider } from "../catalog/catalog.js";
 import { checkUpdatesShown, effectiveConfig, syncModeFor, syncsOnStart } from "../config/config.js";
-import { allowedProviders, allows, effectiveCheckUpdates, savedSetup } from "../config/setup.js";
-import type { SetupChoice } from "../config/setup.js";
+import { allowedProviders, allows, effectiveCheckUpdates, newOptions, savedSetup, withAnnounced } from "../config/setup.js";
+import type { SetupChoice, SetupOption } from "../config/setup.js";
 import { readConfigFile } from "../inventory/mcp/config-file.js";
 import { runVersionCheck } from "../inventory/check.js";
 import { MCP_PROVIDERS, MCP_UNREADABLE, readMcpServers } from "../inventory/mcp/mcp-read.js";
@@ -238,19 +238,20 @@ async function detectInstalled(context: CliContext): Promise<Set<Provider>> {
  * What the config says about the setup: a saved choice, none saved yet, or a config that cannot be read. Each also carries "Sync on start" (the
  * sync mode `auto`) and "Check for updates" (`checkUpdatesShown`), which the Setup screen shows beside the choice: both true when the config cannot
  * be read, as on a first start. The saved choice is the effective one (`effectiveConfig`): an option the setup was never offered shows its default.
+ * A saved choice also carries the options Home names once (`newOptions`, from the stored config, not the effective one).
  */
 interface ScreenOptions {
   syncOnStart: boolean;
   checkUpdates: boolean;
 }
-type SavedSetup = ({ state: "saved"; choice: SetupChoice } | { state: "none" } | { state: "unreadable" }) & ScreenOptions;
+type SavedSetup = ({ state: "saved"; choice: SetupChoice; newOptions: SetupOption[] } | { state: "none" } | { state: "unreadable" }) & ScreenOptions;
 
 async function readSavedSetup(context: CliContext, command: Command): Promise<SavedSetup> {
   try {
     const config = await context.config(command).read();
     const { setup, discovery } = effectiveConfig(config);
     const options = { syncOnStart: syncsOnStart(discovery.syncMode), checkUpdates: checkUpdatesShown(config) };
-    return setup.saved ? { state: "saved", choice: { clis: setup.clis, features: setup.features }, ...options } : { state: "none", ...options };
+    return setup.saved ? { state: "saved", choice: { clis: setup.clis, features: setup.features }, newOptions: newOptions(config), ...options } : { state: "none", ...options };
   } catch {
     return { state: "unreadable", syncOnStart: true, checkUpdates: true };
   }
@@ -306,8 +307,16 @@ export function registerTui(program: Command, context: CliContext): void {
           return true;
         });
       };
+      // Only the terminal UI records which new options Home named; the one-shot commands never write it. The list only grows, and no option changes.
+      const announce = async (options: readonly SetupOption[]): Promise<void> => {
+        await context.config(command).updateConfig((current) => {
+          const announced = withAnnounced(current.announced, options);
+          if (announced !== undefined) current.announced = announced;
+          return announced !== undefined;
+        });
+      };
       const result = await (context.deps.runTui ?? runTui)({
-        ...initial, setup, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, checkUpdates: saved.checkUpdates, updates: createUpdates(context, command), running: createRunning(context, command), jump: createJump(context, command, reach.tmux, reach.iterm), installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
+        ...initial, setup, newOptions: saved.state === "saved" ? saved.newOptions : [], announce, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, checkUpdates: saved.checkUpdates, updates: createUpdates(context, command), running: createRunning(context, command), jump: createJump(context, command, reach.tmux, reach.iterm), installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
         versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home), accounts: createAccounts(context, command, home),
         terminals,
       });

@@ -4,6 +4,7 @@ import { FEATURES } from "../../../config/setup.js";
 import type { Feature } from "../../../config/setup.js";
 import type { ItemTexts } from "../../components/description.js";
 import { CLI_DISPLAY_NAMES } from "../../lib/row.js";
+import { OPTION_LABELS } from "../../lib/option-labels.js";
 
 /**
  * One line of the Setup screen's two lists: a CLI to use, a feature to turn on, or one of the two options that are not features (`sync-on-start`,
@@ -126,8 +127,6 @@ const CLI_TEXTS: Record<Provider, ItemTexts> = {
     ],
   },
 };
-
-const FEATURE_LABELS: Record<Feature, string> = { sync: "Read sessions", mcp: "Read MCP servers", skills: "Read skills", running: "Show running sessions", limits: "Show usage limits" };
 
 const FEATURE_TEXTS: Record<Feature, ItemTexts> = {
   sync: {
@@ -270,7 +269,7 @@ const CHECK_UPDATES_TEXTS: ItemTexts = {
 /** The Setup screen's items: first the CLIs in the order of the CLI table, then the features, then Sync on start and Check for updates. Focus moves through all of them as one list. */
 export const SETUP_ITEMS: readonly SetupItem[] = [
   ...providerSchema.options.map((provider): SetupItem => ({ kind: "cli", provider, label: CLI_DISPLAY_NAMES[provider], texts: CLI_TEXTS[provider] })),
-  ...FEATURES.map((feature): SetupItem => ({ kind: "feature", feature, label: FEATURE_LABELS[feature], texts: FEATURE_TEXTS[feature] })),
-  { kind: "sync-on-start", label: "Sync on start", texts: SYNC_ON_START_TEXTS },
-  { kind: "check-updates", label: "Check for updates", texts: CHECK_UPDATES_TEXTS },
+  ...FEATURES.map((feature): SetupItem => ({ kind: "feature", feature, label: OPTION_LABELS[feature], texts: FEATURE_TEXTS[feature] })),
+  { kind: "sync-on-start", label: OPTION_LABELS.syncOnStart, texts: SYNC_ON_START_TEXTS },
+  { kind: "check-updates", label: OPTION_LABELS.checkUpdates, texts: CHECK_UPDATES_TEXTS },
 ];

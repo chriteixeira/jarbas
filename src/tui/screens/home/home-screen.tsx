@@ -10,7 +10,8 @@ import { headerLine, rowSegments, tableShape } from "./cli-table.js";
 import { ArtHeader } from "../../components/art-header.js";
 import { DetailsView } from "../../components/details-view.js";
 import { homeHintItems } from "../../components/hints.js";
-import { areaLine, sessionsDetail, titleLines, updateLine } from "./home-lines.js";
+import { areaLine, newOptionsLine, sessionsDetail, titleLines, updateLine } from "./home-lines.js";
+import type { SetupOption } from "../../../config/setup.js";
 import type { UpdateNotice } from "../../../update/check.js";
 import { INDENT } from "../../lib/indent.js";
 import { homeLayout } from "./home-layout.js";
@@ -22,7 +23,7 @@ import { PANEL_FRAME_WIDTH, Panel } from "../../components/panel.js";
 import { ROW_MARK_WIDTH, RowMark } from "../../components/row-mark.js";
 import { syncLine } from "./sync-line.js";
 import type { SyncState } from "./sync-line.js";
-import { cellWidth } from "../../../text.js";
+import { cellWidth, fit } from "../../../text.js";
 import { ScreenFooter } from "../../components/screen-footer.js";
 import { StatusLine } from "../../components/status-line.js";
 import { moveSelection } from "../../lib/selection.js";
@@ -48,6 +49,8 @@ export interface HomeScreenProps {
   version?: string;
   /** A newer Jarbas, shown as one amber line under the title block. Absent: no line, and the page is laid out as without it. */
   update?: UpdateNotice;
+  /** Options an update turned on for this setup, named on one amber line beside the update line. Absent or empty: no line, and the page is laid out as without it. */
+  newOptions?: readonly SetupOption[];
   /**
    * The usage limits of the CLI table's `5h` and `Week` columns, one per CLI with limits to show (the app decides which: Show usage limits allows it and
    * the store has them). Only shares, reset times, and a failed refresh: never an email or an organisation. Absent or empty: no limit column.
@@ -95,6 +98,7 @@ function detailOf(area: Area, sessionCount: number, runningCount: number): strin
 }
 
 const NO_LIMITS: readonly HomeLimit[] = [];
+const NO_OPTIONS: readonly SetupOption[] = [];
 
 /** The sync line: a running sync, else a running read, with a spinner; else what the last sync came to, dim, as before. */
 function SyncLine({ sync, reading, width, timeZone }: { sync: SyncState; reading: string | undefined; width: number; timeZone: string | undefined }) {
@@ -108,14 +112,15 @@ function SyncLine({ sync, reading, width, timeZone }: { sync: SyncState; reading
  * open, and a line under the title block when a newer Jarbas is out. It owns its selection and its keys, and stays mounted (hidden) while an area is open, so the selection is kept. Every line is
  * one line of the width, cut and never wrapped. The art is the first thing dropped when the screen is small (see `homeLayout`).
  */
-export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height, width, timeZone, version = JARBAS_VERSION, update, limits = NO_LIMITS, reading, refreshing = false, active, hidden = false, blocked, onOpenArea, onOpenAgent, onReload, onQuit }: HomeScreenProps) {
+export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height, width, timeZone, version = JARBAS_VERSION, update, newOptions = NO_OPTIONS, limits = NO_LIMITS, reading, refreshing = false, active, hidden = false, blocked, onOpenArea, onOpenAgent, onReload, onQuit }: HomeScreenProps) {
   const [chosen, getChosen, setChosen] = useLatest(FIRST_AREA);
   // An agent row that the height leaves undrawn (the areas come first as the height grows) cannot be selected: the selection is then the first area.
   const firstShown = (cliRows: number): number => (cliRows > 0 ? 0 : FIRST_AREA);
   const shownAt = (index: number, cliRows: number): number => Math.max(firstShown(cliRows), index);
   // The selection as last drawn: `?` and the bar follow it. The layout below needs the bar, so the agents' room is taken from the height alone first.
   const updateRows = update === undefined ? 0 : 1;
-  const plain = homeLayout(height, width, version, AREAS.length, 1, updateRows);
+  const noticeRows = newOptions.length > 0 ? 1 : 0;
+  const plain = homeLayout(height, width, version, AREAS.length, 1, updateRows, noticeRows);
   const selected = shownAt(chosen, plain.cliRows);
   const focused = FOCUS[selected];
   // `?` opens the details of the focused row in place of Home. With an agent focused the popup keeps the agent rows as well as the areas.
@@ -159,7 +164,7 @@ export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height,
   const item = itemOf(focused);
   if (details.geometry?.mode === "full" && item) return <DetailsView title={item.label} details={item.texts.details} scroll={details.scroll} height={height} width={width} />;
   // With the popup open it takes the place of the description bar, and what is left of the height is laid out as usual: the art goes first.
-  const layout = homeLayout(height - details.popupRows, width, version, AREAS.length, details.bar, updateRows);
+  const layout = homeLayout(height - details.popupRows, width, version, AREAS.length, details.bar, updateRows, noticeRows);
   const margin = layout.framed ? "" : INDENT;
   const inner = Math.max(0, layout.framed ? width - PANEL_FRAME_WIDTH : width - 2 * cellWidth(INDENT));
   const [title, tagline] = titleLines(version);
@@ -203,6 +208,7 @@ export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height,
           {layout.title >= 2 && <Text dimColor wrap="truncate">{INDENT}{tagline}</Text>}
         </>}
       {layout.update && update && <Text color={WARN_COLOR} wrap="truncate">{INDENT}{updateLine(update)}</Text>}
+      {layout.notice && <Text color={WARN_COLOR} wrap="truncate">{INDENT}{fit(newOptionsLine(newOptions), width - cellWidth(INDENT), false)}</Text>}
       {layout.gaps && <Text> </Text>}
       {layout.framed
         ? <Panel title="Agents" width={width} rows={Number(layout.cliHeader) + layout.cliRows} framed color={ACCENT_COLOR}>{cliTable}</Panel>

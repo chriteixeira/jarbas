@@ -1,4 +1,7 @@
+import { AREAS } from "../../lib/areas.js";
 import type { Area } from "../../lib/areas.js";
+import { OPTION_LABELS } from "../../lib/option-labels.js";
+import type { SetupOption } from "../../../config/setup.js";
 import type { UpdateNotice } from "../../../update/check.js";
 import { HOME_TAGLINE } from "../../components/terminal-art.js";
 import { cellWidth, fit } from "../../../text.js";
@@ -70,4 +73,24 @@ export const UPDATE_TEXTS = {
 /** The update line on Home: `Jarbas 0.0.2 is available. Update: npm install -g jarbas@latest`, or the first sentence alone for a source clone. */
 export function updateLine(notice: UpdateNotice): string {
   return notice.command === undefined ? UPDATE_TEXTS.available(notice.version) : UPDATE_TEXTS.withCommand(notice.version, notice.command);
+}
+
+/**
+ * The words of the line that names, once, the options an update added that are on for a setup saved before them: the options' Setup labels, then the
+ * Home key and name of Settings. Short so that the three options a 0.0.1 setup never had fit in 78 characters.
+ */
+const NEW_OPTIONS_TEXTS = {
+  on: (labels: string, key: string, area: string): string => `On: ${labels}. ${key} ${area}`,
+} as const;
+
+/** Settings as Home lists it: the digit that opens it and its label. */
+function settingsArea(): { key: string; label: string } {
+  const settings = AREAS.find((area) => area.id === "settings");
+  return { key: String(settings?.number ?? ""), label: settings?.label ?? "" };
+}
+
+/** The line on Home: `On: Show usage limits. 4 Settings`. Several options are joined with commas, in the order given. */
+export function newOptionsLine(options: readonly SetupOption[]): string {
+  const { key, label } = settingsArea();
+  return NEW_OPTIONS_TEXTS.on(options.map((option) => OPTION_LABELS[option]).join(", "), key, label);
 }

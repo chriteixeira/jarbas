@@ -57,7 +57,7 @@ This file holds the rules the code and tests do not show. `README.md` holds usag
 
 ### Forward compatibility (`config.json`, `catalog.json`)
 
-- A new item must be optional and ignorable by an older version. Never make an older reader fail on what a newer one wrote: no strict objects, no closed enums on what may grow (`setup.clis`, `setup.features`, `setup.offered`, an entry's `provider`). Unknown data survives a write.
+- A new item must be optional and ignorable by an older version. Never make an older reader fail on what a newer one wrote: no strict objects, no closed enums on what may grow (`setup.clis`, `setup.features`, `setup.offered`, `announced`, an entry's `provider`). Unknown data survives a write.
 - Config: unknown keys and names are ignored on read and kept on save (`withUnknown`, `src/config/config.ts`); a version above 3 reads the same and keeps its number. `config show` prints only known parts.
 - Catalog: unknown keys (top level, entry, `native`) are ignored on read. An entry with an unknown `provider` is left out of everything (lists, counts, Home, sync, `show`/`rename`/`archive`/`remove`, purge) and kept in place. Every write goes through `mutate` (`withUnknown`, `src/catalog/catalog.ts`); a version above 2 keeps its number. `remove` drops the entry's unknown keys with it. `--json` output prints only known fields. Version 1 stays strict.
 - Helpers live in `src/storage/unknown-keys.ts`. A known key with a wrong type or value is still an error (in the catalog it fails the whole file). So a newer version adds a new optional key, never a new value to a known closed set such as `syncMode` or `source`.
@@ -187,6 +187,8 @@ Skills:
 - One resolver: `isChecked` (stored answer, else off when offered, else `DEFAULT_WHEN_NOT_OFFERED`). `allows`, `updateCheckAllowed`, `effectiveConfig`, and `choiceSetup` go through it.
 - Every new option needs: its `DEFAULT_WHEN_NOT_OFFERED` entry (the compiler enforces it), recording in `offered` on save, and that default stated in `CHANGELOG.md` and `docs/privacy.md`.
 - Writes: a Setup save or turn-on records every option and writes `checkUpdates` explicitly. The first `config cli|feature` records every option; a later `config feature` adds the one it names; `config cli` leaves the list as is. Reading and discovery changes never write the list.
+- Home names them once: `newOptions` (`src/config/setup.ts`) lists the options a saved setup gets only by their default (never offered, no stored answer, default on) and not yet in the top-level `announced` list. The line stays for that run until a Settings save; none on a first run.
+- Only the TUI writes `announced`, through `updateConfig` after the first draw (a failed write shows nothing; the line comes back next start). It never changes what an option counts as: never record a new option as offered for this.
 
 ## Update check
 

@@ -4,7 +4,7 @@ import { providerSchema, visibleText } from "../catalog/catalog.js";
 import { mutatePrivateFile, readPrivateFile } from "../storage/private-file.js";
 import { isObject, unknownKeys } from "../storage/unknown-keys.js";
 import type { JsonObject } from "../storage/unknown-keys.js";
-import { FEATURES, OPTIONS, defaultSetup, effectiveCheckUpdates, effectiveFeatures, setupSchema } from "./setup.js";
+import { FEATURES, OPTIONS, defaultSetup, effectiveCheckUpdates, effectiveFeatures, extensibleList, setupSchema } from "./setup.js";
 
 const absolutePath = z.string().min(1)
   .refine((value) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value), "control characters are not allowed")
@@ -30,6 +30,11 @@ const configSchema = z.object({
    * that was offered it (`effectiveCheckUpdates`).
    */
   checkUpdates: z.boolean().optional(),
+  /**
+   * The options an update added that Home has already named in its one-time line (`newOptions`), so it names them once. Only the terminal UI writes
+   * it. It changes no option: what counts as checked is decided without it (`isChecked`).
+   */
+  announced: extensibleList(OPTIONS, "announced").optional(),
 });
 
 /**
@@ -86,7 +91,7 @@ function unknownItems(value: unknown, known: readonly string[]): string[] {
 
 /**
  * `config` as stored: with what a newer version wrote in `file` that this one does not know (keys at the top level, in `discovery`, and in
- * `setup`, and CLIs, features, and offered options), so going back and forth between versions loses nothing. Unknown names go after the known ones.
+ * `setup`, and CLIs, features, offered options, and announced options), so going back and forth between versions loses nothing. Unknown names go after the known ones.
  * Nothing is kept from an old format (versions 1 and 2): the first save replaces it.
  */
 function withUnknown(file: unknown, config: Config): JsonObject {
@@ -94,8 +99,11 @@ function withUnknown(file: unknown, config: Config): JsonObject {
   const setup = isObject(file.setup) ? file.setup : {};
   const offered = [...(config.setup.offered ?? []), ...unknownItems(setup.offered, OPTIONS)];
   const keepOffered = config.setup.offered !== undefined || offered.length > 0;
+  const announced = [...(config.announced ?? []), ...unknownItems(file.announced, OPTIONS)];
+  const keepAnnounced = config.announced !== undefined || announced.length > 0;
   return {
     ...config,
+    ...(keepAnnounced ? { announced } : {}),
     ...unknownKeys(file, Object.keys(configSchema.shape)),
     discovery: { ...config.discovery, ...unknownKeys(file.discovery, Object.keys(discoveryConfigSchema.shape)) },
     setup: {

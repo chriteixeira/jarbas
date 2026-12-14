@@ -20,7 +20,8 @@ import { SETUP_ITEMS, SETUP_TEXTS } from "./tui/screens/setup/setup-items.js";
 import { TYPE_TEXTS, mcpTexts } from "./tui/screens/areas/mcp/mcp-texts.js";
 import { skillTexts } from "./tui/screens/areas/skills/skills-texts.js";
 import { SYNC_TEXTS } from "./tui/screens/home/sync-line.js";
-import { UPDATE_TEXTS } from "./tui/screens/home/home-lines.js";
+import { UPDATE_TEXTS, newOptionsLine } from "./tui/screens/home/home-lines.js";
+import { DEFAULT_WHEN_NOT_OFFERED, OPTIONS } from "./config/setup.js";
 import { UPDATE_COMMANDS } from "./update/install-method.js";
 import { agentLabel } from "./tui/lib/row.js";
 import { CLI_NAMES, REFUSALS } from "./launch/command.js";
@@ -117,6 +118,8 @@ const texts: [string, string][] = [
   // The update line on Home, with a version longer than any Jarbas will reach soon, alone and with each command.
   ["UPDATE_TEXTS.available(999.999.999)", UPDATE_TEXTS.available("999.999.999")],
   ...Object.values(UPDATE_COMMANDS).map((command): [string, string] => [`UPDATE_TEXTS.withCommand(999.999.999, ${command})`, UPDATE_TEXTS.withCommand("999.999.999", command)]),
+  // The new options line on Home with every option that can be named (an update added it and it starts checked), the longest it gets.
+  ["newOptionsLine(every option on by default)", newOptionsLine(OPTIONS.filter((option) => DEFAULT_WHEN_NOT_OFFERED[option]))],
   // The turn-on dialogs: the title, heading, each line, and question of every page, and the same words of the no-CLI page.
   ...Object.entries(TURN_ON_TEXTS).flatMap(([feature, { title, heading, lines, question }]): [string, string][] => [
     [`TURN_ON_TEXTS.${feature}.title`, title],

@@ -133,10 +133,10 @@ export TMUX_TMPDIR="$HOME/.tmux-sockets"
 Jarbas keeps three files of its own, in `~/.jarbas/`. It never changes the files of a native CLI.
 
 - `catalog.json`: the sessions Jarbas found, with your titles and notes. Metadata only.
-- `config.json`: what you allowed on the Setup screen, the sync mode, the update check, and the include and exclude lists.
+- `config.json`: what you allowed on the Setup screen, the sync mode, the update check, the include and exclude lists, and which new options Home has already named.
 - `update.json`: the newest version npm reported and when it was asked. It is written only with Check for updates on, next to `config.json` (it follows `--config`).
 
-A `config.json` older than 0.0.1 has no setup. Jarbas then shows the Setup screen first and replaces the file when you save. An option added by an update starts checked for a setup saved before it existed. Today that is Check for updates (one request a day to the npm registry), Show running sessions (starts `claude agents --json`), and Show usage limits (starts `claude` and `codex app-server` to ask for your plan and usage limits). Uncheck them in Settings, or with `jarbas config update-check off`, `jarbas config feature running off`, and `jarbas config feature limits off`. Before the first save, nothing runs.
+A `config.json` older than 0.0.1 has no setup. Jarbas then shows the Setup screen first and replaces the file when you save. An option added by an update starts checked for a setup saved before it existed. Today that is Check for updates (one request a day to the npm registry), Show running sessions (starts `claude agents --json`), and Show usage limits (starts `claude` and `codex app-server` to ask for your plan and usage limits). Uncheck them in Settings, or with `jarbas config update-check off`, `jarbas config feature running off`, and `jarbas config feature limits off`. On the first start after such an update, Home names these options on one line, once, with the key that opens Settings. Before the first save, nothing runs.
 
 ## Feedback
 

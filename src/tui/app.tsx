@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useApp, useInput, useWindowSize } from "ink";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 import { allows, choiceSetup, defaultChoice } from "../config/setup.js";
-import type { Feature, SetupChoice, SetupDraft } from "../config/setup.js";
+import type { Feature, SetupChoice, SetupDraft, SetupOption } from "../config/setup.js";
 import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch/open.js";
 import type { Terminal } from "../launch/terminal.js";
 import type { JumpOutcome, RunningJump } from "../launch/jump.js";
@@ -42,6 +42,8 @@ import { useInventoryProbe } from "./hooks/use-inventory-probe.js";
 import { hasAccountResult, useAccounts } from "./hooks/use-accounts.js";
 import { useLatest } from "./hooks/use-latest.js";
 import { useRunning } from "./hooks/use-running.js";
+import { useNewOptions } from "./hooks/use-new-options.js";
+import type { AnnounceOptions } from "./hooks/use-new-options.js";
 import { runningByEntry, runningPid } from "./lib/running.js";
 import { ConfirmDialog } from "./components/confirm-dialog.js";
 import { ALREADY_RUNNING_INITIAL, ALREADY_RUNNING_OPTIONS, ALREADY_RUNNING_TEXT } from "./screens/sessions/running-texts.js";
@@ -81,6 +83,13 @@ export interface TuiProps extends TuiData {
    * config itself and does nothing unless "Check for updates" counts as checked. Aborted on quit and before the terminal is handed over. Absent: no check.
    */
   updates?: UpdateCheck;
+  /**
+   * The options an update added that count as checked for the saved setup only by their default and that Home has not named before (`newOptions`).
+   * Home names them on one line for this run, until a Settings save. Absent or empty: no line (always so on the first start).
+   */
+  newOptions?: readonly SetupOption[];
+  /** Records that Home named `newOptions`, right after the first draw, so a later start does not name them again. Rejects when it cannot write; the app then shows nothing more. */
+  announce?: AnnounceOptions;
   /** The CLIs found on PATH when Jarbas started (nothing was started to find out). The Setup screen shows `(not found)` for the others and pre-checks the found stable ones. */
   installed: ReadonlySet<Provider>;
   /**
@@ -190,7 +199,7 @@ interface PendingOpen {
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Jarbas.
  */
-export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, running, jump, installed, saveSetup, open, prepare, terminals, versions, mcp, skills, accounts, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, newOptions, announce, running, jump, installed, saveSetup, open, prepare, terminals, versions, mcp, skills, accounts, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
@@ -218,6 +227,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const [checkUpdates, , setCheckUpdates] = useLatest(storedCheckUpdates);
   // The newer Jarbas that Home shows, once the update check has found one.
   const [update, setUpdate] = useState<UpdateNotice | undefined>(undefined);
+  // The options an update turned on, named on Home until a Settings save, and recorded once after the first draw.
+  const optionsNotice = useNewOptions(newOptions ?? [], announce);
   // The update check that runs, if any: aborted on quit, before a handoff, and on unmount.
   const updateCheck = useRef<AbortController | undefined>(undefined);
   // The failure text of a save that did not work, shown on the Setup screen.
@@ -651,6 +662,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     }
     if (quitting.current) return;
     setSaved(choice);
+    optionsNotice.seen();
     setSyncOnStart(mode);
     setCheckUpdates(updatesOn);
     setSyncing({ kind: "running" });
@@ -775,6 +787,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         width={width ?? columns}
         timeZone={timeZone}
         update={update}
+        newOptions={optionsNotice.shown}
         limits={homeLimits}
         reading={reading}
         refreshing={runningReads.reading}
