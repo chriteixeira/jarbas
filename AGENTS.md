@@ -194,11 +194,11 @@ Skills:
 
 - The only network request Jarbas makes: one GET of `REGISTRY_URL` (`https://registry.npmjs.org/jarbas/latest`). `src/update/registry-fetch.ts` is the only module that calls `fetch`; everything else takes `FetchLatest` by injection (`CliDeps.fetchLatest`).
 - Keep the request bare: no headers, `redirect: "error"`, the caller's signal plus a 3 s timeout, a byte cap on the body, never a rejection, never error text.
-- Gate first: nothing is read or asked unless `updateCheckAllowed` holds on a config read at start. Not started on first start.
+- Gate first: nothing is read or asked unless `updateCheckAllowed` holds on a config read at each check. Not started on first start.
 - Only `version` is used, and only a plain `major.minor.patch` of safe integers (`parseLatest`). Nothing else is shown, stored, or logged. Compare with `isNewer` against `JARBAS_VERSION` when showing, not when storing.
-- Cache: `update.json` next to the config file (follows `--config`), written with `mutatePrivateFile`, holding only `checkedAt` and an optional `version`. A failed try stores the time and keeps the earlier version. Corrupt or unreadable is absent. At most one request per `CHECK_INTERVAL_MS`; a future `checkedAt` is stale.
+- Cache: `update.json` next to the config file (follows `--config`), written with `mutatePrivateFile`, holding only `checkedAt` and an optional `version`. A failed try stores the time and keeps the earlier version. Corrupt or unreadable is absent. At most one request per `CHECK_INTERVAL_MS` (an hour); a future `checkedAt` is stale.
 - The update command comes from `updateCommand` over `runningFile`; only the fixed label leaves it, never the path.
-- TUI only, once, after the first draw: never busy, never holding keys. Aborted on quit, before a handoff, and on unmount; a late answer draws nothing. One-shot commands never run it.
+- TUI only, after the first draw and each time `goTo` shows Home from another screen (never the Setup screen, never on a timer): never busy, never holding keys. A new start aborts the one in flight. Aborted on quit, before a handoff, and on unmount; a late answer draws nothing, and an answer of nothing never removes a notice already shown. One-shot commands never run it.
 
 ## Sync and discovery
 

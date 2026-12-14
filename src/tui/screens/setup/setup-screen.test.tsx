@@ -206,7 +206,7 @@ describe("SetupScreen", () => {
     expect(view.lines().at(-2)).toBe(" Syncs your sessions every time Jarbas starts. Off: sync only when you press r.");
     await press(view.stdin, "j");
     await vi.waitFor(() => { expect(opt(view, "Check for updates")).toBe("❯ [x] Check for updates"); }); // The last option: the next down clamps.
-    expect(view.lines().at(-2)).toBe(" Asks the npm registry, at most once a day, if a newer Jarbas is out.");
+    expect(view.lines().at(-2)).toBe(" Asks the npm registry, at most once an hour, if a newer Jarbas is out.");
     await press(view.stdin, "j", "k");
     await vi.waitFor(() => { expect(opt(view, "Sync on start")).toBe("❯ [x] Sync on start"); });
   });

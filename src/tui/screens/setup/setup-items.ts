@@ -247,11 +247,12 @@ const SYNC_ON_START_TEXTS: ItemTexts = {
 };
 
 const CHECK_UPDATES_TEXTS: ItemTexts = {
-  short: "Asks the npm registry, at most once a day, if a newer Jarbas is out.",
+  short: "Asks the npm registry, at most once an hour, if a newer Jarbas is out.",
   details: [
     "When this is checked, Jarbas asks the npm registry for the version number of",
-    "its newest release when the terminal UI starts, at most once a day. If it is",
-    "newer than the one you run, Home shows it with the command to update.",
+    "its newest release when the terminal UI starts and each time you return to",
+    "Home, at most once an hour. If it is newer than the one you run, Home shows",
+    "it with the command to update.",
     "",
     "npm sees your IP address, as any website you visit does. Nothing about your",
     "sessions, your projects, or your machine is sent. Only the version number is",

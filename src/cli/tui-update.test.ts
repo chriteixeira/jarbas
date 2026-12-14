@@ -69,7 +69,7 @@ describe("jarbas tui: Check for updates", () => {
     expect(await harness.readJson(harness.configFile)).toMatchObject({ checkUpdates: false });
   });
 
-  it("asks the registry once, keeps the version and the time next to the config, and uses that for a day without asking again", async () => {
+  it("asks the registry once, keeps the version and the time next to the config, and uses that for an hour without asking again", async () => {
     await harness.enable(["claude-code"]);
     await harness.run(["config", "update-check", "on"]);
     const fetchLatest = registry();

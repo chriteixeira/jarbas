@@ -376,9 +376,9 @@ describe("fixed status texts", () => {
         "no effect while Read sessions is unchecked", "MCP servers and skills are not part of it", "read each time their", "page or an agent's overview opens", "`jarbas config sync-mode auto|manual`", "`jarbas list` syncs first",
       ]);
       const updates = SETUP_ITEMS.find((item) => item.kind === "check-updates")?.texts;
-      expect(updates?.short).toBe("Asks the npm registry, at most once a day, if a newer Jarbas is out.");
+      expect(updates?.short).toBe("Asks the npm registry, at most once an hour, if a newer Jarbas is out.");
       has(updates, [
-        "asks the npm registry for the version number", "at most once a day", "npm sees your IP address", "Nothing about your sessions, your projects, or your machine is sent",
+        "asks the npm registry for the version number", "each time you return to", "at most once an hour", "npm sees your IP address", "Nothing about your sessions, your projects, or your machine is sent",
         "Only the version number is used", "update.json", "nothing is shown", "`jarbas list` never check", "CI or NO_UPDATE_NOTIFIER", "never updates itself", "`jarbas config update-check on|off`",
       ]);
     });

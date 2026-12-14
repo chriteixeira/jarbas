@@ -43,6 +43,7 @@ import { hasAccountResult, useAccounts } from "./hooks/use-accounts.js";
 import { useLatest } from "./hooks/use-latest.js";
 import { useRunning } from "./hooks/use-running.js";
 import { useNewOptions } from "./hooks/use-new-options.js";
+import { useUpdateCheck } from "./hooks/use-update-check.js";
 import type { AnnounceOptions } from "./hooks/use-new-options.js";
 import { runningByEntry, runningPid } from "./lib/running.js";
 import { ConfirmDialog } from "./components/confirm-dialog.js";
@@ -229,8 +230,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const [update, setUpdate] = useState<UpdateNotice | undefined>(undefined);
   // The options an update turned on, named on Home until a Settings save, and recorded once after the first draw.
   const optionsNotice = useNewOptions(newOptions ?? [], announce);
-  // The update check that runs, if any: aborted on quit, before a handoff, and on unmount.
-  const updateCheck = useRef<AbortController | undefined>(undefined);
+  // The update check: aborted by the next one, on quit, before a handoff, and on unmount. Not built on the first start, before the setup is saved.
+  const updateChecks = useUpdateCheck(setup === undefined ? undefined : updates, setUpdate);
   // The failure text of a save that did not work, shown on the Setup screen.
   const [setupNotice, setSetupNotice] = useState<string | undefined>(undefined);
   // The failure text of a save from a page's turn-on prompt, shown on that prompt.
@@ -262,7 +263,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
    * writing, for that reload for at most `QUIT_WAIT_MS`; then it exits. A second quit does not wait.
    */
   function quit(): void {
-    updateCheck.current?.abort();
+    updateChecks.stop();
     runningReads.abort();
     deciding.current?.abort();
     // Aborted now; resolves once an account child, also one aborted before (a sync, a left overview), is gone (bounded by the stop wait).
@@ -295,6 +296,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       probe.enterAgent(getAgent(), overviewReads(getSaved(), getAgent()));
       enterAccount(getAgent());
     } else probe.enter(next);
+    // Home is shown again: the update check asks once more (it waits for its interval itself). The Setup screen and the areas are not Home.
+    if (next === "home") updateChecks.start();
   }
 
   /**
@@ -349,7 +352,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
 
   const handoff: Handoff = async (run) => {
     if (quitting.current) throw new Error("Jarbas is quitting");
-    updateCheck.current?.abort(); // Nothing may draw while the native CLI has the terminal.
+    updateChecks.abort(); // Nothing may draw while the native CLI has the terminal.
     // No version check, running read, or account read may be alive when the terminal is handed over.
     await Promise.all([probe.stop(), runningReads.stop(), accountStore.stop()]);
     if (quitting.current) throw new Error("Jarbas is quitting");
@@ -392,7 +395,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   async function launch(id: Exclude<OpenTargetId, "here">, entry: CatalogEntry, prepared: LaunchRequest): Promise<boolean> {
     if (id === "here-quit") {
       // Leaves Ink with the command; the CLI starts it once the terminal is free.
-      updateCheck.current?.abort();
+      updateChecks.abort();
       // No version check, running read, or account read may be alive when the terminal is handed over.
       await Promise.all([probe.stop(), runningReads.stop(), accountStore.stop()]);
       if (quitting.current) return false;
@@ -602,19 +605,11 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   useEffect(() => { startLimits(); }, []);
 
   /**
-   * The update check, once, right after the first draw, beside whatever else runs: it never makes the shell busy and never holds a key. Only with a
-   * setup saved before this start: on the first start nothing runs before the save. Its result shows only while it was not aborted.
+   * The update check, once right after the first draw and again each time `goTo` shows Home after another screen (`useUpdateCheck`). Only with a setup saved
+   * before this start: on the first start nothing runs before the save.
    */
-  const startUpdateCheck = useEffectEvent(() => {
-    if (updates === undefined || setup === undefined || quitting.current) return;
-    const controller = new AbortController();
-    updateCheck.current = controller;
-    void updates(controller.signal).then((notice) => { if (!controller.signal.aborted && notice) setUpdate(notice); }, () => undefined);
-  });
-  useEffect(() => {
-    startUpdateCheck();
-    return () => { updateCheck.current?.abort(); };
-  }, []);
+  const startUpdateCheck = useEffectEvent(() => { updateChecks.start(); });
+  useEffect(() => { startUpdateCheck(); }, []);
 
   /** The running read, once, right after the first draw, beside the start-up sync (`readRunning`: only with a saved setup). Unmounting aborts it (`useRunning`). */
   const startRunning = useEffectEvent(() => { readRunning(); });

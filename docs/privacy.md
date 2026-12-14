@@ -15,7 +15,7 @@ This page says exactly what Jarbas reads, where it reads it, what it keeps, and 
   - Show usage limits asks Claude Code and Codex for your account, plan, and usage limits. Each needs its CLI and Show usage limits.
   - Claude Code's and Codex's overviews ask that one CLI when they open with nothing read yet, and on `r` there. Each needs only its CLI.
   - The update check needs Check for updates (see below). It is not tied to a CLI.
-- An option added by an update starts checked for a setup saved before it existed. Today that is Check for updates (one request a day to the npm registry), Show running sessions (starts `claude agents --json`), and Show usage limits (starts `claude` and `codex app-server` to ask for your account and limits). Uncheck them in Settings, or with `jarbas config update-check off`, `jarbas config feature running off`, and `jarbas config feature limits off`. On the first start after such an update, Home names these options on one line, once, with the key that opens Settings. Jarbas records that it named them in `config.json` (`announced`), which changes no option.
+- An option added by an update starts checked for a setup saved before it existed. Today that is Check for updates (at most one request an hour to the npm registry), Show running sessions (starts `claude agents --json`), and Show usage limits (starts `claude` and `codex app-server` to ask for your account and limits). Uncheck them in Settings, or with `jarbas config update-check off`, `jarbas config feature running off`, and `jarbas config feature limits off`. On the first start after such an update, Home names these options on one line, once, with the key that opens Settings. Jarbas records that it named them in `config.json` (`announced`), which changes no option.
 - Opening a session is never gated by the setup. It always starts that session's CLI, because you asked for it.
 - Unchecking something stops future runs. It deletes nothing from the catalog.
 - `jarbas config cli <name> off` does the same from the command line. Add `--purge` to also delete the entries that discovery added for that CLI. Entries you added with `jarbas add` are kept. Native sessions are never touched.
@@ -70,13 +70,13 @@ Uncheck it in Settings, or run `jarbas config feature running off`.
 
 This is the only network request Jarbas itself makes. With Check for updates checked, the terminal UI asks the npm registry for the newest version of Jarbas: one GET of `https://registry.npmjs.org/jarbas/latest`.
 
-- It runs only when the terminal UI starts, after Home is drawn, and at most once a day. When its file (`update.json`, below) cannot be written, it asks on each start. Commands such as `jarbas list` or `jarbas sync` never check.
+- It runs only in the terminal UI: when it starts, after Home is drawn, and each time you come back to Home from another page. It asks at most once an hour. There is no timer. When its file (`update.json`, below) cannot be written, it asks on each of those visits. Commands such as `jarbas list` or `jarbas sync` never check.
 - It never runs before you save the Setup screen. A setup saved before this option existed (version 0.0.1) gets it checked.
 - It does not run while the `CI` or `NO_UPDATE_NOTIFIER` environment variable is set.
 - Jarbas adds no header. Node.js sends only its standard ones, which name neither you nor your machine. npm sees your IP address, as any website does. Nothing about your sessions, projects, or CLIs is sent.
 - A redirect is refused, the request stops after 3 seconds, and quitting stops it.
 - Only the `version` field of the answer is used, and only when it is a plain release number such as `1.2.3`. Nothing else from the answer is shown, stored, or logged.
-- The version and the time of the check are kept in `update.json`, next to the config file. A failed check updates only the time, so Jarbas waits a day before it asks again. A damaged `update.json` is ignored.
+- The version and the time of the check are kept in `update.json`, next to the config file. A failed check updates only the time, so Jarbas waits an hour before it asks again. A damaged `update.json` is ignored.
 - When the version is newer than yours, Home shows one line with the command to update: `npm install -g jarbas@latest` or `pnpm add -g jarbas@latest`, depending on where Jarbas is installed. Run from a source clone, it shows the version only. To decide this, Jarbas looks at the path of its own code, and that path is never shown or stored.
 - A failure (offline, a timeout, a bad answer) shows nothing.
 - Jarbas never updates itself.

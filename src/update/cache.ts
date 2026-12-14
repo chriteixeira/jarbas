@@ -7,8 +7,8 @@ import { isRelease } from "./latest.js";
 export const UPDATE_FILE_NAME = "update.json";
 
 /**
- * What the update file holds, and nothing else: when the registry was last asked (also a try that failed, so an offline start does not ask
- * again for a day), and the version of the last answer, absent when there has been none.
+ * What the update file holds, and nothing else: when the registry was last asked (also a try that failed, so an offline visit does not ask
+ * again for an hour), and the version of the last answer, absent when there has been none.
  */
 const cacheSchema = z.object({
   checkedAt: z.iso.datetime(),
@@ -43,6 +43,6 @@ export async function writeUpdateCache(file: string, cache: UpdateCache, managed
     const next = `${JSON.stringify(cacheSchema.parse(cache), null, 2)}\n`;
     await mutatePrivateFile(file, "Update file", () => ({ result: undefined, next }), { managedDirectory });
   } catch {
-    // Dropped on purpose: a cache that cannot be written only means one more request on a later start.
+    // Dropped on purpose: a cache that cannot be written only means one more request on a later check.
   }
 }

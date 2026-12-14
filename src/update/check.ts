@@ -5,8 +5,8 @@ import type { UpdateCommand } from "./install-method.js";
 import { isNewer, parseLatest } from "./latest.js";
 import type { FetchLatest } from "./registry-fetch.js";
 
-/** The registry is asked at most once in this time: a day. */
-export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/** The registry is asked at most once in this time: an hour. */
+export const CHECK_INTERVAL_MS = 60 * 60 * 1000;
 
 /** What Home shows: the newer version, and the command that installs it (none for a source clone). */
 export interface UpdateNotice {
@@ -34,7 +34,7 @@ export function updateCheckAllowed(config: UpdateGate, env: NodeJS.ProcessEnv): 
   return config.setup.saved && effectiveCheckUpdates(config) && !isSet(env.CI) && !isSet(env.NO_UPDATE_NOTIFIER);
 }
 
-/** True when the stored try is less than a day old. A time in the future (the clock was moved back) is not fresh: the registry is asked again. */
+/** True when the stored try is less than an hour old. A time in the future (the clock was moved back) is not fresh: the registry is asked again. */
 export function isFresh(cache: UpdateCache, now: Date): boolean {
   const age = now.getTime() - Date.parse(cache.checkedAt);
   return age >= 0 && age < CHECK_INTERVAL_MS;
@@ -59,7 +59,7 @@ async function latestVersion(deps: UpdateCheckDeps, signal: AbortSignal): Promis
   if (cache !== undefined && isFresh(cache, deps.now())) return cache.version;
   const text = await deps.fetchLatest(signal);
   if (signal.aborted) return undefined;
-  // A try that failed keeps the version of an earlier answer, so a known newer version does not disappear for a day.
+  // A try that failed keeps the version of an earlier answer, so a known newer version does not disappear for an hour.
   const version = (text === undefined ? undefined : parseLatest(text)) ?? cache?.version;
   await deps.writeCache({ checkedAt: deps.now().toISOString(), version });
   return version;
@@ -67,7 +67,7 @@ async function latestVersion(deps: UpdateCheckDeps, signal: AbortSignal): Promis
 
 /**
  * The update check of the terminal UI. Nothing at all (no file read, no request) unless `allowed`. A fresh stored version is used without a
- * request. Every failure (offline, timeout, a bad answer, an abort) and a version that is not newer than `current` give undefined, with no text.
+ * request (the check runs at start and each time Home is shown again, so most runs end here). Every failure (offline, timeout, a bad answer, an abort) and a version that is not newer than `current` give undefined, with no text.
  */
 export async function checkForUpdate(deps: UpdateCheckDeps, signal: AbortSignal): Promise<UpdateNotice | undefined> {
   try {

@@ -4,6 +4,10 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Changed
+
+- The update check now also runs each time you return to Home, and asks npm at most once an hour instead of once a day.
+
 ## [0.1.1] - 2026-12-14
 
 ### Added

@@ -47,12 +47,13 @@ describe("updateCheckAllowed", () => {
   });
 });
 
-describe("isFresh: at most one request a day", () => {
+describe("isFresh: at most one request an hour", () => {
   it.each([
     ["just now", 0, true],
-    ["a minute short of a day", CHECK_INTERVAL_MS - 60_000, true],
-    ["exactly a day", CHECK_INTERVAL_MS, false],
-    ["two days", 2 * CHECK_INTERVAL_MS, false],
+    ["a minute short of an hour", CHECK_INTERVAL_MS - 60_000, true],
+    ["exactly an hour", CHECK_INTERVAL_MS, false],
+    ["two hours", 2 * CHECK_INTERVAL_MS, false],
+    ["a day", 24 * CHECK_INTERVAL_MS, false],
     ["in the future (the clock moved back)", -60_000, false],
   ])("%s", (_name, age, expected) => {
     expect(isFresh({ checkedAt: ago(age) }, NOW)).toBe(expected);
@@ -81,7 +82,7 @@ describe("checkForUpdate", () => {
     expect(deps.fetchLatest).not.toHaveBeenCalled();
   });
 
-  it("uses a stored version less than a day old without a request, and asks again once it is a day old", async () => {
+  it("uses a stored version less than an hour old without a request, and asks again once it is an hour old", async () => {
     const { deps, store } = fakes({}, "0.0.3");
     store({ checkedAt: ago(CHECK_INTERVAL_MS - 1), version: "0.0.2" });
     expect(await checkForUpdate(deps, signal())).toEqual({ version: "0.0.2", command: UPDATE_COMMANDS.npm });
@@ -89,6 +90,31 @@ describe("checkForUpdate", () => {
     store({ checkedAt: ago(CHECK_INTERVAL_MS), version: "0.0.2" });
     expect(await checkForUpdate(deps, signal())).toEqual({ version: "0.0.3", command: UPDATE_COMMANDS.npm });
     expect(deps.fetchLatest).toHaveBeenCalledOnce();
+  });
+
+  it("asks the registry once for two checks within the hour, and again an hour after the first", async () => {
+    // The clock moves with `time`: a second check a minute later reads the time the first one stored.
+    let time = NOW.getTime();
+    const { deps } = fakes({ now: () => new Date(time) });
+    expect(await checkForUpdate(deps, signal())).toEqual({ version: "0.0.2", command: UPDATE_COMMANDS.npm });
+    time += 60_000;
+    expect(await checkForUpdate(deps, signal())).toEqual({ version: "0.0.2", command: UPDATE_COMMANDS.npm });
+    expect(deps.fetchLatest).toHaveBeenCalledOnce();
+    time += CHECK_INTERVAL_MS - 60_000;
+    await checkForUpdate(deps, signal());
+    expect(deps.fetchLatest).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits an hour after a try that failed, and then asks again", async () => {
+    let time = NOW.getTime();
+    const { deps } = fakes({ now: () => new Date(time), fetchLatest: vi.fn<FetchLatest>(async () => undefined) });
+    expect(await checkForUpdate(deps, signal())).toBeUndefined();
+    time += CHECK_INTERVAL_MS - 1;
+    await checkForUpdate(deps, signal());
+    expect(deps.fetchLatest).toHaveBeenCalledOnce();
+    time += 1;
+    await checkForUpdate(deps, signal());
+    expect(deps.fetchLatest).toHaveBeenCalledTimes(2);
   });
 
   it("compares a stored version with the running one each time: after an upgrade it shows nothing", async () => {
@@ -101,7 +127,7 @@ describe("checkForUpdate", () => {
     ["offline or a timeout", async () => undefined],
     ["a bad answer", async () => "<html>"],
     ["a prerelease", async () => JSON.stringify({ version: "0.0.2-beta.1" })],
-  ])("shows nothing for %s, and stamps the time so the next start waits a day", async (_name, answer: () => Promise<string | undefined>) => {
+  ])("shows nothing for %s, and stamps the time so the next check waits an hour", async (_name, answer: () => Promise<string | undefined>) => {
     const { deps, stored } = fakes({ fetchLatest: vi.fn<FetchLatest>(answer) });
     expect(await checkForUpdate(deps, signal())).toBeUndefined();
     expect(stored()).toEqual({ checkedAt: NOW.toISOString() });

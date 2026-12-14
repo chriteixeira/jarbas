@@ -81,7 +81,7 @@ export function registerConfig(program: Command, context: CliContext): void {
       context.write(`syncMode: ${mode}\n`);
     }));
 
-  config.command("update-check").description("Set whether the terminal UI asks the npm registry, at most once a day, for a newer Jarbas (on) or never (off). Settings shows it as Check for updates. Other commands never check.")
+  config.command("update-check").description("Set whether the terminal UI asks the npm registry, at most once an hour, for a newer Jarbas (on) or never (off). Settings shows it as Check for updates. Other commands never check.")
     .addArgument(choiceArgument("state", STATES))
     .action(context.action(async (typed: string, _opts: unknown, command: Command) => {
       const state = choice("state", STATES, typed);
