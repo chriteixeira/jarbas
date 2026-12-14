@@ -36,24 +36,22 @@ export function resetText(seconds: number | undefined, now: Date, timeZone: stri
 }
 
 /**
- * The fixed words of the usage limit lines on Home and of the warning in Sessions. A line is built from these, the CLI's name, numbers, and times
- * only: never an email, an organisation, or provider text.
+ * The fixed words of the usage limit cells of Home's CLI table and of the warning in Sessions. They are built from these, the CLI's name, numbers, and
+ * times only: never an email, an organisation, or provider text.
  */
 export const LIMIT_LINE_TEXTS = {
-  /** The short names of the two windows Home and Sessions show. */
+  /** The short names of the two windows Home and Sessions show. Home's `5h` column header is the first. */
   windows: { fiveHours: "5h", week: "week" },
-  /** The share used of a window, after its short name and a space. */
+  /** The share used of a window: Sessions writes it after the window's short name and a space, Home in the window's column. */
   share: (percent: number): string => `${String(percent)}%`,
-  /** When a window resets, after its share (the overview's wording): a time today, else a date. */
+  /** When a window resets, after its share in the Sessions warning (the overview's wording): a time today, else a date. */
   reset: (when: string): string => ` (resets ${when})`,
-  /** When the numbers shown were read. */
-  read: (time: string): string => `read ${time}`,
-  /** In red, when a refresh failed and the line still shows the numbers read before. Never the provider's text. */
-  refreshFailed: (time: string): string => `refresh failed ${time}`,
-  /** Between the parts of a line. */
+  /** When a window resets, after its share in Home's table, where the column says what the share is: a time today, else a date. */
+  shortReset: (when: string): string => ` (${when})`,
+  /** In red, after the last limit cell of a CLI on Home, when a refresh failed and the row still shows the numbers read before. Never the provider's text. */
+  failed: "!",
+  /** Between the pieces of the Sessions warning. */
   separator: " · ",
-  /** Between the CLI's name (padded to the widest name) and its windows. */
-  gap: "  ",
 } as const;
 
 /** One window as Home and Sessions show it: its short name, the share used, its level (for the colour), and when it resets, when known. */
@@ -64,11 +62,10 @@ export interface HomeLimitWindow {
   reset?: string;
 }
 
-/** One CLI's limits: its windows, when they were read (`HH:mm`), and when a refresh failed over them (`HH:mm`), if one did. */
+/** One CLI's limits: its windows, and when a refresh failed over them (`HH:mm`), if one did. */
 export interface HomeLimit {
   provider: AccountProvider;
   windows: HomeLimitWindow[];
-  read?: string;
   failed?: string;
 }
 
@@ -86,11 +83,10 @@ function shortLabel(window: UsageWindow): string | undefined {
   return undefined;
 }
 
-/** What Home needs to draw one CLI's limits: the stored result and its times (ISO) from the app's account store. */
+/** What Home needs to draw one CLI's limits: the stored result and when a refresh failed over it (ISO), from the app's account store. */
 export interface LimitSource {
   provider: AccountProvider;
   result: AccountResult | undefined;
-  readAt?: string;
   failedAt?: string;
 }
 
@@ -104,7 +100,7 @@ function timeOf(iso: string | undefined, timeZone: string | undefined): { time?:
  * One CLI's limits as Home and Sessions show them, or undefined when there is nothing to show: no account read (yet, or the read failed with nothing
  * read before), or no five-hour or weekly window. The windows come in the order the CLI gave them.
  */
-export function homeLimit({ provider, result, readAt, failedAt }: LimitSource, now: Date, timeZone: string | undefined): HomeLimit | undefined {
+export function homeLimit({ provider, result, failedAt }: LimitSource, now: Date, timeZone: string | undefined): HomeLimit | undefined {
   const windows = storedWindows(result).flatMap((window): HomeLimitWindow[] => {
     const label = shortLabel(window);
     if (label === undefined) return [];
@@ -113,12 +109,11 @@ export function homeLimit({ provider, result, readAt, failedAt }: LimitSource, n
     return [{ label, percent, level: limitLevel(percent), ...(reset === undefined ? {} : { reset }) }];
   });
   if (windows.length === 0) return undefined;
-  const read = timeOf(readAt, timeZone).time;
   const failed = timeOf(failedAt, timeZone).time;
-  return { provider, windows, ...(read === undefined ? {} : { read }), ...(failed === undefined ? {} : { failed }) };
+  return { provider, windows, ...(failed === undefined ? {} : { failed }) };
 }
 
-/** A piece of a drawn line: plain, a share used in its level's colour, dim, or red (the failed refresh). */
+/** A piece of a drawn line: plain, a share used in its level's colour, dim, or red (the failed refresh mark). */
 export interface LimitSegment {
   text: string;
   level?: LimitLevel;
@@ -126,7 +121,7 @@ export interface LimitSegment {
   failed?: boolean;
 }
 
-/** The colour of a piece of a limit line: a share in its level's colour, a failed refresh in red, else none. */
+/** The colour of a piece of a limit line: a share in its level's colour, the failed refresh mark in red, else none. */
 export const segmentColor = (segment: LimitSegment): string | undefined => (segment.failed ? FAILURE_COLOR : segment.level === undefined ? undefined : LIMIT_COLORS[segment.level]);
 
 /** One window's pieces: its short name, its share in its level's colour, and when it resets (only with `resets`, and when known). */
@@ -158,8 +153,8 @@ function warningWith(limits: readonly HomeLimit[], resets: boolean): LimitSegmen
 
 /**
  * The usage warning of the Sessions status line, at most `width` cells: one piece per window at 80% or more (`Claude Code 5h 85% (resets 16:30)`),
- * joined by the separator, each share in its level's colour and the rest dim. Never the read time or a failed refresh (Home and the overview say
- * those). Empty when no window is at 80% or more. When it is too wide the reset times go first, then what still does not fit is cut, never wrapped.
+ * joined by the separator, each share in its level's colour and the rest dim. Never a failed refresh (Home marks it and the overview says
+ * it). Empty when no window is at 80% or more. When it is too wide the reset times go first, then what still does not fit is cut, never wrapped.
  */
 export function limitWarning(limits: readonly HomeLimit[], width: number): LimitSegment[] {
   const full = warningWith(limits, true);

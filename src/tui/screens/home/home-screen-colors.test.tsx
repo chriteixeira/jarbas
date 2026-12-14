@@ -40,8 +40,8 @@ describe("the framed Home page colours", () => {
   });
 
   it("draws the Agents column header dim, with no bold and no cyan, and the unselected rows with no mark and their agent colours", () => {
-    const header = lineWith(lines, "Installed");
-    expect(header).toContain(`${DIM}  Agent                  Installed`); // The two columns of the mark are inside the dim run.
+    const header = lineWith(lines, "Agent  ");
+    expect(header).toContain(`${DIM}  Agent                  Version`); // The two columns of the mark are inside the dim run.
     expect(header).not.toContain(`${ESC}[36m`);
     expect(header).not.toContain(BOLD);
     expect(lineWith(lines, "2.1.150")).toContain(`${CLAUDE}Claude  ${ESC}[39m`);
@@ -101,8 +101,8 @@ describe("the unframed Home page colours", () => {
   it("keeps the new mark and the dim header with no border, one line short of the panels and below 40 columns", () => {
     for (const lines of [draw({ height: 18 }).lines(), draw({ width: 39 }).lines()]) {
       expect(lines.map(strip).join("\n")).not.toMatch(/[╭│╰]/);
-      expect(lineWith(lines, "Installed")).toContain(`${DIM}   Agent`); // The indent and the mark's two columns are inside the dim run.
-      expect(lineWith(lines, "Installed")).not.toContain(`${ESC}[36m`);
+      expect(lineWith(lines, "Agent  ")).toContain(`${DIM}   Agent`); // The indent and the mark's two columns are inside the dim run.
+      expect(lineWith(lines, "Agent  ")).not.toContain(`${ESC}[36m`);
       expect(lineWith(lines, "1 · Sessions")).toContain(`${INVERSE}${GREEN}❯${ESC}[39m 1 · Sessions`);
       expect(lineWith(lines, "MCP servers")).toContain(` 2 ${AMBER}·${ESC}[39m MCP servers`); // The divider in the amber in the unframed page too.
     }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { STATUS_GAP, STATUS_MIN, limitLevel, limitWarning, resetText, shareStatusRow, widthOf } from "./limits.js";
-import type { HomeLimit, HomeLimitWindow, LimitSegment } from "./limits.js";
+import type { AccountResult } from "../../inventory/account/account-read.js";
+import type { Account, UsageWindow } from "../../providers/account.js";
+import { STATUS_GAP, STATUS_MIN, homeLimit, limitLevel, limitWarning, resetText, shareStatusRow, widthOf } from "./limits.js";
+import type { HomeLimit, HomeLimitWindow, LimitSegment, LimitSource } from "./limits.js";
 
 const NOW = new Date("2026-12-08T12:00:00.000Z");
 const seconds = (iso: string): number => Date.parse(iso) / 1000;
@@ -19,10 +21,59 @@ describe("the usage limit helpers shared by Home and the overview", () => {
   });
 });
 
+describe("homeLimit, one CLI's usage limits for Home's table and the Sessions warning", () => {
+  const TODAY_1630 = seconds("2026-12-08T16:30:00.000Z");
+  const DEC_12 = seconds("2026-12-12T09:00:00.000Z");
+  const FAILED_AT = "2026-12-08T11:40:00.000Z";
+  const subscription = (limits: UsageWindow[]): Account => ({ type: "subscription", service: "claude", email: "name@example.com", organization: "Org name", plan: "max", limits });
+  const read = (account: Account): AccountResult => ({ state: "read", outcome: "read", account });
+  const WINDOWS: UsageWindow[] = [
+    { usedPercent: 42, windowDurationMins: 300, resetsAt: TODAY_1630 },
+    { usedPercent: 17, windowDurationMins: 10080, resetsAt: DEC_12 },
+    { usedPercent: 90, windowDurationMins: 10080, model: "opus" },
+  ];
+  const source = (result: AccountResult | undefined, change: Partial<LimitSource> = {}): LimitSource => ({ provider: "claude-code", result, ...change });
+
+  it("keeps the five-hour window and the weekly one of every model, in the CLI's order, with when each resets", () => {
+    expect(homeLimit(source(read(subscription(WINDOWS))), NOW, "UTC")).toEqual({
+      provider: "claude-code",
+      windows: [{ label: "5h", percent: 42, level: "low", reset: "16:30" }, { label: "week", percent: 17, level: "low", reset: "12/12" }],
+    });
+  });
+
+  it("never carries the email, the organisation, or the plan", () => {
+    const limit = homeLimit(source(read(subscription(WINDOWS)), { failedAt: FAILED_AT }), NOW, "UTC");
+    expect(JSON.stringify(limit)).not.toMatch(/example\.com|Org name|max/);
+  });
+
+  it.each<[number, string]>([[79, "low"], [80, "high"], [94, "high"], [95, "critical"]])("gives %i%% the level %s", (percent, level) => {
+    const limit = homeLimit(source(read(subscription([{ usedPercent: percent, windowDurationMins: 300 }]))), NOW, "UTC");
+    expect(limit?.windows).toEqual([{ label: "5h", percent, level }]);
+  });
+
+  it.each<[string, AccountResult | undefined]>([
+    ["nothing read yet", undefined],
+    ["a failed read with nothing read before it", { state: "read", outcome: "failed" }],
+    ["a CLI the setup refused at read time", { state: "not-checked" }],
+    ["a login with no plan limits", read({ type: "kind", kind: "apiKey" })],
+    ["a subscription with no window", read(subscription([]))],
+    ["a subscription with only other windows", read(subscription([{ usedPercent: 5, windowDurationMins: 60 }, { usedPercent: 6, windowDurationMins: 10080, model: "sonnet" }, { usedPercent: 7 }]))],
+  ])("has nothing to show for %s", (_name, result) => {
+    expect(homeLimit(source(result), NOW, "UTC")).toBeUndefined();
+  });
+
+  it("keeps the numbers read before and notes the time of a failed refresh, when the store noted one", () => {
+    const limit = homeLimit(source(read(subscription(WINDOWS)), { failedAt: FAILED_AT }), NOW, "UTC");
+    expect(limit?.failed).toBe("11:40");
+    expect(limit?.windows.map((window) => window.percent)).toEqual([42, 17]);
+    expect(homeLimit(source(read(subscription(WINDOWS)), { failedAt: "not a time" }), NOW, "UTC")).not.toHaveProperty("failed");
+  });
+});
+
 describe("limitWarning, the usage warning on the Sessions status line", () => {
   const window = (label: string, percent: number, reset?: string): HomeLimitWindow => ({ label, percent, level: limitLevel(percent), ...(reset === undefined ? {} : { reset }) });
-  const claude = (...windows: HomeLimitWindow[]): HomeLimit => ({ provider: "claude-code", read: "10:05", windows });
-  const codex = (...windows: HomeLimitWindow[]): HomeLimit => ({ provider: "codex", read: "10:06", failed: "11:40", windows });
+  const claude = (...windows: HomeLimitWindow[]): HomeLimit => ({ provider: "claude-code", windows });
+  const codex = (...windows: HomeLimitWindow[]): HomeLimit => ({ provider: "codex", failed: "11:40", windows });
   const text = (segments: LimitSegment[]): string => segments.map((segment) => segment.text).join("");
 
   it("says nothing while every window is below 80%", () => {
@@ -37,10 +88,10 @@ describe("limitWarning, the usage warning on the Sessions status line", () => {
     expect(limitWarning([claude(window("week", 95))], 200)).toEqual([{ text: "Claude Code ", dim: true }, { text: "week ", dim: true }, { text: "95%", level: "critical" }]);
   });
 
-  it("joins the windows of several CLIs, in order, and never shows the read time or a failed refresh", () => {
+  it("joins the windows of several CLIs, in order, and never shows a failed refresh", () => {
     const line = text(limitWarning([claude(window("5h", 85, "16:30"), window("week", 81, "12/12")), codex(window("5h", 12), window("week", 99, "13/12"))], 200));
     expect(line).toBe("Claude Code 5h 85% (resets 16:30) · Claude Code week 81% (resets 12/12) · Codex week 99% (resets 13/12)");
-    expect(line).not.toMatch(/read|failed|10:05|11:40/);
+    expect(line).not.toMatch(/failed|!|11:40/);
   });
 
   it("drops every reset time first when it is too wide, then cuts what still does not fit, never past the width", () => {

@@ -756,11 +756,11 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       accountReadAt: accountStore.readAt[agent], accountFailedAt: accountStore.failedAt[agent],
     }
     : {};
-  // Home's usage limit lines and the warning on the Sessions status line: only for a CLI that Show usage limits allows under the saved choice, and only
-  // shares and times (never the email or organisation).
+  // The usage limit cells of Home's CLI table and the warning on the Sessions status line: only for a CLI that Show usage limits allows under the saved
+  // choice, and only shares, reset times, and a failed refresh (never the email or organisation).
   const limitsShown = saved === undefined ? [] : ACCOUNT_PROVIDERS.filter((provider) => allows(choiceSetup(saved), "limits", provider));
   const homeLimits = limitsShown.flatMap((provider) => {
-    const line = homeLimit({ provider, result: accountStore.accounts[provider], readAt: accountStore.readAt[provider], failedAt: accountStore.failedAt[provider] }, new Date(), timeZone);
+    const line = homeLimit({ provider, result: accountStore.accounts[provider], failedAt: accountStore.failedAt[provider] }, new Date(), timeZone);
     return line === undefined ? [] : [line];
   });
 

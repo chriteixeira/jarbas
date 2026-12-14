@@ -38,7 +38,7 @@ describe("App on Home", () => {
     view.versions.emit(0, { provider: "codex", version: { state: "version", version: "0.167.2" } });
     view.versions.emit(0, { provider: "opencode", installed: false });
     view.versions.emit(0, { provider: "opencode", version: { state: "none" } });
-    await vi.waitFor(() => { expect(view.frame()).toMatch(/Codex\s+yes\s+0\.167\.2/); });
+    await vi.waitFor(() => { expect(view.frame()).toMatch(/Codex\s+0\.167\.2/); });
     expect(view.frame()).toMatch(/OpenCode\s+experimental\s+not found\s+0/);
     expect(view.frame()).toMatch(/Claude\s+checking/);
     await enterArea(view, view.tree);
@@ -47,8 +47,8 @@ describe("App on Home", () => {
     view.versions.emit(0, { provider: "claude-code", version: { state: "version", version: "2.1.150" } });
     await listLive(view);
     await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
-    expect(view.frame()).toMatch(/Claude\s+yes\s+2\.1\.150/);
-    expect(view.frame()).toMatch(/Codex\s+yes\s+0\.167\.2/);
+    expect(view.frame()).toMatch(/Claude\s+2\.1\.150/);
+    expect(view.frame()).toMatch(/Codex\s+0\.167\.2/);
     expect(view.versions.probe).toHaveBeenCalledOnce(); // Going to an area and back runs nothing again.
   });
 
@@ -57,7 +57,7 @@ describe("App on Home", () => {
     await vi.waitFor(() => { expect(view.versions.runs).toHaveLength(1); });
     view.versions.emit(0, { provider: "claude-code", installed: true });
     view.versions.emit(0, { provider: "claude-code", version: { state: "not-checked" } });
-    await vi.waitFor(() => { expect(view.frame()).toMatch(/Claude\s+yes\s+not checked/); });
+    await vi.waitFor(() => { expect(view.frame()).toMatch(/Claude\s+not checked/); });
   });
 
   it.each([

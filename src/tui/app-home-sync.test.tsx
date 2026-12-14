@@ -15,7 +15,7 @@ describe("App, r on Home", () => {
     const reload = vi.fn(() => new Promise<TuiData>((resolve) => { finish = resolve; }));
     const view = drawApp({ reload, sync: { kind: "manual" } });
     await view.homeLive();
-    expect(view.frame()).toMatch(/OpenCode\s+experimental\s+yes/);
+    expect(view.frame()).toMatch(/OpenCode\s+experimental\s+not checked/);
     await press(view.stdin, "r");
     await vi.waitFor(() => { expect(view.frame()).toContain("Sync: running"); });
     expect(view.frame()).toMatch(/OpenCode\s+experimental\s+checking/); // Back to `checking`, not the old result.

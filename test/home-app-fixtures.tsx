@@ -124,7 +124,11 @@ export function drawApp({ tmux = { available: false, reason: "not inside tmux" }
   /** Proof that Home takes keys: it has nothing a key can harmlessly change, so a version update is used (see `liveBy`). */
   const homeLive = async (): Promise<void> => {
     await vi.waitFor(() => { expect(versions.runs.length).toBeGreaterThan(0); }); // The first run starts with the first paint.
-    await liveBy({ frame }, () => { versions.emit(versions.runs.length - 1, { provider: "opencode", installed: true }); }, /OpenCode\s+experimental\s+yes/);
+    // Home has no Installed column: the Version cell shows `checking` until the version check answers, so the answer is the update that shows.
+    await liveBy({ frame }, () => {
+      versions.emit(versions.runs.length - 1, { provider: "opencode", installed: true });
+      versions.emit(versions.runs.length - 1, { provider: "opencode", version: { state: "not-checked" } });
+    }, /OpenCode\s+experimental\s+not checked/);
   };
   /** Proof that the MCP servers area takes keys, the same way, with an MCP result. */
   const mcpLive = async (): Promise<void> => {

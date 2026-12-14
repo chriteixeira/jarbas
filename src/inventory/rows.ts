@@ -35,7 +35,7 @@ export interface InventoryRow {
   provider: Provider;
   /** `yes`, `not found`, or empty while detection has not answered. */
   installed: string;
-  /** How the program was installed (a fixed label, never a path), when it was found. Only the agent overview shows it; Home says `yes`. */
+  /** How the program was installed (a fixed label, never a path), when it was found. Only the agent overview shows it. */
   method?: InstallMethod;
   /** The version, `unknown`, `not checked`, `checking`, or empty when the program was not found. */
   version: string;
@@ -93,9 +93,12 @@ export function failArea(state: ProbeState, area: AreaKey): ProbeState {
   return state[area] === undefined ? withArea(state, area, AREA_FAILED[area]) : state;
 }
 
+/** The Installed text of a program detection did not find. Home shows it in the Version column. */
+export const NOT_FOUND = "not found";
+
 function installedText(probe: ProviderProbe): string {
   if (probe.installed === undefined) return "";
-  return probe.installed ? "yes" : "not found";
+  return probe.installed ? "yes" : NOT_FOUND;
 }
 
 function versionText(probe: ProviderProbe): string {

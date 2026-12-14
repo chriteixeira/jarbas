@@ -111,7 +111,7 @@ describe("agent colours on screen", () => {
 
     it("colours the Agent cell of each CLI row in its agent's colour, with the label text kept", () => {
       const frame = draw();
-      expect(coloured(lineWith(frame, "12  20/11/26"), START.claude)?.trim()).toBe("Claude");
+      expect(coloured(lineWith(frame, "2.1.150"), START.claude)?.trim()).toBe("Claude");
       expect(coloured(lineWith(frame, "0.167.2"), START.codex)?.trim()).toBe("Codex");
       // The next colour (the status word) ends the agent colour in the escape codes, so the run is read up to the first reset.
       expect(coloured(lineWith(frame, "not found"), START.opencode)).toMatch(/^OpenCode/);
@@ -122,12 +122,12 @@ describe("agent colours on screen", () => {
       expect(coloured(line, `${ESC}[35m`)?.trim()).toBe("experimental");
       expect(strip(line)).toContain("OpenCode experimental");
       expect(line).not.toContain(`${ESC}[35mOpenCode`);
-      expect(lineWith(draw(), "12  20/11/26")).not.toContain(`${ESC}[35m`);
+      expect(lineWith(draw(), "2.1.150")).not.toContain(`${ESC}[35m`);
     });
 
     it("colours nothing else of the table: the header and the other columns have no agent colour", () => {
       const frame = draw();
-      for (const start of Object.values(START)) expect(lineWith(frame, "Installed")).not.toContain(start);
+      for (const start of Object.values(START)) expect(lineWith(frame, "Sessions  ")).not.toContain(start);
       for (const line of frame.split("\n")) {
         if (!/^│ (Claude|Codex|OpenCode)/.test(strip(line))) continue;
         // After the Agent cell is closed, no further colour starts, up to the panel's own right border (in the Jarbas green).
@@ -150,7 +150,7 @@ describe("agent colours on screen", () => {
       for (const width of [10, 30, 60, 80]) {
         for (const line of draw(width, 12).split("\n")) expect(cellWidth(strip(line)), `width ${String(width)}`).toBeLessThanOrEqual(width);
       }
-      expect(strip(draw(80)).split("\n")[6]).toBe("│   Claude                 yes        2.1.150               12  20/11/26 08:30 │");
+      expect(strip(draw(80)).split("\n")[6]).toBe("│   Claude                 2.1.150                     12                      │");
     });
 
     it("colours only the part of the Agent cell that was left after cutting", () => {

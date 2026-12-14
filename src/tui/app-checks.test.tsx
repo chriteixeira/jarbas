@@ -165,7 +165,7 @@ describe("App version checks that outlive Home", () => {
     await vi.waitFor(() => { expect(openHere).toHaveBeenCalledOnce(); });
     await vi.waitFor(() => { expect(view.frame()).toContain("opened"); });
     await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });
-    expect(view.frame()).toMatch(/Claude\s+yes\s+unknown/);
+    expect(view.frame()).toMatch(/Claude\s+unknown/);
     expect(view.frame()).not.toContain("checking");
   });
 

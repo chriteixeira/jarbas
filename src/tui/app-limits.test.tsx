@@ -221,7 +221,7 @@ describe("App, when the accounts of every CLI are read (Show usage limits)", () 
     accounts.answer(0, "codex", CODEX);
     accounts.end(0);
     await view.homeLive();
-    await vi.waitFor(() => { expect(view.frame()).toMatch(/Claude Code {2}5h 42%[\s\S]*Codex {8}5h 42%/); }); // Home's limit lines, in the walk.
+    await vi.waitFor(() => { expect(view.frame()).toMatch(/│ {3}Claude .* 42% [\s\S]*│ {3}Codex .* 42% /); }); // Home's limit cells, in the walk.
     for (const key of ["1", "2", "3", "4"]) {
       await enterArea(view, view.tree, key);
       await pressUntil(view.stdin, ESCAPE, () => { expect(onHome(view)).toBe(true); });

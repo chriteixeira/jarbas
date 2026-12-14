@@ -6,7 +6,7 @@ import type { Area, AreaId } from "../../lib/areas.js";
 import { AGENTS, agentItem } from "../../lib/agents.js";
 import type { Provider } from "../../../catalog/catalog.js";
 import type { DetailsItem } from "../../components/description.js";
-import { headerLine, rowSegments } from "./cli-table.js";
+import { headerLine, rowSegments, tableShape } from "./cli-table.js";
 import { ArtHeader } from "../../components/art-header.js";
 import { DetailsView } from "../../components/details-view.js";
 import { homeHintItems } from "../../components/hints.js";
@@ -16,7 +16,6 @@ import { INDENT } from "../../lib/indent.js";
 import { homeLayout } from "./home-layout.js";
 import { PANEL_HEADER_STYLE, EXPERIMENTAL_COLOR, agentColor } from "../../lib/row.js";
 import type { HomeLimit } from "../../lib/limits.js";
-import { limitSegments, nameColumn } from "./limit-lines.js";
 import { LimitSegments } from "../../components/limit-segments.js";
 import { ACCENT_COLOR, DIVIDER_COLOR, WARN_COLOR } from "../../components/accent.js";
 import { PANEL_FRAME_WIDTH, Panel } from "../../components/panel.js";
@@ -43,15 +42,15 @@ export interface HomeScreenProps {
   height: number;
   /** Columns of the terminal. */
   width: number;
-  /** Time zone of the Last used column and of the sync time. Defaults to the system zone; tests pass one. */
+  /** Time zone of the sync time. Defaults to the system zone; tests pass one. */
   timeZone?: string;
   /** Jarbas's version. Defaults to `JARBAS_VERSION`. */
   version?: string;
   /** A newer Jarbas, shown as one amber line under the title block. Absent: no line, and the page is laid out as without it. */
   update?: UpdateNotice;
   /**
-   * The usage limit lines under the CLI table, one per CLI with limits to show (the app decides which: Show usage limits allows it and the store has
-   * them). Only shares, reset times, and read times: never an email or an organisation. Absent or empty: no line, and the page is laid out as without them.
+   * The usage limits of the CLI table's `5h` and `Week` columns, one per CLI with limits to show (the app decides which: Show usage limits allows it and
+   * the store has them). Only shares, reset times, and a failed refresh: never an email or an organisation. Absent or empty: no limit column.
    */
   limits?: readonly HomeLimit[];
   /** What runs beside Home (the running read), drawn with a spinner on the sync line while no sync runs. Absent: the sync line as it is. */
@@ -97,23 +96,6 @@ function detailOf(area: Area, sessionCount: number, runningCount: number): strin
 
 const NO_LIMITS: readonly HomeLimit[] = [];
 
-/**
- * The usage limit lines, under the CLI rows and in from the rows' mark columns: the CLI's name in its agent colour, each share in its level's colour
- * (the percent is written), the read time dim, and a failed refresh in red (its words say it). Each is cut to `width`, never wrapped.
- */
-function LimitLines({ limits, margin, width }: { limits: readonly HomeLimit[]; margin: string; width: number }) {
-  const names = nameColumn(limits);
-  return limits.map((limit) => {
-    const [name, ...rest] = limitSegments(limit, names, width);
-    return (
-      <Text key={limit.provider} wrap="truncate">
-        {margin}{" ".repeat(ROW_MARK_WIDTH)}<Text color={agentColor(limit.provider)}>{name?.text}</Text>
-        <LimitSegments segments={rest} />
-      </Text>
-    );
-  });
-}
-
 /** The sync line: a running sync, else a running read, with a spinner; else what the last sync came to, dim, as before. */
 function SyncLine({ sync, reading, width, timeZone }: { sync: SyncState; reading: string | undefined; width: number; timeZone: string | undefined }) {
   const progress = sync.kind === "running" ? syncLine(sync, timeZone) : reading;
@@ -133,7 +115,7 @@ export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height,
   const shownAt = (index: number, cliRows: number): number => Math.max(firstShown(cliRows), index);
   // The selection as last drawn: `?` and the bar follow it. The layout below needs the bar, so the agents' room is taken from the height alone first.
   const updateRows = update === undefined ? 0 : 1;
-  const plain = homeLayout(height, width, version, AREAS.length, 1, updateRows, limits.length);
+  const plain = homeLayout(height, width, version, AREAS.length, 1, updateRows);
   const selected = shownAt(chosen, plain.cliRows);
   const focused = FOCUS[selected];
   // `?` opens the details of the focused row in place of Home. With an agent focused the popup keeps the agent rows as well as the areas.
@@ -177,7 +159,7 @@ export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height,
   const item = itemOf(focused);
   if (details.geometry?.mode === "full" && item) return <DetailsView title={item.label} details={item.texts.details} scroll={details.scroll} height={height} width={width} />;
   // With the popup open it takes the place of the description bar, and what is left of the height is laid out as usual: the art goes first.
-  const layout = homeLayout(height - details.popupRows, width, version, AREAS.length, details.bar, updateRows, limits.length);
+  const layout = homeLayout(height - details.popupRows, width, version, AREAS.length, details.bar, updateRows);
   const margin = layout.framed ? "" : INDENT;
   const inner = Math.max(0, layout.framed ? width - PANEL_FRAME_WIDTH : width - 2 * cellWidth(INDENT));
   const [title, tagline] = titleLines(version);
@@ -185,21 +167,21 @@ export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height,
   // Each panel's window follows the selection when it is in that panel, and otherwise starts at its first row.
   const top = scrollTop(0, Math.max(0, areaSelected), layout.areaRows, AREAS.length);
   const cliTop = scrollTop(0, focused?.kind === "agent" ? selected : 0, layout.cliRows, rows.length);
-  const tableWidth = Math.max(0, inner - ROW_MARK_WIDTH);
+  const shape = tableShape(Math.max(0, inner - ROW_MARK_WIDTH), limits);
   const cliTable = (
     <>
-      {layout.cliHeader && <Text {...PANEL_HEADER_STYLE} wrap="truncate">{margin}{"  "}{headerLine(tableWidth)}</Text>}
+      {layout.cliHeader && <Text {...PANEL_HEADER_STYLE} wrap="truncate">{margin}{"  "}{headerLine(shape)}</Text>}
       {rows.slice(cliTop, cliTop + layout.cliRows).map((row) => {
         const isSelected = FOCUS[selected]?.kind === "agent" && AGENTS[selected] === row.provider;
-        const { agent, status, rest } = rowSegments(row, tableWidth, timeZone);
-        // The selected row is inverse with no agent colour and no status colour, as the session list draws its selected row: a colour under the inverse would be a coloured block.
+        const { agent, status, rest } = rowSegments(row, limits.find((limit) => limit.provider === row.provider), shape);
+        // The selected row is inverse with no colour at all (agent, status, shares, mark), as the session list draws its selected row: a colour under the
+        // inverse would be a coloured block. The shares keep their percent and the mark its `!`, so nothing is lost.
         return (
           <Text key={row.provider} wrap="truncate">
-            {margin}<Text inverse={isSelected}><RowMark selected={isSelected} /><Text color={isSelected ? undefined : agentColor(row.provider)}>{agent}</Text>{status.trim() === "" || isSelected ? status : <Text color={EXPERIMENTAL_COLOR}>{status}</Text>}{rest}</Text>
+            {margin}<Text inverse={isSelected}><RowMark selected={isSelected} /><Text color={isSelected ? undefined : agentColor(row.provider)}>{agent}</Text>{status.trim() === "" || isSelected ? status : <Text color={EXPERIMENTAL_COLOR}>{status}</Text>}{isSelected ? rest.map((piece) => piece.text).join("") : <LimitSegments segments={rest} />}</Text>
           </Text>
         );
       })}
-      <LimitLines limits={limits.slice(0, layout.limits)} margin={margin} width={tableWidth} />
     </>
   );
   const areaLines = AREAS.slice(top, top + layout.areaRows).map((area, offset) => {
@@ -223,7 +205,7 @@ export function HomeScreen({ rows, sessionCount, runningCount = 0, sync, height,
       {layout.update && update && <Text color={WARN_COLOR} wrap="truncate">{INDENT}{updateLine(update)}</Text>}
       {layout.gaps && <Text> </Text>}
       {layout.framed
-        ? <Panel title="Agents" width={width} rows={Number(layout.cliHeader) + layout.cliRows + layout.limits} framed color={ACCENT_COLOR}>{cliTable}</Panel>
+        ? <Panel title="Agents" width={width} rows={Number(layout.cliHeader) + layout.cliRows} framed color={ACCENT_COLOR}>{cliTable}</Panel>
         : cliTable}
       {layout.sync && <SyncLine sync={sync} reading={reading} width={width} timeZone={timeZone} />}
       {layout.gaps && !layout.framed && <Text> </Text>}

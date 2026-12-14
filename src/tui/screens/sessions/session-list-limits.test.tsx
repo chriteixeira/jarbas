@@ -22,10 +22,10 @@ const strip = (text: string): string => text.replace(/\u001B\[[0-9;]*m/g, "");
 const statusRow = (view: { lines: () => string[] }): string => view.lines().at(-2) ?? "";
 
 const claude = (fiveHours: number): HomeLimit => ({
-  provider: "claude-code", read: "10:05",
+  provider: "claude-code",
   windows: [{ label: "5h", percent: fiveHours, level: limitLevel(fiveHours), reset: "16:30" }, { label: "week", percent: 17, level: "low", reset: "12/12" }],
 });
-const CODEX: HomeLimit = { provider: "codex", read: "10:06", failed: "11:40", windows: [{ label: "week", percent: 96, level: "critical" }] };
+const CODEX: HomeLimit = { provider: "codex", failed: "11:40", windows: [{ label: "week", percent: 96, level: "critical" }] };
 const WARNING = "Claude Code 5h 85% (resets 16:30) · Codex week 96%";
 const SHORT = "Claude Code 5h 85% · Codex week 96%"; // The same without the reset times.
 const LONG_STATUS = "Sync finished. 12 sessions found, 3 added.";
@@ -49,10 +49,10 @@ describe("the Sessions list, the usage warning on the status line", () => {
     expect(view.lines().filter((_line, index) => index !== before.length - 2)).toEqual(before.filter((_line, index) => index !== before.length - 2));
   });
 
-  it("joins the windows of several CLIs and never shows the read time or a failed refresh", () => {
+  it("joins the windows of several CLIs and never shows a failed refresh", () => {
     const row = strip(statusRow(draw({ limits: [claude(85), CODEX] })));
     expect(row).toBe(WARNING);
-    expect(row).not.toMatch(/read|failed/);
+    expect(row).not.toMatch(/failed|!|11:40/);
   });
 
   it("drops the reset times first on a narrow screen, then cuts, never wrapping", () => {

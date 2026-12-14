@@ -35,7 +35,7 @@ import { SPINNER_FRAMES } from "./tui/hooks/use-spinner.js";
 import { ACCOUNT_PROVIDERS } from "./providers/account.js";
 import type { AccountProvider } from "./providers/account.js";
 import { LIMIT_LINE_TEXTS, limitWarning } from "./tui/lib/limits.js";
-import { limitSegments } from "./tui/screens/home/limit-lines.js";
+import { rowSegments, tableShape } from "./tui/screens/home/cli-table.js";
 
 /**
  * The status line is one line of the terminal, and the screen is meant to work at 80 columns. A longer
@@ -57,12 +57,15 @@ const overviewStrings = (prefix: string, value: unknown): [string, string][] => 
   return Object.entries(value).flatMap(([key, inner]) => overviewStrings(`${prefix}.${key}`, inner));
 };
 
-/** The widest usage limit line Home draws for `provider` in its framed Agents panel at 80 columns (76 inside the borders, less the rows' two mark columns). */
-function widestLimitLine(provider: AccountProvider): string {
+/**
+ * The widest row of Home's CLI table for `provider` in its framed Agents panel at 80 columns (76 inside the borders, less the rows' two mark columns):
+ * both windows full with their resets, a failed refresh, and a long version.
+ */
+function widestHomeRow(provider: AccountProvider): string {
   const full = { label: "", percent: 100, level: "critical" as const, reset: "30/12" };
-  const windows = [{ ...full, label: LIMIT_LINE_TEXTS.windows.fiveHours }, { ...full, label: LIMIT_LINE_TEXTS.windows.week }];
-  const segments = limitSegments({ provider, windows, read: "23:59", failed: "23:59" }, Math.max(...ACCOUNT_PROVIDERS.map((name) => cliName(name).length)), 74);
-  return segments.map((segment) => segment.text).join("");
+  const limit = { provider, failed: "23:59", windows: [{ ...full, label: LIMIT_LINE_TEXTS.windows.fiveHours }, { ...full, label: LIMIT_LINE_TEXTS.windows.week }] };
+  const { agent, status, rest } = rowSegments({ provider, installed: "yes", version: "0.168.0-alpha.12", sessions: 99999 }, limit, tableShape(74, [limit]));
+  return agent + status + rest.map((segment) => segment.text).join("");
 }
 
 /** The widest piece of the Sessions usage warning for `provider`: its weekly window full, with a reset date. */
@@ -143,16 +146,15 @@ const texts: [string, string][] = [
   ...ACCOUNT_PROVIDERS.map((provider): [string, string] => [`OVERVIEW_TEXTS.status.account(${provider}) with its spinner`, `${SPINNER_FRAMES[0]} ${OVERVIEW_TEXTS.status.account(cliName(provider))}`]),
   ["OVERVIEW_TEXTS.accountFailed on the status line", OVERVIEW_TEXTS.accountFailed],
   ["OVERVIEW_TEXTS.refreshFailed(23:59, 23:59) on the status line", OVERVIEW_TEXTS.refreshFailed("23:59", "23:59")],
-  // Home's usage limit lines: each fixed word, and the widest line as drawn at 80 columns (both windows full, every time, a failed refresh; the parts that do not fit are dropped).
+  // The usage limit cells of Home's CLI table and the Sessions warning: each fixed word, and the widest Home row as drawn at 80 columns (both windows full with their resets, a failed refresh).
   ["LIMIT_LINE_TEXTS.windows.fiveHours", LIMIT_LINE_TEXTS.windows.fiveHours],
   ["LIMIT_LINE_TEXTS.windows.week", LIMIT_LINE_TEXTS.windows.week],
   ["LIMIT_LINE_TEXTS.share(100)", LIMIT_LINE_TEXTS.share(100)],
   ["LIMIT_LINE_TEXTS.reset(30/12)", LIMIT_LINE_TEXTS.reset("30/12")],
-  ["LIMIT_LINE_TEXTS.read(23:59)", LIMIT_LINE_TEXTS.read("23:59")],
-  ["LIMIT_LINE_TEXTS.refreshFailed(23:59)", LIMIT_LINE_TEXTS.refreshFailed("23:59")],
+  ["LIMIT_LINE_TEXTS.shortReset(30/12)", LIMIT_LINE_TEXTS.shortReset("30/12")],
+  ["LIMIT_LINE_TEXTS.failed", LIMIT_LINE_TEXTS.failed],
   ["LIMIT_LINE_TEXTS.separator", LIMIT_LINE_TEXTS.separator],
-  ["LIMIT_LINE_TEXTS.gap", LIMIT_LINE_TEXTS.gap],
-  ...ACCOUNT_PROVIDERS.map((provider): [string, string] => [`Home limit line (${provider}) at 80 columns`, widestLimitLine(provider)]),
+  ...ACCOUNT_PROVIDERS.map((provider): [string, string] => [`Home CLI table row (${provider}) at 80 columns`, widestHomeRow(provider)]),
   // The Sessions usage warning: one piece, a full window with its reset date (several are joined and fitted to the width when drawn).
   ...ACCOUNT_PROVIDERS.map((provider): [string, string] => [`Sessions limit warning (${provider}), one window`, widestWarningPiece(provider)]),
   // The account (Claude Code, Codex): the identity is data (cut to the width when drawn), measured here with a common size; a limit line with its bar is the widest fixed part.

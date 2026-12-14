@@ -126,10 +126,10 @@ describe("HomeScreen, the agent rows", () => {
       " Find your sessions and keep an eye on your coding agents.",
       "",
       "╭─ Agents ─────────────────────────────────────────────────────────────────────╮",
-      "│   Agent                  Installed  Version         Sessions  Last used      │",
-      "│   Claude                 yes        2.1.150               12  20/11/26 08:30 │",
-      "│ ❯ Codex                  yes        not checked            3  18/11/26 10:00 │",
-      "│   OpenCode experimental  not found                         0                 │",
+      "│   Agent                  Version               Sessions                      │",
+      "│   Claude                 2.1.150                     12                      │",
+      "│ ❯ Codex                  not checked                  3                      │",
+      "│   OpenCode experimental  not found                    0                      │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       " Sync: finished at 10:05",
       "╭──────────────────────────────────────────────────────────────────────────────╮",
@@ -204,8 +204,8 @@ describe("HomeScreen, the agent rows", () => {
 
   it("scrolls the Agents rows to the selected agent when only some of them fit", async () => {
     const view = draw({ width: 30, height: 6 });
-    await vi.waitFor(() => { expect(view.lines()[0]).toBe("   Claude                 ye…"); });
-    await pressUntil(view.stdin, "k", () => { expect(view.lines()[0]).toBe(" ❯ OpenCode experimental  no…"); });
+    await vi.waitFor(() => { expect(view.lines()[0]).toBe("   Claude                   …"); });
+    await pressUntil(view.stdin, "k", () => { expect(view.lines()[0]).toBe(" ❯ OpenCode experimental    …"); });
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(view.onOpenAgent).toHaveBeenCalledWith("opencode"); });
   });

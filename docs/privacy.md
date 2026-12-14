@@ -85,14 +85,14 @@ Uncheck it in Settings, or run `jarbas config update-check off`.
 
 ## Account and usage limits
 
-With Show usage limits checked, the terminal UI asks Claude Code and Codex for your account, plan, and usage limits. Each CLI must be checked too. Each CLI's overview (Enter on its row on Home) shows the answer. Home shows one line per CLI under the CLI table with only the share used of the 5-hour and weekly windows, when they reset, and the time they were read: never the email, the organisation, or the plan. Sessions shows on its status line, at the right end beside a message or the busy spinner (or at the left when the line has nothing else to say), each of these windows at 80% or more with its share and when it resets, and nothing more.
+With Show usage limits checked, the terminal UI asks Claude Code and Codex for your account, plan, and usage limits. Each CLI must be checked too. Each CLI's overview (Enter on its row on Home) shows the answer. Home shows in each CLI's row of the CLI table only the share used of the 5-hour and weekly windows, when they reset (when the terminal is wide enough), and a red `!` when asking again failed: never the email, the organisation, or the plan. Sessions shows on its status line, at the right end beside a message or the busy spinner (or at the left when the line has nothing else to say), each of these windows at 80% or more with its share and when it resets, and nothing more.
 
 - It asks when the terminal UI starts, once the start-up sync has ended (never beside it: the sync starts `codex app-server` too), after the sync of `r` on Home or in Sessions, after you save Settings (once its sync has ended), and when you come back from a session opened in this terminal ("Here"). There is no timer. Commands such as `jarbas list` or `jarbas sync` never ask.
 - It asks Claude Code first, then Codex, one after the other: never two of these programs at once. Each answer shows as soon as it is in.
 - A sync or an open stops it. Before Jarbas hands the terminal to a session, before "Here, quit Jarbas after", and when you quit, it is stopped and Jarbas waits until the program has ended.
 - An overview that opens with nothing read for its CLI asks that one CLI, also with Show usage limits unchecked: this needs only the CLI checked. Leaving the page before the answer stops that read. While the read of every CLI is still on its way to this one, the page waits for it instead.
-- On an overview, `r` asks that one CLI again. The page keeps the values it had until the new answer is in. When a later read fails, Home and the overview keep the values read before, with their time, and say in red when the refresh failed (a fixed text with the time only, never what the CLI said); the next good read clears it. A read that fails with nothing read before shows the failure line below.
-- The answers, your email and organisation included, stay in memory until you quit Jarbas. They are never written to disk (not the catalog, not the config, no other file), never logged, never printed by a command, and shown only on that CLI's overview (Home and Sessions show the shares and times above, nothing else).
+- On an overview, `r` asks that one CLI again. The page keeps the values it had until the new answer is in. When a later read fails, Home and the overview keep the values read before. Home marks the CLI's row with a red `!`, and the overview shows the time they were read and says in red when the refresh failed (a fixed text with the time only, never what the CLI said); the next good read clears both. A read that fails with nothing read before shows the failure line below.
+- The answers, your email and organisation included, stay in memory until you quit Jarbas. They are never written to disk (not the catalog, not the config, no other file), never logged, never printed by a command, and shown only on that CLI's overview (Home and Sessions show the shares and reset times above, and Home the `!`, nothing else).
 - A setup saved before this option existed gets it checked.
 
 Uncheck it in Settings, or run `jarbas config feature limits off`.
@@ -111,7 +111,7 @@ It ignores user and account IDs, credits, and everything else. It never asks Cod
 
 The page shows the email, the workspace name, the plan, and a bar with the share used for each window. An email or workspace name with a terminal control character, or longer than 80 characters, is left out. With an API key there are no plan limits, so the page shows only `API key`.
 
-These values stay in memory until you quit Jarbas. They are never stored in the catalog, the config, or any other file, never logged, and never shown anywhere but Codex's overview, except the shares, reset times, and read time on Home's Codex line.
+These values stay in memory until you quit Jarbas. They are never stored in the catalog, the config, or any other file, never logged, and never shown anywhere but Codex's overview, except the shares and reset times in Home's Codex row.
 
 If the read fails for any reason (Codex is missing, does not answer in time, is not logged in, or the network is down) with nothing read before, the account fields stay empty (`-`) and the status line at the bottom of the page says: "The account and usage limits could not be read." It never shows what Codex said. The other lines of the page show as usual.
 
@@ -142,7 +142,7 @@ Jarbas takes only these things from the answers:
 
 It ignores the token and key sources, session costs, other usage windows, extra usage credits, and everything else.
 
-The page shows these the same way as for Codex, with the same length and control character rules. An API key, Amazon Bedrock, or Google Vertex AI shows only that name. Another kind of login shows only its email, when there is one. A subscription whose limits Claude Code cannot give shows the account and the plan, and `-` for the usage limits. These values stay in memory until you quit Jarbas. They are never stored, never logged, and never shown anywhere but Claude Code's overview, except the shares, reset times, and read time on Home's Claude Code line, and the shares at 80% or more with their reset times in the Sessions warning.
+The page shows these the same way as for Codex, with the same length and control character rules. An API key, Amazon Bedrock, or Google Vertex AI shows only that name. Another kind of login shows only its email, when there is one. A subscription whose limits Claude Code cannot give shows the account and the plan, and `-` for the usage limits. These values stay in memory until you quit Jarbas. They are never stored, never logged, and never shown anywhere but Claude Code's overview, except the shares and reset times in Home's Claude Code row, and the shares at 80% or more with their reset times in the Sessions warning.
 
 If the read fails for any reason (Claude Code is missing, does not answer within 5 seconds, is not logged in, does not know the usage request, or the network is down) with nothing read before, the page shows the same line at the bottom, and never what Claude Code said.
 

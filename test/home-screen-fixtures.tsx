@@ -11,13 +11,16 @@ export const ROWS: InventoryRow[] = [
 ];
 export const SYNC = { kind: "finished", at: "2026-12-01T10:05:00.000Z", notices: 0 } as const;
 
-/** The Home screen over fakes: 24 rows, 80 columns, with the lines of the last frame. */
+/** The Home screen over fakes: 24 rows, 80 columns, with the lines of the last frame, and a way to draw it again with other props. */
 export function draw(props: Partial<HomeScreenProps> = {}) {
   const onOpenArea = vi.fn();
   const onOpenAgent = vi.fn();
   const onReload = vi.fn();
   const onQuit = vi.fn();
-  const view = render(<HomeScreen rows={ROWS} sessionCount={15} sync={SYNC} height={24} width={80} timeZone="UTC" version="0.0.0" active onOpenArea={onOpenArea} onOpenAgent={onOpenAgent} onReload={onReload} onQuit={onQuit} {...props} />);
+  const tree = (more: Partial<HomeScreenProps>) => <HomeScreen rows={ROWS} sessionCount={15} sync={SYNC} height={24} width={80} timeZone="UTC" version="0.0.0" active onOpenArea={onOpenArea} onOpenAgent={onOpenAgent} onReload={onReload} onQuit={onQuit} {...props} {...more} />;
+  const view = render(tree({}));
   const lines = (): string[] => (view.lastFrame() ?? "").split("\n");
-  return { ...view, onOpenArea, onOpenAgent, onReload, onQuit, lines };
+  /** Draws the screen again with these props changed, the rest as first drawn. */
+  const redraw = (more: Partial<HomeScreenProps>): void => { view.rerender(tree(more)); };
+  return { ...view, onOpenArea, onOpenAgent, onReload, onQuit, lines, redraw };
 }

@@ -7,13 +7,14 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 ### Added
 
 - Show usage limits, a new option in Settings (`jarbas config feature limits`): Jarbas asks Claude Code and Codex for your plan and usage limits when it starts, on `r`, after you save Settings, and when you come back from a session. The answer, email included, stays in memory until you quit. It is on by default, also for a setup saved before it existed.
-- Home shows a line per CLI under the CLI table with its 5-hour and weekly usage, when each resets, and when they were read, in green, amber from 80%, and red from 95%. Never your email or organisation. On a short terminal these lines go before the CLI table does.
+- Home shows each CLI's 5-hour and weekly usage in its row of the CLI table, in green, amber from 80%, and red from 95%, with when each resets when the terminal is wide enough. Never your email or organisation.
 - Sessions warns on its status line when a 5-hour or weekly limit is at 80% or more, with the share and when it resets, at the right end of the line beside a message or the busy spinner (the message is cut first).
 
 ### Changed
 
 - The Claude Code and Codex overviews no longer ask for your account each time they open: they show what Jarbas already read, and `r` there asks again. The account stays in memory until you quit, never on disk.
-- When asking for the usage limits again fails, Home and the overview keep the last numbers and say in red when the refresh failed.
+- When asking for the usage limits again fails, Home and the overview keep the last numbers: Home marks the CLI with a red `!`, and the overview says in red when the refresh failed.
+- Home's CLI table no longer has the Installed and Last used columns. A CLI that is not installed shows `not found` as its version.
 - On a short terminal (24 rows) the first Setup screen leaves out the logo, so the CLIs and Options frames and the welcome text still fit.
 
 - Enter on a running session, and the jump row of the `o` menu, now say "Looking for the running session..." while they look, and Escape cancels the wait.

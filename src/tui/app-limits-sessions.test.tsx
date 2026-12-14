@@ -23,13 +23,13 @@ const ACCOUNT_TEXT = /example\.com|Claude org|Codex workspace/;
 const statusRow = (view: { lines: () => string[] }): string => view.lines().at(-2) ?? "";
 const onSessions = (view: { lines: () => string[] }): boolean => view.lines().some((line) => line.startsWith("╭─ Sessions"));
 
-/** The app's first read of every CLI, answered with `answers` and ended, and Home's limit lines drawn from it. */
+/** The app's first read of every CLI, answered with `answers` and ended, and Home's limit cells drawn from it. */
 async function firstRead(view: ReturnType<typeof drawApp>, accounts: ReturnType<typeof fakeAccounts>, answers: { claude?: AccountResult; codex?: AccountResult }): Promise<void> {
   await vi.waitFor(() => { expect(accounts.read).toHaveBeenCalledOnce(); });
   if (answers.claude) accounts.answer(0, "claude-code", answers.claude);
   if (answers.codex) accounts.answer(0, "codex", answers.codex);
   accounts.end(0);
-  await vi.waitFor(() => { expect(view.lines().filter((line) => line.includes(" 5h "))).toHaveLength(Object.keys(answers).length); });
+  await vi.waitFor(() => { expect(view.lines().filter((line) => /^│ [ ❯] (Claude|Codex) .* \d+% /.test(line))).toHaveLength(Object.keys(answers).length); });
   await view.homeLive();
 }
 
@@ -42,7 +42,7 @@ describe("App, the usage warning on the Sessions status line", () => {
     await vi.waitFor(() => { expect(statusRow(view)).toBe("Claude Code 5h 85% · Codex week 96%"); });
     expect(statusRow(view)).not.toMatch(/OpenCode/); // OpenCode has no reader: it never has limits to show.
     expect(view.frames.filter((frame) => frame.includes("Codex week 96%")).length).toBeGreaterThan(0); // The frames checked below include the warning.
-    expect(view.frames.filter((frame) => /Codex {2,}5h 12%/.test(frame)).length).toBeGreaterThan(0); // And Home's limit lines.
+    expect(view.frames.filter((frame) => /Codex .* 12% .* 96%/.test(frame)).length).toBeGreaterThan(0); // And Home's limit cells.
     for (const frame of view.frames) expect(frame).not.toMatch(ACCOUNT_TEXT);
   });
 
@@ -78,7 +78,7 @@ describe("App, the usage warning on the Sessions status line", () => {
     await vi.waitFor(() => { expect(accounts.read).toHaveBeenCalledTimes(2); });
     accounts.answer(1, "codex", FAILED);
     accounts.end(1);
-    await vi.waitFor(() => { expect(view.frame()).toContain("refresh failed"); }); // Home says it.
+    await vi.waitFor(() => { expect(view.frame()).toMatch(/Codex .* 90% .* ! +│/); }); // Home marks it.
     await view.homeLive();
     await enterArea(view, view.tree);
     await vi.waitFor(() => { expect(statusRow(view)).toBe("Codex 5h 90%"); });
