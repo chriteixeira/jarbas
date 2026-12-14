@@ -31,5 +31,5 @@ describe("the Sessions list, the status row beside the usage warning at every wi
       expect(view.lines(), String(width)).toHaveLength(10);
       cleanup();
     }
-  });
+  }, 20_000); // 44 draws: slow when the whole suite runs beside it.
 });

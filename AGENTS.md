@@ -215,7 +215,7 @@ Skills:
 - Resume args: Claude `--resume <id>`, Codex `resume <id>`, OpenCode `--session <id> --standalone`.
 - No-op SIGINT and SIGQUIT handlers while the child runs, removed after (also when the spawn throws). Then one fixed-format exit line. Capture nothing from the child.
 - Abort the version runner before every sync and open; `stop` the runners before `suspendTerminal` and `exit({ launch })`.
-- Before a terminal action starts (tmux, iTerm2), check `quitting`; the `working` ref blocks a same-tick second confirmation.
+- Before a terminal action starts (tmux, iTerm2), check `quitting`; the busy guard (`useBusy().isBusy()`) blocks a same-tick second confirmation.
 
 ### Open targets
 
@@ -226,7 +226,7 @@ Skills:
 
 ### Jump to a running session
 
-- Flow (`openChecked`, `decide` in `src/tui/app.tsx`; the shared `readThenJump` and `whileReading`): only when marks are shown and the entry has one; fresh read (`useRunning().fresh()`, `working` set in the same tick); then `RunningJump` (`src/launch/jump.ts`) re-checks the `running` gate and runs `locateRunning` only if tmux or iTerm2 is reachable. A failed or empty read opens as usual.
+- Flow (`openChecked`, `decide` in `src/tui/app.tsx`; the shared `readThenJump` and `whileReading`): only when marks are shown and the entry has one; fresh read (`useRunning().fresh()`, busy in the same tick); then `RunningJump` (`src/launch/jump.ts`) re-checks the `running` gate and runs `locateRunning` only if tmux or iTerm2 is reachable. A failed or empty read opens as usual.
 - Order: tmux pane (inside tmux), then iTerm2, then `unreachable` (asks with `ConfirmDialog`, No selected first). The `o` menu opens a copy without asking or reading, except its first row "Jump to it", shown only when the entry has a mark as `o` is pressed: the same fresh read and jump (`jumpFromMenu`), but it never asks and opens nothing (`unreachable` is a status).
 - Never target Jarbas's own pane (`TMUX_PANE`) or own iTerm2 session (`itermSessionId`; the script prints `self`).
 - `locateRunning` (`src/launch/locate.ts`) stays provider-neutral, free of UI imports, and changes nothing. Exact arguments, through `runBounded`, exit 0 only: `ps` `["-o", "tty=", "-p", String(pid)]`; tmux `["list-panes", "-a", "-F", "#{pane_tty} #{pane_id}"]`; switch `[tmuxPath, "switch-client", "-t", pane]` via `spawnTmux`.
@@ -262,7 +262,7 @@ Skills:
 
 ## UI rules
 
-- Same-tick rule: key handlers read getters from `useLatest` (`src/tui/hooks/use-latest.ts`), never render state. A screen's `blocked` reads `getScreen()` (and `working` where relevant); a hidden screen is not subscribed to keys. A double Enter must never open a session or save twice. Applies to `useDetails().key`, the list selection, scroll, and toggles, and dialog selections.
+- Same-tick rule: key handlers read getters from `useLatest` (`src/tui/hooks/use-latest.ts`), never render state. A screen's `blocked` reads `getScreen()` (and `isBusy()` where relevant); a hidden screen is not subscribed to keys. A double Enter must never open a session or save twice. Applies to `useDetails().key`, the list selection, scroll, and toggles, and dialog selections.
 - Add one regression test per new screen switch (`app-home-switch.test.tsx`, `app-setup-switch.test.tsx`).
 - Keys that leave: `q` quits only on Home and the first-start Setup. Elsewhere `q` does nothing and Escape goes Home; Ctrl+C quits anywhere; in the "Open in" menu `q` closes it; while typing (search) `q` is a letter.
 - A page whose feature is off (`mcp`, `skills`, `sync`) shows a turn-on dialog (`promptKind` in `src/tui/lib/turn-on.ts`, `TurnOnPrompt`). Yes saves through `saveSetup` and re-runs only that area's read; Not now and Escape go Home and save nothing. Sessions shows it only when no non-missing entry exists.
@@ -274,7 +274,7 @@ Skills:
 - `agentColor` and `providerStatus` are `Record<Provider, ...>` (the compiler enforces a new provider). UI names come from `src/tui/lib/row.ts` only (`agentLabel`, `CLI_DISPLAY_NAMES`, `cliName`).
 - Texts are data. Short texts are at most 78 visible characters, details lines at most 76; add every new fixed text to `src/status-texts.test.ts`. No path in a text except the fixed names that test allows. Backticks must be paired. A card line is at most 66 characters at 80 columns.
 - Show running sessions and Show usage limits have no page and no turn-on dialog (`PAGE_FEATURES`).
-- Every busy state (`busy` in `App`) shows the spinner and hints only the keys that work: `esc cancel` where Escape cancels, else `ctrl+c quit`.
+- Every busy state (`useBusy`, `src/tui/hooks/use-busy.ts`) shows the spinner and hints only the keys that work: `esc cancel` where Escape cancels (`cancellable` in `BUSY`), else `ctrl+c quit`.
 - Escape cancels only the running-session decision (`cancelDecision`); never a sync, save, or open (they write or hand over the terminal).
 
 ## Code shape

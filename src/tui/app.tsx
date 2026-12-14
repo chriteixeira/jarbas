@@ -41,6 +41,7 @@ import type { UpdateCheck, UpdateNotice } from "../update/check.js";
 import { useInventoryProbe } from "./hooks/use-inventory-probe.js";
 import { hasAccountResult, useAccounts } from "./hooks/use-accounts.js";
 import { useLatest } from "./hooks/use-latest.js";
+import { BUSY, useBusy } from "./hooks/use-busy.js";
 import { useRunning } from "./hooks/use-running.js";
 import { useNewOptions } from "./hooks/use-new-options.js";
 import { useUpdateCheck } from "./hooks/use-update-check.js";
@@ -158,13 +159,12 @@ export interface TuiProps extends TuiData {
 export const QUIT_WAIT_MS = 6000;
 
 export const STATUS = {
-  syncing: "Syncing...",
-  opening: "Opening...",
-  saving: "Saving...",
+  syncing: BUSY.syncing.text,
+  opening: BUSY.opening.text,
+  saving: BUSY.saving.text,
   synced: "Sync finished.",
   reading: "Reading running sessions...",
-  // The whole decision on a running session (Enter, or the menu's jump row): the fresh read, then the search in tmux or iTerm2, then the switch.
-  looking: "Looking for the running session...",
+  looking: BUSY.looking.text,
   cancelled: "Cancelled.",
   reloadFailed: "Sync again failed: the catalog could not be read.",
   noNewTab: "No new-tab target is available here.",
@@ -209,7 +209,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const [status, setStatus] = useState(() => joinNotices(view.fellBack ? [STATUS.noneHere, ...notices] : notices));
   // Taken once: the start-up sync runs once, and it is busy from the first draw, so a key that arrives before the effect has run is ignored too.
   const [startSync] = useState(syncOnMount);
-  const [busy, setBusy] = useState<string | undefined>(startSync ? STATUS.syncing : undefined);
+  const busy = useBusy(startSync ? "syncing" : undefined);
   // Keys that arrive in the same tick as `o` still reach the list's handlers, which would act on a list that the menu has taken over: they read `getMenu`.
   const [menu, getMenu, showMenu] = useLatest<MenuState | undefined>(undefined);
   // The screen shown. Jarbas starts on Home. The list and Home stay mounted while another screen is shown (hidden), so the list's search,
@@ -251,9 +251,6 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const deciding = useRef<AbortController | undefined>(undefined);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
-  // Set and checked synchronously by open and sync. `active` only changes after a render, so two
-  // keys that arrive in the same tick would otherwise both pass the screen's `isActive` check.
-  const working = useRef(startSync);
   // The reload that is running, if any. A reload writes the catalog, so quit waits for it (a short while)
   // instead of ending the process in the middle of the write, which would leave the lock file behind.
   const reloading = useRef<Promise<void> | undefined>(undefined);
@@ -312,7 +309,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   /** `r` on an overview: reads this CLI's account again, when the page shows it and no account read runs. Never while the shell is busy. */
   function refreshAccount(): void {
     const provider = getAgent();
-    if (getScreen() !== "agent" || working.current || quitting.current || !overviewHasAccount(getSaved(), provider)) return;
+    if (getScreen() !== "agent" || busy.isBusy() || quitting.current || !overviewHasAccount(getSaved(), provider)) return;
     accountStore.readOne(provider); // Ignored while a read runs: `r` is not listed then.
   }
 
@@ -338,14 +335,14 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
 
   /** Home's Enter or digit. Off while the shell is busy, and (through its `blocked`) once Home is no longer the screen. Opening Sessions reads which sessions run, unless a read is in flight. */
   function openArea(id: AreaId): void {
-    if (working.current) return;
+    if (busy.isBusy()) return;
     if (id === "sessions" && getScreen() !== "sessions") readRunning();
     goTo(id);
   }
 
   /** Home's Enter on an agent row: that agent's overview. Off while the shell is busy, like an area. */
   function openAgent(provider: Provider): void {
-    if (working.current) return;
+    if (busy.isBusy()) return;
     setAgent(provider);
     goTo("agent");
   }
@@ -361,19 +358,17 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   };
 
   /**
-   * The one open flow, for every target. Busy guard first (`working` is set in the same tick, so a second key that
+   * The one open flow, for every target. Busy guard first (`busy.begin` takes the shell in the same tick, so a second key that
    * arrives before a render opens nothing). "Here" checks and opens inside `open`; every other target runs the same checks
    * (`prepare`) and then its own last step (`launch`). A refusal is the status as it is. Nothing starts after a quit.
    * Leaving Jarbas keeps the shell busy: nothing may draw after `exit`.
    */
   async function openTarget(id: OpenTargetId, entry: CatalogEntry): Promise<void> {
     // Defence in depth, not reachable today: the list's `blocked`, the menu closing before `pick`, and `openNewTab` already cover it, and no test fails without it.
-    if (working.current) return;
-    working.current = true;
+    if (!busy.begin("opening")) return;
     // `prepare` and `open` start the provider's own programs (OpenCode's listing and existence check among them): no version check may run next to them.
     probe.abortVersions("unknown");
     accountStore.abort();
-    setBusy(STATUS.opening);
     let leaving = false;
     try {
       if (id === "here") {
@@ -384,10 +379,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         else leaving = await launch(id, entry, prepared);
       }
     } finally {
-      if (!leaving) {
-        working.current = false;
-        setBusy(undefined);
-      }
+      if (!leaving) busy.end();
     }
   }
 
@@ -425,14 +417,14 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
 
   /** `o`: the menu for `entry`, with the jump row first when it has a running mark right now. Only the jump row reads or jumps; the others open a copy as ever. */
   function openMenu(entry: CatalogEntry): void {
-    if (blocked() || working.current) return;
+    if (blocked() || busy.isBusy()) return;
     const targets = openTargets(terminals);
     showMenu({ entry, targets: markedRunning(entry) ? withJump(targets) : targets });
   }
 
   /** Shift+Enter: the first available new-tab target (through the running check, as Enter), or a fixed status when there is none. */
   function openNewTab(entry: CatalogEntry): void {
-    if (blocked() || working.current) return;
+    if (blocked() || busy.isBusy()) return;
     const target = newTabTarget(openTargets(terminals), newTabOrder(terminals));
     if (target) openChecked(target.id, entry);
     else setStatus(STATUS.noNewTab);
@@ -449,19 +441,19 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
    * (`decide`). The `o` menu never comes here: its rows open a copy without asking on purpose, and its jump row (only for a session with a mark) has its own flow (`jumpFromMenu`), which never asks.
    */
   function openChecked(id: OpenTargetId, entry: CatalogEntry): void {
-    if (blocked() || working.current) return;
+    if (blocked() || busy.isBusy()) return;
     if (markedRunning(entry)) void decide(id, entry);
     else void openTarget(id, entry);
   }
 
   /**
-   * Runs `step` busy from the first moment (`working` is set in the same tick, so a second key does nothing), with the looking status and its spinner,
+   * Runs `step` busy from the first moment (set in the same tick, so a second key does nothing), with the looking status and its spinner,
    * and gives it the signal that quit and Escape abort. It gives back what `step` returns, or undefined when Jarbas quit or the user cancelled meanwhile:
    * nothing goes on after either. A cancel has already freed the shell (`cancelDecision`), so a step that ends late leaves the shell alone.
    */
   async function whileReading<T>(step: (signal: AbortSignal) => Promise<T | undefined>): Promise<T | undefined> {
-    working.current = true;
-    setBusy(STATUS.looking);
+    // No guard of its own: the callers checked the shell is free. Should it be held, it is taken over all the same.
+    if (!busy.begin("looking")) busy.change("looking");
     const controller = new AbortController();
     deciding.current = controller;
     let result: T | undefined;
@@ -470,10 +462,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     } finally {
       if (deciding.current === controller) {
         deciding.current = undefined;
-        if (!quitting.current) {
-          working.current = false;
-          setBusy(undefined);
-        }
+        if (!quitting.current) busy.end();
       }
     }
     return quitting.current || controller.signal.aborted ? undefined : result;
@@ -482,7 +471,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   /**
    * Escape while a decision runs: it ends at once. Its read and its jump are aborted (their programs are stopped by `runBounded`), the shell is free,
    * and the status says so; a step that answers late shows nothing and opens nothing (`whileReading`). Escape at any other time does nothing here.
-   * `working` is released a microtask later, not now: the screen handlers that get this same Escape (or a key written right behind it) still see the
+   * The busy guard is released a microtask later, not now: the screen handlers that get this same Escape (or a key written right behind it) still see the
    * shell busy, so the list never also takes it as "go Home".
    */
   function cancelDecision(): void {
@@ -491,9 +480,9 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     deciding.current = undefined;
     controller.abort();
     runningReads.abort();
-    setBusy(undefined);
+    busy.hide();
     setStatus(STATUS.cancelled);
-    queueMicrotask(() => { if (deciding.current === undefined && !quitting.current) working.current = false; });
+    queueMicrotask(() => { if (deciding.current === undefined && !quitting.current) busy.release(); });
   }
 
   // The shell's own keys, on every screen: Ctrl+C quits, and Escape cancels a decision on a running session while one runs.
@@ -555,7 +544,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   /** The answer to the running question: Yes opens as Enter did before; No does nothing. Off while the shell is busy or the question is gone. */
   function answerRunning(answer: string): void {
     const pending = getConfirm();
-    if (pending === undefined || working.current) return;
+    if (pending === undefined || busy.isBusy()) return;
     setConfirm(undefined);
     if (answer === "yes") void openTarget(pending.id, pending.entry);
   }
@@ -577,9 +566,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       setStatus(STATUS.reloadFailed);
       setSyncing({ kind: "skipped", text: STATUS.reloadFailed });
     } finally {
-      working.current = false;
+      busy.end();
       reloading.current = undefined;
-      setBusy(undefined);
     }
     // Only now, after the sync has ended (whatever it came to) and never when Jarbas is quitting: no version check or account read runs next to the
     // sync (it starts `codex app-server` too).
@@ -616,14 +604,12 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   useEffect(() => { startRunning(); }, []);
 
   /**
-   * `r`: syncs again. It does nothing while a refresh runs, the sync (`working`) or a running read (`isReading`), so a refresh never starts twice.
+   * `r`: syncs again. It does nothing while a refresh runs, the sync (`busy`) or a running read (`isReading`), so a refresh never starts twice.
    * The version checks are aborted first, so none runs next to the sync (it starts provider programs of its own). On Home they then start again from `checking` once the sync has ended, so what is installed is as fresh as the sessions. After a sync started in
    * the list the cells that were still being checked stay `unknown` until Home's `r`: the list's `r` only syncs.
    */
   function resync(rerunVersions: boolean): void {
-    if (working.current || runningReads.isReading()) return;
-    working.current = true;
-    setBusy(STATUS.syncing);
+    if (runningReads.isReading() || !busy.begin("syncing")) return;
     setSyncing({ kind: "running" });
     probe.abortVersions(rerunVersions ? "checking" : "unknown");
     accountStore.abort(); // The sync starts `codex app-server` too: the accounts are read again once it has ended.
@@ -634,13 +620,11 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   /**
    * Enter on the Setup screen: saves, goes to Home, and refreshes it under the new choices (the version checks, and a sync that obeys the sync mode),
    * then reads the accounts once when Show usage limits allows it.
-   * Busy from the first moment (`working` is set in the same tick, so a second Enter does nothing, and Home takes no key until the refresh has
+   * Busy from the first moment (set in the same tick, so a second Enter does nothing, and Home takes no key until the refresh has
    * ended). A save that fails leaves the screen as it is with a fixed failure text. Quit waits for it like it waits for a reload.
    */
   function save(draft: SetupDraft): void {
-    if (working.current) return;
-    working.current = true;
-    setBusy(STATUS.saving);
+    if (!busy.begin("saving")) return;
     setSetupNotice(undefined);
     reloading.current = saveAndShow(draft);
   }
@@ -649,9 +633,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     try {
       await saveSetup(choice, mode, updatesOn);
     } catch {
-      working.current = false;
+      busy.end();
       reloading.current = undefined;
-      setBusy(undefined);
       setSetupNotice(SETUP_TEXTS.saveFailed);
       return;
     }
@@ -664,22 +647,20 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     probe.abortVersions("checking");
     accountStore.abort();
     goTo("home");
-    setBusy(STATUS.syncing);
+    busy.change("syncing");
     // Once the refresh has ended (its sync too, when one runs): the accounts are read under the choice just saved (`readLimits`: only with Show usage limits).
     await reloadAndShow({ versions: true, explicit: false, limits: true });
   }
 
   /**
    * Enter on a turn-on prompt: saves the choice with the page's feature added, stays on the page, and then shows it. Busy, quit, and failure
-   * work as in `save`: `working` is set in the same tick (a second Enter does nothing), quit waits for the write, and a failed save leaves the prompt up
+   * work as in `save`: busy in the same tick (a second Enter does nothing), quit waits for the write, and a failed save leaves the prompt up
    * with the fixed failure text.
    */
   function turnOn(feature: Feature): void {
     const current = getSaved();
     // The prompt's `blocked` already covers a busy shell; this is defence in depth, as in `openTarget`, and no test fails without it.
-    if (working.current || current === undefined) return;
-    working.current = true;
-    setBusy(STATUS.saving);
+    if (current === undefined || !busy.begin("saving")) return;
     setPromptNotice(undefined);
     reloading.current = turnOnAndShow(feature, withFeatureOn(current, feature));
   }
@@ -688,9 +669,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     try {
       await saveSetup(choice);
     } catch {
-      working.current = false;
+      busy.end();
       reloading.current = undefined;
-      setBusy(undefined);
       setPromptNotice(SETUP_TEXTS.saveFailed);
       return;
     }
@@ -701,13 +681,12 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       setSyncing({ kind: "running" });
       probe.abortVersions("unknown");
       accountStore.abort();
-      setBusy(STATUS.syncing);
+      busy.change("syncing");
       await reloadAndShow({ versions: false, explicit: true, limits: false });
       return;
     }
-    working.current = false;
+    busy.end();
     reloading.current = undefined;
-    setBusy(undefined);
     // Only that area's read starts again (it reads the saved setup itself), and only while the page is still the screen.
     if (getScreen() === feature) {
       probe.leave(feature);
@@ -717,7 +696,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
 
   /** True while the shell is busy or another screen is shown: the prompt of `area` then ignores its keys. */
   function promptBlocked(area: AreaId): boolean {
-    return getScreen() !== area || working.current;
+    return getScreen() !== area || busy.isBusy();
   }
 
   /** The prompt a page shows in place of its content, or undefined when it shows its content. */
@@ -726,7 +705,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     if (kind === undefined || feature === undefined) return undefined;
     return (
       <TurnOnPrompt
-        feature={feature} kind={kind} height={height ?? rows} width={width ?? columns} active={busy === undefined} notice={promptNotice} progress={busy}
+        feature={feature} kind={kind} height={height ?? rows} width={width ?? columns} active={busy.kind === undefined} notice={promptNotice} progress={busy.text}
         blocked={() => promptBlocked(area)}
         onConfirm={() => { if (kind === "no-cli") goTo("settings"); else turnOn(feature); }}
         onBack={() => { goTo("home"); }}
@@ -742,9 +721,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   // Not while the saved choice hides the marks.
   const reading = runningShown && runningReads.reading ? STATUS.reading : undefined;
   // Every busy state shows its text with the spinner: the sync, an open, a save, and the decision on a running session.
-  const progress = busy ?? reading;
-  // Only the decision on a running session can be cancelled (Escape): its hints then list only that key.
-  const cancellable = busy === STATUS.looking;
+  const progress = busy.text ?? reading;
 
   const kinds = {
     mcp: promptKind(saved, "mcp"),
@@ -786,9 +763,9 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         limits={homeLimits}
         reading={reading}
         refreshing={runningReads.reading}
-        active={busy === undefined}
+        active={busy.kind === undefined}
         hidden={screen !== "home"}
-        blocked={() => getScreen() !== "home" || working.current}
+        blocked={() => getScreen() !== "home" || busy.isBusy()}
         onOpenArea={openArea}
         onOpenAgent={openAgent}
         onReload={() => { resync(true); }}
@@ -806,11 +783,11 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         progress={progress}
         limits={homeLimits}
         refreshing={runningReads.reading}
-        active={busy === undefined}
-        cancel={cancellable}
+        active={busy.kind === undefined}
+        cancel={busy.cancellable}
         menu={menu && { targets: menu.targets, onPick: pick, onClose: () => { showMenu(undefined); } }}
         hidden={screen !== "sessions" || kinds.sessions !== undefined || confirm !== undefined}
-        blocked={() => blocked() || working.current}
+        blocked={() => blocked() || busy.isBusy()}
         onOpen={(entry) => { openChecked("here", entry); }}
         onOpenMenu={openMenu}
         onOpenAndQuit={(entry) => { openChecked("here-quit", entry); }}
@@ -821,8 +798,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       {screen === "settings" && (
         <SetupScreen
           initial={{ ...(saved ?? defaultChoice(installed)), syncOnStart, checkUpdates }} installed={installed} first={saved === undefined}
-          height={height ?? rows} width={width ?? columns} active={busy === undefined} notice={setupNotice} progress={busy}
-          blocked={() => getScreen() !== "settings" || working.current}
+          height={height ?? rows} width={width ?? columns} active={busy.kind === undefined} notice={setupNotice} progress={busy.text}
+          blocked={() => getScreen() !== "settings" || busy.isBusy()}
           onSave={save} onLeave={() => { goTo("home"); }} onQuit={quit}
         />
       )}
@@ -830,8 +807,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       {screen === "sessions" && kinds.sessions === undefined && confirm !== undefined && (
         <ConfirmDialog
           {...ALREADY_RUNNING_TEXT} options={ALREADY_RUNNING_OPTIONS} initial={ALREADY_RUNNING_INITIAL}
-          height={height ?? rows} width={width ?? columns} active={busy === undefined}
-          blocked={() => getScreen() !== "sessions" || getConfirm() === undefined || working.current}
+          height={height ?? rows} width={width ?? columns} active={busy.kind === undefined}
+          blocked={() => getScreen() !== "sessions" || getConfirm() === undefined || busy.isBusy()}
           onChoose={answerRunning} onBack={() => { setConfirm(undefined); }} backLabel="cancel"
         />
       )}
