@@ -167,3 +167,31 @@ export function limitWarning(limits: readonly HomeLimit[], width: number): Limit
   const short = warningWith(limits, false);
   return widthOf(short) <= width ? short : cut(short, Math.max(0, width));
 }
+
+/** The cells kept between the status text and the usage warning when they share the Sessions status row. */
+export const STATUS_GAP = 2;
+/** The cells the status text keeps, at least, beside the warning (a shorter text keeps its own width): below that the warning loses its reset times, then the text goes. */
+export const STATUS_MIN = 12;
+
+/** How the Sessions status row is shared: the cells the status text gets (0: it is dropped) and the warning to draw (empty: there is none). */
+export interface StatusShare {
+  left: number;
+  warning: LimitSegment[];
+}
+
+/**
+ * Shares one status row of `width` cells between a text that wants `wanted` cells (more than 0) and the usage warning. The text keeps what it wants
+ * while the warning with its reset times fits beside it with `STATUS_GAP` cells between. Else the text is cut, down to `STATUS_MIN` cells (or its own
+ * width when shorter). Then the warning drops its reset times, and the text may again have up to what is left. When even that leaves the text under
+ * its minimum, the text is dropped (`left` is 0) and the warning is cut to the width as `limitWarning` does. With no warning the text gets the width.
+ */
+export function shareStatusRow(wanted: number, limits: readonly HomeLimit[], width: number): StatusShare {
+  const full = warningWith(limits, true);
+  if (full.length === 0) return { left: Math.min(wanted, Math.max(0, width)), warning: [] };
+  const least = Math.min(wanted, STATUS_MIN);
+  for (const warning of [full, warningWith(limits, false)]) {
+    const room = width - widthOf(warning) - STATUS_GAP;
+    if (room >= least) return { left: Math.min(wanted, room), warning };
+  }
+  return { left: 0, warning: limitWarning(limits, width) };
+}

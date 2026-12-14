@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
-import { ENTER, ESCAPE, cleanupUntilExit, enterArea, press, pressUntil, spinning } from "../../test/tui-fixtures.js";
-import { drawApp, fakeAccounts, fakeRunning, here, onHome } from "../../test/home-app-fixtures.js";
+import { ENTER, ESCAPE, cleanupUntilExit, enterArea, press, pressUntil } from "../../test/tui-fixtures.js";
+import { drawApp, fakeAccounts, fakeRunning, here, listLive, onHome } from "../../test/home-app-fixtures.js";
 import type { AccountResult } from "../inventory/account/account-read.js";
 import type { SetupChoice } from "../config/setup.js";
 
@@ -85,7 +85,7 @@ describe("App, the usage warning on the Sessions status line", () => {
     expect(view.frame()).not.toContain("failed");
   });
 
-  it("gives way to the running read while it runs, and comes back when it ends", async () => {
+  it("shows beside the running read's spinner while it runs, and alone again when it ends", async () => {
     const accounts = fakeAccounts();
     const running = fakeRunning();
     const view = drawApp({ setup: LIMITS, entries: TWO(), accounts: accounts.read, running: running.read });
@@ -94,8 +94,21 @@ describe("App, the usage warning on the Sessions status line", () => {
     await firstRead(view, accounts, { claude: claude(95) });
     await enterArea(view, view.tree); // Opening Sessions from Home reads the running sessions again.
     await vi.waitFor(() => { expect(running.read).toHaveBeenCalledTimes(2); });
-    await vi.waitFor(() => { expect(statusRow(view)).toMatch(spinning("Reading running sessions...")); });
+    await vi.waitFor(() => { expect(statusRow(view)).toMatch(/^ [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Reading running sessions\.\.\. +Claude Code 5h 95%$/); });
+    expect(statusRow(view)).toHaveLength(80);
     running.answer(1, []);
     await vi.waitFor(() => { expect(statusRow(view)).toBe("Claude Code 5h 95%"); });
+  });
+
+  it("shows beside the status message after r in the list, on the same row, right-aligned", async () => {
+    const accounts = fakeAccounts();
+    const view = drawApp({ setup: LIMITS, entries: TWO(), accounts: accounts.read });
+    await firstRead(view, accounts, { claude: claude(85), codex: codex(12, 96) });
+    await enterArea(view, view.tree);
+    await listLive(view);
+    await vi.waitFor(() => { expect(statusRow(view)).toBe("Claude Code 5h 85% · Codex week 96%"); });
+    await press(view.stdin, "r");
+    await vi.waitFor(() => { expect(statusRow(view)).toMatch(/^Sync finished\. +Claude Code 5h 85% · Codex week 96%$/); });
+    expect(statusRow(view)).toHaveLength(80);
   });
 });

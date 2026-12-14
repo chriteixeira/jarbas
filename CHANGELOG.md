@@ -8,7 +8,7 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 - Show usage limits, a new option in Settings (`jarbas config feature limits`): Jarbas asks Claude Code and Codex for your plan and usage limits when it starts, on `r`, after you save Settings, and when you come back from a session. The answer, email included, stays in memory until you quit. It is on by default, also for a setup saved before it existed.
 - Home shows a line per CLI under the CLI table with its 5-hour and weekly usage, when each resets, and when they were read, in green, amber from 80%, and red from 95%. Never your email or organisation. On a short terminal these lines go before the CLI table does.
-- Sessions warns on its status line when a 5-hour or weekly limit is at 80% or more, with the share and when it resets, while the line has nothing else to say.
+- Sessions warns on its status line when a 5-hour or weekly limit is at 80% or more, with the share and when it resets, at the right end of the line beside a message or the busy spinner (the message is cut first).
 
 ### Changed
 

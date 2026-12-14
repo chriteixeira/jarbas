@@ -11,9 +11,11 @@ import { fitHints, hintItems } from "../../components/hints.js";
 import { HintLine } from "../../components/hint-line.js";
 import { StatusLine } from "../../components/status-line.js";
 import { LimitSegments } from "../../components/limit-segments.js";
-import { limitWarning } from "../../lib/limits.js";
-import type { HomeLimit } from "../../lib/limits.js";
-import { printable } from "../../../text.js";
+import { limitWarning, shareStatusRow, widthOf } from "../../lib/limits.js";
+import type { HomeLimit, LimitSegment } from "../../lib/limits.js";
+import { INDENT } from "../../lib/indent.js";
+import { SPINNER_FRAMES } from "../../hooks/use-spinner.js";
+import { cellWidth, fit, printable } from "../../../text.js";
 import { appendTyped, deleteLast } from "./query.js";
 import { DetailsContent } from "./details-box.js";
 import { screenLayout } from "../../lib/layout.js";
@@ -61,7 +63,7 @@ export interface SessionListProps {
   progress?: string;
   /**
    * The usage limits the app's store has, for each CLI that Show usage limits allows (the app decides which, as for Home). Only the windows at 80% or
-   * more are shown, as a warning on the status line, and only while it has nothing else to say. Never an email or an organisation. Absent or none at 80%:
+   * more are shown, as a warning on the status line, at the right end of the row beside a status or a busy text, else at the left. Never an email or an organisation. Absent or none at 80%:
    * the status line as it is.
    */
   limits?: readonly HomeLimit[];
@@ -110,17 +112,44 @@ interface StatusRowProps {
   width: number;
 }
 
+/** What the status row says at the left: what runs (a spinner and its text) or the shell's status (dim), cut to `width`. */
+function LeftStatus({ busy, text, width }: { busy: boolean; text: string; width: number }) {
+  if (busy) return <StatusLine status={{ text, busy: true }} width={width} />;
+  return <Text wrap="truncate" dimColor>{fit(text, width, false) || " "}</Text>;
+}
+
+/** The cells `StatusLine` takes for a busy text before it is cut: the indent, the spinner and its space, and the text. */
+const busyCells = (text: string): number => cellWidth(INDENT) + cellWidth(`${SPINNER_FRAMES[0]} `) + cellWidth(text);
+
+/** The text at the left and the usage warning at the right end of the same row, `left` cells for the text. The row is `width` cells and one line. */
+function SharedStatus({ busy, text, left, warning, width }: { busy: boolean; text: string; left: number; warning: readonly LimitSegment[]; width: number }) {
+  return (
+    <Box width={width} height={1}>
+      <Box width={left} flexShrink={0}><LeftStatus busy={busy} text={text} width={left} /></Box>
+      <Box flexGrow={1} />
+      <Box width={widthOf(warning)} flexShrink={0}><Text wrap="truncate"><LimitSegments segments={warning} /></Text></Box>
+    </Box>
+  );
+}
+
 /**
- * The status line, one row whatever it shows, by priority: the typed search while searching, else what runs (with a spinner), else the shell's status
- * (dim), else the usage warning (each share in its level's colour, the rest dim), else a blank line.
+ * The status line, one row whatever it shows: the typed search while searching (nothing else). Else what runs (with a spinner) or the shell's status
+ * (dim) at the left, and the usage warning (each share in its level's colour, the rest dim) at the right end of the same row (`shareStatusRow` says
+ * how the width is shared). With neither, the warning at the left, else a blank line.
  */
 function StatusRow({ searching, query, progress, status, limits, width }: StatusRowProps) {
   if (searching) return <Text wrap="truncate">{`/${printable(query)}_`}</Text>;
-  if (progress !== undefined) return <StatusLine status={{ text: printable(progress), busy: true }} width={width} />;
-  const text = printable(status);
-  const warning = text === "" ? limitWarning(limits, width) : [];
-  if (warning.length > 0) return <Text wrap="truncate"><LimitSegments segments={warning} /></Text>;
-  return <Text wrap="truncate" dimColor>{text || " "}</Text>;
+  const busy = progress !== undefined;
+  const text = printable(busy ? progress : status);
+  if (!busy && text === "") {
+    const warning = limitWarning(limits, width);
+    return <Text wrap="truncate">{warning.length > 0 ? <LimitSegments segments={warning} /> : " "}</Text>;
+  }
+  const { left, warning } = shareStatusRow(busy ? busyCells(text) : cellWidth(text), limits, width);
+  // What runs is never dropped for the warning: every busy state shows its spinner.
+  if (warning.length === 0 || (busy && left === 0)) return <LeftStatus busy={busy} text={text} width={width} />;
+  if (left === 0) return <Text wrap="truncate"><LimitSegments segments={warning} /></Text>;
+  return <SharedStatus busy={busy} text={text} left={left} warning={warning} width={width} />;
 }
 
 /**

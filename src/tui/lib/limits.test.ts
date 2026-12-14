@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { limitLevel, limitWarning, resetText } from "./limits.js";
+import { STATUS_GAP, STATUS_MIN, limitLevel, limitWarning, resetText, shareStatusRow, widthOf } from "./limits.js";
 import type { HomeLimit, HomeLimitWindow, LimitSegment } from "./limits.js";
 
 const NOW = new Date("2026-12-08T12:00:00.000Z");
@@ -53,5 +53,68 @@ describe("limitWarning, the usage warning on the Sessions status line", () => {
     expect(text(limitWarning(limits, 20))).toBe("Claude Code 5h 100%…"); // The ellipsis says more was cut.
     expect(text(limitWarning(limits, 19))).toBe("Claude Code 5h 100%"); // As on Home: a piece that ends right at the edge gets no ellipsis.
     expect(text(limitWarning(limits, 18))).toBe("Claude Code 5h 10…");
+  });
+});
+
+describe("shareStatusRow, the width split of the Sessions status row", () => {
+  const window = (label: string, percent: number, reset?: string): HomeLimitWindow => ({ label, percent, level: limitLevel(percent), ...(reset === undefined ? {} : { reset }) });
+  const claude: HomeLimit = { provider: "claude-code", windows: [window("5h", 85, "16:30")] };
+  const codex: HomeLimit = { provider: "codex", windows: [window("week", 96, "13/12")] };
+  const limits = [claude, codex];
+  const text = (segments: LimitSegment[]): string => segments.map((segment) => segment.text).join("");
+  const FULL = "Claude Code 5h 85% (resets 16:30) · Codex week 96% (resets 13/12)"; // 65 cells.
+  const SHORT = "Claude Code 5h 85% · Codex week 96%"; // 35 cells.
+
+  it("gives the text what it wants while the whole warning fits beside it with the gap", () => {
+    expect(shareStatusRow(20, limits, 20 + STATUS_GAP + 65)).toEqual({ left: 20, warning: limitWarning(limits, 200) });
+    expect(text(shareStatusRow(20, limits, 120).warning)).toBe(FULL);
+    expect(shareStatusRow(20, limits, 120).left).toBe(20);
+  });
+
+  it("cuts the text first, down to its minimum, and keeps the reset times meanwhile", () => {
+    expect(shareStatusRow(40, limits, 65 + STATUS_GAP + 30).left).toBe(30);
+    const atMinimum = shareStatusRow(40, limits, 65 + STATUS_GAP + STATUS_MIN);
+    expect(atMinimum.left).toBe(STATUS_MIN);
+    expect(text(atMinimum.warning)).toBe(FULL);
+  });
+
+  it("drops the reset times before the text goes under its minimum, and then gives the text what that frees", () => {
+    const share = shareStatusRow(60, limits, 65 + STATUS_GAP + STATUS_MIN - 1);
+    expect(text(share.warning)).toBe(SHORT);
+    expect(share.left).toBe(65 + STATUS_GAP + STATUS_MIN - 1 - STATUS_GAP - 35);
+    expect(shareStatusRow(40, limits, 35 + STATUS_GAP + STATUS_MIN)).toEqual({ left: STATUS_MIN, warning: limitWarning(limits, 35) });
+  });
+
+  it("drops the text, and cuts the warning as limitWarning does, when the short warning and the minimum do not fit", () => {
+    const width = 35 + STATUS_GAP + STATUS_MIN - 1;
+    expect(shareStatusRow(40, limits, width)).toEqual({ left: 0, warning: limitWarning(limits, width) });
+    expect(text(shareStatusRow(40, limits, width).warning)).toBe(SHORT);
+    expect(text(shareStatusRow(40, limits, 20).warning)).toBe("Claude Code 5h 85% …"); // Cut to 20 cells.
+    expect(shareStatusRow(40, limits, 0)).toEqual({ left: 0, warning: [] });
+  });
+
+  it("keeps a text shorter than the minimum whole when it fits", () => {
+    expect(shareStatusRow(5, limits, 65 + STATUS_GAP + 5).left).toBe(5); // Whole warning, whole text.
+    const share = shareStatusRow(5, limits, 35 + STATUS_GAP + 5);
+    expect(share.left).toBe(5);
+    expect(text(share.warning)).toBe(SHORT);
+    expect(shareStatusRow(5, limits, 35 + STATUS_GAP + 4).left).toBe(0);
+  });
+
+  it("leaves the text the whole width when there is no warning (nothing at 80%, or no limits)", () => {
+    const low: HomeLimit = { provider: "claude-code", windows: [window("5h", 79, "16:30")] };
+    expect(shareStatusRow(40, [low], 30)).toEqual({ left: 30, warning: [] });
+    expect(shareStatusRow(10, [], 30)).toEqual({ left: 10, warning: [] });
+  });
+
+  it("never takes more than the width, text, gap, and warning together, at any width from 0 to 120", () => {
+    for (const wanted of [1, 5, STATUS_MIN, 40, 200]) {
+      for (let width = 0; width <= 120; width += 1) {
+        const { left, warning } = shareStatusRow(wanted, limits, width);
+        const used = left === 0 ? widthOf(warning) : left + STATUS_GAP + widthOf(warning);
+        expect(used, `${String(wanted)} in ${String(width)}`).toBeLessThanOrEqual(width);
+        expect(left, `${String(wanted)} in ${String(width)}`).toBeLessThanOrEqual(wanted);
+      }
+    }
   });
 });
