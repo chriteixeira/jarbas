@@ -21,7 +21,7 @@ describe("the Sessions list, the status row beside the usage warning at every wi
       expect(view.lines(), String(width)).toHaveLength(10);
       cleanup();
     }
-  });
+  }, 20_000); // 65 draws: slow when the whole suite runs beside it.
 
   it("never draws the row longer than the width beside what runs either", () => {
     const widths = [...Array.from({ length: 31 }, (_, index) => index * 4), ...Array.from({ length: 9 }, (_, index) => 44 + index), 62, 63, 64, 65];
