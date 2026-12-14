@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useApp, useInput, useWindowSize } from "ink";
 import type { CatalogEntry, Provider } from "../catalog/catalog.js";
 import { allows, choiceSetup, defaultChoice } from "../config/setup.js";
-import type { Feature, SetupChoice, SetupDraft, SetupOption } from "../config/setup.js";
+import type { SetupChoice, SetupOption } from "../config/setup.js";
 import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../launch/open.js";
 import type { Terminal } from "../launch/terminal.js";
 import type { JumpOutcome, RunningJump } from "../launch/jump.js";
@@ -18,7 +18,7 @@ import { inventoryRows } from "../inventory/rows.js";
 import type { AreaRead, VersionProbe } from "../inventory/probe.js";
 import type { RunningRead } from "../providers/running.js";
 import type { AreaId, Screen } from "./lib/areas.js";
-import { FEATURE_OF_AREA, promptKind, withFeatureOn } from "./lib/turn-on.js";
+import { FEATURE_OF_AREA, promptKind } from "./lib/turn-on.js";
 import type { PromptKind } from "./lib/turn-on.js";
 import { TurnOnPrompt } from "./components/turn-on-prompt.js";
 import { HomeScreen } from "./screens/home/home-screen.js";
@@ -45,6 +45,7 @@ import { BUSY, useBusy } from "./hooks/use-busy.js";
 import { useRunning } from "./hooks/use-running.js";
 import { joinNotices, SYNC_TEXTS, useSync } from "./hooks/use-sync.js";
 import { useNewOptions } from "./hooks/use-new-options.js";
+import { useSetupSave } from "./hooks/use-setup-save.js";
 import { useUpdateCheck } from "./hooks/use-update-check.js";
 import type { AnnounceOptions } from "./hooks/use-new-options.js";
 import { runningByEntry, runningPid } from "./lib/running.js";
@@ -221,20 +222,12 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   // The saved choice. Undefined until the first save: the Setup screen then says so, and starts from the defaults. A page whose feature is off (or with no CLI checked) shows a prompt in
   // place of its content (`promptKind`); the prompt's key handler reads the getter, so a key written in the same tick as a save sees the choice that save made.
   const [saved, getSaved, setSaved] = useLatest(setup);
-  // The sync mode as the Setup screen shows it (`auto` is checked): the stored one, then the one the last save wrote. A turn-on from a page never changes it.
-  const [syncOnStart, , setSyncOnStart] = useLatest(storedSyncOnStart);
-  // "Check for updates" as the Setup screen shows it: the stored one, then the one the last save wrote.
-  const [checkUpdates, , setCheckUpdates] = useLatest(storedCheckUpdates);
   // The newer Jarbas that Home shows, once the update check has found one.
   const [update, setUpdate] = useState<UpdateNotice | undefined>(undefined);
   // The options an update turned on, named on Home until a Settings save, and recorded once after the first draw.
   const optionsNotice = useNewOptions(newOptions ?? [], announce);
   // The update check: aborted by the next one, on quit, before a handoff, and on unmount. Not built on the first start, before the setup is saved.
   const updateChecks = useUpdateCheck(setup === undefined ? undefined : updates, setUpdate);
-  // The failure text of a save that did not work, shown on the Setup screen.
-  const [setupNotice, setSetupNotice] = useState<string | undefined>(undefined);
-  // The failure text of a save from a page's turn-on prompt, shown on that prompt.
-  const [promptNotice, setPromptNotice] = useState<string | undefined>(undefined);
   // What the sync line on Home says.
   const [syncing, setSyncing] = useState<SyncState>(() => (startSync ? { kind: "running" } : syncState(sync, notices)));
   // The version checks (from the first paint, or after the start-up sync, again on `r` at Home) and the MCP servers and Skills reads (when their area, or an agent's overview, opens). See `useInventoryProbe`.
@@ -261,6 +254,16 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     },
     shell: { busy, probe, accounts: accountStore, running: runningReads, quitting },
     reads: { readLimits, readRunning },
+  });
+  // The Setup screen's save and a turn-on prompt's: after `useSync`, which they register with. `goTo` clears their notices.
+  const setupSave = useSetupSave({
+    write: { saveSetup, failedText: SETUP_TEXTS.saveFailed },
+    stored: { syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates },
+    saved: { get: getSaved, set: setSaved },
+    screen: { get: getScreen, goTo },
+    shell: { busy, probe, accounts: accountStore, quitting },
+    show: { syncLine: { running: () => { setSyncing({ kind: "running" }); } }, optionsSeen: optionsNotice.seen },
+    syncs,
   });
 
   /**
@@ -290,8 +293,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     const from = getScreen();
     if (from === next) return;
     setScreen(next);
-    if (next === "settings") setSetupNotice(undefined);
-    setPromptNotice(undefined);
+    if (next === "settings") setupSave.clearSetupNotice();
+    setupSave.clearPromptNotice();
     probe.leave(from);
     // Leaving an overview stops only its own account read: a read of every CLI goes on, and what the store holds stays.
     const left = getAgent();
@@ -568,83 +571,6 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const startRunning = useEffectEvent(() => { readRunning(); });
   useEffect(() => { startRunning(); }, []);
 
-  /**
-   * Enter on the Setup screen: saves, goes to Home, and refreshes it under the new choices (the version checks, and a sync that obeys the sync mode),
-   * then reads the accounts once when Show usage limits allows it.
-   * Busy from the first moment (set in the same tick, so a second Enter does nothing, and Home takes no key until the refresh has
-   * ended). A save that fails leaves the screen as it is with a fixed failure text. Quit waits for it like it waits for a reload.
-   */
-  function save(draft: SetupDraft): void {
-    if (!busy.begin("saving")) return;
-    setSetupNotice(undefined);
-    syncs.track(saveAndShow(draft));
-  }
-
-  async function saveAndShow({ syncOnStart: mode, checkUpdates: updatesOn, ...choice }: SetupDraft): Promise<void> {
-    try {
-      await saveSetup(choice, mode, updatesOn);
-    } catch {
-      busy.end();
-      syncs.untrack();
-      setSetupNotice(SETUP_TEXTS.saveFailed);
-      return;
-    }
-    if (quitting.current) return;
-    setSaved(choice);
-    optionsNotice.seen();
-    setSyncOnStart(mode);
-    setCheckUpdates(updatesOn);
-    setSyncing({ kind: "running" });
-    probe.abortVersions("checking");
-    accountStore.abort();
-    goTo("home");
-    busy.change("syncing");
-    // Once the refresh has ended (its sync too, when one runs): the accounts are read under the choice just saved (`readLimits`: only with Show usage limits).
-    await syncs.reloadAndShow({ versions: true, explicit: false, limits: true });
-  }
-
-  /**
-   * Enter on a turn-on prompt: saves the choice with the page's feature added, stays on the page, and then shows it. Busy, quit, and failure
-   * work as in `save`: busy in the same tick (a second Enter does nothing), quit waits for the write, and a failed save leaves the prompt up
-   * with the fixed failure text.
-   */
-  function turnOn(feature: Feature): void {
-    const current = getSaved();
-    // The prompt's `blocked` already covers a busy shell; this is defence in depth, as in `openTarget`, and no test fails without it.
-    if (current === undefined || !busy.begin("saving")) return;
-    setPromptNotice(undefined);
-    syncs.track(turnOnAndShow(feature, withFeatureOn(current, feature)));
-  }
-
-  async function turnOnAndShow(feature: Feature, choice: SetupChoice): Promise<void> {
-    try {
-      await saveSetup(choice);
-    } catch {
-      busy.end();
-      syncs.untrack();
-      setPromptNotice(SETUP_TEXTS.saveFailed);
-      return;
-    }
-    if (quitting.current) return;
-    setSaved(choice);
-    if (feature === "sync") {
-      // As `r` in the list: an explicit sync, and the version checks are not run again. The list appears with the sync.
-      setSyncing({ kind: "running" });
-      probe.abortVersions("unknown");
-      accountStore.abort();
-      busy.change("syncing");
-      await syncs.reloadAndShow({ versions: false, explicit: true, limits: false });
-      return;
-    }
-    busy.end();
-    syncs.untrack();
-    // Only that area's read starts again (it reads the saved setup itself), and only while the page is still the screen.
-    if (getScreen() === feature) {
-      probe.leave(feature);
-      probe.enter(feature);
-    }
-  }
-
   /** True while the shell is busy or another screen is shown: the prompt of `area` then ignores its keys. */
   function promptBlocked(area: AreaId): boolean {
     return getScreen() !== area || busy.isBusy();
@@ -656,9 +582,9 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     if (kind === undefined || feature === undefined) return undefined;
     return (
       <TurnOnPrompt
-        feature={feature} kind={kind} height={height ?? rows} width={width ?? columns} active={busy.kind === undefined} notice={promptNotice} progress={busy.text}
+        feature={feature} kind={kind} height={height ?? rows} width={width ?? columns} active={busy.kind === undefined} notice={setupSave.promptNotice} progress={busy.text}
         blocked={() => promptBlocked(area)}
-        onConfirm={() => { if (kind === "no-cli") goTo("settings"); else turnOn(feature); }}
+        onConfirm={() => { if (kind === "no-cli") goTo("settings"); else setupSave.turnOn(feature); }}
         onBack={() => { goTo("home"); }}
       />
     );
@@ -748,10 +674,10 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       />
       {screen === "settings" && (
         <SetupScreen
-          initial={{ ...(saved ?? defaultChoice(installed)), syncOnStart, checkUpdates }} installed={installed} first={saved === undefined}
-          height={height ?? rows} width={width ?? columns} active={busy.kind === undefined} notice={setupNotice} progress={busy.text}
+          initial={{ ...(saved ?? defaultChoice(installed)), syncOnStart: setupSave.syncOnStart, checkUpdates: setupSave.checkUpdates }} installed={installed} first={saved === undefined}
+          height={height ?? rows} width={width ?? columns} active={busy.kind === undefined} notice={setupSave.setupNotice} progress={busy.text}
           blocked={() => getScreen() !== "settings" || busy.isBusy()}
-          onSave={save} onLeave={() => { goTo("home"); }} onQuit={quit}
+          onSave={setupSave.save} onLeave={() => { goTo("home"); }} onQuit={quit}
         />
       )}
       {screen === "sessions" && prompt("sessions", kinds.sessions)}
