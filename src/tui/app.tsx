@@ -6,7 +6,7 @@ import { allows, choiceSetup, defaultChoice } from "../config/setup.js";
 import type { SetupChoice, SetupOption } from "../config/setup.js";
 import type { OpenSession, PrepareOpen } from "../launch/open.js";
 import type { Terminal } from "../launch/terminal.js";
-import type { JumpOutcome, RunningJump } from "../launch/jump.js";
+import type { RunningJump } from "../launch/jump.js";
 import { within } from "../process/within.js";
 import type { McpResult } from "../inventory/mcp/mcp-read.js";
 import { mcpView } from "../inventory/mcp/mcp-view.js";
@@ -25,7 +25,7 @@ import { HomeScreen } from "./screens/home/home-screen.js";
 import { homeLimit } from "./lib/limits.js";
 import { McpScreen } from "./screens/areas/mcp/mcp-screen.js";
 import { newTabOrder, newTabTarget, openTargets, withJump } from "./screens/sessions/open-targets.js";
-import type { MenuItem, OpenTargetId } from "./screens/sessions/open-targets.js";
+import type { MenuItem } from "./screens/sessions/open-targets.js";
 import type { TuiResult } from "./screens/sessions/result.js";
 import { startingView } from "./screens/sessions/scope.js";
 import type { ScopeStart } from "./screens/sessions/scope.js";
@@ -46,10 +46,11 @@ import { useRunning } from "./hooks/use-running.js";
 import { joinNotices, SYNC_TEXTS, useSync } from "./hooks/use-sync.js";
 import { useNewOptions } from "./hooks/use-new-options.js";
 import { useOpenFlow } from "./hooks/use-open-flow.js";
+import { RUNNING_DECISION_TEXTS, useRunningDecision } from "./hooks/use-running-decision.js";
 import { useSetupSave } from "./hooks/use-setup-save.js";
 import { useUpdateCheck } from "./hooks/use-update-check.js";
 import type { AnnounceOptions } from "./hooks/use-new-options.js";
-import { runningByEntry, runningPid } from "./lib/running.js";
+import { runningByEntry } from "./lib/running.js";
 import { ConfirmDialog } from "./components/confirm-dialog.js";
 import { ALREADY_RUNNING_INITIAL, ALREADY_RUNNING_OPTIONS, ALREADY_RUNNING_TEXT } from "./screens/sessions/running-texts.js";
 
@@ -168,13 +169,13 @@ export const STATUS = {
   synced: SYNC_TEXTS.synced,
   reading: "Reading running sessions...",
   looking: BUSY.looking.text,
-  cancelled: "Cancelled.",
+  cancelled: RUNNING_DECISION_TEXTS.cancelled,
   reloadFailed: SYNC_TEXTS.reloadFailed,
   noNewTab: "No new-tab target is available here.",
   noneHere: "No sessions in this folder, so all sessions are shown.",
-  switched: "Switched to the running session.",
-  switchFailed: "Cannot switch to the running session.",
-  notRunning: "This session is no longer running.",
+  switched: RUNNING_DECISION_TEXTS.switched,
+  switchFailed: RUNNING_DECISION_TEXTS.switchFailed,
+  notRunning: RUNNING_DECISION_TEXTS.notRunning,
   // The same words as the question's first line: the menu's jump says them as a status, as it asks nothing.
   cannotSwitch: ALREADY_RUNNING_TEXT.lines[0],
 } as const;
@@ -186,12 +187,6 @@ const NO_MARKS: ReadonlyMap<string, never> = new Map<string, never>();
 interface MenuState {
   entry: CatalogEntry;
   targets: MenuItem[];
-}
-
-/** An open that waits for the answer to "This session is already running. Open another copy?": the target it was asked for and the session. */
-interface PendingOpen {
-  id: OpenTargetId;
-  entry: CatalogEntry;
 }
 
 /**
@@ -238,12 +233,10 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const accountStore = useAccounts(accounts);
   // The sessions that run right now, as the last read reported them (`readRunning`).
   const runningReads = useRunning(running);
-  // The question asked before a second copy of a running session opens, while it is shown. The list is hidden under it. Key handlers read the getter.
-  const [confirm, getConfirm, setConfirm] = useLatest<PendingOpen | undefined>(undefined);
-  // The decision that runs for Enter on a running session, or for the menu's jump row (the fresh read, then the jump), if any: aborted on quit and on Escape (`cancelDecision`).
-  const deciding = useRef<AbortController | undefined>(undefined);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
+  /** True while the "Open in" menu is open or another screen is shown. `blocked` adds the running question, which the decision owns. */
+  const listCovered = (): boolean => getMenu() !== undefined || getScreen() !== "sessions";
 
   // Every sync of the catalog and what follows it: the start-up sync, `r`, and the refresh after a save. Declared here, not beside the other first-draw effects, because `quit` reads it.
   const syncs = useSync({
@@ -274,6 +267,14 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     show: { setStatus },
     reads: { readLimits },
   });
+  // The decision on a session marked as running (Enter in the list, and the menu's jump row): the fresh read, the jump, and the question. It opens through `openTarget`.
+  const decision = useRunningDecision({
+    targets: { openTarget, jump },
+    saved: { get: getSaved },
+    list: { covered: listCovered },
+    shell: { busy, running: runningReads, quitting },
+    show: { setStatus, cannotSwitch: STATUS.cannotSwitch },
+  });
 
   /**
    * Quits. The first quit waits until an account read has ended, its child gone (bounded by `ACCOUNTS_STOP_WAIT_MS`), and, while a reload is
@@ -282,7 +283,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   function quit(): void {
     updateChecks.stop();
     runningReads.abort();
-    deciding.current?.abort();
+    decision.abort();
     // Aborted now; resolves once an account child, also one aborted before (a sync, a left overview), is gone (bounded by the stop wait).
     const accountsStopped = accountStore.stop();
     const pending = syncs.pending();
@@ -295,7 +296,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   }
 
   /** True while the "Open in" menu or the running question is open or another screen is shown, so the list's own callbacks do nothing. */
-  const blocked = (): boolean => getMenu() !== undefined || getConfirm() !== undefined || getScreen() !== "sessions";
+  const blocked = (): boolean => listCovered() || decision.getConfirm() !== undefined;
 
   /** Shows another screen. An area that reads starts its read when it opens and stops it when it closes (`useInventoryProbe`). A switch to the screen already shown does nothing. */
   function goTo(next: Screen): void {
@@ -372,7 +373,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     const open = getMenu();
     if (!open) return;
     showMenu(undefined);
-    if (item.id === "jump") void jumpFromMenu(open.entry);
+    if (item.id === "jump") void decision.jumpFromMenu(open.entry);
     else void openTarget(item.id, open.entry);
   }
 
@@ -380,135 +381,22 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   function openMenu(entry: CatalogEntry): void {
     if (blocked() || busy.isBusy()) return;
     const targets = openTargets(terminals);
-    showMenu({ entry, targets: markedRunning(entry) ? withJump(targets) : targets });
+    showMenu({ entry, targets: decision.markedRunning(entry) ? withJump(targets) : targets });
   }
 
   /** Shift+Enter: the first available new-tab target (through the running check, as Enter), or a fixed status when there is none. */
   function openNewTab(entry: CatalogEntry): void {
     if (blocked() || busy.isBusy()) return;
     const target = newTabTarget(openTargets(terminals), newTabOrder(terminals));
-    if (target) openChecked(target.id, entry);
+    if (target) decision.openChecked(target.id, entry);
     else setStatus(STATUS.noNewTab);
-  }
-
-  /** True when the saved choice shows the marks and `entry` has one. It reads the getters, so a key in the same tick sees what the last one left. */
-  function markedRunning(entry: CatalogEntry): boolean {
-    const choice = getSaved();
-    return choice !== undefined && allows(choiceSetup(choice), "running", "claude-code") && runningPid(entry, runningReads.getSessions()) !== undefined;
-  }
-
-  /**
-   * Enter, Ctrl+Enter, and Shift+Enter in the list. A session without a running mark opens as it always did. One with a mark is decided first
-   * (`decide`). The `o` menu never comes here: its rows open a copy without asking on purpose, and its jump row (only for a session with a mark) has its own flow (`jumpFromMenu`), which never asks.
-   */
-  function openChecked(id: OpenTargetId, entry: CatalogEntry): void {
-    if (blocked() || busy.isBusy()) return;
-    if (markedRunning(entry)) void decide(id, entry);
-    else void openTarget(id, entry);
-  }
-
-  /**
-   * Runs `step` busy from the first moment (set in the same tick, so a second key does nothing), with the looking status and its spinner,
-   * and gives it the signal that quit and Escape abort. It gives back what `step` returns, or undefined when Jarbas quit or the user cancelled meanwhile:
-   * nothing goes on after either. A cancel has already freed the shell (`cancelDecision`), so a step that ends late leaves the shell alone.
-   */
-  async function whileReading<T>(step: (signal: AbortSignal) => Promise<T | undefined>): Promise<T | undefined> {
-    // No guard of its own: the callers checked the shell is free. Should it be held, it is taken over all the same.
-    if (!busy.begin("looking")) busy.change("looking");
-    const controller = new AbortController();
-    deciding.current = controller;
-    let result: T | undefined;
-    try {
-      result = await step(controller.signal);
-    } finally {
-      if (deciding.current === controller) {
-        deciding.current = undefined;
-        if (!quitting.current) busy.end();
-      }
-    }
-    return quitting.current || controller.signal.aborted ? undefined : result;
-  }
-
-  /**
-   * Escape while a decision runs: it ends at once. Its read and its jump are aborted (their programs are stopped by `runBounded`), the shell is free,
-   * and the status says so; a step that answers late shows nothing and opens nothing (`whileReading`). Escape at any other time does nothing here.
-   * The busy guard is released a microtask later, not now: the screen handlers that get this same Escape (or a key written right behind it) still see the
-   * shell busy, so the list never also takes it as "go Home".
-   */
-  function cancelDecision(): void {
-    const controller = deciding.current;
-    if (controller === undefined || quitting.current) return;
-    deciding.current = undefined;
-    controller.abort();
-    runningReads.abort();
-    busy.hide();
-    setStatus(STATUS.cancelled);
-    queueMicrotask(() => { if (deciding.current === undefined && !quitting.current) busy.release(); });
   }
 
   // The shell's own keys, on every screen: Ctrl+C quits, and Escape cancels a decision on a running session while one runs.
   useInput((input, key) => {
     if (key.ctrl && input === "c") quit();
-    else if (key.escape) cancelDecision();
+    else if (key.escape) decision.cancelDecision();
   });
-
-  /**
-   * Enter on a session marked as running. Busy with the looking status, and Escape cancels it (`whileReading`). One fresh read first: when the session no longer runs (or the read
-   * fails), it opens as before. When it runs, the jump switches to it where Jarbas can reach it (the status says how that went, and Jarbas stays where it
-   * is); otherwise the question asks before a second copy opens. Nothing goes on after a quit.
-   */
-  async function decide(id: OpenTargetId, entry: CatalogEntry): Promise<void> {
-    const next = await whileReading((signal) => decideRunning(entry, signal));
-    if (next === "open") void openTarget(id, entry);
-    else if (next === "ask") setConfirm({ id, entry });
-  }
-
-  /**
-   * The read and the jump that Enter and the menu's jump row share: one fresh read, then, when the session still runs, the jump. `gone` is a session that
-   * no longer runs or a read that failed. Undefined when Jarbas quit meanwhile. The process ID lives only here.
-   */
-  async function readThenJump(entry: CatalogEntry, signal: AbortSignal): Promise<"gone" | JumpOutcome | undefined> {
-    const fresh = await runningReads.fresh();
-    // An aborted read answers undefined, which is not "gone": after a quit or a cancel nothing goes on.
-    if (quitting.current || signal.aborted) return undefined;
-    const pid = fresh === undefined ? undefined : runningPid(entry, fresh);
-    if (pid === undefined) return "gone";
-    const outcome = jump === undefined ? "unreachable" : await jump(pid, signal);
-    return quitting.current || signal.aborted ? undefined : outcome;
-  }
-
-  /** The status for a jump that ended: switched or failed. */
-  const jumpStatus = (outcome: "switched" | "failed"): string => (outcome === "switched" ? STATUS.switched : STATUS.switchFailed);
-
-  /** What Enter on a running session comes to: open as before, ask first, or nothing more (switched, failed, or quitting). */
-  async function decideRunning(entry: CatalogEntry, signal: AbortSignal): Promise<"open" | "ask" | undefined> {
-    const result = await readThenJump(entry, signal);
-    if (result === undefined) return undefined;
-    if (result === "gone") return "open";
-    if (result === "unreachable") return "ask";
-    setStatus(jumpStatus(result));
-    return undefined;
-  }
-
-  /**
-   * The menu's jump row: the same read and jump as Enter (`readThenJump`), but it only ever says what happened, as a status: it opens nothing and asks nothing
-   * (the other rows are the way to open a copy). A session that no longer runs, and a place Jarbas cannot reach, have a status of their own.
-   */
-  async function jumpFromMenu(entry: CatalogEntry): Promise<void> {
-    const result = await whileReading((signal) => readThenJump(entry, signal));
-    if (result === undefined) return;
-    if (result === "gone") setStatus(STATUS.notRunning);
-    else if (result === "unreachable") setStatus(STATUS.cannotSwitch);
-    else setStatus(jumpStatus(result));
-  }
-
-  /** The answer to the running question: Yes opens as Enter did before; No does nothing. Off while the shell is busy or the question is gone. */
-  function answerRunning(answer: string): void {
-    const pending = getConfirm();
-    if (pending === undefined || busy.isBusy()) return;
-    setConfirm(undefined);
-    if (answer === "yes") void openTarget(pending.id, pending.entry);
-  }
 
   /**
    * The update check, once right after the first draw and again each time `goTo` shows Home after another screen (`useUpdateCheck`). Only with a setup saved
@@ -613,11 +501,11 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         active={busy.kind === undefined}
         cancel={busy.cancellable}
         menu={menu && { targets: menu.targets, onPick: pick, onClose: () => { showMenu(undefined); } }}
-        hidden={screen !== "sessions" || kinds.sessions !== undefined || confirm !== undefined}
+        hidden={screen !== "sessions" || kinds.sessions !== undefined || decision.confirm !== undefined}
         blocked={() => blocked() || busy.isBusy()}
-        onOpen={(entry) => { openChecked("here", entry); }}
+        onOpen={(entry) => { decision.openChecked("here", entry); }}
         onOpenMenu={openMenu}
-        onOpenAndQuit={(entry) => { openChecked("here-quit", entry); }}
+        onOpenAndQuit={(entry) => { decision.openChecked("here-quit", entry); }}
         onOpenNewTab={openNewTab}
         onHome={() => { if (!blocked()) goTo("home"); }}
         onReload={() => { if (!blocked()) syncs.resync(false); }}
@@ -631,12 +519,12 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         />
       )}
       {screen === "sessions" && prompt("sessions", kinds.sessions)}
-      {screen === "sessions" && kinds.sessions === undefined && confirm !== undefined && (
+      {screen === "sessions" && kinds.sessions === undefined && decision.confirm !== undefined && (
         <ConfirmDialog
           {...ALREADY_RUNNING_TEXT} options={ALREADY_RUNNING_OPTIONS} initial={ALREADY_RUNNING_INITIAL}
           height={height ?? rows} width={width ?? columns} active={busy.kind === undefined}
-          blocked={() => getScreen() !== "sessions" || getConfirm() === undefined || busy.isBusy()}
-          onChoose={answerRunning} onBack={() => { setConfirm(undefined); }} backLabel="cancel"
+          blocked={() => getScreen() !== "sessions" || decision.getConfirm() === undefined || busy.isBusy()}
+          onChoose={decision.answerRunning} onBack={decision.closeQuestion} backLabel="cancel"
         />
       )}
       {screen === "mcp" && (prompt("mcp", kinds.mcp) ?? (

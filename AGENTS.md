@@ -226,7 +226,7 @@ Skills:
 
 ### Jump to a running session
 
-- Flow (`openChecked`, `decide` in `src/tui/app.tsx`; the shared `readThenJump` and `whileReading`): only when marks are shown and the entry has one; fresh read (`useRunning().fresh()`, busy in the same tick); then `RunningJump` (`src/launch/jump.ts`) re-checks the `running` gate and runs `locateRunning` only if tmux or iTerm2 is reachable. A failed or empty read opens as usual.
+- Flow (`openChecked`, `decide` in `src/tui/hooks/use-running-decision.ts`; the shared `readThenJump` and `whileReading`): only when marks are shown and the entry has one; fresh read (`useRunning().fresh()`, busy in the same tick); then `RunningJump` (`src/launch/jump.ts`) re-checks the `running` gate and runs `locateRunning` only if tmux or iTerm2 is reachable. A failed or empty read opens as usual.
 - Order: tmux pane (inside tmux), then iTerm2, then `unreachable` (asks with `ConfirmDialog`, No selected first). The `o` menu opens a copy without asking or reading, except its first row "Jump to it", shown only when the entry has a mark as `o` is pressed: the same fresh read and jump (`jumpFromMenu`), but it never asks and opens nothing (`unreachable` is a status).
 - Never target Jarbas's own pane (`TMUX_PANE`) or own iTerm2 session (`itermSessionId`; the script prints `self`).
 - `locateRunning` (`src/launch/locate.ts`) stays provider-neutral, free of UI imports, and changes nothing. Exact arguments, through `runBounded`, exit 0 only: `ps` `["-o", "tty=", "-p", String(pid)]`; tmux `["list-panes", "-a", "-F", "#{pane_tty} #{pane_id}"]`; switch `[tmuxPath, "switch-client", "-t", pane]` via `spawnTmux`.
@@ -351,7 +351,7 @@ Rules from the review of 2026-12-14. Follow them in new code; fix old code when 
 - `src/inventory/` - Home CLI table, version checks, `mcp/`, `skills/`, `account/`; `probe.ts`, `probe-runner.ts`.
 - `src/storage/` - private files, atomic writes, lock, paths, unknown-key helpers.
 - `src/update/` - `registry-fetch.ts`, `latest.ts`, `cache.ts`, `install-method.ts`, `check.ts`.
-- `src/tui/` - `app.tsx` (shell), `screens/`, `components/`, `hooks/` (`use-open-flow.ts` holds `openTarget`), `lib/`.
+- `src/tui/` - `app.tsx` (shell), `screens/`, `components/`, `hooks/` (`use-open-flow.ts` holds `openTarget`; `use-running-decision.ts` holds the decision on a running session), `lib/`.
   - Import rule (lint, `no-restricted-imports` in `eslint.config.js`): a screen never imports another screen's folder (`areas/mcp` and `areas/skills` may import `areas/`); `components/`, `hooks/`, `lib/` never import `screens/`.
 - `src/text.ts`, `src/version.ts` - text helpers; `JARBAS_VERSION`.
 - `test/` - `setup.ts` (global fakes), harnesses, fake children, TUI fixtures. Tests live next to their source (`foo.test.ts`).
