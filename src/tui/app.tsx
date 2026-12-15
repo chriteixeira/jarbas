@@ -17,7 +17,7 @@ import { ACCOUNT_PROVIDERS, hasAccountReader } from "../providers/account.js";
 import { inventoryRows } from "../inventory/rows.js";
 import type { AreaRead, VersionProbe } from "../inventory/probe.js";
 import type { RunningRead } from "../providers/running.js";
-import type { AreaId, Screen } from "./lib/areas.js";
+import type { AreaId } from "./lib/areas.js";
 import { FEATURE_OF_AREA, promptKind } from "./lib/turn-on.js";
 import type { PromptKind } from "./lib/turn-on.js";
 import { TurnOnPrompt } from "./components/turn-on-prompt.js";
@@ -39,11 +39,12 @@ import { syncState } from "./screens/home/sync-line.js";
 import type { SyncOutcome, SyncState } from "./screens/home/sync-line.js";
 import type { UpdateCheck, UpdateNotice } from "../update/check.js";
 import { useInventoryProbe } from "./hooks/use-inventory-probe.js";
-import { hasAccountResult, useAccounts } from "./hooks/use-accounts.js";
+import { useAccounts } from "./hooks/use-accounts.js";
 import { useLatest } from "./hooks/use-latest.js";
 import { BUSY, useBusy } from "./hooks/use-busy.js";
 import { useRunning } from "./hooks/use-running.js";
 import { joinNotices, SYNC_TEXTS, useSync } from "./hooks/use-sync.js";
+import { useNavigation } from "./hooks/use-navigation.js";
 import { useNewOptions } from "./hooks/use-new-options.js";
 import { useOpenFlow } from "./hooks/use-open-flow.js";
 import { RUNNING_DECISION_TEXTS, useRunningDecision } from "./hooks/use-running-decision.js";
@@ -208,13 +209,6 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const busy = useBusy(startSync ? "syncing" : undefined);
   // Keys that arrive in the same tick as `o` still reach the list's handlers, which would act on a list that the menu has taken over: they read `getMenu`.
   const [menu, getMenu, showMenu] = useLatest<MenuState | undefined>(undefined);
-  // The screen shown. Jarbas starts on Home. The list and Home stay mounted while another screen is shown (hidden), so the list's search,
-  // selection, scope, and archived toggle, and Home's selection, are as they were when the user comes back.
-  // The first start, with no saved setup, is on the Setup screen: Home and the list are mounted and hidden, and nothing has run.
-  // A key that arrives in the same tick as the one that switched screens still reaches the handler of the screen that is leaving, and `getScreen` is what tells it to do nothing.
-  const [screen, getScreen, setScreen] = useLatest<Screen>(setup === undefined ? "settings" : "home");
-  // The agent whose overview the `agent` screen shows. Set before the switch, so the reads it starts are for this agent.
-  const [agent, getAgent, setAgent] = useLatest<Provider>("claude-code");
   // The saved choice. Undefined until the first save: the Setup screen then says so, and starts from the defaults. A page whose feature is off (or with no CLI checked) shows a prompt in
   // place of its content (`promptKind`); the prompt's key handler reads the getter, so a key written in the same tick as a save sees the choice that save made.
   const [saved, getSaved, setSaved] = useLatest(setup);
@@ -229,12 +223,22 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   // The version checks (from the first paint, or after the start-up sync, again on `r` at Home) and the MCP servers and Skills reads (when their area, or an agent's overview, opens). See `useInventoryProbe`.
   // No version check runs next to the start-up sync: they start when it has ended (`useSync`).
   const probe = useInventoryProbe(versions, { mcp, skills }, setup !== undefined && !startSync);
-  // The accounts of Claude Code and Codex (email and organisation included), in memory until Jarbas quits (`readLimits`, `enterAccount`, `refreshAccount`).
+  // The accounts of Claude Code and Codex (email and organisation included), in memory until Jarbas quits (`readLimits`, `refreshAccount`, and the overview's read in `useNavigation`).
   const accountStore = useAccounts(accounts);
   // The sessions that run right now, as the last read reported them (`readRunning`).
   const runningReads = useRunning(running);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
+  // The screen shown (Jarbas starts on Home, or on Setup before the first save) and the switches between screens. After everything a switch holds or starts; before `useSync`, which reads `getScreen`.
+  // The notices are cleared through callbacks: `useSetupSave` (below) takes `goTo`, and owns them.
+  const { screen, getScreen, agent, getAgent, goTo, openArea, openAgent } = useNavigation({
+    start: { screen: setup === undefined ? "settings" : "home", agent: "claude-code" },
+    saved: { get: getSaved },
+    overview: { reads: overviewReads, hasAccount: overviewHasAccount },
+    shell: { busy, probe, accounts: accountStore, updates: updateChecks },
+    clear: { setupNotice: () => { setupSave.clearSetupNotice(); }, promptNotice: () => { setupSave.clearPromptNotice(); } },
+    reads: { readRunning },
+  });
   /** True while the "Open in" menu is open or another screen is shown. `blocked` adds the running question, which the decision owns. */
   const listCovered = (): boolean => getMenu() !== undefined || getScreen() !== "sessions";
 
@@ -298,35 +302,6 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   /** True while the "Open in" menu or the running question is open or another screen is shown, so the list's own callbacks do nothing. */
   const blocked = (): boolean => listCovered() || decision.getConfirm() !== undefined;
 
-  /** Shows another screen. An area that reads starts its read when it opens and stops it when it closes (`useInventoryProbe`). A switch to the screen already shown does nothing. */
-  function goTo(next: Screen): void {
-    const from = getScreen();
-    if (from === next) return;
-    setScreen(next);
-    if (next === "settings") setupSave.clearSetupNotice();
-    setupSave.clearPromptNotice();
-    probe.leave(from);
-    // Leaving an overview stops only its own account read: a read of every CLI goes on, and what the store holds stays.
-    const left = getAgent();
-    if (from === "agent" && hasAccountReader(left)) accountStore.abortOne(left);
-    // An agent's overview reads what the saved setup allows for that one CLI, as an area page reads when it opens, and its account when the store has none.
-    if (next === "agent") {
-      probe.enterAgent(getAgent(), overviewReads(getSaved(), getAgent()));
-      enterAccount(getAgent());
-    } else probe.enter(next);
-    // Home is shown again: the update check asks once more (it waits for its interval itself). The Setup screen and the areas are not Home.
-    if (next === "home") updateChecks.start();
-  }
-
-  /**
-   * The account of an overview that opens: a result in the store (read or failed) is shown as it is and nothing starts; a read of every CLI that will
-   * still report this one serves (the page shows `reading` until its answer); otherwise this CLI alone is read, as before the store, when it is checked.
-   */
-  function enterAccount(provider: Provider): void {
-    if (!overviewHasAccount(getSaved(), provider) || hasAccountResult(accountStore.getAccounts()[provider])) return;
-    accountStore.readOne(provider); // Ignored while a read runs.
-  }
-
   /** `r` on an overview: reads this CLI's account again, when the page shows it and no account read runs. Never while the shell is busy. */
   function refreshAccount(): void {
     const provider = getAgent();
@@ -352,20 +327,6 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   function readRunning(): void {
     if (getSaved() === undefined || quitting.current || runningReads.isReading()) return;
     runningReads.refresh();
-  }
-
-  /** Home's Enter or digit. Off while the shell is busy, and (through its `blocked`) once Home is no longer the screen. Opening Sessions reads which sessions run, unless a read is in flight. */
-  function openArea(id: AreaId): void {
-    if (busy.isBusy()) return;
-    if (id === "sessions" && getScreen() !== "sessions") readRunning();
-    goTo(id);
-  }
-
-  /** Home's Enter on an agent row: that agent's overview. Off while the shell is busy, like an area. */
-  function openAgent(provider: Provider): void {
-    if (busy.isBusy()) return;
-    setAgent(provider);
-    goTo("agent");
   }
 
   /** A menu row was confirmed: the menu closes, then the jump row jumps (after a fresh read) and every other row opens a copy. */

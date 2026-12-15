@@ -198,7 +198,7 @@ Skills:
 - Only `version` is used, and only a plain `major.minor.patch` of safe integers (`parseLatest`). Nothing else is shown, stored, or logged. Compare with `isNewer` against `JARBAS_VERSION` when showing, not when storing.
 - Cache: `update.json` next to the config file (follows `--config`), written with `mutatePrivateFile`, holding only `checkedAt` and an optional `version`. A failed try stores the time and keeps the earlier version. Corrupt or unreadable is absent. At most one request per `CHECK_INTERVAL_MS` (an hour); a future `checkedAt` is stale.
 - The update command comes from `updateCommand` over `runningFile`; only the fixed label leaves it, never the path.
-- TUI only, after the first draw and each time `goTo` shows Home from another screen (never the Setup screen, never on a timer): never busy, never holding keys. A new start aborts the one in flight. Aborted on quit, before a handoff, and on unmount; a late answer draws nothing, and an answer of nothing never removes a notice already shown. One-shot commands never run it.
+- TUI only, after the first draw and each time `goTo` (`src/tui/hooks/use-navigation.ts`) shows Home from another screen (never the Setup screen, never on a timer): never busy, never holding keys. A new start aborts the one in flight. Aborted on quit, before a handoff, and on unmount; a late answer draws nothing, and an answer of nothing never removes a notice already shown. One-shot commands never run it.
 
 ## Sync and discovery
 
@@ -351,7 +351,7 @@ Rules from the review of 2026-12-14. Follow them in new code; fix old code when 
 - `src/inventory/` - Home CLI table, version checks, `mcp/`, `skills/`, `account/`; `probe.ts`, `probe-runner.ts`.
 - `src/storage/` - private files, atomic writes, lock, paths, unknown-key helpers.
 - `src/update/` - `registry-fetch.ts`, `latest.ts`, `cache.ts`, `install-method.ts`, `check.ts`.
-- `src/tui/` - `app.tsx` (shell), `screens/`, `components/`, `hooks/` (`use-open-flow.ts` holds `openTarget`; `use-running-decision.ts` holds the decision on a running session), `lib/`.
+- `src/tui/` - `app.tsx` (shell), `screens/`, `components/`, `hooks/` (`use-open-flow.ts` holds `openTarget`; `use-running-decision.ts` holds the decision on a running session; `use-navigation.ts` holds the screen shown, `goTo`, and what a switch starts and stops), `lib/`.
   - Import rule (lint, `no-restricted-imports` in `eslint.config.js`): a screen never imports another screen's folder (`areas/mcp` and `areas/skills` may import `areas/`); `components/`, `hooks/`, `lib/` never import `screens/`.
 - `src/text.ts`, `src/version.ts` - text helpers; `JARBAS_VERSION`.
 - `test/` - `setup.ts` (global fakes), harnesses, fake children, TUI fixtures. Tests live next to their source (`foo.test.ts`).
