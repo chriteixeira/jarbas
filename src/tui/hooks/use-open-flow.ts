@@ -1,14 +1,12 @@
 import type { CatalogEntry } from "../../catalog/catalog.js";
 import type { Handoff, LaunchRequest, OpenSession, PrepareOpen } from "../../launch/open.js";
-import type { Terminal, TerminalActionId } from "../../launch/terminal.js";
+import type { Terminal } from "../../launch/terminal.js";
+import type { OpenId } from "../lib/open-id.js";
 import type { useAccounts } from "./use-accounts.js";
 import type { useBusy } from "./use-busy.js";
 import type { useInventoryProbe } from "./use-inventory-probe.js";
 import type { useRunning } from "./use-running.js";
 import type { useUpdateCheck } from "./use-update-check.js";
-
-/** Where a session opens: the same ids as `OpenTargetId` (`screens/sessions/open-targets.ts`), which a hook may not import. The app passes its own ids. */
-type OpenId = "here" | "here-quit" | TerminalActionId;
 
 interface OpenFlowArgs {
   /** The opens themselves (`TuiProps.open`, `prepare`, `terminals`): "Here" checks and opens in `open`; every other target is checked by `prepare` first. */
@@ -36,7 +34,7 @@ interface OpenFlowArgs {
 /**
  * The one open flow, for every target (`openTarget`): "Here" hands the terminal to the native CLI and takes it back, "Here, quit Jarbas after" leaves
  * Jarbas with the checked command, and a terminal's action (tmux, iTerm2) opens it without handing the terminal over. The decision on a session
- * marked as running is the app's: it calls `openTarget` once it has decided to open.
+ * marked as running is `useRunningDecision`'s: it calls `openTarget` once it has decided to open.
  */
 export function useOpenFlow({ targets, terminal, shell, show, reads }: OpenFlowArgs) {
   const { open, prepare, terminals } = targets;

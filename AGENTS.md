@@ -296,6 +296,7 @@ Rules from the review of 2026-12-14. Follow them in new code; fix old code when 
 - A value that a key handler reads goes through `useLatest`, never plain `useState`.
 - A key and its hint are defined together. A hint is shown only when its key does something.
 - `app.tsx` only wires things together. New logic goes in a hook under `src/tui/hooks/` or a pure function under `src/tui/lib/`.
+- Status texts live in `src/tui/lib/status-texts.ts`. A hook takes its texts from `lib/`, never from `app.tsx` or `screens/`; a text that lives in `screens/` is passed into the hook.
 - Logic that can be a pure function is a pure function, tested without Ink.
 
 ### General
@@ -351,7 +352,7 @@ Rules from the review of 2026-12-14. Follow them in new code; fix old code when 
 - `src/inventory/` - Home CLI table, version checks, `mcp/`, `skills/`, `account/`; `probe.ts`, `probe-runner.ts`.
 - `src/storage/` - private files, atomic writes, lock, paths, unknown-key helpers.
 - `src/update/` - `registry-fetch.ts`, `latest.ts`, `cache.ts`, `install-method.ts`, `check.ts`.
-- `src/tui/` - `app.tsx` (shell), `screens/`, `components/`, `hooks/` (`use-open-flow.ts` holds `openTarget`; `use-running-decision.ts` holds the decision on a running session; `use-navigation.ts` holds the screen shown, `goTo`, and what a switch starts and stops), `lib/`.
+- `src/tui/` - `app.tsx` (shell), `app-types.ts` (`TuiProps`, `TuiData`; `app.tsx` re-exports them), `screens/`, `components/`, `hooks/` (`use-open-flow.ts` holds `openTarget`; `use-running-decision.ts` holds the decision on a running session; `use-navigation.ts` holds the screen shown, `goTo`, and what a switch starts and stops), `lib/` (`status-texts.ts` holds the status texts).
   - Import rule (lint, `no-restricted-imports` in `eslint.config.js`): a screen never imports another screen's folder (`areas/mcp` and `areas/skills` may import `areas/`); `components/`, `hooks/`, `lib/` never import `screens/`.
 - `src/text.ts`, `src/version.ts` - text helpers; `JARBAS_VERSION`.
 - `test/` - `setup.ts` (global fakes), harnesses, fake children, TUI fixtures. Tests live next to their source (`foo.test.ts`).

@@ -3,23 +3,17 @@ import type { CatalogEntry } from "../../catalog/catalog.js";
 import { allows, choiceSetup } from "../../config/setup.js";
 import type { SetupChoice } from "../../config/setup.js";
 import type { JumpOutcome, RunningJump } from "../../launch/jump.js";
+import type { OpenId } from "../lib/open-id.js";
 import { runningPid } from "../lib/running.js";
+import { RUNNING_DECISION_TEXTS } from "../lib/status-texts.js";
 import type { useBusy } from "./use-busy.js";
 import { useLatest } from "./use-latest.js";
 import type { useOpenFlow } from "./use-open-flow.js";
 import type { useRunning } from "./use-running.js";
 
 type OpenTarget = ReturnType<typeof useOpenFlow>["openTarget"];
-/** Where a session opens: the ids `openTarget` takes (`OpenTargetId` lives in `screens/`, which a hook may not import). */
-type OpenId = Parameters<OpenTarget>[0];
-
-/** The texts the decision leaves on the status line. The menu's "cannot switch" text is the question's first line, so the app passes it in (`show.cannotSwitch`). */
-export const RUNNING_DECISION_TEXTS = {
-  cancelled: "Cancelled.",
-  switched: "Switched to the running session.",
-  switchFailed: "Cannot switch to the running session.",
-  notRunning: "This session is no longer running.",
-} as const;
+/** The decision's texts live in `lib/status-texts.ts`; they stay exported here for this hook's tests. */
+export { RUNNING_DECISION_TEXTS };
 
 /** An open that waits for the answer to "This session is already running. Open another copy?": the target it was asked for and the session. */
 interface PendingOpen {
@@ -40,7 +34,7 @@ interface RunningDecisionArgs {
     running: Pick<ReturnType<typeof useRunning>, "getSessions" | "fresh" | "abort">;
     quitting: { readonly current: boolean };
   };
-  /** Where the decision's one line goes, and the menu jump's text for a place Jarbas cannot reach (the question's first line, from `screens/`). */
+  /** Where the decision's one line goes, and the menu jump's text for a place Jarbas cannot reach (the question's first line, from `screens/`: the app passes it in). */
   show: { setStatus: (text: string) => void; cannotSwitch: string };
 }
 

@@ -1,15 +1,15 @@
 import { useRef, useState } from "react";
+import { BUSY_TEXTS } from "../lib/status-texts.js";
 
 /** The slow work that makes the shell busy: the sync, an open, a save, and the decision on a running session. */
 export type BusyKind = "syncing" | "opening" | "saving" | "looking";
 
 /** What each busy state shows with the spinner, and whether Escape cancels it. Only the decision on a running session can be cancelled. */
 export const BUSY: Record<BusyKind, { text: string; cancellable: boolean }> = {
-  syncing: { text: "Syncing...", cancellable: false },
-  opening: { text: "Opening...", cancellable: false },
-  saving: { text: "Saving...", cancellable: false },
-  // The whole decision on a running session (Enter, or the menu's jump row): the fresh read, then the search in tmux or iTerm2, then the switch.
-  looking: { text: "Looking for the running session...", cancellable: true },
+  syncing: { text: BUSY_TEXTS.syncing, cancellable: false },
+  opening: { text: BUSY_TEXTS.opening, cancellable: false },
+  saving: { text: BUSY_TEXTS.saving, cancellable: false },
+  looking: { text: BUSY_TEXTS.looking, cancellable: true },
 };
 
 /**

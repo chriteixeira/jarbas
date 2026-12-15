@@ -1,17 +1,15 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { CatalogEntry } from "../../catalog/catalog.js";
-import type { TuiData } from "../app.js";
+import type { TuiData } from "../app-types.js";
 import type { Screen } from "../lib/areas.js";
+import { SYNC_RESULT_TEXTS as SYNC_TEXTS } from "../lib/status-texts.js";
 import type { useAccounts } from "./use-accounts.js";
 import type { useBusy } from "./use-busy.js";
 import type { useInventoryProbe } from "./use-inventory-probe.js";
 import type { useRunning } from "./use-running.js";
 
-/** The texts a sync leaves on the status line. */
-export const SYNC_TEXTS = {
-  synced: "Sync finished.",
-  reloadFailed: "Sync again failed: the catalog could not be read.",
-} as const;
+/** The texts a sync leaves on the status line live in `lib/status-texts.ts`; they stay exported here for this hook's tests. */
+export { SYNC_TEXTS };
 
 /** Notices on one status line. */
 export const joinNotices = (notices: string[]): string => notices.join("  ");
@@ -44,8 +42,8 @@ interface SyncArgs {
 }
 
 /**
- * Every sync of the catalog and what follows it: the start-up sync, `r` (`resync`), and the reload that a save starts (`reloadAndShow`, which the app's
- * save calls). `pending` is the reload that is running, if any: a reload writes the catalog, so quit waits for it (a short while) instead of ending the
+ * Every sync of the catalog and what follows it: the start-up sync, `r` (`resync`), and the reload that a save starts (`reloadAndShow`, which `useSetupSave`
+ * calls). `pending` is the reload that is running, if any: a reload writes the catalog, so quit waits for it (a short while) instead of ending the
  * process in the middle of the write, which would leave the lock file behind. The save and the turn-on `track` and `untrack` theirs too, as they hold the shell the same way.
  */
 export function useSync({ reload, startUp, show, shell, reads }: SyncArgs) {

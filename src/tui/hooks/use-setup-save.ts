@@ -15,8 +15,8 @@ interface SetupSaveArgs {
   stored: { syncOnStart: boolean; checkUpdates: boolean };
   /** The saved choice. The app owns it (every page reads it) and a save here replaces it. */
   saved: { get: () => SetupChoice | undefined; set: (choice: SetupChoice) => void };
-  /** The screen shown, and the switch to another (the app's `goTo`, which also clears the notices below). */
-  screen: { get: () => Screen; goTo: (next: Screen) => void };
+  /** The screen shown, and the switch to another (`useNavigation`'s `goTo`, which also clears the notices below; never the agent overview). */
+  screen: { get: () => Screen; goTo: (next: Exclude<Screen, "agent">) => void };
   /** What a save holds and stops: the shell's busy state, the version checks and the area reads, the account read, and the quit flag (set on quit, never cleared). */
   shell: {
     busy: Pick<ReturnType<typeof useBusy>, "begin" | "end" | "change">;
@@ -34,7 +34,7 @@ interface SetupSaveArgs {
  * Both saves of the setup: the Setup screen's (`save`: writes the choice, the sync mode, and the update check, goes Home, then syncs) and a turn-on prompt's
  * (`turnOn`: writes the choice with the page's feature added and stays on the page). Each takes the shell in the same tick, so a second Enter does nothing,
  * and registers itself with `syncs.track`, so quit waits for the write. It owns what only a save changes: the failure notices of the two screens and the
- * sync mode and update check the Setup screen shows. The app's `goTo` clears the notices when the user leaves (`clearSetupNotice`, `clearPromptNotice`).
+ * sync mode and update check the Setup screen shows. `useNavigation`'s `goTo` clears the notices when the user leaves (`clearSetupNotice`, `clearPromptNotice`).
  */
 export function useSetupSave({ write, stored, saved, screen, shell, show, syncs }: SetupSaveArgs) {
   const { saveSetup, failedText } = write;

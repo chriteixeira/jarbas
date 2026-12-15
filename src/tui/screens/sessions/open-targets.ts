@@ -1,7 +1,8 @@
-import type { Availability, Terminal, TerminalAction, TerminalActionId } from "../../../launch/terminal.js";
+import type { Availability, Terminal, TerminalAction } from "../../../launch/terminal.js";
+import type { OpenId } from "../../lib/open-id.js";
 
 /** Where a session can be opened: here (two ways), or one action of a terminal. */
-export type OpenTargetId = "here" | "here-quit" | TerminalActionId;
+export type OpenTargetId = OpenId;
 
 /** One line of the "Open in" menu. The menu is built from a list of these, which comes from the list of terminals. */
 export interface OpenTarget {
