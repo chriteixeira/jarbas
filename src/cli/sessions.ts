@@ -2,6 +2,7 @@ import path from "node:path";
 import type { Command } from "commander";
 import { canonicalProject, catalogIdSchema, displayTitle, nativeIdFor, providerSchema } from "../catalog/catalog.js";
 import type { CatalogEntry } from "../catalog/catalog.js";
+import { registerBackup } from "./backup.js";
 import { registerConfig } from "./config.js";
 import { registerOpenNative } from "./open-native.js";
 import { createContext, parseValue } from "./context.js";
@@ -136,4 +137,5 @@ export function registerSessions(program: Command, deps: SessionsDeps = {}): voi
   registerConfig(program, context);
   registerTui(program, context);
   registerOpenNative(program, context);
+  registerBackup(program, context);
 }

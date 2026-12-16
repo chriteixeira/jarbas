@@ -38,6 +38,7 @@ import { ACCOUNT_PROVIDERS } from "./providers/account.js";
 import type { AccountProvider } from "./providers/account.js";
 import { LIMIT_LINE_TEXTS, limitWarning } from "./tui/lib/limits.js";
 import { rowSegments, tableShape } from "./tui/screens/home/cli-table.js";
+import { BACKUP_TEXTS } from "./cli/backup.js";
 
 /**
  * The status line is one line of the terminal, and the screen is meant to work at 80 columns. A longer
@@ -171,10 +172,15 @@ const texts: [string, string][] = [
   ["OVERVIEW_TEXTS.usage(100, 23:59) with its bar", overviewValue(`${"█".repeat(BAR_CELLS)}  ${OVERVIEW_TEXTS.usage(100, "23:59")}`)],
   // Claude Code's per-model window: its label is wider than the fixed labels, so the label column is that wide when it shows.
   ["OVERVIEW_TEXTS.windows.model(Weekly, sonnet) with its bar", `${OVERVIEW_TEXTS.windows.model(OVERVIEW_TEXTS.windows.weekly, "sonnet")}  ${"█".repeat(BAR_CELLS)}  ${OVERVIEW_TEXTS.usage(100, "23:59")}`],
+  // `jarbas backup`: every fixed line, each with a system error code where it has a place for one, and the last summary lines with a size and a common file name.
+  ...Object.entries(BACKUP_TEXTS).filter(([, text]) => typeof text === "string").map(([name, text]): [string, string] => [`BACKUP_TEXTS.${name}`, String(text)]),
+  ...(["create", "read"] as const).flatMap((group) => Object.entries(BACKUP_TEXTS[group]).map(([name, text]): [string, string] => [`BACKUP_TEXTS.${group}.${name}`, typeof text === "string" ? text : text(" (EACCES)")])),
+  ["BACKUP_TEXTS.written(999.9 MB, jarbas-backup-2026-12-16.jbk)", BACKUP_TEXTS.written("999.9 MB", "jarbas-backup-2026-12-16.jbk")],
+  ["BACKUP_TEXTS.verified(999.9 MB, jarbas-backup-2026-12-16.jbk)", BACKUP_TEXTS.verified("999.9 MB", "jarbas-backup-2026-12-16.jbk")],
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */
-const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, EMPTY_TEXTS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, ALREADY_RUNNING_TEXT, UPDATE_TEXTS, OVERVIEW_TEXTS, LIMIT_LINE_TEXTS };
+const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, EMPTY_TEXTS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, ALREADY_RUNNING_TEXT, UPDATE_TEXTS, OVERVIEW_TEXTS, LIMIT_LINE_TEXTS, BACKUP_TEXTS };
 
 /** The path of every string and function in a table, such as `OPEN_TEXTS.sessionGone.codex` or `TMUX_TEXTS.opened`. */
 function textPaths(prefix: string, value: unknown): string[] {

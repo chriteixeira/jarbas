@@ -4,7 +4,7 @@ This page says exactly what Jarbas reads, where it reads it, what it keeps, and 
 
 ## Your choice comes first
 
-- Jarbas starts or reads nothing for a CLI until you save the Setup screen.
+- Jarbas starts or reads nothing for a CLI until you save the Setup screen. The one exception is `jarbas backup create`, which you run yourself (see Backup below).
 - After that, an action runs only when its CLI and its feature are both checked.
   - Sync needs the CLI and Read sessions.
   - The MCP servers screen needs the CLI and Read MCP servers.
@@ -231,9 +231,19 @@ The OpenCode check runs the same version check first. If OpenCode is older than 
 - A write is atomic and uses a lock file next to the target. Leftover temporary files older than 60 seconds are removed on the next write.
 - The results of the `--version` checks, the running sessions, MCP servers, skills, and the account and usage limits are never stored.
 
+## Backup (experimental)
+
+`jarbas backup create <file>`, and only this command, copies your session transcripts. It runs only when you type it, never by itself, and it needs no saved setup.
+
+- It copies the session folders of Claude Code, Codex, and OpenCode, and Jarbas's catalog and config, into the one file you name, and nowhere else. It only reads those folders.
+- It never copies credentials (`~/.claude/.credentials.json`, `~/.codex/auth.json`, OpenCode's `auth.json`), `~/.claude.json`, settings, plugins, caches, or logs. Links are never followed.
+- The file is encrypted with your password (scrypt and AES-256-GCM) and written with mode 0600. Jarbas never stores, prints, or logs the password, and a lost password cannot be recovered.
+- It prints only counts and sizes per CLI and the file's size and name, never a path, a title, or file contents. `jarbas backup verify <file>` checks the file and prints the same.
+- It starts no program and makes no network request.
+
 ## What Jarbas never does
 
-- It never copies conversations, prompts, previews, secrets, or tokens.
+- It never copies conversations, prompts, previews, secrets, or tokens, except the transcripts `jarbas backup create` copies into your encrypted file (see above).
 - It never edits a native CLI's config or skills.
 - It never runs a server or a background daemon, and it leaves no port open.
 - It makes no network request of its own except the update check above.

@@ -27,6 +27,12 @@ import type { ClaudeSpawn } from "../providers/claude/spawn.js";
 import type { TuiProps } from "../tui/app.js";
 import type { TuiResult } from "../tui/screens/sessions/result.js";
 import type { FetchLatest } from "../update/registry-fetch.js";
+import type { ScryptParams } from "../backup/frame.js";
+import { terminalPassword } from "./password-prompt.js";
+import type { AskPassword } from "./password-prompt.js";
+
+/** Calls `stop` on Ctrl+C until the returned function is called. */
+export type OnInterrupt = (stop: () => void) => () => void;
 
 export interface CliDeps extends CatalogDeps {
   home?: string;
@@ -88,11 +94,20 @@ export interface CliDeps extends CatalogDeps {
   fetchLatest?: FetchLatest;
   /** Sets the exit code of the process. Defaults to `process.exitCode`; tests inject a fake so the test process keeps its own. */
   setExitCode?: (code: number) => void;
+  /** Asks for the backup password without echo. Defaults to a raw-mode prompt on stdin and stderr; tests inject a fake. */
+  askPassword?: AskPassword;
+  /** Calls a function on Ctrl+C while a backup is written. Defaults to a SIGINT handler; tests inject a fake. */
+  onInterrupt?: OnInterrupt;
+  /** Overrides the backup's scrypt cost (tests pass a cheap one). */
+  backupScrypt?: ScryptParams;
+  /** Overrides the backup's chunk size in bytes (tests pass a small one). */
+  backupChunkSize?: number;
 }
 
 export interface CliContext {
   deps: CliDeps;
   cwd: string;
+  home: string;
   env: NodeJS.ProcessEnv;
   listers: SessionLister[];
   write: (output: string) => void;
@@ -102,6 +117,8 @@ export interface CliContext {
   platform: NodeJS.Platform;
   self: SelfInvocation;
   isFile: (file: string) => Promise<boolean>;
+  askPassword: AskPassword;
+  onInterrupt: OnInterrupt;
   catalog: (command: Command) => SessionCatalog;
   config: (command: Command) => ConfigStore;
   /** Wraps a command handler so that error messages cannot carry terminal controls. */
@@ -126,6 +143,11 @@ async function isRegularFile(file: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+function interruptOnSigint(stop: () => void): () => void {
+  process.on("SIGINT", stop);
+  return () => { process.off("SIGINT", stop); };
 }
 
 // Also protects error messages containing filesystem paths or invalid user input.
@@ -160,7 +182,8 @@ export function errorMessage(error: unknown): string {
 /** Registers the global options and returns what every command needs, with the injected dependencies applied. */
 export function createContext(program: Command, deps: CliDeps): CliContext {
   const cwd = deps.cwd ?? process.cwd();
-  const dataDirectory = path.join(deps.home ?? homedir(), ".jarbas");
+  const home = deps.home ?? homedir();
+  const dataDirectory = path.join(home, ".jarbas");
   const dataFile = (name: string): string => path.join(dataDirectory, name);
   program.option("--catalog <path>", "catalog file (default: ~/.jarbas/catalog.json; relative to invocation directory)");
   program.option("--config <path>", "config file (default: ~/.jarbas/config.json; relative to invocation directory; does not follow --catalog)");
@@ -174,7 +197,7 @@ export function createContext(program: Command, deps: CliDeps): CliContext {
   const cli = { env }; // The default listers look for their program on the injected PATH too, not only tmux detection.
 
   return {
-    deps, cwd, env,
+    deps, cwd, home, env,
     listers: deps.listers ?? providerSchema.options.map((provider) => DEFAULT_LISTERS[provider](cli)),
     write: deps.write ?? ((output) => { process.stdout.write(output); }),
     writeError: deps.writeError ?? ((output) => { process.stderr.write(output); }),
@@ -183,6 +206,8 @@ export function createContext(program: Command, deps: CliDeps): CliContext {
     platform: deps.platform ?? process.platform,
     self: deps.self ?? { execPath: process.execPath, entry: process.argv[1], execArgv: process.execArgv },
     isFile: deps.isFile ?? isRegularFile,
+    askPassword: deps.askPassword ?? terminalPassword(process.stdin, process.stderr),
+    onInterrupt: deps.onInterrupt ?? interruptOnSigint,
     catalog: (command) => {
       const { catalog } = command.optsWithGlobals<{ catalog?: string }>();
       return new SessionCatalog(resolveFile(catalog, "catalog.json", "Catalog"), { ...deps, cwd, managedDirectory: catalog === undefined ? dataDirectory : undefined });

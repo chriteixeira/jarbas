@@ -66,7 +66,7 @@ This file holds the rules the code and tests do not show. `README.md` holds usag
 
 ### Data
 
-- Store metadata only (ID, project path, title, times, branch, file size). Never copy transcripts or conversation content.
+- Store metadata only (ID, project path, title, times, branch, file size). Never copy transcripts or conversation content. The one exception is `jarbas backup create` (see "Backup (experiment)").
 - Never store, log, print, or put in JSON: first or last prompts, Codex `preview`, `path`, `gitInfo.originUrl`, `gitInfo.sha`, provider stdout or stderr, provider error text, protocol lines, raw `--version` output, detected or resolved (`realpath`) program paths.
 - Provider errors become fixed strings or codes. stderr is drained and discarded, never read.
 - Titles go through `cleanTitle`; a title that echoes the first prompt is dropped (`echoesFirstPrompt`). Claude: store `customTitle` only, never `summary`.
@@ -163,11 +163,23 @@ Skills:
 - Skip hidden names. Skip a Claude folder with `.claude-plugin/plugin.json`.
 - Check the reader's own signal before every list and type check.
 
+## Backup (experiment)
+
+- `jarbas backup create <file>` is the only code that copies transcripts, into the one encrypted file the user names. It runs only when typed: no setup gate, no TUI, no timer. It spawns nothing, opens no network connection, and only reads the native CLI folders.
+- What is copied comes from the sources: each provider declares one in `src/providers/<id>/backup.ts` (label, root under the injected home, top-level entries by exact name, prefix, or "all except"); `BACKUP_SOURCES` (`src/providers/backup.ts`) is a `Record<Provider, ...>`; Jarbas's own `catalog.json` and `config.json` are the fourth source (`src/backup/jarbas-source.ts`). `src/backup/` knows no provider name.
+- Never copied: `~/.claude/.credentials.json`, `~/.claude.json`, `~/.codex/auth.json`, OpenCode `auth.json`, settings, plugins, packages, caches, logs, telemetry. A new entry is added only by name to a provider's rules, never by widening a rule to "everything" for Claude Code or Codex.
+- Links are never followed or stored (counted as skipped); files are opened with `O_NOFOLLOW` and checked with `fstat`. Only regular files and folders. A missing root or entry is skipped silently.
+- Format (`src/backup/frame.ts`, `records.ts`, `archive.ts`): plain header (magic, version, scrypt parameters, salt, nonce prefix, chunk size, HMAC of the header under a key from the password), then a gzip stream of records (manifest, folders with their modes, files with size and SHA-256 after the bytes, totals) cut into chunks, each sealed with AES-256-GCM with its index, its last flag, and the header as additional data. A chunk's bytes are used only after its tag checks. `readArchive` yields records as a stream and never throws (a `failed` event); a restore reuses it. A new format needs a new version number; a reader refuses versions it does not know.
+- Memory stays bounded: everything streams; never read a whole file or archive into memory.
+- Output and refusals print counts, sizes, the backup file's base name, and system error codes only (`BACKUP_TEXTS`, `src/cli/backup.ts`): never a session path, a folder or file name from a store, a title, file contents, or the password. The password is never an argument, never stored, printed, or logged.
+- `create` writes `<file>.partial` (mode 0600) and links it into place at the end; it refuses an existing file, an output inside a source root, and an empty backup, and removes the partial file on failure or Ctrl+C.
+- Tests use a fake home, cheap scrypt parameters (`backupScrypt`), small chunks (`backupChunkSize`), and an injected password prompt (`askPassword`).
+
 ## Consent (Setup)
 
-- One helper: `allows(setup, action, provider)` in `src/config/setup.ts` (or `allowedProviders`). Any code asking "may Jarbas start or read this?" calls it and nothing else. An action runs only when the setup was saved, its CLI is checked, and its feature is checked; the version check and the overview account read (`account`) need the CLI only. Show usage limits (`limits`) is a feature: the CLI and it.
+- One helper: `allows(setup, action, provider)` in `src/config/setup.ts` (or `allowedProviders`). Any code asking "may Jarbas start or read this?" calls it and nothing else (the one exception is `jarbas backup create`, which the user types; see "Backup (experiment)"). An action runs only when the setup was saved, its CLI is checked, and its feature is checked; the version check and the overview account read (`account`) need the CLI only. Show usage limits (`limits`) is a feature: the CLI and it.
 - Re-read the config each time a check, sync, or area read starts. An unreadable config or an unsaved setup allows nothing.
-- Nothing runs before the first save: no sync, no version check, no config file read, no skill listing, no update check. Only PATH detection (no spawn) runs before it.
+- Nothing runs before the first save: no sync, no version check, no config file read, no skill listing, no update check. Only PATH detection (no spawn) runs before it, and `jarbas backup` when the user types it.
 - Defaults on first start: found `stable` CLIs, Read sessions, Show running sessions, Show usage limits, Sync on start, Check for updates. Experimental CLIs, Read MCP servers, and Read skills start unchecked. The config version stays 3; version 1 or 2 reads as "not set up". Reading never writes.
 - Sync on start is `discovery.syncMode` (`auto`/`manual`), not a feature: `allows`, `FEATURES`, the setup block, and the config version do not know it.
 - Check for updates is the optional top-level `checkUpdates`, not a feature. Its rule is `updateCheckAllowed` (`src/update/check.ts`: saved setup, `effectiveCheckUpdates`, no `CI` or `NO_UPDATE_NOTIFIER`). An absent `checkUpdates` never forces the Setup screen.
@@ -352,6 +364,7 @@ Rules from the review of 2026-12-14. Follow them in new code; fix old code when 
 - `src/inventory/` - Home CLI table, version checks, `mcp/`, `skills/`, `account/`; `probe.ts`, `probe-runner.ts`.
 - `src/storage/` - private files, atomic writes, lock, paths, unknown-key helpers.
 - `src/update/` - `registry-fetch.ts`, `latest.ts`, `cache.ts`, `install-method.ts`, `check.ts`.
+- `src/backup/` - backup format (`frame.ts`, `records.ts`, `archive.ts`), source rules and walker, `create.ts`, `verify.ts`; experiment.
 - `src/tui/` - `app.tsx` (shell), `app-types.ts` (`TuiProps`, `TuiData`; `app.tsx` re-exports them), `screens/`, `components/`, `hooks/` (`use-open-flow.ts` holds `openTarget`; `use-running-decision.ts` holds the decision on a running session; `use-navigation.ts` holds the screen shown, `goTo`, and what a switch starts and stops), `lib/` (`status-texts.ts` holds the status texts).
   - Import rule (lint, `no-restricted-imports` in `eslint.config.js`): a screen never imports another screen's folder (`areas/mcp` and `areas/skills` may import `areas/`); `components/`, `hooks/`, `lib/` never import `screens/`.
 - `src/text.ts`, `src/version.ts` - text helpers; `JARBAS_VERSION`.

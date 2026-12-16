@@ -4,6 +4,10 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- `jarbas backup create <file>` and `jarbas backup verify <file>` (experimental): copy your Claude Code, Codex, and OpenCode sessions, without credentials, into one file encrypted with your password, and check it. Restore is not built yet.
+
 ### Changed
 
 - The update check now also runs each time you return to Home, and asks npm at most once an hour instead of once a day.
