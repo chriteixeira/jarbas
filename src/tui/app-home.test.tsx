@@ -96,7 +96,7 @@ describe("App on Home", () => {
     it("ignores a digit with no area and a paste of digits", async () => {
       const view = drawApp();
       await view.homeLive();
-      await press(view.stdin, "5", "0", "12", "q"); // 4 is Settings now, so the digits with no area start at 5.
+      await press(view.stdin, "6", "0", "12", "q"); // 5 is Restore now, so the digits with no area start at 6.
       await vi.waitFor(() => { expect(view.running()).toBe(false); }); // `q` is the marker: it quit on Home, so no screen had taken it, and nothing opened before it.
       expect(view.mcp.probe).not.toHaveBeenCalled();
     });

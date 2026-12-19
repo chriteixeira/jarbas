@@ -35,11 +35,11 @@ export const HINT_SEPARATOR = " · ";
  * The keys in the order they are dropped when the line is too narrow: the first is the first to go,
  * the last (`q`, and `ctrl+c` while busy) the last. The movement hint is shortened first, then `r`,
  * `s`, and `a` go, and only then the movement hint (so movement stays visible at 80 columns), then
- * `←→` (choose, in a confirm dialog), `?` (details, on Home and Setup), `o`, `esc` (`esc home` or `esc clear`, so the way back to Home stays visible), `/`, `space` (Setup), and `enter`. In the menu `1-9` goes before its movement hint. An item is ranked by
+ * `←→` (choose, in a confirm dialog), `?` (details, on Home and Setup), `e` (another folder, in Restore), `o`, `esc` (`esc home` or `esc clear`, so the way back to Home stays visible), `/`, `space` (Setup), and `enter`. In the menu `1-9` goes before its movement hint. An item is ranked by
  * its short keys when it has them, because it is dropped only after it has been shortened (`↑↓ jk` in
  * the list and the menu, `↑↓` while searching). A key that is not listed is never dropped before a listed one.
  */
-export const HINT_DROP_ORDER: readonly string[] = ["r", "s", "a", "1-9", "↑↓ jk", "↑↓", "←→", "?", "o", "esc", "/", "space", "enter", "q", "ctrl+c"];
+export const HINT_DROP_ORDER: readonly string[] = ["r", "s", "a", "1-9", "↑↓ jk", "↑↓", "←→", "?", "e", "o", "esc", "/", "space", "enter", "q", "ctrl+c"];
 
 const MOVE_LIST: HintItem = { keys: "↑↓ jk pgup pgdn g/G", shortKeys: "↑↓ jk", label: "move" };
 /** While searching letters are text, so only the arrows and the page keys move the selection. */
@@ -158,6 +158,31 @@ export function confirmHintItems(active: boolean, back = "home"): HintItem[] {
     { keys: "←→", label: "choose" },
     { keys: "enter", label: "confirm" },
     { keys: "esc", label: back },
+  ];
+}
+
+/** What the Restore page shows: a field to type into (`enter` then does what `enter` says), the list of projects (empty or not), or the result (`scroll` when it is taller than its window). */
+export type RestoreHintState =
+  | { kind: "input"; enter: string }
+  | { kind: "projects"; selectable: boolean }
+  | { kind: "result"; scroll: boolean };
+
+/**
+ * The hints of the Restore page. While a pass runs (the shell is busy) Escape cancels it and is the one key listed. Escape goes back one step everywhere, so
+ * it is always listed with `back`. A field takes Enter; the list checks with Space, picks another folder with `e`, and restores the checked ones with Enter.
+ */
+export function restoreHintItems(active: boolean, state: RestoreHintState): HintItem[] {
+  if (!active) return busyHintItems(true);
+  const back: HintItem = { keys: "esc", label: "back" };
+  if (state.kind === "input") return [{ keys: "enter", label: state.enter }, back];
+  if (state.kind === "result") return [back, ...(state.scroll ? [{ keys: "↑↓ jk", label: "scroll" }] : [])];
+  if (!state.selectable) return [back];
+  return [
+    { keys: "space", label: "check" },
+    { keys: "e", label: "folder" },
+    { keys: "enter", label: "restore" },
+    back,
+    { keys: "↑↓ jk", label: "move" },
   ];
 }
 

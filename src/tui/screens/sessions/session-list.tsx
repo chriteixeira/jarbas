@@ -15,8 +15,8 @@ import { limitWarning, shareStatusRow, widthOf } from "../../lib/limits.js";
 import type { HomeLimit, LimitSegment } from "../../lib/limits.js";
 import { INDENT } from "../../lib/indent.js";
 import { SPINNER_FRAMES } from "../../hooks/use-spinner.js";
-import { cellWidth, fit, fitStart, printable } from "../../../text.js";
-import { appendTyped, deleteLast } from "./query.js";
+import { cellWidth, fit, printable } from "../../../text.js";
+import { appendTyped, deleteLast } from "../../lib/typed-text.js";
 import { DetailsContent } from "./details-box.js";
 import { screenLayout } from "../../lib/layout.js";
 import { OpenMenu } from "./open-menu.js";
@@ -24,6 +24,7 @@ import type { MenuItem } from "./open-targets.js";
 import { PANEL_FRAME_WIDTH, Panel } from "../../components/panel.js";
 import { ACCENT_COLOR } from "../../components/accent.js";
 import { RowMark } from "../../components/row-mark.js";
+import { TextField } from "../../components/text-field.js";
 import { hasSessionsIn, scopeLabel } from "./scope.js";
 import { useLatest } from "../../hooks/use-latest.js";
 import { scrollTop } from "../../lib/window.js";
@@ -140,8 +141,7 @@ function SharedStatus({ busy, text, left, warning, width }: { busy: boolean; tex
  * how the width is shared). With neither, the warning at the left, else a blank line.
  */
 function StatusRow({ searching, query, progress, status, limits, width }: StatusRowProps) {
-  // Cut from the start, so the end of a long search and the cursor stay visible.
-  if (searching) return <Text wrap="truncate">{`/${fitStart(`${printable(query)}_`, width - 1)}`}</Text>;
+  if (searching) return <TextField prefix="/" value={query} width={width} />;
   const busy = progress !== undefined;
   const text = printable(busy ? progress : status);
   if (!busy && text === "") {

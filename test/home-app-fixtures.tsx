@@ -14,7 +14,7 @@ import type { AccountProvider } from "../src/providers/account.js";
 import { App } from "../src/tui/app.js";
 import type { TuiData, TuiProps } from "../src/tui/app.js";
 import { terminalsFor } from "./terminal-fixtures.js";
-import { SAVED_SETUP, enterArea, entry, pressUntil } from "./tui-fixtures.js";
+import { NO_BACKUP, SAVED_SETUP, enterArea, entry, pressUntil } from "./tui-fixtures.js";
 
 export const FOLDER = "/home/me/project/jarbas";
 
@@ -114,7 +114,7 @@ export function drawApp({ tmux = { available: false, reason: "not inside tmux" }
     <App
       {...SAVED_SETUP} entries={[]} notices={[]} reload={reload} open={open} prepare={prepare}
       terminals={terminalsFor(tmux, iterm, { tmux: openTmux, iterm: openIterm })}
-      versions={versions.probe} mcp={mcp.probe} skills={skills.probe} accounts={accounts.read} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }} {...props}
+      versions={versions.probe} mcp={mcp.probe} skills={skills.probe} accounts={accounts.read} backup={NO_BACKUP} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }} {...props}
     />
   );
   const view = render(tree);

@@ -10,6 +10,9 @@ export const BUSY_TEXTS = {
   saving: "Saving...",
   // The whole decision on a running session (Enter, or the menu's jump row): the fresh read, then the search in tmux or iTerm2, then the switch.
   looking: "Looking for the running session...",
+  // The two passes of a restore from a backup (the Restore area): the scan that lists its projects, and the restore of the checked ones.
+  scanning: "Reading the backup...",
+  restoring: "Restoring...",
 } as const;
 
 /** The texts a sync leaves on the status line. */
@@ -34,6 +37,8 @@ export const STATUS_TEXTS = {
   synced: SYNC_RESULT_TEXTS.synced,
   reading: "Reading running sessions...",
   looking: BUSY_TEXTS.looking,
+  scanning: BUSY_TEXTS.scanning,
+  restoring: BUSY_TEXTS.restoring,
   cancelled: RUNNING_DECISION_TEXTS.cancelled,
   reloadFailed: SYNC_RESULT_TEXTS.reloadFailed,
   noNewTab: "No new-tab target is available here.",

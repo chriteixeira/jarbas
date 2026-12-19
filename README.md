@@ -29,7 +29,7 @@ The install is large (about 340 MB). The Claude Agent SDK dependency includes th
 
 The first time, Jarbas asks what it may do: the CLIs, and the options Read sessions, Read MCP servers, Read skills, Show running sessions, and Show usage limits. Show running sessions is checked by default: Jarbas then asks Claude Code which of its sessions run right now (`claude agents --json`) and marks them in Sessions as idle, busy, or waiting. Show usage limits is also checked by default: Jarbas then asks Claude Code and Codex for your plan and usage limits. Sync on start and Check for updates are checked by default too. With Sync on start, Jarbas syncs your sessions each time it starts, and with it unchecked only when you press `r`. With Check for updates, Jarbas asks the npm registry at most once an hour whether a newer Jarbas is out, and Home then shows the command to update. Choose, then press Enter. Nothing runs before you save.
 
-Jarbas starts on Home, where you pick an area: Sessions, MCP servers, Skills, or Settings. You can also select an agent (Claude, Codex, or OpenCode) and press Enter for its overview: how it is installed, its version, its sessions, and its MCP servers and skills. The keys of each screen are shown on its last line, and `?` explains the selected item. While Jarbas is busy, a spinner says what it waits for, and the last line shows only the keys that work then.
+Jarbas starts on Home, where you pick an area: Sessions, MCP servers, Skills, Settings, or Restore. You can also select an agent (Claude, Codex, or OpenCode) and press Enter for its overview: how it is installed, its version, its sessions, and its MCP servers and skills. The keys of each screen are shown on its last line, and `?` explains the selected item. While Jarbas is busy, a spinner says what it waits for, and the last line shows only the keys that work then.
 
 ### From source
 
@@ -73,6 +73,8 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 
 `jarbas backup list <file>` prints each Claude Code project in the backup: its folder, its number of sessions, and its size. `jarbas backup restore <file> --project <folder>` puts back the projects you name (repeat `--project` for more): their sessions, and Claude Code's file history and session environment of those sessions. With `--as <folder>`, one project goes into another folder (it moved, or it is gone), and its sessions are changed to name that folder. The folder must exist. Restore only adds files that are missing: a file that is already there is kept as it is, and nothing is written through a link. Your current sessions are never touched. Codex and OpenCode cannot be restored yet.
 
+The Restore area on Home (`5`) does the same in the UI: type the path of the backup file (from the folder Jarbas runs in, or `~/` for your home) and its password, then check the projects to put back with Space. A project whose folder is not on this machine says `folder not found`: press `e` to pick another existing folder for it (`e` works on any project). Enter asks before it restores. Escape stops a read or a restore while it runs (the files already restored stay), and otherwise goes back one step. The password is never shown and is forgotten when you leave the area. Press `r` on Home afterwards to sync, so the restored sessions show in Sessions (with Read sessions checked for Claude Code).
+
 ## Options
 
 | Option | Applies to | What it does |
@@ -91,7 +93,7 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 
 ## Privacy and safety
 
-- Jarbas keeps session metadata only. It never copies conversations, except into the encrypted file `jarbas backup create` writes when you run it, and back from it with `jarbas backup restore` (experimental).
+- Jarbas keeps session metadata only. It never copies conversations, except into the encrypted file `jarbas backup create` writes when you run it, and back from it with `jarbas backup restore` or the Restore area (experimental).
 - Nothing runs before you save the Setup screen, except `jarbas backup`, which you start yourself.
 - An action needs both its CLI and its feature checked. Opening a session always starts its CLI.
 - MCP servers reads names and types only, never commands, URLs, or secrets.

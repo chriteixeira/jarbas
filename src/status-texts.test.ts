@@ -38,7 +38,8 @@ import { ACCOUNT_PROVIDERS } from "./providers/account.js";
 import type { AccountProvider } from "./providers/account.js";
 import { LIMIT_LINE_TEXTS, limitWarning } from "./tui/lib/limits.js";
 import { rowSegments, tableShape } from "./tui/screens/home/cli-table.js";
-import { BACKUP_TEXTS } from "./cli/backup.js";
+import { BACKUP_TEXTS } from "./backup/texts.js";
+import { RESTORE_TEXTS } from "./tui/screens/areas/restore/restore-texts.js";
 
 /**
  * The status line is one line of the terminal, and the screen is meant to work at 80 columns. A longer
@@ -187,10 +188,18 @@ const texts: [string, string][] = [
   ["BACKUP_TEXTS.restore.skipped(99999)", BACKUP_TEXTS.restore.skipped(99999)],
   ["BACKUP_TEXTS.restore.total(99999, 999.9 MB, 99999) with skipped(99999)", BACKUP_TEXTS.restore.total(99999, "999.9 MB", 99999) + BACKUP_TEXTS.restore.skipped(99999)],
   ["BACKUP_TEXTS.restore.write-failed( (EACCES))", BACKUP_TEXTS.restore["write-failed"](" (EACCES)")],
+  // The Restore area: every fixed line, the lines with a number measured with a count no backup reaches, and the confirm dialog's card lines (checked below at 66).
+  ...Object.entries(RESTORE_TEXTS).filter(([, text]) => typeof text === "string").map(([name, text]): [string, string] => [`RESTORE_TEXTS.${name}`, String(text)]),
+  ...Object.entries(RESTORE_TEXTS.enter).map(([name, text]): [string, string] => [`RESTORE_TEXTS.enter.${name}`, text]),
+  ["RESTORE_TEXTS.forProject(x)", RESTORE_TEXTS.forProject("x")],
+  ["RESTORE_TEXTS.checked(99999, 99999)", RESTORE_TEXTS.checked(99999, 99999)],
+  ["RESTORE_TEXTS.confirm.heading(99999)", RESTORE_TEXTS.confirm.heading(99999)],
+  ...RESTORE_TEXTS.confirm.lines.map((line, index): [string, string] => [`RESTORE_TEXTS.confirm.lines.${index}`, line]),
+  ["RESTORE_TEXTS.confirm.question", RESTORE_TEXTS.confirm.question],
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */
-const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, EMPTY_TEXTS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, ALREADY_RUNNING_TEXT, UPDATE_TEXTS, OVERVIEW_TEXTS, LIMIT_LINE_TEXTS, BACKUP_TEXTS };
+const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, EMPTY_TEXTS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, ALREADY_RUNNING_TEXT, UPDATE_TEXTS, OVERVIEW_TEXTS, LIMIT_LINE_TEXTS, BACKUP_TEXTS, RESTORE_TEXTS };
 
 /** The path of every string and function in a table, such as `OPEN_TEXTS.sessionGone.codex` or `TMUX_TEXTS.opened`. */
 function textPaths(prefix: string, value: unknown): string[] {
@@ -256,6 +265,13 @@ describe("fixed status texts", () => {
     }
   });
 
+  it("fits the Restore confirm dialog's heading, lines, and question in the card at 80 columns, with no em dash", () => {
+    for (const line of [RESTORE_TEXTS.confirm.heading(99999), ...RESTORE_TEXTS.confirm.lines, RESTORE_TEXTS.confirm.question]) {
+      expect(line.length, line).toBeLessThanOrEqual(CARD_TEXT_MAX);
+      expect(line, line).not.toContain("\u2014");
+    }
+  });
+
   it("draws the empty Sessions texts as plain text, so none carries a backtick, and points to r for a sync", () => {
     for (const [name, text] of Object.entries(EMPTY_TEXTS)) expect(text, name).not.toContain("`");
     expect(EMPTY_TEXTS.noSessions).toBe("No sessions. Press r to sync.");
@@ -296,7 +312,7 @@ describe("fixed status texts", () => {
 
     it("has a text for every CLI of the catalog, the five features, Sync on start, Check for updates, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
       expect(items.map((item) => item.name)).toEqual([
-        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "feature running", "feature limits", "sync-on-start", "check-updates", "area sessions", "area mcp", "area skills", "area settings",
+        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "feature running", "feature limits", "sync-on-start", "check-updates", "area sessions", "area mcp", "area skills", "area settings", "area restore",
         "agent claude-code", "agent codex", "agent opencode",
         ...rows.map(({ name }) => name),
         ...mcpRows.map(({ name }) => name),

@@ -27,15 +27,16 @@ describe("HomeScreen", () => {
       "│   2 · MCP servers                                                            │",
       "│   3 · Skills                                                                 │",
       "│   4 · Settings                                                               │",
+      "│   5 · Restore                                                                │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
-      "", "", "", "", "",
+      "", "", "", "",
       " Browse your catalog's sessions and open one in its native CLI.",
       " enter open · r sync · ? details · ↑↓ jk move · q quit",
     ]);
   });
 
-  it("draws the unframed page, today's drawing with the new mark and the dim header, one line short of the panels (18) and one column short of them (39)", () => {
-    expect(draw({ height: 18 }).lines()).toEqual([
+  it("draws the unframed page, today's drawing with the new mark and the dim header, one line short of the panels (19) and one column short of them (39)", () => {
+    expect(draw({ height: 19 }).lines()).toEqual([
       "   █ ▄▀█ █▀█ █▄▄ ▄▀█ █▀",
       " █▄█ █▀█ █▀▄ █▄█ █▀█ ▄█  0.0.0",
       " Find your sessions and keep an eye on your coding agents.",
@@ -50,11 +51,12 @@ describe("HomeScreen", () => {
       "   2 · MCP servers",
       "   3 · Skills",
       "   4 · Settings",
+      "   5 · Restore",
       "", "",
       " Browse your catalog's sessions and open one in its native CLI.",
       " enter open · r sync · ? details · ↑↓ jk move · q quit",
     ]);
-    expect(draw({ height: 19 }).lines().slice(3, 6)).toEqual(["", "╭─ Agents ─────────────────────────────────────────────────────────────────────╮", "│   Agent                  Version               Sessions                      │"]);
+    expect(draw({ height: 20 }).lines().slice(3, 6)).toEqual(["", "╭─ Agents ─────────────────────────────────────────────────────────────────────╮", "│   Agent                  Version               Sessions                      │"]);
     expect(draw({ width: 39 }).lines().slice(0, 12)).toEqual([
       " Jarbas 0.0.0",
       " Find your sessions and keep an eye on…",
@@ -71,13 +73,14 @@ describe("HomeScreen", () => {
     ]);
   });
 
-  it("draws, at 30 by 6, only what is most important: the areas, the CLI rows that are left, and a shortened hint line, with the art, the title, and the description bar gone", () => {
-    expect(draw({ width: 30, height: 6 }).lines()).toEqual([
+  it("draws, at 30 by 7, only what is most important: the areas, the CLI rows that are left, and a shortened hint line, with the art, the title, and the description bar gone", () => {
+    expect(draw({ width: 30, height: 7 }).lines()).toEqual([
       "   Claude                   …",
       " ❯ 1 · Sessions (15)",
       "   2 · MCP servers",
       "   3 · Skills",
       "   4 · Settings",
+      "   5 · Restore",
       " enter open · q quit",
     ]);
   });
@@ -97,12 +100,13 @@ describe("HomeScreen", () => {
 
   it("says in the Sessions detail how many sessions run, inside the Areas panel, and nothing about it when none does", () => {
     const lines = draw({ sessionCount: 15, runningCount: 3 }).lines();
-    expect(lines.slice(11, 17)).toEqual([
+    expect(lines.slice(11, 18)).toEqual([
       "╭──────────────────────────────────────────────────────────────────────────────╮",
       "│ ❯ 1 · Sessions (15, 3 running)                                               │",
       "│   2 · MCP servers                                                            │",
       "│   3 · Skills                                                                 │",
       "│   4 · Settings                                                               │",
+      "│   5 · Restore                                                                │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
     ]);
     expect(draw({ sessionCount: 15, runningCount: 0 }).lines()[12]).toBe("│ ❯ 1 · Sessions (15)                                                          │");
@@ -123,8 +127,8 @@ describe("HomeScreen", () => {
     expect(narrow[1]).toBe(" Find your sessions and keep an eye on your coding agent…");
   });
 
-  it("drops the art before it cuts the title when the height is short: at 12 lines the title and the tagline are the two lines at the top", () => {
-    const lines = draw({ height: 12 }).lines();
+  it("drops the art before it cuts the title when the height is short: at 13 lines the title and the tagline are the two lines at the top", () => {
+    const lines = draw({ height: 13 }).lines();
     expect(lines.slice(0, 2)).toEqual([" Jarbas 0.0.0", " Find your sessions and keep an eye on your coding agents."]);
     expect(lines.join("\n")).not.toContain("█");
   });
@@ -135,7 +139,7 @@ describe("HomeScreen", () => {
       expect(lines, `${String(height)}x${String(width)}`).toHaveLength(Math.max(height, 1));
       for (const line of lines) expect(cellWidth(line), `${String(height)}x${String(width)}`).toBeLessThanOrEqual(width);
       const tops = lines.filter((line) => line.startsWith("╭"));
-      expect(tops.length, `panels at ${String(height)}x${String(width)}`).toBe(width >= 40 && height >= (width >= artLineWidth("0.0.0") ? 19 : 18) ? 2 : 0); // Without the art the page is a line shorter, and so are the panels' needs.
+      expect(tops.length, `panels at ${String(height)}x${String(width)}`).toBe(width >= 40 && height >= (width >= artLineWidth("0.0.0") ? 20 : 19) ? 2 : 0); // Without the art the page is a line shorter, and so are the panels' needs.
       expect(lines.filter((line) => line.startsWith("╰")), `closed at ${String(height)}x${String(width)}`).toHaveLength(tops.length);
     }
   });
@@ -145,12 +149,12 @@ describe("HomeScreen", () => {
     expect(view.lines().slice(-3)).toEqual(["", " Browse your catalog's sessions and open one in its native CLI.", " enter open · r sync · ? details · ↑↓ jk move · q quit"]);
     await press(view.stdin, "j", "j", "j");
     await vi.waitFor(() => { expect(view.lines().at(-2)).toBe(" Choose which CLIs and features Jarbas may use."); });
-    // 16 lines hold everything with the bar, and 15 everything but the bar: the bar is the first thing to go.
-    expect(draw({ height: 16 }).lines().at(-2)).toBe(" Browse your catalog's sessions and open one in its native CLI.");
-    const small = draw({ height: 15 }).lines();
+    // 17 lines hold everything with the bar, and 16 everything but the bar: the bar is the first thing to go.
+    expect(draw({ height: 17 }).lines().at(-2)).toBe(" Browse your catalog's sessions and open one in its native CLI.");
+    const small = draw({ height: 16 }).lines();
     expect(small.join("\n")).not.toContain("Browse your catalog");
     expect(small.find((line) => line.includes("Sync:"))).toBeDefined();
-    expect(small.filter((line) => /^ [❯ ] \d /.test(line))).toHaveLength(4);
+    expect(small.filter((line) => /^ [❯ ] \d /.test(line))).toHaveLength(5);
   });
 
   describe("the details popup", () => {
@@ -190,8 +194,8 @@ describe("HomeScreen", () => {
     });
 
     it("scrolls when the text does not fit the height, with `+N more` in the last row, and covers the whole screen when the height is too small for a popup", async () => {
-      const view = draw({ height: 10 });
-      await press(view.stdin, "?"); // Sessions: 10 lines hold the hint, four areas, and 5 rows of popup.
+      const view = draw({ height: 11 });
+      await press(view.stdin, "?"); // Sessions: 11 lines hold the hint, five areas, and 5 rows of popup.
       await vi.waitFor(() => { expect(popupTitle(view)).toMatch(/^╭─ Sessions ─+╮$/); });
       const body = (): string[] => view.lines().filter((line) => line.startsWith("│ ")).map((line) => line.slice(2, -2).trimEnd());
       expect(body()).toHaveLength(3);

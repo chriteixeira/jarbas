@@ -41,6 +41,11 @@ import { createRunningRead } from "../providers/running.js";
 import type { RunningRead } from "../providers/running.js";
 import { canonicalIfExists } from "../storage/paths.js";
 import type { TuiData } from "../tui/app.js";
+import type { BackupRestore } from "../tui/app-types.js";
+import { scanBackup } from "../backup/scan.js";
+import { restoreBackup } from "../backup/restore.js";
+import { isFolder } from "../backup/restore-files.js";
+import { providerRestoreSources } from "../providers/restore.js";
 import type { SyncOutcome } from "../tui/screens/home/sync-line.js";
 import type { ScopeStart } from "../tui/screens/sessions/scope.js";
 import { runTui } from "../tui/run.js";
@@ -227,6 +232,20 @@ function createAccounts(context: CliContext, command: Command, home: string): Ac
   };
 }
 
+/**
+ * The Restore area's two passes over a backup file and its folder check, the same code as `jarbas backup list` and `restore`: the stores are the
+ * ones under `home` that have restore rules (Claude Code). Nothing runs until the user types a file and a password on that page; the password
+ * comes with each call and is kept nowhere.
+ */
+function createBackupRestore(context: CliContext, home: string): BackupRestore {
+  return {
+    cwd: context.cwd,
+    scan: (file, password, signal) => scanBackup({ file, password, sources: providerRestoreSources(home), signal }),
+    restore: (request, signal) => restoreBackup({ ...request, sources: providerRestoreSources(home), signal }),
+    folderExists: isFolder,
+  };
+}
+
 /** The CLIs found on PATH, for the Setup screen's `(not found)` and its defaults. Nothing is started: this is the lister's `detect()`. */
 async function detectInstalled(context: CliContext): Promise<Set<Provider>> {
   const timeoutMs = context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS;
@@ -318,7 +337,7 @@ export function registerTui(program: Command, context: CliContext): void {
       const result = await (context.deps.runTui ?? runTui)({
         ...initial, setup, newOptions: saved.state === "saved" ? saved.newOptions : [], announce, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, checkUpdates: saved.checkUpdates, updates: createUpdates(context, command), running: createRunning(context, command), jump: createJump(context, command, reach.tmux, reach.iterm), installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
         versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home), accounts: createAccounts(context, command, home),
-        terminals,
+        backup: createBackupRestore(context, home), terminals,
       });
       // "Here, quit Jarbas after": the screen is already gone. The same spawn module and signal guard
       // run the native CLI, then Jarbas exits with its code and prints nothing of its own.

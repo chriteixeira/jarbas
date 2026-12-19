@@ -30,15 +30,15 @@ describe("HomeScreen, keys", () => {
   it("counts two moves written in the same tick as two, and Enter after them opens the area they reached", async () => {
     const view = draw();
     await pressUntil(view.stdin, "k", () => { expect(view.lines()[12]).toMatch(/^│ ❯ 1 · Sessions/); }); // Home takes keys.
-    for (const key of ["j", "j", "j", "j", "j"]) view.stdin.write(key); // The fourth and fifth are clamped: the last area stays selected.
-    for (const key of ["k", "k", "k"]) view.stdin.write(key);
+    for (const key of ["j", "j", "j", "j", "j", "j"]) view.stdin.write(key); // The fifth and sixth are clamped: the last area stays selected.
+    for (const key of ["k", "k", "k", "k"]) view.stdin.write(key);
     view.stdin.write(ENTER);
     await vi.waitFor(() => { expect(view.onOpenArea).toHaveBeenCalledWith("sessions"); });
   });
 
   it("opens an area on its digit, and does nothing for a digit that is no area, a paste of digits, or zero", async () => {
     const view = draw();
-    await press(view.stdin, "2", "5", "0", "12", "4", "3", "1");
+    await press(view.stdin, "2", "6", "0", "12", "4", "3", "1");
     await vi.waitFor(() => { expect(view.onOpenArea).toHaveBeenCalledTimes(4); });
     expect(view.onOpenArea.mock.calls).toEqual([["mcp"], ["settings"], ["skills"], ["sessions"]]);
   });
@@ -137,8 +137,9 @@ describe("HomeScreen, the agent rows", () => {
       "│   2 · MCP servers                                                            │",
       "│   3 · Skills                                                                 │",
       "│   4 · Settings                                                               │",
+      "│   5 · Restore                                                                │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
-      "", "", "", "", "",
+      "", "", "", "",
       " See how Codex is installed and what Jarbas knows about it.",
       " enter open · r sync · ? details · ↑↓ jk move · q quit",
     ]);
@@ -203,7 +204,7 @@ describe("HomeScreen, the agent rows", () => {
   });
 
   it("scrolls the Agents rows to the selected agent when only some of them fit", async () => {
-    const view = draw({ width: 30, height: 6 });
+    const view = draw({ width: 30, height: 7 });
     await vi.waitFor(() => { expect(view.lines()[0]).toBe("   Claude                   …"); });
     await pressUntil(view.stdin, "k", () => { expect(view.lines()[0]).toBe(" ❯ OpenCode experimental    …"); });
     await press(view.stdin, ENTER);

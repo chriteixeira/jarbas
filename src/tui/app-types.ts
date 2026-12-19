@@ -12,6 +12,8 @@ import type { SyncOutcome } from "./screens/home/sync-line.js";
 import type { ScopeStart } from "./screens/sessions/scope.js";
 import type { UpdateCheck } from "../update/check.js";
 import type { AnnounceOptions } from "./hooks/use-new-options.js";
+import type { BackupScan, ScanResult } from "../backup/scan.js";
+import type { RestoreResult, RestoreSelection } from "../backup/restore.js";
 
 /** What the screen shows: the catalog entries and the notices from the sync that loaded them. */
 export interface TuiData {
@@ -20,6 +22,29 @@ export interface TuiData {
   notices: string[];
   /** What that sync came to, for the sync line on Home. Absent reads as `nothing` ran. The CLI always sets it. */
   sync?: SyncOutcome;
+}
+
+/** What a restore pass needs: the backup file, its password, the scan as `scan` returned it (never a copy), and the projects to restore. */
+export interface RestoreRequest {
+  file: string;
+  password: string;
+  scan: BackupScan;
+  selections: readonly RestoreSelection[];
+}
+
+/**
+ * The Restore area's reads and writes, by injection. Each never rejects, and the two passes end soon after their signal is aborted. Only the
+ * user starts them, on that page, after the first save: the password is typed there and passed to each call, never kept here.
+ */
+export interface BackupRestore {
+  /** The folder Jarbas runs in: a backup file typed as a relative path is found from it. */
+  cwd: string;
+  /** Reads the whole backup and lists the projects a restore can put back. */
+  scan: (file: string, password: string, signal: AbortSignal) => Promise<ScanResult>;
+  /** Writes the selected projects into the session folders of the CLIs: new files only. */
+  restore: (request: RestoreRequest, signal: AbortSignal) => Promise<RestoreResult>;
+  /** True when `folder` is a folder on this machine. False on any failure. */
+  folderExists: (folder: string) => Promise<boolean>;
 }
 
 export interface TuiProps extends TuiData {
@@ -101,6 +126,8 @@ export interface TuiProps extends TuiData {
    * reached, so Enter on a running session asks first.
    */
   jump?: RunningJump;
+  /** The Restore area's scan and restore of a backup file, and the folder check of its projects. Nothing calls them but that page. */
+  backup: BackupRestore;
   /** Rows to draw. Defaults to the terminal height; tests pass a small number. */
   height?: number;
   /** Columns to draw. Defaults to the terminal width; tests pass a number. */

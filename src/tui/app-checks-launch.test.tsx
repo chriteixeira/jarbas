@@ -45,7 +45,7 @@ describe("App version checks that outlive Home, leaving with a command", () => {
       <App
         {...SAVED_SETUP} entries={items} notices={[]} reload={async () => ({ entries: items, notices: [] })} open={async () => ""} prepare={prepare}
         terminals={NO_TERMINALS}
-        versions={tracked} mcp={NO_PROBES.mcp} skills={NO_PROBES.skills} accounts={NO_PROBES.accounts} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }}
+        versions={tracked} mcp={NO_PROBES.mcp} skills={NO_PROBES.skills} accounts={NO_PROBES.accounts} backup={NO_PROBES.backup} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }}
       />
     );
     const view = renderUntilExit(tree);

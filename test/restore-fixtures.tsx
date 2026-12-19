@@ -1,0 +1,165 @@
+import { useRef } from "react";
+import { useInput } from "ink";
+import { render } from "ink-testing-library";
+import { expect, vi } from "vitest";
+import type { RestoreResult, RestoreSummary, ProjectRestore } from "../src/backup/restore.js";
+import type { BackupProject, BackupScan, ScanResult } from "../src/backup/scan.js";
+import type { BackupRestore, RestoreRequest } from "../src/tui/app-types.js";
+import { useBusy } from "../src/tui/hooks/use-busy.js";
+import { useRestoreWork } from "../src/tui/hooks/use-restore-work.js";
+import { RestoreScreen } from "../src/tui/screens/areas/restore/restore-screen.js";
+import { RESTORE_TEXTS } from "../src/tui/screens/areas/restore/restore-texts.js";
+import { BUSY_TEXTS } from "../src/tui/lib/status-texts.js";
+import { ENTER, press } from "./tui-fixtures.js";
+
+/** The password the tests type. It must never show in a frame. */
+export const SECRET = "hunter2-very-secret";
+export const HOME = "/home/me";
+export const CWD = "/work";
+
+/** A project as the scan reports it. */
+export function project(folder: string, overrides: Partial<BackupProject> = {}): BackupProject {
+  return { source: "claude-code", label: "Claude Code", key: folder.replaceAll("/", "-"), folder, sessions: 2, bytes: 1500, ...overrides };
+}
+
+/** A scan with these projects, and by default nothing more. */
+export function scanOf(projects: BackupProject[], more: Partial<Omit<BackupScan, "projects">> = {}): BackupScan {
+  return { projects, noFolder: 0, notRestorable: [], ...more };
+}
+
+/** What a restore did for one project: `files` restored of `bytes`, with nothing there before and nothing skipped unless given. */
+export function restored(item: BackupProject, overrides: Partial<ProjectRestore> = {}): ProjectRestore {
+  return { source: item.source, label: item.label, folder: item.folder, target: item.folder, files: 3, bytes: 1200, existing: 0, skipped: 0, ...overrides };
+}
+
+export function summaryOf(projects: ProjectRestore[]): RestoreSummary {
+  const sum = (field: "files" | "bytes" | "existing" | "skipped"): number => projects.reduce((total, item) => total + item[field], 0);
+  return { projects, files: sum("files"), bytes: sum("bytes"), existing: sum("existing"), skipped: sum("skipped") };
+}
+
+interface PendingScan {
+  file: string;
+  password: string;
+  signal: AbortSignal;
+  answer: (result: ScanResult) => void;
+}
+
+interface PendingRestore {
+  request: RestoreRequest;
+  signal: AbortSignal;
+  answer: (result: RestoreResult) => void;
+}
+
+/**
+ * The Restore area's operations, driven by the test: a scan or a restore waits until the test answers it (`scans[n].answer`). An aborted scan answers
+ * `interrupted` at once; an aborted restore answers `interrupted` with `stopped` as its summary, as the real one does, unless `holdOnAbort`: it then
+ * waits for the test, as a restore still removing its temporary file would. `existing` are the folders that exist.
+ */
+export function fakeBackup({ existing = [], stopped, holdOnAbort = false }: { existing?: string[]; stopped?: RestoreSummary; holdOnAbort?: boolean } = {}) {
+  const scans: PendingScan[] = [];
+  const restores: PendingRestore[] = [];
+  const scan = vi.fn<BackupRestore["scan"]>((file, password, signal) => new Promise((resolve) => {
+    scans.push({ file, password, signal, answer: resolve });
+    signal.addEventListener("abort", () => { resolve({ ok: false, failure: { code: "interrupted" } }); }, { once: true });
+  }));
+  const restore = vi.fn<BackupRestore["restore"]>((request, signal) => new Promise((resolve) => {
+    restores.push({ request, signal, answer: resolve });
+    if (!holdOnAbort) signal.addEventListener("abort", () => { resolve({ ok: false, failure: { code: "interrupted" }, summary: stopped ?? summaryOf([]) }); }, { once: true });
+  }));
+  const folderExists = vi.fn<BackupRestore["folderExists"]>(async (folder) => existing.includes(folder));
+  const backup: BackupRestore = { cwd: CWD, scan, restore, folderExists };
+  return { backup, scan, restore, folderExists, scans, restores };
+}
+
+interface HostProps {
+  backup: BackupRestore;
+  height: number;
+  width: number;
+  onClose: () => void;
+}
+
+/** The page as `App` wires it: the shell's busy state, the work hook, and the shell's Escape, which cancels a pass. */
+function Host({ backup, height, width, onClose }: HostProps) {
+  const busy = useBusy(undefined);
+  const quitting = useRef(false);
+  const work = useRestoreWork({ busy, quitting });
+  useInput((_input, key) => { if (key.escape) work.cancel(); });
+  return (
+    <RestoreScreen
+      backup={backup} run={work.run} home={HOME} height={height} width={width} active={busy.kind === undefined} progress={busy.text}
+      blocked={() => busy.isBusy()} onClose={onClose}
+    />
+  );
+}
+
+/** The Restore page alone, over `fakeBackup`, 80 by 24 unless given. `settle` renders again so a page that just changed takes keys. */
+export function drawRestore({ height = 24, width = 80, existing, stopped }: { height?: number; width?: number; existing?: string[]; stopped?: RestoreSummary } = {}) {
+  const fake = fakeBackup({ existing, stopped });
+  const onClose = vi.fn();
+  const tree = <Host backup={fake.backup} height={height} width={width} onClose={onClose} />;
+  const view = render(tree);
+  const frame = (): string => view.lastFrame() ?? "";
+  const lines = (): string[] => frame().split("\n");
+  return { ...view, ...fake, tree, onClose, frame, lines, settle: (): void => { view.rerender(tree); } };
+}
+
+/** What the steps below need of a drawn page: its keys, its frames, and the scans the test answers. */
+interface Drawn {
+  stdin: { write: (data: string) => void };
+  frame: () => string;
+  settle: () => void;
+  scans: { answer: (result: ScanResult) => void }[];
+}
+
+/** Types the file and Enter, and waits for the password step, ready for keys. */
+export async function typeFile(view: Drawn, typed = "b.jbk"): Promise<void> {
+  await press(view.stdin, typed, ENTER);
+  await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.askPassword); });
+  view.settle();
+}
+
+/** From the password step: pastes the password, Enter, and answers the scan with `result`. */
+export async function scanWith(view: Drawn, result: ScanResult): Promise<void> {
+  const before = view.scans.length;
+  await press(view.stdin, SECRET, ENTER);
+  await vi.waitFor(() => { expect(view.scans.length).toBe(before + 1); });
+  view.scans.at(-1)?.answer(result);
+}
+
+/** From the start: the file, the password, and a scan with `scan`; waits for the list and leaves it ready for keys. */
+export async function openList(view: Drawn, scan: BackupScan): Promise<void> {
+  await typeFile(view);
+  await scanWith(view, { ok: true, scan });
+  // The line under the title is cut on a narrow page and not drawn for an empty list: the read has ended and the password step is gone.
+  await vi.waitFor(() => {
+    expect(view.frame()).not.toContain(BUSY_TEXTS.scanning);
+    expect(view.frame()).not.toContain(RESTORE_TEXTS.askPassword);
+  });
+  view.settle();
+}
+
+/** True when any frame ever drawn holds the password. */
+export const secretShown = (view: { frames: string[] }): boolean => view.frames.some((frame) => frame.includes(SECRET));
+
+/** Two projects: one whose folder is on this machine, and one whose folder is not. */
+export const APP = project("/work/app");
+export const GONE = project("/old/place", { sessions: 1, bytes: 2_500_000 });
+/** Their scan, with two projects that have no readable folder, a store that cannot be restored yet, and one with no files (not named). */
+export const TWO = scanOf([APP, GONE], { noFolder: 2, notRestorable: [{ label: "Codex", files: 3, bytes: 4000, skipped: 0 }, { label: "OpenCode", files: 0, bytes: 0, skipped: 0 }] });
+
+/** `count` blank lines of a frame. */
+export const blank = (count: number): string[] => Array.from({ length: count }, () => "");
+
+/** The list over `TWO`, with `/work/app` and `/work/new` on this machine, ready for keys. */
+export async function drawList(options: Parameters<typeof drawRestore>[0] = {}) {
+  const view = drawRestore({ existing: ["/work/app", "/work/new"], ...options });
+  await openList(view, TWO);
+  return view;
+}
+
+/** From the list: Enter, and the confirm dialog ready for keys. */
+export async function openConfirm(view: Drawn): Promise<void> {
+  await press(view.stdin, ENTER);
+  await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.confirm.question); });
+  view.settle();
+}

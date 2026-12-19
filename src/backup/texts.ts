@@ -1,0 +1,146 @@
+import type { ReadFailure } from "./archive.js";
+import type { CreateFailure, SourceSummary } from "./create.js";
+import type { ProjectRestore, RestoreFailure, RestoreSummary } from "./restore.js";
+import type { BackupScan, ScanFailure } from "./scan.js";
+
+/** The shortest password `backup` accepts, in characters. */
+const MIN_PASSWORD_LENGTH = 8;
+
+const errnoSuffix = (errno: string | undefined): string => (errno === undefined ? "" : ` (${errno})`);
+
+/** `1 file`, `2 files`. */
+const counted = (count: number, word: string): string => `${count} ${count === 1 ? word : `${word}s`}`;
+
+/**
+ * Every text of `jarbas backup` and of the Restore area. Counts, sizes, the backup file's name, and system error codes only: never a
+ * session id, a file or folder name from a store, a title, or file contents. `list` and `restore` also show project folders, made safe
+ * for the terminal by the caller.
+ */
+export const BACKUP_TEXTS = {
+  closeClis: "Close the coding agent CLIs while this runs: their databases may be mid-write.",
+  askNew: "Password for the backup: ",
+  askAgain: "Type the password again: ",
+  askExisting: "Password of the backup: ",
+  noTerminal: "No terminal to ask for the password on. Use --password-file.",
+  cancelled: "Stopped. Nothing was written.",
+  mismatch: "The two passwords do not match.",
+  tooShort: `The password must have at least ${MIN_PASSWORD_LENGTH} characters.`,
+  passwordFile: "Could not read the password file.",
+  create: {
+    exists: "The backup file already exists. Choose another name.",
+    "partial-exists": "A .partial file for this backup name already exists. Remove it first.",
+    "no-folder": "The folder for the backup file does not exist.",
+    "inside-source": "The backup file cannot go inside a folder that is backed up.",
+    empty: "Nothing to back up: no session files were found.",
+    interrupted: "Stopped. No backup was written.",
+    "read-failed": (code: string) => `Could not read a session file${code}. No backup was written.`,
+    "write-failed": (code: string) => `Could not write the backup file${code}. No backup was written.`,
+  } satisfies Record<CreateFailure["code"], string | ((code: string) => string)>,
+  read: {
+    unreadable: (code: string) => `Could not read the backup file${code}.`,
+    "not-backup": "This file is not a Jarbas backup.",
+    "unknown-format": "This backup uses a format this Jarbas cannot read. Update Jarbas.",
+    "wrong-password": "Wrong password.",
+    damaged: "The backup is damaged or was changed: a part of it failed its check.",
+    truncated: "The backup is incomplete: the file ends too early.",
+    "unsafe-path": "The backup holds a file path that is not safe.",
+    checksum: "A file in the backup does not match its checksum.",
+    invalid: "The backup holds data this Jarbas cannot read.",
+  } satisfies Record<ReadFailure["code"], string | ((code: string) => string)>,
+  written: (size: string, name: string) => `Backup written: ${size}, ${name}`,
+  verified: (size: string, name: string) => `Backup verified, every file checks: ${size}, ${name}`,
+  scanStopped: "Stopped. Nothing was restored.",
+  list: {
+    project: (folder: string, sessions: number, size: string) => `${folder}: ${counted(sessions, "session")}, ${size}`,
+    noFolder: (projects: number) => `${counted(projects, "project")} with no readable folder, cannot be restored.`,
+    notRestorable: (line: string) => `${line}, cannot be restored yet`,
+    none: "No project in this backup can be restored.",
+  },
+  restore: {
+    needsProject: "Name a project with --project. Run jarbas backup list to see them.",
+    asNeedsOne: "Use --as with exactly one --project.",
+    noFolder: "The project folder does not exist here. Use --as to choose another folder.",
+    noAsFolder: "The folder given with --as does not exist.",
+    moved: (from: string, to: string) => `${from} as ${to}`,
+    project: (where: string, files: number, size: string, existing: number) => `${where}: ${counted(files, "file")} restored, ${size}, ${existing} already there`,
+    skipped: (count: number) => `, ${count} skipped`,
+    skippedWhy: "Skipped files had a link in their way. Nothing is written through a link.",
+    total: (files: number, size: string, existing: number) => `Total: ${counted(files, "file")} restored, ${size}, ${existing} already there`,
+    "unknown-project": "No project in this backup has that folder. Run jarbas backup list.",
+    "bad-target": "The folder to restore into must be an absolute path.",
+    duplicate: "A project or a folder to restore into is named twice.",
+    "unsafe-store": "The session folder of the CLI is a link or not a folder. Nothing was restored.",
+    interrupted: "Stopped. The files restored before the stop were kept.",
+    "write-failed": (code: string) => `Could not write a restored file${code}. The files restored before were kept.`,
+  } satisfies Record<Exclude<RestoreFailure["code"], "read-failed">, string | ((code: string) => string)> & Record<string, unknown>,
+} as const;
+
+/** Makes a folder from the backup safe to show: the CLI escapes control characters, the TUI replaces them. */
+type Safe = (folder: string) => string;
+
+/** True when `password` is long enough for a backup: no backup has a shorter one. */
+export const longEnoughPassword = (password: string): boolean => [...password].length >= MIN_PASSWORD_LENGTH;
+
+/** A size in decimal units, one decimal place above bytes. */
+export function formatSize(bytes: number): string {
+  if (bytes < 1000) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1000;
+  let unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  return `${value.toFixed(1)} ${units[unit] ?? "TB"}`;
+}
+
+/** One store of a backup: its label, its files and size, and what was skipped. */
+export function sourceLine(source: SourceSummary): string {
+  const files = source.files === 0 ? "no files" : `${source.files} ${source.files === 1 ? "file" : "files"}, ${formatSize(source.bytes)}`;
+  return `${source.label}: ${files}${source.skipped > 0 ? `, ${source.skipped} skipped` : ""}`;
+}
+
+/** A text of the table, with the system error code where the text has a place for it. */
+export const withCode = (text: string | ((code: string) => string), errno: string | undefined): string => (typeof text === "string" ? text : text(errnoSuffix(errno)));
+
+export const readText = (failure: ReadFailure): string => withCode(BACKUP_TEXTS.read[failure.code], failure.errno);
+
+export const scanText = (failure: ScanFailure): string => (failure.code === "interrupted" ? BACKUP_TEXTS.scanStopped : readText(failure.read));
+
+export function restoreText(failure: RestoreFailure): string {
+  if (failure.code === "read-failed") return readText(failure.read);
+  return withCode(BACKUP_TEXTS.restore[failure.code], "errno" in failure ? failure.errno : undefined);
+}
+
+/** The lines under the projects of a scan: none restorable, the count with no readable folder, and the stores that cannot be restored yet. */
+export function scanNotes(scan: BackupScan): string[] {
+  const lines: string[] = scan.projects.length === 0 ? [BACKUP_TEXTS.list.none] : [];
+  if (scan.noFolder > 0) lines.push(BACKUP_TEXTS.list.noFolder(scan.noFolder));
+  lines.push(...scan.notRestorable.filter((source) => source.files > 0).map((source) => BACKUP_TEXTS.list.notRestorable(sourceLine(source))));
+  return lines;
+}
+
+/** What `backup list` prints: a line per project, then the notes. */
+export function listLines(scan: BackupScan, safe: Safe): string[] {
+  return [...scan.projects.map((project) => BACKUP_TEXTS.list.project(safe(project.folder), project.sessions, formatSize(project.bytes))), ...scanNotes(scan)];
+}
+
+/** Where a project went: its folder, or its folder `as` the new one. */
+export const restoredWhere = (folder: string, target: string, safe: Safe): string => (target === folder ? safe(folder) : BACKUP_TEXTS.restore.moved(safe(folder), safe(target)));
+
+export function projectLine(project: ProjectRestore, safe: Safe): string {
+  const skipped = project.skipped > 0 ? BACKUP_TEXTS.restore.skipped(project.skipped) : "";
+  return `${BACKUP_TEXTS.restore.project(restoredWhere(project.folder, project.target, safe), project.files, formatSize(project.bytes), project.existing)}${skipped}`;
+}
+
+/** The total line of a restore, and why files were skipped when some were. */
+export function totalLines(summary: RestoreSummary): string[] {
+  const skipped = summary.skipped > 0 ? BACKUP_TEXTS.restore.skipped(summary.skipped) : "";
+  const why = summary.skipped > 0 ? [BACKUP_TEXTS.restore.skippedWhy] : [];
+  return [`${BACKUP_TEXTS.restore.total(summary.files, formatSize(summary.bytes), summary.existing)}${skipped}`, ...why];
+}
+
+/** What `backup restore` prints: a line per project, the total, and why files were skipped. */
+export function restoreLines(summary: RestoreSummary, safe: Safe): string[] {
+  return [...summary.projects.map((project) => projectLine(project, safe)), ...totalLines(summary)];
+}

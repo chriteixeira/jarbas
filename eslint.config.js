@@ -27,9 +27,10 @@ export default tseslint.config(
     { files: ["src/tui/screens/setup/**/*.{ts,tsx}"], group: ["../home/**", "../sessions/**", "../areas/**", "../agent/**"] },
     { files: ["src/tui/screens/sessions/**/*.{ts,tsx}"], group: ["../home/**", "../setup/**", "../areas/**", "../agent/**"] },
     { files: ["src/tui/screens/agent/**/*.{ts,tsx}"], group: ["../home/**", "../setup/**", "../sessions/**", "../areas/**"] },
-    { files: ["src/tui/screens/areas/*.{ts,tsx}"], group: ["../home/**", "../setup/**", "../sessions/**", "../agent/**", "./mcp/**", "./skills/**"] },
-    { files: ["src/tui/screens/areas/mcp/**/*.{ts,tsx}"], group: ["../../home/**", "../../setup/**", "../../sessions/**", "../../agent/**", "../skills/**"] },
-    { files: ["src/tui/screens/areas/skills/**/*.{ts,tsx}"], group: ["../../home/**", "../../setup/**", "../../sessions/**", "../../agent/**", "../mcp/**"] },
+    { files: ["src/tui/screens/areas/*.{ts,tsx}"], group: ["../home/**", "../setup/**", "../sessions/**", "../agent/**", "./mcp/**", "./skills/**", "./restore/**"] },
+    { files: ["src/tui/screens/areas/mcp/**/*.{ts,tsx}"], group: ["../../home/**", "../../setup/**", "../../sessions/**", "../../agent/**", "../skills/**", "../restore/**"] },
+    { files: ["src/tui/screens/areas/skills/**/*.{ts,tsx}"], group: ["../../home/**", "../../setup/**", "../../sessions/**", "../../agent/**", "../mcp/**", "../restore/**"] },
+    { files: ["src/tui/screens/areas/restore/**/*.{ts,tsx}"], group: ["../../home/**", "../../setup/**", "../../sessions/**", "../../agent/**", "../mcp/**", "../skills/**"] },
   ].map(({ files, group }) => ({
     files,
     rules: {

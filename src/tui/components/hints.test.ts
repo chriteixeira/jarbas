@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HINT_DROP_ORDER, areaHintItems, fitHints, hintItems, hintText, homeHintItems, setupHintItems, confirmHintItems } from "./hints.js";
+import { HINT_DROP_ORDER, areaHintItems, fitHints, hintItems, hintText, homeHintItems, restoreHintItems, setupHintItems, confirmHintItems } from "./hints.js";
 import type { HintState } from "./hints.js";
 import { cellWidth } from "../../text.js";
 
@@ -337,5 +337,43 @@ describe("fitHints", () => {
     const full = hintItems({ ...list, query: "log", showArchived: true });
     expect(fitHints(full, 0)).toEqual([]);
     expect(fitHints(full, 30).map((item) => item.keys)).toEqual(["enter", "/"]);
+  });
+});
+
+describe("restoreHintItems", () => {
+  it("lists Enter and Escape back in a field, with what Enter does there", () => {
+    expect(hintText(restoreHintItems(true, { kind: "input", enter: "next" }))).toBe(" enter next · esc back");
+  });
+
+  it("lists check, another folder, restore, back, and move in the list, and only back when the backup has no project to restore", () => {
+    expect(hintText(restoreHintItems(true, { kind: "projects", selectable: true }))).toBe(" space check · e folder · enter restore · esc back · ↑↓ jk move");
+    expect(hintText(restoreHintItems(true, { kind: "projects", selectable: false }))).toBe(" esc back");
+  });
+
+  it("lists back on the result, and scroll only when the result is taller than its window", () => {
+    expect(hintText(restoreHintItems(true, { kind: "result", scroll: false }))).toBe(" esc back");
+    expect(hintText(restoreHintItems(true, { kind: "result", scroll: true }))).toBe(" esc back · ↑↓ jk scroll");
+  });
+
+  it("lists only Escape to cancel while a pass runs, on every step", () => {
+    for (const state of [{ kind: "input", enter: "read" }, { kind: "projects", selectable: true }, { kind: "result", scroll: true }] as const) {
+      expect(hintText(restoreHintItems(false, state))).toBe(" esc cancel");
+    }
+  });
+
+  it("uses each key once and only keys that have a drop rank, drops e before esc and esc before space and enter, and fits the list's line at 80 columns", () => {
+    const states = [{ kind: "input", enter: "next" }, { kind: "projects", selectable: true }, { kind: "projects", selectable: false }, { kind: "result", scroll: true }] as const;
+    for (const state of states) {
+      const keys = restoreHintItems(true, state).map((item) => item.keys);
+      expect(new Set(keys).size).toBe(keys.length);
+      for (const key of keys) expect(HINT_DROP_ORDER).toContain(key);
+    }
+    const rank = (key: string): number => HINT_DROP_ORDER.indexOf(key);
+    expect(rank("e")).toBeLessThan(rank("esc"));
+    expect(rank("esc")).toBeLessThan(rank("space"));
+    expect(rank("space")).toBeLessThan(rank("enter"));
+    const listItems = restoreHintItems(true, { kind: "projects", selectable: true });
+    expect(fitHints(listItems, 80)).toEqual(listItems);
+    expect(hintText(fitHints(listItems, 40))).toBe(" space check · enter restore · esc back");
   });
 });

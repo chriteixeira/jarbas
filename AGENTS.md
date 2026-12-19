@@ -1,7 +1,7 @@
 # Jarbas
 
 Jarbas is a terminal app that finds Claude Code, Codex, and OpenCode sessions across projects, keeps a metadata catalog of them, and opens them in the real native CLI.
-It has a CLI (catalog commands, `sync`, `config`) and an Ink TUI (`jarbas tui`, or bare `jarbas` on a terminal) with Setup, Home, Sessions, MCP servers, Skills, Settings, and an overview page per agent.
+It has a CLI (catalog commands, `sync`, `config`) and an Ink TUI (`jarbas tui`, or bare `jarbas` on a terminal) with Setup, Home, Sessions, MCP servers, Skills, Settings, Restore, and an overview page per agent.
 This file holds the rules the code and tests do not show. `README.md` holds usage.
 
 ## Commands and gate
@@ -66,12 +66,12 @@ This file holds the rules the code and tests do not show. `README.md` holds usag
 
 ### Data
 
-- Store metadata only (ID, project path, title, times, branch, file size). Never copy transcripts or conversation content. The exceptions are `jarbas backup create` and `jarbas backup restore` (see "Backup (experiment)").
+- Store metadata only (ID, project path, title, times, branch, file size). Never copy transcripts or conversation content. The exceptions are `jarbas backup create`, `jarbas backup restore`, and the TUI's Restore area (see "Backup (experiment)").
 - Never store, log, print, or put in JSON: first or last prompts, Codex `preview`, `path`, `gitInfo.originUrl`, `gitInfo.sha`, provider stdout or stderr, provider error text, protocol lines, raw `--version` output, detected or resolved (`realpath`) program paths.
 - Provider errors become fixed strings or codes. stderr is drained and discarded, never read.
 - Titles go through `cleanTitle`; a title that echoes the first prompt is dropped (`echoesFirstPrompt`). Claude: store `customTitle` only, never `summary`.
 - Nothing writes to stdout or stderr while Ink is mounted. Sync notices reach the TUI as data.
-- Status lines, refusals, and result lines never carry a path or a session ID. The one exception: `backup list` and `backup restore` print project folders (see "Backup (experiment)").
+- Status lines, refusals, and result lines never carry a path or a session ID. The one exception: `backup list`, `backup restore`, and the Restore area show project folders (see "Backup (experiment)").
 - Validation errors are one readable line (`parseValue`, `zodMessage` in `src/cli/context.ts`) and never carry the value. An invalid `--path` gives a fixed text.
 - `--version` results stay in memory for the run. The update check's cache is the one stored result.
 
@@ -165,13 +165,13 @@ Skills:
 
 ## Backup (experiment)
 
-- `jarbas backup create <file>` copies transcripts into the one encrypted file the user names; `jarbas backup restore` copies them back. They are the only code that does. They run only when typed: no setup gate, no TUI, no timer. They spawn nothing and open no network connection. `create` only reads the native CLI folders; `restore` writes into them, new files only.
+- `jarbas backup create <file>` copies transcripts into the one encrypted file the user names; `jarbas backup restore` and the TUI's Restore area copy them back. They are the only code that does. They run only when the user types and confirms them: no setup option, no timer. `create` is CLI only. They spawn nothing and open no network connection. `create` only reads the native CLI folders; a restore writes into them, new files only.
 - What is copied comes from the sources: each provider declares one in `src/providers/<id>/backup.ts` (label, root under the injected home, top-level entries by exact name, prefix, or "all except"); `BACKUP_SOURCES` (`src/providers/backup.ts`) is a `Record<Provider, ...>`; Jarbas's own `catalog.json` and `config.json` are the fourth source (`src/backup/jarbas-source.ts`). `src/backup/` knows no provider name.
 - Never copied: `~/.claude/.credentials.json`, `~/.claude.json`, `~/.codex/auth.json`, OpenCode `auth.json`, settings, plugins, packages, caches, logs, telemetry. A new entry is added only by name to a provider's rules, never by widening a rule to "everything" for Claude Code or Codex.
 - Links are never followed or stored (counted as skipped); files are opened with `O_NOFOLLOW` and checked with `fstat`. Only regular files and folders. A missing root or entry is skipped silently.
 - Format (`src/backup/frame.ts`, `records.ts`, `archive.ts`): plain header (magic, version, scrypt parameters, salt, nonce prefix, chunk size, HMAC of the header under a key from the password), then a gzip stream of records (manifest, folders with their modes, files with size and SHA-256 after the bytes, totals) cut into chunks, each sealed with AES-256-GCM with its index, its last flag, and the header as additional data. A chunk's bytes are used only after its tag checks. `readArchive` yields records as a stream and never throws (a `failed` event); a restore reuses it. A new format needs a new version number; a reader refuses versions it does not know.
 - Memory stays bounded: everything streams; never read a whole file or archive into memory.
-- Output and refusals print counts, sizes, the backup file's base name, and system error codes only (`BACKUP_TEXTS`, `src/cli/backup.ts`): never a session id, a folder or file name from a store, a title, file contents, or the password. The one exception (owner, 2026-12-19): `backup list` and `backup restore` print project folders (the working folders, never a store's folder name), through `terminalSafe`. The password is never an argument, never stored, printed, or logged.
+- Output and refusals print counts, sizes, the backup file's base name, and system error codes only (`BACKUP_TEXTS` and the line builders in `src/backup/texts.ts`, shared by the CLI and the Restore area): never a session id, a folder or file name from a store, a title, file contents, or the password. The one exception (owner, 2026-12-19): `backup list`, `backup restore`, and the Restore area show project folders (the working folders, never a store's folder name), through `terminalSafe` in the CLI and `printable` in the TUI. The password is never an argument, never stored, printed, or logged.
 - `create` writes `<file>.partial` (mode 0600) and links it into place at the end; it refuses an existing file, an output inside a source root, and an empty backup, and removes the partial file on failure or Ctrl+C.
 - Restore (`scan.ts`, `restore.ts`, `restore-files.ts`, `folder-field.ts`) is partial: the user picks projects by folder. Claude Code only: a provider declares restore rules in `src/providers/<id>/restore.ts` (`RestoreRules`: projects folder, folder-to-name rule, session file rule, per-session stores, folder field); `RESTORE_RULES` (`src/providers/restore.ts`) is a `Record<Provider, RestoreRules | null>`. Codex, OpenCode, and Jarbas's own files are not restored yet.
   - Two passes with the same password: `scanBackup` lists the projects (folder read from the first transcript `cwd` whose name rule gives the project folder's name; a project without one is only counted), `restoreBackup` writes the selection. Per-session stores come before `projects` in the archive, so the scan keeps each project's session ids (never shown, `sessionIdsOf`).
@@ -179,11 +179,17 @@ Skills:
   - A new folder: in every `.jsonl` below the project folder, the bytes `"cwd":"<old>"` and `"cwd":"<old>/` become the new folder; every other byte stays. Streaming and byte-level; never parse and re-serialise a line.
   - Never overwrite or change an existing file or folder: an existing destination is kept and counted, a link on the way (store root included) is never followed. Each file goes to a private temporary name beside it and is hard-linked into place only after its `file-end` (checksum) event, then the temporary name is removed; no rename fallback. Mode (no set-id bits) and mtime come from the archive; missing folders get their archived mode (owner always `rwx`), else 0700. On a read failure, write error, or Ctrl+C the temporary file is removed and placed files stay.
   - The CLI refuses a target folder that does not exist (`--as` picks another); the core only reports it (`isFolder`).
-- Tests use a fake home, cheap scrypt parameters (`backupScrypt`), small chunks (`backupChunkSize`), and an injected password prompt (`askPassword`).
+- Restore area (TUI, owner 2026-12-19; `src/tui/screens/areas/restore/`, Home's area 5): the same scan and restore, by project folder only. Steps: file path (absolute, relative to the folder Jarbas runs in, or `~/`), password (masked, one `*` per character), the list (Space checks, `e` picks another folder, Enter asks with `ConfirmDialog`), the result. Escape goes back one step, Home from the first.
+  - The operations come by injection (`TuiProps.backup`: `scan`, `restore`, `folderExists`, `cwd`; wired in `src/cli/tui.ts`). The password and the scan live only in the page's state: never in a store, config, log, error, or test name, and leaving the page forgets both.
+  - Pass `restore` the scan object exactly as `scan` returned it (the session ids hang off its project objects); keep picks beside it by index, never copy a project.
+  - Each project's folder is checked once, inside the scan's busy pass. A row whose folder is missing is marked and is checked only once another existing folder (absolute or `~/`, `isFolder`) is accepted.
+  - Both passes run busy through `useRestoreWork` (`scanning`, `restoring`): Escape aborts the pass and the shell stays busy until it has ended (the result shows what was placed); quit aborts it and waits (bounded by `QUIT_WAIT_MS`) so no temporary file is left.
+  - It never starts a sync: the result says `r` on Home syncs.
+- Tests use a fake home, cheap scrypt parameters (`backupScrypt`), small chunks (`backupChunkSize`), and an injected password prompt (`askPassword`). TUI tests use the fakes of `test/restore-fixtures.tsx`.
 
 ## Consent (Setup)
 
-- One helper: `allows(setup, action, provider)` in `src/config/setup.ts` (or `allowedProviders`). Any code asking "may Jarbas start or read this?" calls it and nothing else (the one exception is `jarbas backup`, which the user types; see "Backup (experiment)"). An action runs only when the setup was saved, its CLI is checked, and its feature is checked; the version check and the overview account read (`account`) need the CLI only. Show usage limits (`limits`) is a feature: the CLI and it.
+- One helper: `allows(setup, action, provider)` in `src/config/setup.ts` (or `allowedProviders`). Any code asking "may Jarbas start or read this?" calls it and nothing else (the exceptions are `jarbas backup`, which the user types, and the TUI's Restore area, where the user types the file and password and confirms; see "Backup (experiment)"). The Restore area needs no Setup option, but like every area it is reached only from Home, so never before the first save. An action runs only when the setup was saved, its CLI is checked, and its feature is checked; the version check and the overview account read (`account`) need the CLI only. Show usage limits (`limits`) is a feature: the CLI and it.
 - Re-read the config each time a check, sync, or area read starts. An unreadable config or an unsaved setup allows nothing.
 - Nothing runs before the first save: no sync, no version check, no config file read, no skill listing, no update check. Only PATH detection (no spawn) runs before it, and `jarbas backup` when the user types it.
 - Defaults on first start: found `stable` CLIs, Read sessions, Show running sessions, Show usage limits, Sync on start, Check for updates. Experimental CLIs, Read MCP servers, and Read skills start unchecked. The config version stays 3; version 1 or 2 reads as "not set up". Reading never writes.
@@ -282,7 +288,7 @@ Skills:
 
 - Same-tick rule: key handlers read getters from `useLatest` (`src/tui/hooks/use-latest.ts`), never render state. A screen's `blocked` reads `getScreen()` (and `isBusy()` where relevant); a hidden screen is not subscribed to keys. A double Enter must never open a session or save twice. Applies to `useDetails().key`, the list selection, scroll, and toggles, and dialog selections.
 - Add one regression test per new screen switch (`app-home-switch.test.tsx`, `app-setup-switch.test.tsx`).
-- Keys that leave: `q` quits only on Home and the first-start Setup. Elsewhere `q` does nothing and Escape goes Home; Ctrl+C quits anywhere; in the "Open in" menu `q` closes it; while typing (search) `q` is a letter.
+- Keys that leave: `q` quits only on Home and the first-start Setup. Elsewhere `q` does nothing and Escape goes Home; Ctrl+C quits anywhere; in the "Open in" menu `q` closes it; while typing (search, the Restore fields) `q` is a letter.
 - A page whose feature is off (`mcp`, `skills`, `sync`) shows a turn-on dialog (`promptKind` in `src/tui/lib/turn-on.ts`, `TurnOnPrompt`). Yes saves through `saveSetup` and re-runs only that area's read; Not now and Escape go Home and save nothing. Sessions shows it only when no non-missing entry exists.
 - Reuse existing components before adding one: `Panel` is the one titled frame (`src/tui/components/panel.tsx`); `Card`, `Options`, `ConfirmDialog`, `confirmLayout` for any page that asks a question. Do not draw a second kind of titled frame.
 - `ACCENT_COLOR` (`src/tui/components/accent.ts`) is the one definition of the Jarbas green; amber colours live in the same file. Never add a second hex.
@@ -293,7 +299,7 @@ Skills:
 - Texts are data. Short texts are at most 78 visible characters, details lines at most 76; add every new fixed text to `src/status-texts.test.ts`. No path in a text except the fixed names that test allows. Backticks must be paired. A card line is at most 66 characters at 80 columns.
 - Show running sessions and Show usage limits have no page and no turn-on dialog (`PAGE_FEATURES`).
 - Every busy state (`useBusy`, `src/tui/hooks/use-busy.ts`) shows the spinner and hints only the keys that work: `esc cancel` where Escape cancels (`cancellable` in `BUSY`), else `ctrl+c quit`.
-- Escape cancels only the running-session decision (`cancelDecision`); never a sync, save, or open (they write or hand over the terminal).
+- Escape cancels only the running-session decision (`cancelDecision`) and the two passes of a restore (`useRestoreWork`, which keeps the shell busy until the pass has ended); never a sync, save, or open (they write or hand over the terminal).
 
 ## Code shape
 
@@ -370,9 +376,9 @@ Rules from the review of 2026-12-14. Follow them in new code; fix old code when 
 - `src/inventory/` - Home CLI table, version checks, `mcp/`, `skills/`, `account/`; `probe.ts`, `probe-runner.ts`.
 - `src/storage/` - private files, atomic writes, lock, paths, unknown-key helpers.
 - `src/update/` - `registry-fetch.ts`, `latest.ts`, `cache.ts`, `install-method.ts`, `check.ts`.
-- `src/backup/` - backup format (`frame.ts`, `records.ts`, `archive.ts`), source rules and walker, `create.ts`, `verify.ts`, restore (`restore-rules.ts`, `scan.ts`, `restore.ts`, `restore-files.ts`, `folder-field.ts`); experiment.
-- `src/tui/` - `app.tsx` (shell), `app-types.ts` (`TuiProps`, `TuiData`; `app.tsx` re-exports them), `screens/`, `components/`, `hooks/` (`use-open-flow.ts` holds `openTarget`; `use-running-decision.ts` holds the decision on a running session; `use-navigation.ts` holds the screen shown, `goTo`, and what a switch starts and stops), `lib/` (`status-texts.ts` holds the status texts).
-  - Import rule (lint, `no-restricted-imports` in `eslint.config.js`): a screen never imports another screen's folder (`areas/mcp` and `areas/skills` may import `areas/`); `components/`, `hooks/`, `lib/` never import `screens/`.
+- `src/backup/` - backup format (`frame.ts`, `records.ts`, `archive.ts`), source rules and walker, `create.ts`, `verify.ts`, restore (`restore-rules.ts`, `scan.ts`, `restore.ts`, `restore-files.ts`, `folder-field.ts`), `texts.ts` (the texts and lines the CLI and the Restore area share); experiment.
+- `src/tui/` - `app.tsx` (shell), `app-types.ts` (`TuiProps`, `TuiData`; `app.tsx` re-exports them), `screens/`, `components/`, `hooks/` (`use-open-flow.ts` holds `openTarget`; `use-running-decision.ts` holds the decision on a running session; `use-navigation.ts` holds the screen shown, `goTo`, and what a switch starts and stops; `use-restore-work.ts` runs the restore passes), `lib/` (`status-texts.ts` holds the status texts; `typed-text.ts` the editing of a typed line), `components/text-field.tsx` (the one typed line: the search and the Restore fields).
+  - Import rule (lint, `no-restricted-imports` in `eslint.config.js`): a screen never imports another screen's folder (`areas/mcp`, `areas/skills`, and `areas/restore` may import `areas/`); `components/`, `hooks/`, `lib/` never import `screens/`.
 - `src/text.ts`, `src/version.ts` - text helpers; `JARBAS_VERSION`.
 - `test/` - `setup.ts` (global fakes), harnesses, fake children, TUI fixtures. Tests live next to their source (`foo.test.ts`).
 

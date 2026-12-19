@@ -42,8 +42,9 @@ describe("HomeScreen, the usage limit columns of the CLI table", () => {
       "│   2 · MCP servers                                                            │",
       "│   3 · Skills                                                                 │",
       "│   4 · Settings                                                               │",
+      "│   5 · Restore                                                                │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
-      "", "", "", "", "",
+      "", "", "", "",
       " Browse your catalog's sessions and open one in its native CLI.",
       " enter open · r sync · ? details · ↑↓ jk move · q quit",
     ]);
@@ -103,9 +104,9 @@ describe("HomeScreen, the usage limit columns of the CLI table", () => {
 
   it("adds no line to the page: the whole table shows from the same height as without limits", () => {
     const tableRows = (lines: string[]): number => lines.filter((line) => /^ +(Agent|Claude|Codex|OpenCode) /.test(line)).length;
-    for (const height of [8, 9, 10]) {
+    for (const height of [9, 10, 11]) {
       expect(tableRows(plain(draw({ limits: [CLAUDE, CODEX], height }))), String(height)).toBe(tableRows(plain(draw({ height }))));
     }
-    expect(tableRows(plain(draw({ limits: [CLAUDE, CODEX], height: 9 })))).toBe(4);
+    expect(tableRows(plain(draw({ limits: [CLAUDE, CODEX], height: 10 })))).toBe(4);
   });
 });

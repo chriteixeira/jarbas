@@ -28,12 +28,27 @@ export const SAVED_SETUP: Pick<TuiProps, "setup" | "syncOnStart" | "checkUpdates
 /** The props the CLI passes on the first start, before any save: no setup, and Check for updates checked (`checkUpdatesShown` with nothing stored). */
 export const FIRST_START: Pick<TuiProps, "setup" | "checkUpdates"> = { setup: undefined, checkUpdates: true };
 
-/** The probes of an app that reports nothing: the version checks end at once, an area answers `not-checked`, and an account read reports nothing. Most tests never open an area. */
-export const NO_PROBES: Pick<TuiProps, "versions" | "mcp" | "skills" | "accounts"> = {
+/**
+ * The Restore area's backup operations for a test that never opens it: each answers with a failure, and reads or writes nothing. A test of that area
+ * passes its own fakes.
+ */
+export const NO_BACKUP: TuiProps["backup"] = {
+  cwd: "/work",
+  scan: async () => ({ ok: false, failure: { code: "read-failed", read: { code: "invalid" } } }),
+  restore: async () => ({ ok: false, failure: { code: "unknown-project" } }),
+  folderExists: async () => false,
+};
+
+/**
+ * The probes of an app that reports nothing: the version checks end at once, an area answers `not-checked`, an account read reports nothing, and the
+ * backup operations of the Restore area do nothing. Most tests never open an area.
+ */
+export const NO_PROBES: Pick<TuiProps, "versions" | "mcp" | "skills" | "accounts" | "backup"> = {
   versions: async () => undefined,
   mcp: async () => ({ state: "not-checked" }),
   skills: async () => ({ state: "not-checked" }),
   accounts: async () => undefined,
+  backup: NO_BACKUP,
 };
 
 /** A busy status line: any frame of the spinner, then `text`, after the one-column indent. */

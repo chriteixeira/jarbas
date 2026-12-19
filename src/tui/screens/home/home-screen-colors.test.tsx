@@ -60,10 +60,10 @@ describe("the framed Home page colours", () => {
     expect(DIVIDER_COLOR).toBe("#E5C07B");
     expect(AMBER).toBe(`${ESC}[38;2;${0xe5};${0xc0};${0x7b}m`);
     expect(DIVIDER_COLOR).not.toBe("#D97757"); // Not the Claude orange.
-    for (const { number, label } of [{ number: "2", label: "MCP servers" }, { number: "3", label: "Skills" }, { number: "4", label: "Settings" }]) {
+    for (const { number, label } of [{ number: "2", label: "MCP servers" }, { number: "3", label: "Skills" }, { number: "4", label: "Settings" }, { number: "5", label: "Restore" }]) {
       expect(lineWith(lines, label)).toContain(` ${number} ${AMBER}·${ESC}[39m ${label} `);
     }
-    expect(lines.filter((line) => line.includes(AMBER))).toHaveLength(3); // The three unselected areas, nothing else on the page.
+    expect(lines.filter((line) => line.includes(AMBER))).toHaveLength(4); // The four unselected areas, nothing else on the page.
   });
 
   it("draws the divider of the selected area with no colour: under the inverse an amber dot would be an amber block, so it stays plain inside the row's inverse", () => {

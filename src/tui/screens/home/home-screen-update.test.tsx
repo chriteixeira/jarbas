@@ -29,8 +29,9 @@ describe("HomeScreen, the update line", () => {
       "│   2 · MCP servers                                                            │",
       "│   3 · Skills                                                                 │",
       "│   4 · Settings                                                               │",
+      "│   5 · Restore                                                                │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
-      "", "", "", "",
+      "", "", "",
       " Browse your catalog's sessions and open one in its native CLI.",
       " enter open · r sync · ? details · ↑↓ jk move · q quit",
     ]);
@@ -51,14 +52,14 @@ describe("HomeScreen, the update line", () => {
     const narrow = draw({ update: NPM, width: 30 }).lines();
     expect(narrow.filter((line) => line.includes("Jarbas 0.0.2"))).toEqual([" Jarbas 0.0.2 is available. U…"]);
     for (const line of narrow) expect(cellWidth(line)).toBeLessThanOrEqual(30);
-    const short = draw({ update: NPM, height: 5 }).lines(); // The hints and the four areas only.
+    const short = draw({ update: NPM, height: 6 }).lines(); // The hints and the five areas only.
     expect(short.join("\n")).not.toContain("is available");
-    expect(short.filter((line) => /\d · /.test(line))).toHaveLength(4);
-    expect(draw({ update: NPM, height: 6 }).lines()).toContain(" Jarbas 0.0.2 is available. Update: npm install -g jarbas@latest");
+    expect(short.filter((line) => /\d · /.test(line))).toHaveLength(5);
+    expect(draw({ update: NPM, height: 7 }).lines()).toContain(" Jarbas 0.0.2 is available. Update: npm install -g jarbas@latest");
   });
 
   it("takes the agent row's place when only one more line fits, and the selection stays on the areas: Up never selects the agent it pushed out", async () => {
-    const view = draw({ update: NPM, width: 30, height: 6 });
+    const view = draw({ update: NPM, width: 30, height: 7 });
     await vi.waitFor(() => { expect(view.lines()[0]).toBe(" Jarbas 0.0.2 is available. U…"); });
     expect(view.lines().join("\n")).not.toContain("Claude");
     await press(view.stdin, "k", "k", ENTER);

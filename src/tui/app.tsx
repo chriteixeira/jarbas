@@ -21,6 +21,7 @@ import type { TuiResult } from "./screens/sessions/result.js";
 import { startingView } from "./screens/sessions/scope.js";
 import { SessionList } from "./screens/sessions/session-list.js";
 import { SkillsScreen } from "./screens/areas/skills/skills-screen.js";
+import { RestoreScreen } from "./screens/areas/restore/restore-screen.js";
 import { AgentScreen } from "./screens/agent/agent-screen.js";
 import { agentOverview, overviewHasAccount, overviewReads } from "./screens/agent/agent-overview.js";
 import { SETUP_TEXTS } from "./screens/setup/setup-items.js";
@@ -40,6 +41,7 @@ import { useOpenFlow } from "./hooks/use-open-flow.js";
 import { useRunningDecision } from "./hooks/use-running-decision.js";
 import { useSetupSave } from "./hooks/use-setup-save.js";
 import { useUpdateCheck } from "./hooks/use-update-check.js";
+import { useRestoreWork } from "./hooks/use-restore-work.js";
 import { runningByEntry } from "./lib/running.js";
 import { STATUS_TEXTS } from "./lib/status-texts.js";
 import type { TuiProps } from "./app-types.js";
@@ -77,7 +79,7 @@ interface MenuState {
  * screen asks for. While that work runs the screen ignores its keys. It exits with a `TuiResult`
  * when the user opens a session in a way that leaves Jarbas.
  */
-export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, newOptions, announce, running, jump, installed, saveSetup, open, prepare, terminals, versions, mcp, skills, accounts, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
+export function App({ entries: initialEntries, notices, sync, reload, setup, syncOnMount = false, syncOnStart: storedSyncOnStart, checkUpdates: storedCheckUpdates, updates, newOptions, announce, running, jump, installed, saveSetup, open, prepare, terminals, versions, mcp, skills, accounts, backup, scope, height, width, timeZone, home, quitWaitMs }: TuiProps) {
   const { exit, suspendTerminal } = useApp();
   const { rows, columns } = useWindowSize();
   const [entries, setEntries] = useState(initialEntries);
@@ -109,6 +111,8 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const runningReads = useRunning(running);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
+  // The scan and the restore of the Restore area: busy while each runs, cancelled by Escape, stopped and awaited on quit.
+  const restoreWork = useRestoreWork({ busy, quitting });
   // The screen shown (Jarbas starts on Home, or on Setup before the first save) and the switches between screens. After everything a switch holds or starts; before `useSync`, which reads `getScreen`.
   // The notices are cleared through callbacks: `useSetupSave` (below) takes `goTo`, and owns them.
   const { screen, getScreen, agent, getAgent, goTo, openArea, openAgent } = useNavigation({
@@ -162,7 +166,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
 
   /**
    * Quits. The first quit waits until an account read has ended, its child gone (bounded by `ACCOUNTS_STOP_WAIT_MS`), and, while a reload is
-   * writing, for that reload for at most `QUIT_WAIT_MS`; then it exits. A second quit does not wait.
+   * writing or a restore runs (aborted), for it for at most `QUIT_WAIT_MS`; then it exits. A second quit does not wait.
    */
   function quit(): void {
     updateChecks.stop();
@@ -170,13 +174,16 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     decision.abort();
     // Aborted now; resolves once an account child, also one aborted before (a sync, a left overview), is gone (bounded by the stop wait).
     const accountsStopped = accountStore.stop();
+    // Aborted now; resolves once the pass has ended, the file it was writing removed.
+    const restoreStopped = restoreWork.stop();
     const pending = syncs.pending();
     if (quitting.current) {
       exit();
       return;
     }
     quitting.current = true;
-    void Promise.all([accountsStopped, pending && within(() => pending, quitWaitMs ?? QUIT_WAIT_MS)]).then(() => { exit(); });
+    const wait = quitWaitMs ?? QUIT_WAIT_MS;
+    void Promise.all([accountsStopped, pending && within(() => pending, wait), within(() => restoreStopped, wait)]).then(() => { exit(); });
   }
 
   /** True while the "Open in" menu or the running question is open or another screen is shown, so the list's own callbacks do nothing. */
@@ -233,10 +240,13 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
     else setStatus(STATUS.noNewTab);
   }
 
-  // The shell's own keys, on every screen: Ctrl+C quits, and Escape cancels a decision on a running session while one runs.
+  // The shell's own keys, on every screen: Ctrl+C quits, and Escape cancels a decision on a running session, or a pass of a restore, while one runs.
   useInput((input, key) => {
     if (key.ctrl && input === "c") quit();
-    else if (key.escape) decision.cancelDecision();
+    else if (key.escape) {
+      decision.cancelDecision();
+      restoreWork.cancel();
+    }
   });
 
   /**
@@ -374,6 +384,12 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       {screen === "skills" && (prompt("skills", kinds.skills) ?? (
         <SkillsScreen view={skillsView(probe.state.skills)} height={height ?? rows} width={width ?? columns} blocked={() => getScreen() !== "skills"} onClose={() => { goTo("home"); }} />
       ))}
+      {screen === "restore" && (
+        <RestoreScreen
+          backup={backup} run={restoreWork.run} home={home} height={height ?? rows} width={width ?? columns} active={busy.kind === undefined} progress={busy.text}
+          blocked={() => getScreen() !== "restore" || busy.isBusy()} onClose={() => { goTo("home"); }}
+        />
+      )}
       {screen === "agent" && agentRow !== undefined && (
         <AgentScreen
           overview={agentOverview({ row: agentRow, saved, mcp: probe.state.mcp, skills: probe.state.skills, ...agentAccount, timeZone })}

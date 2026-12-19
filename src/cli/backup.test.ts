@@ -6,7 +6,7 @@ import type { SeededStores } from "../../test/backup-fixtures.js";
 import { CliHarness } from "../../test/cli-harness.js";
 import type { CliDeps } from "./context.js";
 import type { AskPassword, PasswordAnswer } from "./password-prompt.js";
-import { BACKUP_TEXTS, formatSize } from "./backup.js";
+import { BACKUP_TEXTS, formatSize } from "../backup/texts.js";
 
 describe("jarbas backup", () => {
   const harness = new CliHarness();
