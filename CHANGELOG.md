@@ -6,7 +6,8 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 ### Added
 
-- `jarbas backup create <file>` and `jarbas backup verify <file>` (experimental): copy your Claude Code, Codex, and OpenCode sessions, without credentials, into one file encrypted with your password, and check it. Restore is not built yet.
+- `jarbas backup create <file>` and `jarbas backup verify <file>` (experimental): copy your Claude Code, Codex, and OpenCode sessions, without credentials, into one file encrypted with your password, and check it.
+- `jarbas backup list <file>` and `jarbas backup restore <file> --project <folder>` (experimental): see the Claude Code projects in a backup, and put back the ones you name, also into another folder with `--as`. Restore only adds files that are missing and never changes one that is there. Codex and OpenCode cannot be restored yet.
 
 ### Changed
 

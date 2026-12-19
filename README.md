@@ -65,10 +65,13 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 | `jarbas config cli <name> <on\|off>` | Check or uncheck `claude-code`, `codex`, or `opencode`. |
 | `jarbas config feature <name> <on\|off>` | Check or uncheck `sync` (Read sessions), `mcp`, `skills`, `running` (Show running sessions), or `limits` (Show usage limits). |
 | `jarbas backup create <file>`, `backup verify <file>` | Experimental. Write your CLI sessions into one encrypted file, or check such a file. See below. |
+| `jarbas backup list <file>`, `backup restore <file> --project <folder>` | Experimental. List the Claude Code projects in a backup, or put the ones you name back. See below. |
 
 ### Backup (experimental)
 
-`jarbas backup create <file>` copies the session folders of Claude Code (`~/.claude`), Codex (`~/.codex`), and OpenCode (`~/.local/share/opencode`), and Jarbas's own catalog and config, into one file. Credentials, settings, plugins, caches, and logs are left out. The file is encrypted with a password you type twice (or read from `--password-file`), and a lost password cannot be recovered. Close the CLIs while it runs. `jarbas backup verify <file>` reads the whole file and checks every part of it. It prints counts and sizes only. Restore is not built yet.
+`jarbas backup create <file>` copies the session folders of Claude Code (`~/.claude`), Codex (`~/.codex`), and OpenCode (`~/.local/share/opencode`), and Jarbas's own catalog and config, into one file. Credentials, settings, plugins, caches, and logs are left out. The file is encrypted with a password you type twice (or read from `--password-file`), and a lost password cannot be recovered. Close the CLIs while it runs. `jarbas backup verify <file>` reads the whole file and checks every part of it. It prints counts and sizes only.
+
+`jarbas backup list <file>` prints each Claude Code project in the backup: its folder, its number of sessions, and its size. `jarbas backup restore <file> --project <folder>` puts back the projects you name (repeat `--project` for more): their sessions, and Claude Code's file history and session environment of those sessions. With `--as <folder>`, one project goes into another folder (it moved, or it is gone), and its sessions are changed to name that folder. The folder must exist. Restore only adds files that are missing: a file that is already there is kept as it is, and nothing is written through a link. Your current sessions are never touched. Codex and OpenCode cannot be restored yet.
 
 ## Options
 
@@ -83,11 +86,12 @@ You can use Jarbas in two ways. Run `jarbas` alone for the terminal UI, which is
 | `--json` | `list`, `show`, `sync` | Print JSON. |
 | `--session-id <id>`, `--title <title>`, `--purpose <text>` | `add` | The native session ID and the local title are required. The purpose is a local note. |
 | `--purge` | `config cli <name> off` | Also delete the entries that discovery added for that CLI. |
-| `--password-file <path>` | `backup create`, `backup verify` | Read the password from the first line of this file instead of asking. |
+| `--password-file <path>` | `backup` commands | Read the password from the first line of this file instead of asking. |
+| `--project <folder>`, `--as <folder>` | `backup restore` | The project to restore, by the folder `backup list` prints (repeatable). Restore that one project into another existing folder. |
 
 ## Privacy and safety
 
-- Jarbas keeps session metadata only. It never copies conversations, except into the encrypted file `jarbas backup create` writes when you run it (experimental).
+- Jarbas keeps session metadata only. It never copies conversations, except into the encrypted file `jarbas backup create` writes when you run it, and back from it with `jarbas backup restore` (experimental).
 - Nothing runs before you save the Setup screen, except `jarbas backup`, which you start yourself.
 - An action needs both its CLI and its feature checked. Opening a session always starts its CLI.
 - MCP servers reads names and types only, never commands, URLs, or secrets.

@@ -177,6 +177,16 @@ const texts: [string, string][] = [
   ...(["create", "read"] as const).flatMap((group) => Object.entries(BACKUP_TEXTS[group]).map(([name, text]): [string, string] => [`BACKUP_TEXTS.${group}.${name}`, typeof text === "string" ? text : text(" (EACCES)")])),
   ["BACKUP_TEXTS.written(999.9 MB, jarbas-backup-2026-12-16.jbk)", BACKUP_TEXTS.written("999.9 MB", "jarbas-backup-2026-12-16.jbk")],
   ["BACKUP_TEXTS.verified(999.9 MB, jarbas-backup-2026-12-16.jbk)", BACKUP_TEXTS.verified("999.9 MB", "jarbas-backup-2026-12-16.jbk")],
+  // `backup list` and `restore`: the fixed lines, and each line with a folder measured with a one-character folder (a folder is data, as long as it is).
+  ...(["list", "restore"] as const).flatMap((group) => Object.entries(BACKUP_TEXTS[group]).filter(([, text]) => typeof text === "string").map(([name, text]): [string, string] => [`BACKUP_TEXTS.${group}.${name}`, String(text)])),
+  ["BACKUP_TEXTS.list.project(x, 99999, 999.9 MB)", BACKUP_TEXTS.list.project("x", 99999, "999.9 MB")],
+  ["BACKUP_TEXTS.list.noFolder(99999)", BACKUP_TEXTS.list.noFolder(99999)],
+  ["BACKUP_TEXTS.list.notRestorable(the widest source line)", BACKUP_TEXTS.list.notRestorable("OpenCode: 99999 files, 999.9 MB, 99999 skipped")],
+  ["BACKUP_TEXTS.restore.moved(x, y)", BACKUP_TEXTS.restore.moved("x", "y")],
+  ["BACKUP_TEXTS.restore.project(x, 99999, 999.9 MB, 99999) with skipped(99999)", BACKUP_TEXTS.restore.project("x", 99999, "999.9 MB", 99999) + BACKUP_TEXTS.restore.skipped(99999)],
+  ["BACKUP_TEXTS.restore.skipped(99999)", BACKUP_TEXTS.restore.skipped(99999)],
+  ["BACKUP_TEXTS.restore.total(99999, 999.9 MB, 99999) with skipped(99999)", BACKUP_TEXTS.restore.total(99999, "999.9 MB", 99999) + BACKUP_TEXTS.restore.skipped(99999)],
+  ["BACKUP_TEXTS.restore.write-failed( (EACCES))", BACKUP_TEXTS.restore["write-failed"](" (EACCES)")],
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */

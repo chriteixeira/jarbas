@@ -48,7 +48,7 @@ export interface CreateOptions {
 }
 
 /** Read size per data segment. */
-const READ_SIZE = 64 * 1024;
+export const READ_SIZE = 64 * 1024;
 /** Errors that mean a file went away or cannot be opened as a plain file: it is left out and counted as skipped. */
 const SKIP_ON_OPEN = new Set(["ENOENT", "ELOOP", "EACCES", "EPERM", "ENXIO", "EMLINK", "ENOTDIR"]);
 /** A file system without hard links: the finished file is renamed into place instead. */
@@ -72,7 +72,7 @@ async function realpathOrUndefined(file: string): Promise<string | undefined> {
   return fs.realpath(file).catch(() => undefined);
 }
 
-const isWithin = (folder: string, root: string): boolean => folder === root || folder.startsWith(`${root}${path.sep}`);
+export const isWithin = (folder: string, root: string): boolean => folder === root || folder.startsWith(`${root}${path.sep}`);
 
 async function outputFailure(file: string, sources: readonly BackupSource[]): Promise<CreateFailure | undefined> {
   if (await exists(file)) return { code: "exists" };

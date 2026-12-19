@@ -3,6 +3,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { readArchive } from "../src/backup/archive.js";
+import { READ_SIZE, createBackup } from "../src/backup/create.js";
+import { jarbasBackupSource } from "../src/backup/jarbas-source.js";
+import { providerBackupSources } from "../src/providers/backup.js";
 import type { ReadFailure } from "../src/backup/archive.js";
 import type { ScryptParams } from "../src/backup/frame.js";
 import type { Manifest, Totals } from "../src/backup/records.js";
@@ -162,4 +165,105 @@ export async function seedStores(folder: BackupFolder): Promise<SeededStores> {
   for (const relative of ["storage", "storage/session"]) await keepFolder("opencode", ".local/share/opencode", relative, 0o755);
   await folder.folder(".claude", 0o700);
   return { expected, folders, excluded };
+}
+
+/** Session ids of the seeded Claude Code projects. Their order is the archive order of their files. */
+export const SESSIONS = {
+  app: "11111111-1111-4111-8111-111111111111",
+  appSplit: "22222222-2222-4222-8222-222222222222",
+  other: "33333333-3333-4333-8333-333333333333",
+  gone: "44444444-4444-4444-8444-444444444444",
+} as const;
+
+/** The data segment size `createBackup` reads with: a pattern placed across this offset is split between two segments. */
+export const SEGMENT = READ_SIZE;
+/** The modification time of the first transcript, before the files were written. */
+export const OLD_TIME = new Date("2024-03-01T08:00:00.000Z");
+
+const line = (value: object): string => `${JSON.stringify(value)}\n`;
+
+/** A line of `size` bytes with no folder field, then `text`: `text` starts exactly at the offset `size`. */
+const padTo = (size: number, text: string): string => `${line({ type: "pad", text: "x".repeat(size - 25) })}${text}`;
+
+export interface SeededProjects {
+  /** Absolute folders of the two restorable projects, inside the test folder. */
+  app: string;
+  other: string;
+  /** Their project folder names. */
+  appKey: string;
+  otherKey: string;
+  /** The project whose transcripts name no folder that matches its name. */
+  goneKey: string;
+  /** Files under `.claude`, relative to it, by role. */
+  appFiles: string[];
+  otherFiles: string[];
+  /** Files that belong to no selected project or to a store a restore never writes. */
+  neverRestored: string[];
+}
+
+/**
+ * Fills the fake home with Claude Code projects: `app` (two sessions, a side folder, memory, per-session stores), `other` (one
+ * session whose first `cwd` is split across two data segments), and one project with no readable folder. Plus stores a restore
+ * never writes, and a Codex file.
+ */
+export async function seedProjects(folder: BackupFolder, keyOf: (folder: string) => string): Promise<SeededProjects> {
+  const app = path.join(folder.root, "work", "app");
+  const other = path.join(folder.root, "work", "other");
+  const appKey = keyOf(app);
+  const otherKey = keyOf(other);
+  const goneKey = keyOf("/gone/place");
+  const claude = async (relative: string, content: string, mode = 0o600): Promise<string> => {
+    await folder.write(`.claude/${relative}`, content, mode);
+    return relative;
+  };
+  const appFiles = [
+    await claude(`projects/${appKey}/${SESSIONS.app}.jsonl`, [
+      line({ type: "summary", summary: "first" }),
+      line({ parentUuid: null, cwd: `${app}/sub`, type: "user" }),
+      line({ parentUuid: null, cwd: app, sessionId: SESSIONS.app, type: "user", message: { content: `run with "cwd":"${app}" here` } }),
+      line({ cwd: `${app}ication`, type: "assistant" }),
+      line({ cwd: "/elsewhere", type: "assistant" }),
+    ].join("")),
+    await claude(`projects/${appKey}/${SESSIONS.app}/subagents/agent-a1.jsonl`, line({ cwd: app, isSidechain: true })),
+    await claude(`projects/${appKey}/${SESSIONS.app}/tool-results/r1.txt`, `"cwd":"${app}"`),
+    await claude(`projects/${appKey}/${SESSIONS.appSplit}.jsonl`, padTo(SEGMENT - 10, line({ cwd: app, type: "user" }) + line({ cwd: `${app}/deeper`, type: "user" }))),
+    await claude(`projects/${appKey}/memory/MEMORY.md`, "# memory\n", 0o644),
+    await claude(`file-history/${SESSIONS.app}/abc123@v1`, "file before the edit\n"),
+    await claude(`session-env/${SESSIONS.appSplit}/hook-1.sh`, "export A=1\n", 0o700),
+  ];
+  const otherFiles = [
+    await claude(`projects/${otherKey}/${SESSIONS.other}.jsonl`, padTo(SEGMENT - 4, line({ cwd: other, type: "user" }))),
+    await claude(`file-history/${SESSIONS.other}/def456@v2`, "other file\n"),
+  ];
+  const neverRestored = [
+    ...otherFiles,
+    await claude(`projects/${goneKey}/${SESSIONS.gone}.jsonl`, line({ cwd: "/somewhere/else", type: "user" })),
+    await claude(`session-env/${SESSIONS.gone}/hook-1.sh`, "export B=1\n"),
+    await claude("history.jsonl", line({ display: "a prompt" })),
+    await claude("__store.db", "db"),
+    await claude("sessions/123.json", "{}"),
+    await claude("shell-snapshots/snapshot-zsh.sh", "snapshot"),
+    await claude("paste-cache/paste.txt", "paste"),
+  ];
+  await folder.write(".codex/sessions/rollout.jsonl", "rollout\n");
+  await folder.write(".jarbas/config.json", "{\"version\":3}");
+  await fs.utimes(path.join(folder.home, ".claude", "projects", appKey, `${SESSIONS.app}.jsonl`), OLD_TIME, OLD_TIME);
+  await folder.folder(`.claude/projects/${appKey}`, 0o750);
+  await folder.folder(".claude", 0o700);
+  return { app, other, appKey, otherKey, goneKey, appFiles, otherFiles, neverRestored };
+}
+
+/** Every file below `root`, relative with `/`, sorted. Empty when `root` does not exist. */
+export async function filesBelow(root: string): Promise<string[]> {
+  const entries = await fs.readdir(root, { recursive: true, withFileTypes: true }).catch(() => []);
+  return entries.filter((entry) => !entry.isDirectory()).map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join("/")).sort();
+}
+
+/** Writes a backup of the fake home with the real writer, cheap parameters, and small chunks. */
+export async function writeBackup(folder: BackupFolder, file: string): Promise<void> {
+  const result = await createBackup({
+    file, sources: [...providerBackupSources(folder.home), jarbasBackupSource(folder.home)], home: folder.home, password: PASSWORD,
+    now: () => new Date("2026-12-19T10:00:00.000Z"), platform: "darwin", scrypt: FAST_SCRYPT, chunkSize: SMALL_CHUNK,
+  });
+  if (!result.ok) throw new Error(result.failure.code);
 }

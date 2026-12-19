@@ -4,7 +4,7 @@ This page says exactly what Jarbas reads, where it reads it, what it keeps, and 
 
 ## Your choice comes first
 
-- Jarbas starts or reads nothing for a CLI until you save the Setup screen. The one exception is `jarbas backup create`, which you run yourself (see Backup below).
+- Jarbas starts or reads nothing for a CLI until you save the Setup screen. The one exception is `jarbas backup`, which you run yourself (see Backup below).
 - After that, an action runs only when its CLI and its feature are both checked.
   - Sync needs the CLI and Read sessions.
   - The MCP servers screen needs the CLI and Read MCP servers.
@@ -233,17 +233,19 @@ The OpenCode check runs the same version check first. If OpenCode is older than 
 
 ## Backup (experimental)
 
-`jarbas backup create <file>`, and only this command, copies your session transcripts. It runs only when you type it, never by itself, and it needs no saved setup.
+`jarbas backup create <file>` and `jarbas backup restore <file>`, and only these commands, copy your session transcripts. They run only when you type them, never by themselves, and they need no saved setup.
 
-- It copies the session folders of Claude Code, Codex, and OpenCode, and Jarbas's catalog and config, into the one file you name, and nowhere else. It only reads those folders.
+- `create` copies the session folders of Claude Code, Codex, and OpenCode, and Jarbas's catalog and config, into the one file you name, and nowhere else. It only reads those folders.
 - It never copies credentials (`~/.claude/.credentials.json`, `~/.codex/auth.json`, OpenCode's `auth.json`), `~/.claude.json`, settings, plugins, caches, or logs. Links are never followed.
 - The file is encrypted with your password (scrypt and AES-256-GCM) and written with mode 0600. Jarbas never stores, prints, or logs the password, and a lost password cannot be recovered.
-- It prints only counts and sizes per CLI and the file's size and name, never a path, a title, or file contents. `jarbas backup verify <file>` checks the file and prints the same.
-- It starts no program and makes no network request.
+- `create` prints only counts and sizes per CLI and the file's size and name, never a path, a title, or file contents. `jarbas backup verify <file>` checks the file and prints the same.
+- `jarbas backup list <file>` and `jarbas backup restore <file>` print the folder of each project, its number of sessions or files, and sizes, never a session ID, a title, or file contents.
+- `jarbas backup restore` writes into Claude Code's session folder (`~/.claude`) only the projects you name, and only files that are not there: it never changes or replaces a file, and never writes through a link. With `--as`, it changes the folder named in those sessions to the new one.
+- They start no program and make no network request.
 
 ## What Jarbas never does
 
-- It never copies conversations, prompts, previews, secrets, or tokens, except the transcripts `jarbas backup create` copies into your encrypted file (see above).
+- It never copies conversations, prompts, previews, secrets, or tokens, except the transcripts `jarbas backup create` copies into your encrypted file and `jarbas backup restore` copies back (see above).
 - It never edits a native CLI's config or skills.
 - It never runs a server or a background daemon, and it leaves no port open.
 - It makes no network request of its own except the update check above.
