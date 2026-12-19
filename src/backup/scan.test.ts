@@ -61,6 +61,7 @@ describe("scanBackup", () => {
       { label: "OpenCode", files: 0, bytes: 0, skipped: 0 },
       { label: "Jarbas", files: 1, bytes: 13, skipped: 0 },
     ]);
+    expect(result.scan.restorable).toEqual(["Claude Code"]);
   });
 
   it("reports a wrong password and a stop, and finds no project with no rules", async () => {
@@ -69,6 +70,6 @@ describe("scanBackup", () => {
     controller.abort();
     expect(await scanBackup(options({ signal: controller.signal }))).toEqual({ ok: false, failure: { code: "interrupted" } });
     const none = await scanBackup(options({ sources: [] }));
-    expect(none.ok && [none.scan.projects.length, none.scan.noFolder, none.scan.notRestorable.length]).toEqual([0, 0, 4]);
+    expect(none.ok && [none.scan.projects.length, none.scan.noFolder, none.scan.notRestorable.length, none.scan.restorable.length]).toEqual([0, 0, 4, 0]);
   });
 });

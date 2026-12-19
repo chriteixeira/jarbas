@@ -96,7 +96,7 @@ describe("App, quit during a restore", () => {
     await scanWith(drawn, { ok: true, scan: TWO });
     await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.pick); });
     view.rerender(tree);
-    await press(view.stdin, " ", ENTER);
+    await press(view.stdin, " ", "j", "j", ENTER);
     await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.confirm.question); });
     view.rerender(tree);
     await press(view.stdin, ENTER);

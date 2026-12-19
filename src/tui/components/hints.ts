@@ -164,12 +164,13 @@ export function confirmHintItems(active: boolean, back = "home"): HintItem[] {
 /** What the Restore page shows: a field to type into (`enter` then does what `enter` says), the list of projects (empty or not), or the result (`scroll` when it is taller than its window). */
 export type RestoreHintState =
   | { kind: "input"; enter: string }
-  | { kind: "projects"; selectable: boolean }
+  | { kind: "projects"; selectable: boolean; /** True while the selection is on the Restore row under the projects. */ button: boolean }
   | { kind: "result"; scroll: boolean };
 
 /**
  * The hints of the Restore page. While a pass runs (the shell is busy) Escape cancels it and is the one key listed. Escape goes back one step everywhere, so
- * it is always listed with `back`. A field takes Enter; the list checks with Space, picks another folder with `e`, and restores the checked ones with Enter.
+ * it is always listed with `back`. A field takes Enter; on a project the list checks with Space (Enter does the same, and is not listed) and picks another
+ * folder with `e`; on the Restore row Enter restores the checked ones (Space does too, and is not listed).
  */
 export function restoreHintItems(active: boolean, state: RestoreHintState): HintItem[] {
   if (!active) return busyHintItems(true);
@@ -177,13 +178,9 @@ export function restoreHintItems(active: boolean, state: RestoreHintState): Hint
   if (state.kind === "input") return [{ keys: "enter", label: state.enter }, back];
   if (state.kind === "result") return [back, ...(state.scroll ? [{ keys: "↑↓ jk", label: "scroll" }] : [])];
   if (!state.selectable) return [back];
-  return [
-    { keys: "space", label: "check" },
-    { keys: "e", label: "folder" },
-    { keys: "enter", label: "restore" },
-    back,
-    { keys: "↑↓ jk", label: "move" },
-  ];
+  const move: HintItem = { keys: "↑↓ jk", label: "move" };
+  if (state.button) return [{ keys: "enter", label: "restore" }, back, move];
+  return [{ keys: "space", label: "check" }, { keys: "e", label: "folder" }, back, move];
 }
 
 /** The hints of an agent's overview: its lines are not selectable, so Escape back to Home, and `r` when it reads the account again (`refresh`). */

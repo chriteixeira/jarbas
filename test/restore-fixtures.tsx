@@ -10,7 +10,7 @@ import { useRestoreWork } from "../src/tui/hooks/use-restore-work.js";
 import { RestoreScreen } from "../src/tui/screens/areas/restore/restore-screen.js";
 import { RESTORE_TEXTS } from "../src/tui/screens/areas/restore/restore-texts.js";
 import { BUSY_TEXTS } from "../src/tui/lib/status-texts.js";
-import { ENTER, press } from "./tui-fixtures.js";
+import { ENTER, press, pressUntil } from "./tui-fixtures.js";
 
 /** The password the tests type. It must never show in a frame. */
 export const SECRET = "hunter2-very-secret";
@@ -24,7 +24,7 @@ export function project(folder: string, overrides: Partial<BackupProject> = {}):
 
 /** A scan with these projects, and by default nothing more. */
 export function scanOf(projects: BackupProject[], more: Partial<Omit<BackupScan, "projects">> = {}): BackupScan {
-  return { projects, noFolder: 0, notRestorable: [], ...more };
+  return { projects, noFolder: 0, notRestorable: [], restorable: ["Claude Code"], ...more };
 }
 
 /** What a restore did for one project: `files` restored of `bytes`, with nothing there before and nothing skipped unless given. */
@@ -144,7 +144,7 @@ export const secretShown = (view: { frames: string[] }): boolean => view.frames.
 /** Two projects: one whose folder is on this machine, and one whose folder is not. */
 export const APP = project("/work/app");
 export const GONE = project("/old/place", { sessions: 1, bytes: 2_500_000 });
-/** Their scan, with two projects that have no readable folder, a store that cannot be restored yet, and one with no files (not named). */
+/** Their scan, with two projects that have no readable folder, a store that cannot be restored, and one with no files (not named). */
 export const TWO = scanOf([APP, GONE], { noFolder: 2, notRestorable: [{ label: "Codex", files: 3, bytes: 4000, skipped: 0 }, { label: "OpenCode", files: 0, bytes: 0, skipped: 0 }] });
 
 /** `count` blank lines of a frame. */
@@ -157,8 +157,10 @@ export async function drawList(options: Parameters<typeof drawRestore>[0] = {}) 
   return view;
 }
 
-/** From the list: Enter, and the confirm dialog ready for keys. */
+/** From the list: moves down to the Restore row, presses Enter on it, and waits for the confirm dialog, ready for keys. */
 export async function openConfirm(view: Drawn): Promise<void> {
+  await pressUntil(view.stdin, "j", () => { expect(view.frame()).toMatch(/❯ \[ Restore/); });
+  view.settle();
   await press(view.stdin, ENTER);
   await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.confirm.question); });
   view.settle();

@@ -23,7 +23,7 @@ import { scrollTop } from "../../../lib/window.js";
 import { areaLayout } from "../area-layout.js";
 import type { AreaLayout } from "../area-layout.js";
 import {
-  FIRST_STEP, afterRestore, afterScanFailure, backupFile, checkedCount, openField, projectsStep, rowText, selectionsOf, stepBack, targetFolder, toggled, withTarget,
+  FIRST_STEP, afterRestore, afterScanFailure, asked, backupFile, checkedCount, onButton, openField, projectsStep, rowText, selectionsOf, stepBack, targetFolder, toggled, withTarget,
 } from "./restore-steps.js";
 import type { FileStep, PasswordStep, ProjectsStep, RestoreStep, ResultStep, TargetField } from "./restore-steps.js";
 import { CONFIRM_OPTIONS, RESTORE_TEXTS } from "./restore-texts.js";
@@ -76,8 +76,9 @@ function shapeOf(step: RestoreStep): PageShape {
       if (step.field !== undefined) return inputShape(RESTORE_TEXTS.askTarget, RESTORE_TEXTS.enter.target, step.field.notice, [RESTORE_TEXTS.forProject(printable(project?.folder ?? ""))], fileName(step.file));
       const count = step.scan.projects.length;
       return {
-        header: RESTORE_TEXTS.pick, rows: count, states: scanNotes(step.scan), notice: step.notice, detail: fileName(step.file),
-        right: count > 0 ? RESTORE_TEXTS.checked(checkedCount(step), count) : undefined, hint: { kind: "projects", selectable: count > 0 },
+        header: RESTORE_TEXTS.pick, rows: count > 0 ? count + 1 : 0, states: scanNotes(step.scan), notice: step.notice, detail: fileName(step.file),
+        right: count > 0 ? RESTORE_TEXTS.checked(checkedCount(step), count) : undefined,
+        hint: { kind: "projects", selectable: count > 0, button: onButton(step) },
       };
     }
     case "result": return {
@@ -90,24 +91,45 @@ function shapeOf(step: RestoreStep): PageShape {
 /** Columns a row has inside the panel, or inside the page's indent when there is no frame. */
 const innerWidth = (layout: AreaLayout, width: number): number => Math.max(0, layout.framed ? width - PANEL_FRAME_WIDTH : width - 2 * cellWidth(INDENT));
 
-/** The rows of the list: the mark of the selected one, the checkbox, the folder with its sessions and size, and the note of a folder that is not here. */
+/** One row of the list: the mark of the selected one, the checkbox, the folder with its sessions and size, and the note of a folder that is not here. */
+function projectRow(step: ProjectsStep, index: number, room: number, margin: string) {
+  const project = step.scan.projects[index];
+  if (project === undefined) return null;
+  const selected = index === step.selected;
+  const pick = step.picks[index] ?? { checked: false };
+  const text = rowText(project, pick, step.missing[index] === true, room);
+  return (
+    <Text key={index} wrap="truncate" inverse={selected}>
+      {margin}<RowMark selected={selected} />
+      <Text color={pick.checked ? ACCENT_COLOR : undefined}>{pick.checked ? "[x]" : "[ ]"}</Text>
+      {` ${text.main}`}
+      <Text color={selected ? undefined : NOT_FOUND_COLOR}>{text.note}</Text>
+    </Text>
+  );
+}
+
+/** The row after the last project: a button that restores the checked ones, dim with what to do first while none is checked. */
+function restoreRow(step: ProjectsStep, margin: string) {
+  const count = checkedCount(step);
+  const selected = onButton(step);
+  return (
+    <Text key="restore" wrap="truncate" inverse={selected}>
+      {margin}<RowMark selected={selected} />
+      {count > 0
+        ? <Text color={ACCENT_COLOR}>{RESTORE_TEXTS.button(count)}</Text>
+        : <Text dimColor>{RESTORE_TEXTS.buttonIdle}{RESTORE_TEXTS.buttonIdleNote}</Text>}
+    </Text>
+  );
+}
+
+/** The rows of the list in their scroll window: the projects, then the Restore row, which counts as the last row. */
 function projectRows(step: ProjectsStep, layout: AreaLayout, width: number, margin: string) {
-  const count = step.scan.projects.length;
-  const top = scrollTop(step.top, step.selected, layout.rows, count);
+  const total = step.scan.projects.length + 1;
+  const top = scrollTop(step.top, step.selected, layout.rows, total);
   const room = Math.max(0, innerWidth(layout, width) - ROW_MARK_WIDTH - cellWidth("[x] "));
-  return step.scan.projects.slice(top, top + layout.rows).map((project, offset) => {
+  return Array.from({ length: Math.max(0, Math.min(layout.rows, total - top)) }, (_, offset) => {
     const index = top + offset;
-    const selected = index === step.selected;
-    const pick = step.picks[index] ?? { checked: false };
-    const text = rowText(project, pick, step.missing[index] === true, room);
-    return (
-      <Text key={index} wrap="truncate" inverse={selected}>
-        {margin}<RowMark selected={selected} />
-        <Text color={pick.checked ? ACCENT_COLOR : undefined}>{pick.checked ? "[x]" : "[ ]"}</Text>
-        {` ${text.main}`}
-        <Text color={selected ? undefined : NOT_FOUND_COLOR}>{text.note}</Text>
-      </Text>
-    );
+    return index === total - 1 ? restoreRow(step, margin) : projectRow(step, index, room, margin);
   });
 }
 
@@ -128,7 +150,7 @@ function fieldRow(step: FileStep | PasswordStep | ProjectsStep, layout: AreaLayo
 /**
  * The Restore area: restores the projects the user picks from a Jarbas backup file, in four steps, each a page of the same shape (a green panel with
  * the title, the line that says what to do, and the rows; the lines under it; the status line; the hints): the path of the file, the password (never
- * drawn), the list of the backup's projects (Space checks one, `e` picks another folder for it, Enter asks, then restores the checked ones), and what
+ * drawn), the list of the backup's projects (Space or Enter checks one, `e` picks another folder for it, the Restore row under them asks, then restores the checked ones), and what
  * the restore did. The scan and the restore run busy, and Escape (the shell's) cancels them. Escape goes back one step, and Home from the first. The
  * password and the scan live only in this page's state, so leaving it forgets both. It is mounted only while it is the screen.
  */
@@ -218,7 +240,7 @@ export function RestoreScreen({ backup, run, home, height, width, active, progre
   }
 
   function move(now: ProjectsStep, delta: number): void {
-    const count = now.scan.projects.length;
+    const count = now.scan.projects.length + 1;
     const selected = moveSelection(now.selected, delta, count);
     setStep({ ...now, selected, top: scrollTop(now.top, selected, layout.rows, count), notice: undefined });
   }
@@ -229,9 +251,8 @@ export function RestoreScreen({ backup, run, home, height, width, active, progre
     else if (!selectable) return;
     else if (key.upArrow || input === "k") move(now, -1);
     else if (key.downArrow || input === "j") move(now, 1);
-    else if (input === " ") setStep(toggled(now));
-    else if (input === "e") setStep(openField(now, false));
-    else if (key.return) setStep(checkedCount(now) === 0 ? { ...now, notice: RESTORE_TEXTS.noneChecked } : { ...now, confirming: true, notice: undefined });
+    else if (input === " " || key.return) setStep(onButton(now) ? asked(now) : toggled(now));
+    else if (input === "e" && !onButton(now)) setStep(openField(now, false));
   }
 
   function resultKey(now: ResultStep, input: string, key: Key): void {

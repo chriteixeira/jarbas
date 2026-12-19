@@ -28,6 +28,8 @@ export interface BackupScan {
   noFolder: number;
   /** Stores without restore rules, summarised as `verify` does. */
   notRestorable: readonly SourceSummary[];
+  /** The labels of the stores with restore rules that the backup lists, for the line that says what can be restored. */
+  restorable: readonly string[];
 }
 
 export type ScanFailure = { code: "interrupted" } | { code: "read-failed"; read: ReadFailure };
@@ -122,7 +124,8 @@ class Scanner {
     projects.sort((a, b) => byCodeUnit(a.folder, b.folder) || byCodeUnit(a.source, b.source));
     const notRestorable = totals.sources.filter((source) => !this.rules.has(source.id))
       .map((source) => ({ label: labels.get(source.id) ?? source.id, files: source.files, bytes: source.bytes, skipped: source.skipped }));
-    return { projects, noFolder: tallies.length - projects.length, notRestorable };
+    const restorable = manifest.sources.filter((source) => this.rules.has(source.id)).map((source) => source.label);
+    return { projects, noFolder: tallies.length - projects.length, notRestorable, restorable };
   }
 
   private project(tally: ProjectTally, folder: string, label: string): BackupProject {

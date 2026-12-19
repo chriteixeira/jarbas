@@ -20,7 +20,13 @@ export const RESTORE_TEXTS = {
   pick: "Check the projects to restore. A file already there is never replaced.",
   checked: (checked: number, total: number) => `${checked} of ${total} checked`,
   /** After a project whose folder is not on this machine and that has no other folder yet. */
-  folderNotFound: ", folder not found",
+  folderNotFound: "folder not found",
+  /** Between a row's counts and its note: drawn in the row's own colour, not the note's. */
+  noteLead: ", ",
+  /** The row under the projects that restores the checked ones: with the count when something is checked, else dim with what to do first. */
+  button: (count: number) => `[ Restore ${projects(count)} ]`,
+  buttonIdle: "[ Restore ]",
+  buttonIdleNote: "  check a project first",
   noneChecked: "Check at least one project first.",
   results: "What each project got back:",
   sync: "To see them in Sessions, press r on Home to sync (needs Read sessions).",

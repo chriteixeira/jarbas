@@ -44,14 +44,13 @@ describe("jarbas backup list and restore", () => {
   const sizeOf = async (relatives: string[], root = path.join(folder.home, ".claude")): Promise<string> =>
     formatSize((await Promise.all(relatives.map(async (relative) => (await fs.stat(path.join(root, relative))).size))).reduce((sum, size) => sum + size, 0));
 
-  it("lists the restorable projects with their folder, sessions, and size, then what it cannot restore", async () => {
+  it("lists the restorable projects with their folder, sessions, and size, then the one-line disclaimer", async () => {
     const output = await run(["list", "backup.jbk", ...withPassword]);
     expect(output.split("\n")).toEqual([
       `${seeded.app}: 2 sessions, ${await sizeOf(seeded.appFiles)}`,
       `${seeded.other}: 1 session, ${await sizeOf(seeded.otherFiles)}`,
       "1 project with no readable folder, cannot be restored.",
-      "Codex: 1 file, 8 B, cannot be restored yet",
-      "Jarbas: 1 file, 13 B, cannot be restored yet",
+      "The backup also holds files of Codex and Jarbas. Only Claude Code sessions can be restored for now.",
       "",
     ]);
   });

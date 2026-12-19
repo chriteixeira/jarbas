@@ -3,7 +3,7 @@ import { cellWidth } from "../../../../text.js";
 import { BACKUP_TEXTS } from "../../../../backup/texts.js";
 import { project, restored, scanOf, summaryOf } from "../../../../../test/restore-fixtures.js";
 import {
-  afterRestore, afterScanFailure, backupFile, checkedCount, openField, projectsStep, rowText, selectionsOf, stepBack, targetFolder, toggled, withTarget,
+  afterRestore, afterScanFailure, asked, backupFile, checkedCount, onButton, openField, projectsStep, rowText, selectionsOf, stepBack, targetFolder, toggled, withTarget,
 } from "./restore-steps.js";
 import type { PasswordStep, ProjectsStep } from "./restore-steps.js";
 import { RESTORE_TEXTS } from "./restore-texts.js";
@@ -130,10 +130,21 @@ describe("the list", () => {
   });
 });
 
+describe("the Restore row", () => {
+  it("is the selection one past the last project, and asks to confirm only with something checked", () => {
+    expect(onButton(list())).toBe(false);
+    expect(onButton({ ...list(), selected: 1 })).toBe(false);
+    expect(onButton({ ...list(), selected: 2 })).toBe(true);
+    expect(asked(list())).toEqual({ ...list(), notice: RESTORE_TEXTS.noneChecked });
+    const checked = { ...list(), picks: [{ checked: true }, { checked: false }] };
+    expect(asked({ ...checked, notice: "old" })).toEqual({ ...checked, confirming: true, notice: undefined });
+  });
+});
+
 describe("rowText", () => {
   it("says the folder, its sessions and size, and that a missing folder is not here until it has another folder", () => {
     expect(rowText(APP, { checked: false }, false, 70)).toEqual({ main: "/work/app: 2 sessions, 1.5 KB", note: "" });
-    expect(rowText(GONE, { checked: false }, true, 70)).toEqual({ main: "/old/place: 1 session, 1.5 KB", note: RESTORE_TEXTS.folderNotFound });
+    expect(rowText(GONE, { checked: false }, true, 70)).toEqual({ main: "/old/place: 1 session, 1.5 KB, ", note: RESTORE_TEXTS.folderNotFound });
     expect(rowText(GONE, { checked: true, target: "/work/new" }, true, 70)).toEqual({ main: "/old/place as /work/new: 1 session, 1.5 KB", note: "" });
   });
 
@@ -141,7 +152,7 @@ describe("rowText", () => {
     const long = project(`/very/long/${"x".repeat(60)}/end\u001B[31m`);
     const text = rowText(long, { checked: false }, true, 60);
     expect(cellWidth(text.main + text.note)).toBe(60);
-    expect(text.main).toMatch(/^….*end�\[31m: 2 sessions, 1\.5 KB$/);
+    expect(text.main).toMatch(/^….*end�\[31m: 2 sessions, 1\.5 KB, $/);
     expect(text.note).toBe(RESTORE_TEXTS.folderNotFound);
   });
 });

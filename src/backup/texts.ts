@@ -47,13 +47,17 @@ export const BACKUP_TEXTS = {
     checksum: "A file in the backup does not match its checksum.",
     invalid: "The backup holds data this Jarbas cannot read.",
   } satisfies Record<ReadFailure["code"], string | ((code: string) => string)>,
+  /** Said once after a backup is made and once on a backup's list: files of some stores are kept, but only the others can be restored. */
+  disclaimer: {
+    holds: (names: string) => `The backup also holds files of ${names}.`,
+    only: (names: string) => `Only ${names} sessions can be restored for now.`,
+  },
   written: (size: string, name: string) => `Backup written: ${size}, ${name}`,
   verified: (size: string, name: string) => `Backup verified, every file checks: ${size}, ${name}`,
   scanStopped: "Stopped. Nothing was restored.",
   list: {
     project: (folder: string, sessions: number, size: string) => `${folder}: ${counted(sessions, "session")}, ${size}`,
     noFolder: (projects: number) => `${counted(projects, "project")} with no readable folder, cannot be restored.`,
-    notRestorable: (line: string) => `${line}, cannot be restored yet`,
     none: "No project in this backup can be restored.",
   },
   restore: {
@@ -112,17 +116,44 @@ export function restoreText(failure: RestoreFailure): string {
   return withCode(BACKUP_TEXTS.restore[failure.code], "errno" in failure ? failure.errno : undefined);
 }
 
-/** The lines under the projects of a scan: none restorable, the count with no readable folder, and the stores that cannot be restored yet. */
-export function scanNotes(scan: BackupScan): string[] {
+/** `A`, `A and B`, `A, B and C`. */
+function joinNames(names: readonly string[]): string {
+  const last = names.at(-1);
+  return names.length < 2 || last === undefined ? names.join("") : `${names.slice(0, -1).join(", ")} and ${last}`;
+}
+
+/** The disclaimer as two sentences: what else the backup holds, and what can be restored. None when no store with files lacks restore rules. */
+export function disclaimerSentences(held: readonly string[], restorable: readonly string[]): string[] {
+  if (held.length === 0) return [];
+  const holds = BACKUP_TEXTS.disclaimer.holds(joinNames(held));
+  return restorable.length === 0 ? [holds] : [holds, BACKUP_TEXTS.disclaimer.only(joinNames(restorable))];
+}
+
+/** The disclaimer as the one line a command prints, or no line. */
+export function disclaimerLines(held: readonly string[], restorable: readonly string[]): string[] {
+  const sentences = disclaimerSentences(held, restorable);
+  return sentences.length === 0 ? [] : [sentences.join(" ")];
+}
+
+/** The labels of the stores of a scan that have files and cannot be restored. */
+const heldLabels = (scan: BackupScan): string[] => scan.notRestorable.filter((source) => source.files > 0).map((source) => source.label);
+
+/** The lines of a scan before its disclaimer: none restorable, and the count with no readable folder. */
+function projectNotes(scan: BackupScan): string[] {
   const lines: string[] = scan.projects.length === 0 ? [BACKUP_TEXTS.list.none] : [];
   if (scan.noFolder > 0) lines.push(BACKUP_TEXTS.list.noFolder(scan.noFolder));
-  lines.push(...scan.notRestorable.filter((source) => source.files > 0).map((source) => BACKUP_TEXTS.list.notRestorable(sourceLine(source))));
   return lines;
 }
 
-/** What `backup list` prints: a line per project, then the notes. */
+/** The lines under the projects in the Restore area: the notes, then the disclaimer as two sentences, each on a line (one line does not fit 80 columns). */
+export function scanNotes(scan: BackupScan): string[] {
+  return [...projectNotes(scan), ...disclaimerSentences(heldLabels(scan), scan.restorable)];
+}
+
+/** What `backup list` prints: a line per project, then the notes and the disclaimer as one line. */
 export function listLines(scan: BackupScan, safe: Safe): string[] {
-  return [...scan.projects.map((project) => BACKUP_TEXTS.list.project(safe(project.folder), project.sessions, formatSize(project.bytes))), ...scanNotes(scan)];
+  const projects = scan.projects.map((project) => BACKUP_TEXTS.list.project(safe(project.folder), project.sessions, formatSize(project.bytes)));
+  return [...projects, ...projectNotes(scan), ...disclaimerLines(heldLabels(scan), scan.restorable)];
 }
 
 /** Where a project went: its folder, or its folder `as` the new one. */

@@ -9,7 +9,7 @@ import type { BackupSource } from "../backup/source.js";
 import { scanBackup } from "../backup/scan.js";
 import type { BackupProject, BackupScan } from "../backup/scan.js";
 import { dropTrailingSlash, restoreBackup } from "../backup/restore.js";
-import { BACKUP_TEXTS, formatSize, listLines, longEnoughPassword, readText, restoreLines, restoreText, scanText, sourceLine, withCode } from "../backup/texts.js";
+import { BACKUP_TEXTS, disclaimerLines, formatSize, listLines, longEnoughPassword, readText, restoreLines, restoreText, scanText, sourceLine, withCode } from "../backup/texts.js";
 import { isFolder } from "../backup/restore-files.js";
 import { providerBackupSources } from "../providers/backup.js";
 import { providerRestoreSources } from "../providers/restore.js";
@@ -19,13 +19,20 @@ import type { CliContext } from "./context.js";
 /** How much of a password file is read: the password is its first line. */
 const PASSWORD_FILE_READ = 4096;
 
-function summaryLines(summary: BackupSummary, last: string): string {
-  return `${[...summary.sources.map(sourceLine), last].join("\n")}\n`;
+function summaryLines(summary: BackupSummary, ...last: string[]): string {
+  return `${[...summary.sources.map(sourceLine), ...last].join("\n")}\n`;
 }
 
 /** Every folder `backup` copies from: each provider's, then Jarbas's own. */
 function backupSources(home: string): BackupSource[] {
   return [...providerBackupSources(home), jarbasBackupSource(home)];
+}
+
+/** The disclaimer of a new backup: the stores that have files but no restore rules, and which can be restored. No line when every store with files can be. */
+function disclaimerOf(sources: readonly BackupSource[], summary: BackupSummary, home: string): string[] {
+  const restorable = new Set(providerRestoreSources(home).map((source) => source.id));
+  const held = sources.filter((source, index) => !restorable.has(source.id) && (summary.sources[index]?.files ?? 0) > 0).map((source) => source.label);
+  return disclaimerLines(held, sources.filter((source) => restorable.has(source.id)).map((source) => source.label));
 }
 
 /** The first line of the password file, its line ending dropped. Any failure is one fixed text, never the path. */
@@ -87,7 +94,8 @@ async function create(context: CliContext, input: string, opts: PasswordOptions)
       scrypt: context.deps.backupScrypt, chunkSize: context.deps.backupChunkSize, signal,
     });
     if (!result.ok) throw new Error(createText(result.failure));
-    context.write(summaryLines(result.summary, BACKUP_TEXTS.written(formatSize(result.summary.archiveBytes), terminalSafe(path.basename(file)))));
+    const written = BACKUP_TEXTS.written(formatSize(result.summary.archiveBytes), terminalSafe(path.basename(file)));
+    context.write(summaryLines(result.summary, written, ...disclaimerOf(sources, result.summary, context.home)));
   });
 }
 

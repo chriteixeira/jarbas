@@ -156,6 +156,14 @@ export function withTarget(step: ProjectsStep, field: TargetField, target: strin
 
 export const checkedCount = (step: ProjectsStep): number => step.picks.filter((pick) => pick.checked).length;
 
+/** True while the selection is on the Restore row, which comes after the last project. */
+export const onButton = (step: ProjectsStep): boolean => step.selected === step.scan.projects.length;
+
+/** Enter or Space on the Restore row: asks to confirm, or says to check a project first when none is. */
+export function asked(step: ProjectsStep): ProjectsStep {
+  return checkedCount(step) === 0 ? { ...step, notice: RESTORE_TEXTS.noneChecked } : { ...step, confirming: true, notice: undefined };
+}
+
 /** What the restore is asked for: each checked project, by store and name, and the folder to restore it into. */
 export function selectionsOf(step: ProjectsStep): RestoreSelection[] {
   return step.scan.projects.flatMap((project, index) => {
@@ -164,7 +172,10 @@ export function selectionsOf(step: ProjectsStep): RestoreSelection[] {
   });
 }
 
-/** A row's text in `width` cells: the folder (or the folder `as` the new one), its sessions and size, and the note when its folder is not here. */
+/**
+ * A row's text in `width` cells: the folder (or the folder `as` the new one), its sessions and size, then the comma that leads to the note, and the
+ * note when its folder is not here. The comma is part of `main` so only the note takes a colour.
+ */
 interface RowText {
   main: string;
   note: string;
@@ -173,9 +184,11 @@ interface RowText {
 /** The folder part is cut from its start first, so the counts and the note stay readable. */
 export function rowText(project: BackupProject, pick: ProjectPick, missing: boolean, width: number): RowText {
   const note = missing && pick.target === undefined ? RESTORE_TEXTS.folderNotFound : "";
+  const lead = note === "" ? "" : RESTORE_TEXTS.noteLead;
+  const tail = cellWidth(lead + note);
   const where = restoredWhere(project.folder, pick.target ?? project.folder, printable);
   const line = (folder: string): string => BACKUP_TEXTS.list.project(folder, project.sessions, formatSize(project.bytes));
-  const rest = cellWidth(line("")) + cellWidth(note);
-  const main = rest < width ? line(fitStart(where, width - rest)) : fit(line(where), Math.max(0, width - cellWidth(note)), false);
-  return { main, note };
+  const rest = cellWidth(line("")) + tail;
+  const counts = rest < width ? line(fitStart(where, width - rest)) : fit(line(where), Math.max(0, width - tail), false);
+  return { main: counts + lead, note };
 }

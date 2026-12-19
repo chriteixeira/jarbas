@@ -52,10 +52,22 @@ describe("jarbas backup", () => {
       expect.stringMatching(/^OpenCode: 2 files, \d+ B$/),
       expect.stringMatching(/^Jarbas: 2 files, \d+ B$/),
       `Backup written: ${size}, backup.jbk`,
+      "The backup also holds files of Codex, OpenCode and Jarbas. Only Claude Code sessions can be restored for now.",
       "",
     ]);
+    // Verify has no disclaimer: it says nothing about restore.
     const verified = await run(["verify", "backup.jbk", "--password-file", passwordFile]);
-    expect(verified).toBe(created.replace(`Backup written: ${size}, backup.jbk`, `Backup verified, every file checks: ${size}, backup.jbk`));
+    expect(verified).toBe(created.replace(`Backup written: ${size}, backup.jbk`, `Backup verified, every file checks: ${size}, backup.jbk`).replace(/The backup also holds.*\n/, ""));
+  });
+
+  it("names only the stores that have files in this backup in its disclaimer, and prints none when only Claude Code has files", async () => {
+    for (const store of [".codex", ".local"]) await fs.rm(path.join(folder.home, store), { recursive: true, force: true });
+    const some = await run(["create", "some.jbk", "--password-file", passwordFile]);
+    expect(some.split("\n").slice(-3)).toEqual([expect.stringMatching(/^Backup written: /), "The backup also holds files of Jarbas. Only Claude Code sessions can be restored for now.", ""]);
+    await fs.rm(path.join(folder.home, ".jarbas"), { recursive: true, force: true });
+    const none = await run(["create", "none.jbk", "--password-file", passwordFile]);
+    expect(none.split("\n").slice(-3)).toEqual([expect.stringMatching(/^Jarbas: no files$/), expect.stringMatching(/^Backup written: /), ""]);
+    expect(none).not.toContain("also holds");
   });
 
   it("prints no path, folder name, or file name from the stores, and no password", async () => {

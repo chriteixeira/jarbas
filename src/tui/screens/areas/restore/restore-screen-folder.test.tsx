@@ -63,7 +63,9 @@ describe("RestoreScreen, a narrow terminal", () => {
     const row = view.lines().filter((line) => line.includes("[ ] "))[1] ?? "";
     expect(row).toContain(", folder not found");
     if (width >= 60) expect(row).toContain("1 session, 1.5 KB, folder not found");
-    // Escape goes before Space and Enter on a line too narrow for all (as on Setup); Enter stays.
-    expect(view.lines().at(-1)).toContain("enter restore");
+    // `e` goes first, then the movement keys, on a line too narrow for all; Space and Escape stay.
+    expect(view.lines().at(-1)).toContain("space check · ");
+    expect(view.lines().at(-1)).toContain("esc back");
+    expect(view.lines().at(-1)).not.toContain("enter");
   });
 });

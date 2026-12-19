@@ -96,9 +96,9 @@ export const AREAS: readonly Area[] = [
       details: [
         "Restores the projects you pick from a file that `jarbas backup create` wrote.",
         "Type the path of the backup file and its password: Jarbas reads the whole",
-        "file and lists its Claude Code projects by folder. Space checks a project,",
-        "e picks another folder for it, and Enter restores the checked ones after",
-        "you confirm.",
+        "file and lists its Claude Code projects by folder. Space or Enter checks a",
+        "project, e picks another folder for it, and the Restore row under the list",
+        "restores the checked ones after you confirm.",
         "",
         "It writes only new files into the session folders of Claude Code. A file",
         "that is already there is kept, never changed or replaced. Codex, OpenCode,",
