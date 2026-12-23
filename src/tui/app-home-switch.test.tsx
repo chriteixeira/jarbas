@@ -3,7 +3,6 @@ import { cleanup } from "ink-testing-library";
 import { ENTER, ESCAPE, KITTY, enterArea, press, pressUntil, cleanupUntilExit } from "../../test/tui-fixtures.js";
 import type { SetupChoice } from "../config/setup.js";
 import { opt as option } from "../../test/setup-screen-fixtures.js";
-import { RESTORE_TEXTS } from "./screens/areas/restore/restore-texts.js";
 import { areaLine, drawApp, drawSessions, here, listLive, onHome, onMcp, onSetup, onSkills, selectedRow, setupLive } from "../../test/home-app-fixtures.js";
 const TWO = (): ReturnType<typeof here>[] => [here("Alpha"), here("Beta")];
 
@@ -93,31 +92,6 @@ describe("App Home, a key in the same tick as a screen switch", () => {
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
     await view.homeLive();
     expect(view.running()).toBe(true);
-    expect(view.mcp.probe).not.toHaveBeenCalled();
-  });
-
-  it("does not reach the Restore page after a digit on Home: letters and an Enter right behind it type nothing into its field", async () => {
-    const view = drawApp();
-    await view.homeLive();
-    for (const key of ["5", "x", "q", ENTER]) view.stdin.write(key);
-    await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.askFile); });
-    view.rerender(view.tree);
-    await pressUntil(view.stdin, "a", () => { expect(view.lines()[2]).toMatch(/^│ a+_ +│$/); }); // The field takes keys.
-    expect(view.lines()[2]).not.toContain("x");
-    expect(view.frame()).not.toContain(RESTORE_TEXTS.noFile); // The Enter never reached the field.
-    expect(view.running()).toBe(true);
-  });
-
-  it("does not reach Home after Escape on the Restore page: a digit right behind it opens no area", async () => {
-    const view = drawApp();
-    await view.homeLive();
-    await press(view.stdin, "5");
-    await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.askFile); });
-    view.rerender(view.tree);
-    for (const key of [KITTY.escape, "2"]) view.stdin.write(key);
-    await vi.waitFor(() => { expect(onHome(view)).toBe(true); });
-    await view.homeLive();
-    expect(onHome(view)).toBe(true);
     expect(view.mcp.probe).not.toHaveBeenCalled();
   });
 });

@@ -2,12 +2,12 @@ import { wholeLines } from "../../lib/layout.js";
 import { MIN_FRAMED_WIDTH } from "../../components/confirm-layout.js";
 import { ART_HEIGHT, artLineWidth } from "../../components/terminal-art.js";
 
-/** What the Setup screen draws at one size, top to bottom: the header, the two lists with their headings, the description bar, and the key hints. */
+/** What the Setup screen draws at one size, top to bottom: the header, the lists with their headings, the description bar, and the key hints. */
 export interface SetupLayout {
   hints: boolean;
-  /** Option lines that fit (of `itemCount`). When fewer than all, the screen draws only the option lines, in a window that follows the focus. */
+  /** Rows that fit (of all the lists' rows). When fewer than all, the screen draws only the rows, in a window that follows the focus. */
   itemRows: number;
-  /** The headings of the two lists and the blank line between them (three lines): drawn only when every option line is. */
+  /** The heading of each list and a blank line between two lists (`headingLines`): drawn only when every row is. */
   headings: boolean;
   /** The plain title line. On the first start it is the art's own title when the art is drawn. */
   title: boolean;
@@ -20,17 +20,19 @@ export interface SetupLayout {
   /** The art header of the first start, in place of the plain title line, with a blank line under it. The first thing dropped on a short terminal. */
   art: boolean;
   /**
-   * The two panels, CLIs and Options, in place of the two headings and the blank line between the lists: both or neither, never one. Their four border
-   * lines are one more than those three lines, so they cost one more. Dropped after the art, before the welcome block.
+   * A panel per list (CLIs, Options, and on Settings Backup) in place of the headings and the blank lines between the lists: all or none, never some.
+   * Their border lines are one more than those lines, so they cost one more. Dropped after the art, before the welcome block.
    */
   framed: boolean;
 }
 
-/** Lines the two panels add to the unframed lists: four border lines in place of the three lines of the headings and the blank between them. */
+/** Lines the panels add to the unframed lists: two border lines per list, in place of a heading per list and a blank line between two lists. */
 export const FRAME_EXTRA_LINES = 1;
 
-/** Lines that the two headings and the blank line between the lists take. */
-export const HEADING_LINES = 3;
+/** Lines that the headings and the blank lines between the lists take: a heading per list, and a blank line between two. */
+export function headingLines(listCount: number): number {
+  return Math.max(0, 2 * listCount - 1);
+}
 
 /** What the first start adds: the welcome block, and the art when the width fits it. Absent for Settings, which has neither. */
 interface SetupHeader {
@@ -41,21 +43,23 @@ interface SetupHeader {
 export const WELCOME_TEXT_LINES = 4;
 
 /**
- * What fits in `height` lines. As the height grows the parts are added in this order: the key hints, the option lines (all of them), the
- * headings, the title, the description bar (`barRows` lines, 0 for none, dropped whole), the blank line under the title, and on the first
- * start (`header`) the welcome block, a line at a time from the top, then the two panels (`FRAME_EXTRA_LINES` more line than the headings they replace,
+ * What fits in `height` lines, for lists of `lists` rows each. As the height grows the parts are added in this order: the key hints, the rows (all of
+ * them), the headings, the title, the description bar (`barRows` lines, 0 for none, dropped whole), the blank line under the title, and on the first
+ * start (`header`) the welcome block, a line at a time from the top, then the panels (`FRAME_EXTRA_LINES` more line than the headings they replace,
  * at `MIN_FRAMED_WIDTH` columns, once the text is whole), and last the art (`ART_HEIGHT` lines, in place of the one title line). The art is the first
  * thing dropped, then the panels, then the welcome block from its last line upward (the title line stays longest), and the description bar goes
- * before an option line does. Something hidden at one height is hidden at every smaller one.
+ * before a row does. Something hidden at one height is hidden at every smaller one.
  */
-export function setupLayout(height: number, width: number, itemCount: number, barRows: number, header?: SetupHeader): SetupLayout {
+export function setupLayout(height: number, width: number, lists: readonly number[], barRows: number, header?: SetupHeader): SetupLayout {
+  const itemCount = lists.reduce((sum, rows) => sum + wholeLines(rows), 0);
+  const headingCost = headingLines(lists.length);
   let left = wholeLines(height);
   const hints = left >= 1;
   left -= Number(hints);
-  const itemRows = Math.min(wholeLines(itemCount), left);
+  const itemRows = Math.min(itemCount, left);
   left -= itemRows;
-  const headings = itemRows === itemCount && left >= HEADING_LINES;
-  left -= headings ? HEADING_LINES : 0;
+  const headings = itemRows === itemCount && left >= headingCost;
+  left -= headings ? headingCost : 0;
   const title = headings && left >= 1;
   left -= Number(title);
   const bar = title && barRows > 0 && left >= barRows;

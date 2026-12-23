@@ -16,6 +16,16 @@ export type SetupItem =
   | { kind: "sync-on-start"; label: string; texts: ItemTexts }
   | { kind: "check-updates"; label: string; texts: ItemTexts };
 
+/** A row of Settings that opens a page instead of holding a choice: the Restore page. It has no checkbox and is never saved. */
+export interface SettingsAction {
+  kind: "restore";
+  label: string;
+  texts: ItemTexts;
+}
+
+/** One row of the Setup screen: an option with its checkbox, or a row that opens a page. */
+export type SettingsRow = SetupItem | SettingsAction;
+
 /**
  * The welcome block of the first start: the title line, then three lines about what Jarbas keeps. Each claim is true to the code: the catalog keeps
  * session metadata only (ID, project path, title, times, branch, file size), the MCP reader returns only names, types, and the Codex disabled flag and
@@ -37,6 +47,11 @@ export const SETUP_TEXTS = {
   clis: "CLIs",
   options: "Options",
   notFound: "(not found)",
+  /** The part under the options, on Settings only, and its one row: it opens the Restore page, so it has no checkbox. */
+  backup: "Backup",
+  restore: "Restore from a backup...",
+  /** After the label of a row that opens a page. */
+  opens: "›",
   saveFailed: "The setup could not be saved: the config file could not be used.",
 } as const;
 
@@ -274,3 +289,45 @@ export const SETUP_ITEMS: readonly SetupItem[] = [
   { kind: "sync-on-start", label: OPTION_LABELS.syncOnStart, texts: SYNC_ON_START_TEXTS },
   { kind: "check-updates", label: OPTION_LABELS.checkUpdates, texts: CHECK_UPDATES_TEXTS },
 ];
+
+const RESTORE_ROW_TEXTS: ItemTexts = {
+  short: "Put back Claude Code projects from a backup file. Never replaces a file.",
+  details: [
+    "Restores the projects you pick from a file that `jarbas backup create` wrote.",
+    "Type the path of the backup file and its password: Jarbas reads the whole",
+    "file and lists its Claude Code projects by folder. Space or Enter checks a",
+    "project, e picks another folder for it, and the Restore button under the",
+    "list restores the checked ones after you confirm.",
+    "",
+    "When a project's folder is not here, it asks before it looks for it. On Yes",
+    "it reads folder names under your home, 4 levels deep, and never hidden",
+    "folders, Library, node_modules, Desktop, Documents, Downloads, Pictures,",
+    "Music, or Movies. It keeps nothing. f asks again. Tab in a typed folder",
+    "lists that one folder's names, only when you press it.",
+    "",
+    "It writes only new files into the session folders of Claude Code. A file",
+    "that is already there is kept, never changed or replaced. Codex, OpenCode,",
+    "and Jarbas's own files are not restored yet. Nothing is written before you",
+    "confirm.",
+    "",
+    "The password is never stored or shown, and is forgotten when you leave this",
+    "page. After a restore, press r on Home to sync: the restored sessions then",
+    "show in Sessions when Claude Code and Read sessions are checked.",
+    "",
+    "The same is available from the command line: `jarbas backup list` shows",
+    "the projects of a backup, and `jarbas backup restore` puts them back.",
+  ],
+};
+
+/** The row under Backup that opens the Restore page. */
+export const RESTORE_ROW: SettingsAction = { kind: "restore", label: SETUP_TEXTS.restore, texts: RESTORE_ROW_TEXTS };
+
+const SETTINGS_ROWS: readonly SettingsRow[] = [...SETUP_ITEMS, RESTORE_ROW];
+
+/**
+ * The rows of the Setup screen, in the order the selection moves through them: the options, then, on Settings only, the Backup part's row. On the
+ * first start nothing may run before the save, so the row that opens the Restore page is not there.
+ */
+export function settingsRows(first: boolean): readonly SettingsRow[] {
+  return first ? SETUP_ITEMS : SETTINGS_ROWS;
+}

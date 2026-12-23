@@ -42,8 +42,8 @@ describe("withFeatureOn", () => {
 });
 
 describe("FEATURE_OF_AREA", () => {
-  it("maps Sessions to sync, MCP servers to mcp, and Skills to skills, and Settings and Restore to none (Restore runs only what the user types there)", () => {
+  it("maps Sessions to sync, MCP servers to mcp, and Skills to skills, and Settings to none", () => {
     expect(FEATURE_OF_AREA).toEqual({ sessions: "sync", mcp: "mcp", skills: "skills" });
-    for (const area of AREAS) expect(area.id === "settings" || area.id === "restore", area.id).toBe(FEATURE_OF_AREA[area.id] === undefined);
+    for (const area of AREAS) expect(area.id === "settings", area.id).toBe(FEATURE_OF_AREA[area.id] === undefined);
   });
 });

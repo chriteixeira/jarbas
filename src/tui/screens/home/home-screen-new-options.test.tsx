@@ -24,16 +24,16 @@ describe("HomeScreen, the new options line", () => {
   });
 
   it("goes on a short terminal after the CLI table and the update line, and before an area: the update line goes first", () => {
-    const areasOnly = draw({ update: NPM, newOptions: ["limits"], height: 6 }).lines().join("\n");
+    const areasOnly = draw({ update: NPM, newOptions: ["limits"], height: 5 }).lines().join("\n");
     expect(areasOnly).not.toContain("Check Settings for details");
-    const one = draw({ update: NPM, newOptions: ["limits"], height: 7 }).lines();
+    const one = draw({ update: NPM, newOptions: ["limits"], height: 6 }).lines();
     expect(one).toContain(LINE);
     expect(one.join("\n")).not.toContain("is available");
-    expect(one.filter((line) => /\d · /.test(line))).toHaveLength(5);
-    const two = draw({ update: NPM, newOptions: ["limits"], height: 8 }).lines();
+    expect(one.filter((line) => /\d · /.test(line))).toHaveLength(4);
+    const two = draw({ update: NPM, newOptions: ["limits"], height: 7 }).lines();
     expect(two).toEqual(expect.arrayContaining([LINE, UPDATE]));
     expect(two.join("\n")).not.toContain("Claude");
-    expect(draw({ update: NPM, newOptions: ["limits"], height: 9 }).lines().join("\n")).toContain("Claude");
+    expect(draw({ update: NPM, newOptions: ["limits"], height: 8 }).lines().join("\n")).toContain("Claude");
   });
 
   it("is cut to the width with an ellipsis, never wrapped", () => {

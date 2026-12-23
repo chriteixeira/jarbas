@@ -111,11 +111,11 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
   const runningReads = useRunning(running);
   // Set on quit. An open that was still checking when the user quit must not start the CLI afterwards.
   const quitting = useRef(false);
-  // The scan and the restore of the Restore area: busy while each runs, cancelled by Escape, stopped and awaited on quit.
+  // The scan, the folder search, and the restore of the Restore page: busy while each runs, cancelled by Escape, stopped and awaited on quit.
   const restoreWork = useRestoreWork({ busy, quitting });
   // The screen shown (Jarbas starts on Home, or on Setup before the first save) and the switches between screens. After everything a switch holds or starts; before `useSync`, which reads `getScreen`.
   // The notices are cleared through callbacks: `useSetupSave` (below) takes `goTo`, and owns them.
-  const { screen, getScreen, agent, getAgent, goTo, openArea, openAgent } = useNavigation({
+  const { screen, getScreen, agent, getAgent, goTo, openArea, openAgent, openRestore } = useNavigation({
     start: { screen: setup === undefined ? "settings" : "home", agent: "claude-code" },
     saved: { get: getSaved },
     overview: { reads: overviewReads, hasAccount: overviewHasAccount },
@@ -361,12 +361,13 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
         onHome={() => { if (!blocked()) goTo("home"); }}
         onReload={() => { if (!blocked()) syncs.resync(false); }}
       />
-      {screen === "settings" && (
+      {/* Settings stays mounted, hidden, while the Restore page it opened is shown: its choices not saved yet and its selection are there on the way back. */}
+      {(screen === "settings" || screen === "restore") && (
         <SetupScreen
           initial={{ ...(saved ?? defaultChoice(installed)), syncOnStart: setupSave.syncOnStart, checkUpdates: setupSave.checkUpdates }} installed={installed} first={saved === undefined}
           height={height ?? rows} width={width ?? columns} active={busy.kind === undefined} notice={setupSave.setupNotice} progress={busy.text}
-          blocked={() => getScreen() !== "settings" || busy.isBusy()}
-          onSave={setupSave.save} onLeave={() => { goTo("home"); }} onQuit={quit}
+          hidden={screen !== "settings"} blocked={() => getScreen() !== "settings" || busy.isBusy()}
+          onSave={setupSave.save} onLeave={() => { goTo("home"); }} onOpenRestore={openRestore} onQuit={quit}
         />
       )}
       {screen === "sessions" && prompt("sessions", kinds.sessions)}
@@ -387,7 +388,7 @@ export function App({ entries: initialEntries, notices, sync, reload, setup, syn
       {screen === "restore" && (
         <RestoreScreen
           backup={backup} run={restoreWork.run} home={home} height={height ?? rows} width={width ?? columns} active={busy.kind === undefined} progress={busy.text}
-          blocked={() => getScreen() !== "restore" || busy.isBusy()} onClose={() => { goTo("home"); }}
+          blocked={() => getScreen() !== "restore" || busy.isBusy()} onClose={() => { goTo("settings"); }}
         />
       )}
       {screen === "agent" && agentRow !== undefined && (

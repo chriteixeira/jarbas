@@ -97,10 +97,13 @@ export function homeHintItems(active: boolean, refreshing = false): HintItem[] {
 
 /**
  * The hints of the Setup screen. On the first start there is nowhere to go back to, so Escape is not listed and `q` quits without saving.
- * From Home (`first` false) Escape goes back without saving, and `q` does nothing, so it is not listed. While the shell is busy (the save runs) only `ctrl+c quit` works.
+ * From Home (`first` false) Escape goes back without saving, and `q` does nothing, so it is not listed. On a row that opens a page (`opens`, Settings
+ * only) Enter opens it and Space does nothing, so only Enter, `?`, the moves, and Escape are listed. While the shell is busy (the save runs) only
+ * `ctrl+c quit` works.
  */
-export function setupHintItems(active: boolean, first: boolean): HintItem[] {
+export function setupHintItems(active: boolean, first: boolean, opens = false): HintItem[] {
   if (!active) return busyHintItems(false);
+  if (opens) return [{ keys: "enter", label: "open" }, { keys: "?", label: "details" }, { keys: "↑↓ jk", label: "move" }, { keys: "esc", label: "back" }];
   return [
     { keys: "space", label: "toggle" },
     { keys: "?", label: "details" },

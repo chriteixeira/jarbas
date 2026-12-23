@@ -16,7 +16,7 @@ import { CARD_TEXT_MAX, NO_CLI_TEXT, TURN_ON_TEXTS } from "./tui/components/turn
 import { ALREADY_RUNNING_OPTIONS, ALREADY_RUNNING_TEXT } from "./tui/screens/sessions/running-texts.js";
 import { JUMP_LABEL } from "./tui/screens/sessions/open-targets.js";
 import { EMPTY_TEXTS } from "./tui/screens/sessions/empty-texts.js";
-import { SETUP_ITEMS, SETUP_TEXTS } from "./tui/screens/setup/setup-items.js";
+import { RESTORE_ROW, SETUP_ITEMS, SETUP_TEXTS } from "./tui/screens/setup/setup-items.js";
 import { TYPE_TEXTS, mcpTexts } from "./tui/screens/areas/mcp/mcp-texts.js";
 import { skillTexts } from "./tui/screens/areas/skills/skills-texts.js";
 import { SYNC_TEXTS } from "./tui/screens/home/sync-line.js";
@@ -317,15 +317,16 @@ describe("fixed status texts", () => {
     /** Every item with a text: its name, and its short and details lines. */
     const items = [
       ...SETUP_ITEMS.map((item) => ({ name: item.kind === "cli" ? `cli ${item.provider}` : item.kind === "feature" ? `feature ${item.feature}` : item.kind, texts: item.texts })),
+      { name: "settings restore", texts: RESTORE_ROW.texts },
       ...AREAS.map((area) => ({ name: `area ${area.id}`, texts: area.texts })),
       ...AGENTS.map((provider) => ({ name: `agent ${provider}`, texts: agentTexts(provider) })),
       ...rows.map(({ name, row }) => ({ name, texts: skillTexts(row) })),
       ...mcpRows,
     ];
 
-    it("has a text for every CLI of the catalog, the five features, Sync on start, Check for updates, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
+    it("has a text for every CLI of the catalog, the five features, Sync on start, Check for updates, Settings' Restore row, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
       expect(items.map((item) => item.name)).toEqual([
-        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "feature running", "feature limits", "sync-on-start", "check-updates", "area sessions", "area mcp", "area skills", "area settings", "area restore",
+        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "feature running", "feature limits", "sync-on-start", "check-updates", "settings restore", "area sessions", "area mcp", "area skills", "area settings",
         "agent claude-code", "agent codex", "agent opencode",
         ...rows.map(({ name }) => name),
         ...mcpRows.map(({ name }) => name),
@@ -419,6 +420,11 @@ describe("fixed status texts", () => {
       has(syncOnStart, [
         "asks every CLI that is checked for its session list each time it starts", "starts with the sessions it has stored", "syncs only when you press r",
         "no effect while Read sessions is unchecked", "MCP servers and skills are not part of it", "read each time their", "page or an agent's overview opens", "`jarbas config sync-mode auto|manual`", "`jarbas list` syncs first",
+      ]);
+      has(RESTORE_ROW.texts, [
+        "`jarbas backup create` wrote", "asks before it looks for it", "4 levels deep", "It keeps nothing", "never changed or replaced",
+        "Codex, OpenCode, and Jarbas's own files are not restored yet", "Nothing is written before you confirm", "never stored or shown",
+        "`jarbas backup list`", "`jarbas backup restore`",
       ]);
       const updates = SETUP_ITEMS.find((item) => item.kind === "check-updates")?.texts;
       expect(updates?.short).toBe("Asks the npm registry, at most once an hour, if a newer Jarbas is out.");

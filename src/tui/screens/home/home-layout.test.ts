@@ -21,24 +21,23 @@ describe("homeLayout", () => {
     expect(at(3)).toMatchObject({ areaRows: 2, cliRows: 0 });
     expect(at(4)).toMatchObject({ areaRows: 3, cliRows: 0 });
     expect(at(5)).toMatchObject({ areaRows: 4, cliRows: 0 });
-    expect(at(6)).toMatchObject({ areaRows: 5, cliRows: 0 });
-    expect(at(7)).toMatchObject({ cliRows: 1, cliHeader: false });
-    expect(at(9)).toMatchObject({ cliRows: 3, cliHeader: false });
-    expect(at(10)).toMatchObject({ cliHeader: true, sync: false });
-    expect(at(11)).toMatchObject({ sync: true, title: 0 });
-    expect(at(12)).toMatchObject({ title: 1, art: false });
-    expect(at(13)).toMatchObject({ title: 2, art: false });
+    expect(at(6)).toMatchObject({ cliRows: 1, cliHeader: false });
+    expect(at(8)).toMatchObject({ cliRows: 3, cliHeader: false });
+    expect(at(9)).toMatchObject({ cliHeader: true, sync: false });
+    expect(at(10)).toMatchObject({ sync: true, title: 0 });
+    expect(at(11)).toMatchObject({ title: 1, art: false });
+    expect(at(12)).toMatchObject({ title: 2, art: false });
+    expect(at(13)).toMatchObject({ title: 2, art: true, gaps: false });
     expect(at(14)).toMatchObject({ title: 2, art: true, gaps: false });
-    expect(at(15)).toMatchObject({ title: 2, art: true, gaps: false });
-    expect(at(16)).toMatchObject({ art: true, gaps: true, bar: false });
-    expect(at(16, BAR)).toMatchObject({ gaps: true, bar: false });
-    expect(at(17, BAR)).toMatchObject({ gaps: true, bar: true }); // The bar is the one line, with no divider and no blank line of its own.
-    expect(at(19)).toEqual({ hints: true, areaRows: 5, update: false, notice: false, cliRows: 3, cliHeader: true, sync: true, title: 2, art: true, gaps: true, bar: false, framed: true }); // With no bar to draw, 16 lines hold everything and the panels need three more.
-    expect(at(18)).toMatchObject({ gaps: true, framed: false });
-    expect(at(17, BAR)).toMatchObject({ gaps: true, bar: true, framed: false });
-    expect(at(19, BAR)).toMatchObject({ bar: true, framed: false });
-    expect(at(20, BAR)).toMatchObject({ bar: true, framed: true }); // The panels are last: 17 lines hold everything with the bar, and they need three more.
-    expect(at(24, BAR)).toEqual({ hints: true, areaRows: 5, update: false, notice: false, cliRows: 3, cliHeader: true, sync: true, title: 2, art: true, gaps: true, bar: true, framed: true });
+    expect(at(15)).toMatchObject({ art: true, gaps: true, bar: false });
+    expect(at(15, BAR)).toMatchObject({ gaps: true, bar: false });
+    expect(at(16, BAR)).toMatchObject({ gaps: true, bar: true }); // The bar is the one line, with no divider and no blank line of its own.
+    expect(at(18)).toEqual({ hints: true, areaRows: 4, update: false, notice: false, cliRows: 3, cliHeader: true, sync: true, title: 2, art: true, gaps: true, bar: false, framed: true }); // With no bar to draw, 15 lines hold everything and the panels need three more.
+    expect(at(17)).toMatchObject({ gaps: true, framed: false });
+    expect(at(16, BAR)).toMatchObject({ gaps: true, bar: true, framed: false });
+    expect(at(18, BAR)).toMatchObject({ bar: true, framed: false });
+    expect(at(19, BAR)).toMatchObject({ bar: true, framed: true }); // The panels are last: 16 lines hold everything with the bar, and they need three more.
+    expect(at(24, BAR)).toEqual({ hints: true, areaRows: 4, update: false, notice: false, cliRows: 3, cliHeader: true, sync: true, title: 2, art: true, gaps: true, bar: true, framed: true });
   });
 
   it("never hides at a greater height what is shown at a smaller one, never frames below the border's minimum width or before everything else shows, and never takes more lines than there are, at every height from 0 to 40 and width from 20 to 120", () => {
@@ -67,12 +66,12 @@ describe("homeLayout", () => {
     const at = (height: number, width = 80, bar = BAR): HomeLayout => homeLayout(height, width, VERSION, AREAS.length, bar, 1);
 
     it("comes right after the areas as the height grows, so it goes just before an area does, and then the rest follows one line later", () => {
-      expect(at(6)).toMatchObject({ hints: true, areaRows: 5, update: false });
-      expect(at(7)).toMatchObject({ areaRows: 5, update: true, cliRows: 0 });
-      expect(at(8)).toMatchObject({ update: true, cliRows: 1 });
-      expect(at(18)).toMatchObject({ update: true, bar: true, framed: false }); // One line later than without it (17).
-      expect(at(21)).toMatchObject({ update: true, bar: true, framed: true }); // And the panels one line later too (20).
-      expect(at(20)).toMatchObject({ update: true, framed: false });
+      expect(at(5)).toMatchObject({ hints: true, areaRows: 4, update: false });
+      expect(at(6)).toMatchObject({ areaRows: 4, update: true, cliRows: 0 });
+      expect(at(7)).toMatchObject({ update: true, cliRows: 1 });
+      expect(at(17)).toMatchObject({ update: true, bar: true, framed: false }); // One line later than without it (16).
+      expect(at(20)).toMatchObject({ update: true, bar: true, framed: true }); // And the panels one line later too (19).
+      expect(at(19)).toMatchObject({ update: true, framed: false });
     });
 
     it("changes nothing when there is none: the default is no line", () => {
@@ -103,15 +102,15 @@ describe("homeLayout", () => {
     const at = (height: number, updateRows = 0, width = 80): HomeLayout => homeLayout(height, width, VERSION, AREAS.length, BAR, updateRows, 1);
 
     it("comes right after the areas as the height grows, before the update line and the CLI table, so it goes after them as the height shrinks", () => {
-      expect(at(6, 1)).toMatchObject({ areaRows: 5, notice: false, update: false });
-      expect(at(7, 1)).toMatchObject({ areaRows: 5, notice: true, update: false, cliRows: 0 }); // The update line goes first.
-      expect(at(8, 1)).toMatchObject({ notice: true, update: true, cliRows: 0 });
-      expect(at(9, 1)).toMatchObject({ notice: true, update: true, cliRows: 1 });
-      expect(at(7)).toMatchObject({ notice: true, cliRows: 0 }); // With no update line, the CLI table follows it.
-      expect(at(8)).toMatchObject({ notice: true, cliRows: 1 });
-      expect(at(19, 1)).toMatchObject({ notice: true, update: true, bar: true, framed: false }); // Two lines later than with neither (17).
-      expect(at(22, 1)).toMatchObject({ notice: true, update: true, bar: true, framed: true });
-      expect(at(21, 1)).toMatchObject({ framed: false });
+      expect(at(5, 1)).toMatchObject({ areaRows: 4, notice: false, update: false });
+      expect(at(6, 1)).toMatchObject({ areaRows: 4, notice: true, update: false, cliRows: 0 }); // The update line goes first.
+      expect(at(7, 1)).toMatchObject({ notice: true, update: true, cliRows: 0 });
+      expect(at(8, 1)).toMatchObject({ notice: true, update: true, cliRows: 1 });
+      expect(at(6)).toMatchObject({ notice: true, cliRows: 0 }); // With no update line, the CLI table follows it.
+      expect(at(7)).toMatchObject({ notice: true, cliRows: 1 });
+      expect(at(18, 1)).toMatchObject({ notice: true, update: true, bar: true, framed: false }); // Two lines later than with neither (16).
+      expect(at(21, 1)).toMatchObject({ notice: true, update: true, bar: true, framed: true });
+      expect(at(20, 1)).toMatchObject({ framed: false });
     });
 
     it("changes nothing when there is none: the default is no line", () => {
@@ -148,8 +147,8 @@ describe("homeLayout", () => {
     expect(homeLayout(24, need, VERSION, AREAS.length, 0)).toMatchObject({ art: true, title: 2 });
     expect(homeLayout(24, need - 1, VERSION, AREAS.length, 0)).toMatchObject({ art: false, title: 2 });
     // With no art to wait for, the blank lines come as soon as the title text is whole and two lines are left.
-    expect(homeLayout(14, need - 1, VERSION, AREAS.length, 0)).toMatchObject({ art: false, gaps: false });
-    expect(homeLayout(15, need - 1, VERSION, AREAS.length, 0)).toMatchObject({ art: false, gaps: true });
+    expect(homeLayout(13, need - 1, VERSION, AREAS.length, 0)).toMatchObject({ art: false, gaps: false });
+    expect(homeLayout(14, need - 1, VERSION, AREAS.length, 0)).toMatchObject({ art: false, gaps: true });
     expect(homeLayout(24, 20, VERSION, AREAS.length, 0)).toMatchObject({ art: false, title: 2 });
   });
 

@@ -221,4 +221,42 @@ describe("rowText", () => {
     expect(text.main).toMatch(/^….*end�\[31m: 2 sessions, 1\.5 KB, $/);
     expect(text.note).toBe(RESTORE_TEXTS.folderNotFound);
   });
+
+  describe("a row with another folder (`old as new`) that does not fit", () => {
+    const OLD = project("/Users/me/project/owner/bga");
+    const FOUND = { checked: false, target: "/home/me/Projects/personal/bga", found: true };
+    const row = (width: number, pick: typeof FOUND | { checked: boolean; target: string } = FOUND): string => {
+      const text = rowText(OLD, pick, true, 1, width);
+      expect(cellWidth(text.main + text.note), String(width)).toBeLessThanOrEqual(width);
+      return text.main + text.note;
+    };
+
+    it("cuts the old folder from its start first, so `as` and the whole new folder stay", () => {
+      expect(row(89)).toBe("/Users/me/project/owner/bga as /home/me/Projects/personal/bga: 2 sessions, 1.5 KB (found)"); // It fits whole.
+      expect(row(80)).toBe("…project/owner/bga as /home/me/Projects/personal/bga: 2 sessions, 1.5 KB (found)");
+      expect(row(70)).toBe("…ner/bga as /home/me/Projects/personal/bga: 2 sessions, 1.5 KB (found)");
+    });
+
+    it("keeps at least the old folder's last segment after an ellipsis, and then cuts the new folder from its start", () => {
+      expect(row(67)).toBe("…/bga as /home/me/Projects/personal/bga: 2 sessions, 1.5 KB (found)"); // The old folder is down to its last segment.
+      expect(row(60)).toBe("…/bga as …/Projects/personal/bga: 2 sessions, 1.5 KB (found)");
+      expect(row(40)).toBe("…/bga as …ga: 2 sessions, 1.5 KB (found)");
+    });
+
+    it("cuts a folder the user chose the same way, with no note", () => {
+      expect(row(52, { checked: true, target: "/home/me/Projects/personal/bga" })).toBe("…/bga as …/Projects/personal/bga: 2 sessions, 1.5 KB");
+    });
+
+    it("falls back to the cut of any row when the new folder would keep less than an ellipsis and one character", () => {
+      expect(row(39)).toBe("…/bga as …a: 2 sessions, 1.5 KB (found)");
+      expect(row(38)).toBe("…sonal/bga: 2 sessions, 1.5 KB (found)");
+      expect(row(20)).toBe(rowText(OLD, { checked: false }, false, 0, 20 - " (found)".length).main + " (found)");
+    });
+
+    it("never draws a control character of either folder", () => {
+      const text = rowText(project(`/old/${"x".repeat(40)}/a\u001B[31m`), { checked: false, target: `/new/${"y".repeat(40)}/b\u0007`, found: true }, true, 1, 60);
+      expect(text.main).not.toMatch(/[\u0000-\u001F\u007F]/);
+      expect(text.main).toMatch(/^…\/a�\[31m as …y*\/b�: /);
+    });
+  });
 });

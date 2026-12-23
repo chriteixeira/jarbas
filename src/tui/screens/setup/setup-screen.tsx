@@ -14,8 +14,8 @@ import { Panel } from "../../components/panel.js";
 import { RowMark } from "../../components/row-mark.js";
 import { ScreenFooter } from "../../components/screen-footer.js";
 import { moveSelection } from "../../lib/selection.js";
-import { SETUP_ITEMS, SETUP_TEXTS, welcomeLines } from "./setup-items.js";
-import type { SetupItem } from "./setup-items.js";
+import { SETUP_ITEMS, SETUP_TEXTS, settingsRows, welcomeLines } from "./setup-items.js";
+import type { SettingsAction, SettingsRow, SetupItem } from "./setup-items.js";
 import { setupLayout } from "./setup-layout.js";
 import { useDetails } from "../../hooks/use-details.js";
 import { useLatest } from "../../hooks/use-latest.js";
@@ -26,7 +26,10 @@ export interface SetupScreenProps {
   initial: SetupDraft;
   /** The CLIs found on PATH when Jarbas started. One that is not found shows `(not found)` and can still be checked. */
   installed: ReadonlySet<Provider>;
-  /** True on the first start, before anything was saved: the title says so, Escape has nowhere to go, and `q` quits without saving. From Home's Settings (false) `q` does nothing. */
+  /**
+   * True on the first start, before anything was saved: the title says so, Escape has nowhere to go, `q` quits without saving, and there is no Backup
+   * part (nothing may run before the save). From Home's Settings (false) `q` does nothing.
+   */
   first: boolean;
   /** Rows the whole screen may use. */
   height: number;
@@ -36,6 +39,8 @@ export interface SetupScreenProps {
   version?: string;
   /** False while the shell is busy (the save runs): the screen then ignores keys. */
   active: boolean;
+  /** True while the Restore page, opened from here, is shown: the screen draws nothing and takes no key, and keeps its choices and selection for the way back. */
+  hidden?: boolean;
   /** True while another owner has taken the keys in the same tick (the shell sets a ref when it leaves this screen or starts the save). Read at the top of every key. */
   blocked?: () => boolean;
   /** A failure text (a save that did not work), shown in red in the place of the description, or of the hint row when the description bar does not fit. */
@@ -46,6 +51,8 @@ export interface SetupScreenProps {
   onSave: (draft: SetupDraft) => void;
   /** Escape, from Home's Settings: back without saving. Never called on the first start. */
   onLeave: () => void;
+  /** Enter on the Backup part's row: open the Restore page. Never called on the first start, which has no such row. */
+  onOpenRestore: () => void;
   /** `q`, on the first start only: quit Jarbas, saving nothing. Ctrl+C is the shell's, in App. */
   onQuit: () => void;
 }
@@ -76,6 +83,17 @@ function toggled(item: SetupItem, draft: SetupDraft, order: readonly Provider[])
 
 const CLI_ORDER: readonly Provider[] = SETUP_ITEMS.flatMap((item) => (item.kind === "cli" ? [item.provider] : []));
 
+/** One row that opens a page: no checkbox, the label, and a quiet mark after it that says it opens something. */
+function ActionLine({ row, selected, margin }: { row: SettingsAction; selected: boolean; margin: string }) {
+  return (
+    <Text wrap="truncate">
+      {margin}<RowMark selected={selected} />
+      <Text bold={selected}>{row.label}</Text>
+      <Text dimColor>{` ${SETUP_TEXTS.opens}`}</Text>
+    </Text>
+  );
+}
+
 /** One option line. `margin` is the page's one-column indent, or nothing inside a panel (its own padding is the margin). */
 function OptionLine({ item, checked, selected, found, margin }: { item: SetupItem; checked: boolean; selected: boolean; found: boolean; margin: string }) {
   const status = item.kind === "cli" ? statusLabel(item.provider) : "";
@@ -92,48 +110,63 @@ function OptionLine({ item, checked, selected, found, margin }: { item: SetupIte
 
 /**
  * The Setup screen: what Jarbas may do. Two lists, the CLIs to use and the options (the features to turn on, Sync on start, and Check for updates), each in a green panel titled with its name (`CLIs`,
- * `Options`) when there is room for both, else under two headings (see `setupLayout`), as one list for the keys (up, down, `j`, `k`),
- * with checkboxes (space toggles; a checked box is green). Enter saves, `?` opens the details of the focused option, and Escape (from Home) or `q` (first start) leave (see the props). Nothing is
- * written until Enter. It is mounted fresh every time it opens, so an Escape without saving shows the saved choice again next time. Every line is one
+ * `Options`) when there is room for all, else under headings (see `setupLayout`), as one list for the keys (up, down, `j`, `k`),
+ * with checkboxes (space toggles; a checked box is green). Enter saves, `?` opens the details of the focused row, and Escape (from Home) or `q` (first start) leave (see the props). Nothing is
+ * written until Enter. On Settings a third part, Backup, holds one row with no checkbox: Enter there opens the Restore page (and saves nothing; Space
+ * does nothing). It is mounted fresh every time it opens from Home, so an Escape without saving shows the saved choice again next time; while the
+ * Restore page is shown it stays mounted, hidden, so the choices not saved yet and the selection are there on the way back. Every line is one
  * line of the width, cut and never wrapped; on the first start it has the art header and a welcome block above the lists, and the art goes first when the
  * screen is short. The description bar is dropped before an option line is, and the details open as a popup in its place (see `setupLayout`).
  */
-export function SetupScreen({ initial, installed, first, height, width, version = JARBAS_VERSION, active, blocked, notice, progress, onSave, onLeave, onQuit }: SetupScreenProps) {
+export function SetupScreen({ initial, installed, first, height, width, version = JARBAS_VERSION, active, hidden = false, blocked, notice, progress, onSave, onLeave, onOpenRestore, onQuit }: SetupScreenProps) {
+  const rows = settingsRows(first);
   const [draft, getDraft, setDraft] = useLatest(initial);
   const [selected, getSelected, setSelected] = useLatest(0);
-  const focused = SETUP_ITEMS[selected];
-  const details = useDetails({ item: focused, height, keep: SETUP_ITEMS.length, now: () => SETUP_ITEMS[getSelected()] });
+  const focused = rows[selected];
+  const details = useDetails({ item: focused, height, keep: rows.length, now: () => rows[getSelected()] });
 
   function move(delta: number): void {
-    setSelected(moveSelection(getSelected(), delta, SETUP_ITEMS.length));
+    setSelected(moveSelection(getSelected(), delta, rows.length));
   }
 
+  /** Space: toggles an option's box. The row that opens a page has none, so Space does nothing there. */
   function toggle(): void {
-    const item = SETUP_ITEMS[getSelected()];
-    if (item) setDraft(toggled(item, getDraft(), CLI_ORDER));
+    const row = rows[getSelected()];
+    if (row && row.kind !== "restore") setDraft(toggled(row, getDraft(), CLI_ORDER));
+  }
+
+  /** Enter: opens the Restore page on its row, and saves on every other row. */
+  function enter(): void {
+    if (rows[getSelected()]?.kind === "restore") onOpenRestore();
+    else onSave(getDraft());
   }
 
   useInput((input, key) => {
     // `isActive` and the props only take effect after a render, so a key that arrives in the same tick as the one that left this screen or
     // started the save (`blocked`) still reaches this handler. Ctrl and Alt combinations are not screen keys (Ctrl+C is the shell's, in App).
-    if (!active || blocked?.() || key.ctrl || key.meta) return;
+    if (!active || hidden || blocked?.() || key.ctrl || key.meta) return;
     if (details.key(input, key)) return;
     if (key.upArrow || input === "k") move(-1);
     else if (key.downArrow || input === "j") move(1);
     else if (input === " ") toggle();
-    else if (key.return && !key.shift) onSave(getDraft());
+    else if (key.return && !key.shift) enter();
     else if (key.escape) { if (!first) onLeave(); }
     else if (input === "q") { if (first) onQuit(); }
-  }, { isActive: active });
+  }, { isActive: active && !hidden });
 
+  if (hidden) return null;
   if (details.geometry?.mode === "full" && focused) return <DetailsView title={focused.label} details={focused.texts.details} scroll={details.scroll} height={height} width={width} />;
-  // With the popup open it takes the place of the description bar, and what is left of the height is laid out as usual: the art goes first.
-  const layout = setupLayout(height - details.popupRows, width, SETUP_ITEMS.length, details.bar, first && details.popupRows === 0 ? { version } : undefined);
-  const line = (item: SetupItem, index: number) => (
-    <OptionLine key={index} item={item} checked={isChecked(item, draft)} selected={index === selected} found={item.kind !== "cli" || installed.has(item.provider)} margin={layout.framed ? "" : INDENT} />
-  );
   const clis = SETUP_ITEMS.filter((item) => item.kind === "cli");
-  const top = scrollTop(0, selected, layout.itemRows, SETUP_ITEMS.length);
+  const options = SETUP_ITEMS.slice(clis.length);
+  const actions = rows.slice(SETUP_ITEMS.length);
+  const lists = [clis.length, options.length, ...(actions.length > 0 ? [actions.length] : [])];
+  // With the popup open it takes the place of the description bar, and what is left of the height is laid out as usual: the art goes first.
+  const layout = setupLayout(height - details.popupRows, width, lists, details.bar, first && details.popupRows === 0 ? { version } : undefined);
+  const margin = layout.framed ? "" : INDENT;
+  const line = (row: SettingsRow, index: number) => (row.kind === "restore"
+    ? <ActionLine key={index} row={row} selected={index === selected} margin={margin} />
+    : <OptionLine key={index} item={row} checked={isChecked(row, draft)} selected={index === selected} found={row.kind !== "cli" || installed.has(row.provider)} margin={margin} />);
+  const top = scrollTop(0, selected, layout.itemRows, rows.length);
   return (
     <Box flexDirection="column" width={width} height={Math.max(0, height)}>
       {layout.art
@@ -149,9 +182,14 @@ export function SetupScreen({ initial, installed, first, height, width, version 
             <Panel title={SETUP_TEXTS.clis} width={width} rows={clis.length} framed color={ACCENT_COLOR}>
               {SETUP_ITEMS.slice(0, clis.length).map((item, index) => line(item, index))}
             </Panel>
-            <Panel title={SETUP_TEXTS.options} width={width} rows={SETUP_ITEMS.length - clis.length} framed color={ACCENT_COLOR}>
-              {SETUP_ITEMS.slice(clis.length).map((item, index) => line(item, clis.length + index))}
+            <Panel title={SETUP_TEXTS.options} width={width} rows={options.length} framed color={ACCENT_COLOR}>
+              {options.map((item, index) => line(item, clis.length + index))}
             </Panel>
+            {actions.length > 0 && (
+              <Panel title={SETUP_TEXTS.backup} width={width} rows={actions.length} framed color={ACCENT_COLOR}>
+                {actions.map((row, index) => line(row, SETUP_ITEMS.length + index))}
+              </Panel>
+            )}
           </>
         )
         : layout.headings
@@ -161,12 +199,19 @@ export function SetupScreen({ initial, installed, first, height, width, version 
             {SETUP_ITEMS.slice(0, clis.length).map((item, index) => line(item, index))}
             <Text> </Text>
             <Text bold wrap="truncate">{INDENT}{SETUP_TEXTS.options}</Text>
-            {SETUP_ITEMS.slice(clis.length).map((item, index) => line(item, clis.length + index))}
+            {options.map((item, index) => line(item, clis.length + index))}
+            {actions.length > 0 && (
+              <>
+                <Text> </Text>
+                <Text bold wrap="truncate">{INDENT}{SETUP_TEXTS.backup}</Text>
+                {actions.map((row, index) => line(row, SETUP_ITEMS.length + index))}
+              </>
+            )}
           </>
         )
-        : SETUP_ITEMS.slice(top, top + layout.itemRows).map((item, index) => line(item, top + index))}
+        : rows.slice(top, top + layout.itemRows).map((row, index) => line(row, top + index))}
       <Box flexGrow={1} />
-      <ScreenFooter details={details} item={focused} width={width} bar={layout.bar} hints={layout.hints} items={setupHintItems(active, first)} notice={notice} progress={progress} />
+      <ScreenFooter details={details} item={focused} width={width} bar={layout.bar} hints={layout.hints} items={setupHintItems(active, first, focused?.kind === "restore")} notice={notice} progress={progress} />
     </Box>
   );
 }

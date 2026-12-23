@@ -1,10 +1,13 @@
 import type { ItemTexts } from "../components/description.js";
 
 /** The ids of the areas Home opens. `settings` is also the screen Jarbas starts on, the first time, before anything is saved. */
-export type AreaId = "sessions" | "mcp" | "skills" | "settings" | "restore";
+export type AreaId = "sessions" | "mcp" | "skills" | "settings";
 
-/** The screen the app shows: Home, the screen of one area, or the overview of one agent (`agent`: which one `useNavigation` keeps beside it). */
-export type Screen = "home" | AreaId | "agent";
+/**
+ * The screen the app shows: Home, the screen of one area, the Restore page (opened from Settings, never from Home), or the overview of one agent
+ * (`agent`: which one `useNavigation` keeps beside it).
+ */
+export type Screen = "home" | AreaId | "restore" | "agent";
 
 /** One area of Home: a screen the user can open, with the number that opens it directly, and its texts for the description bar and the details view. */
 export interface Area {
@@ -86,34 +89,9 @@ export const AREAS: readonly Area[] = [
         "checked: it works once it is installed.",
         "",
         "Unchecking stops future runs. It does not delete anything from the catalog.",
-      ],
-    },
-  },
-  {
-    id: "restore", label: "Restore", number: 5,
-    texts: {
-      short: "Put back Claude Code projects from a backup file. Never replaces a file.",
-      details: [
-        "Restores the projects you pick from a file that `jarbas backup create` wrote.",
-        "Type the path of the backup file and its password: Jarbas reads the whole",
-        "file and lists its Claude Code projects by folder. Space or Enter checks a",
-        "project, e picks another folder for it, and the Restore button under the",
-        "list restores the checked ones after you confirm.",
         "",
-        "When a project's folder is not here, it asks before it looks for it. On Yes",
-        "it reads folder names under your home, 4 levels deep, and never hidden",
-        "folders, Library, node_modules, Desktop, Documents, Downloads, Pictures,",
-        "Music, or Movies. It keeps nothing. f asks again. Tab in a typed folder",
-        "lists that one folder's names, only when you press it.",
-        "",
-        "It writes only new files into the session folders of Claude Code. A file",
-        "that is already there is kept, never changed or replaced. Codex, OpenCode,",
-        "and Jarbas's own files are not restored yet. Nothing is written before you",
-        "confirm.",
-        "",
-        "The password is never stored or shown, and is forgotten when you leave this",
-        "page. After a restore, press r on Home to sync: the restored sessions then",
-        "show in Sessions when Claude Code and Read sessions are checked.",
+        "Under Backup, Restore from a backup... opens the Restore page, to put back",
+        "Claude Code projects from a file that `jarbas backup create` wrote.",
       ],
     },
   },

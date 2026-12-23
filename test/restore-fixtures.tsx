@@ -11,7 +11,8 @@ import { useRestoreWork } from "../src/tui/hooks/use-restore-work.js";
 import { RestoreScreen } from "../src/tui/screens/areas/restore/restore-screen.js";
 import { RESTORE_TEXTS } from "../src/tui/screens/areas/restore/restore-texts.js";
 import { BUSY_TEXTS } from "../src/tui/lib/status-texts.js";
-import { ENTER, press, pressUntil } from "./tui-fixtures.js";
+import type { ReactElement } from "react";
+import { ENTER, enterArea, press, pressUntil } from "./tui-fixtures.js";
 
 /** The password the tests type. It must never show in a frame. */
 export const SECRET = "hunter2-very-secret";
@@ -209,4 +210,24 @@ export async function openConfirm(view: Drawn): Promise<void> {
   await press(view.stdin, ENTER);
   await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.confirm.question); });
   view.settle();
+}
+
+/** The Restore page is the screen: its file step is drawn. */
+export const onRestore = (view: { frame: () => string }): boolean => view.frame().includes(RESTORE_TEXTS.askFile);
+
+/** Settings' Restore row is selected: the row's line starts with the selection mark. */
+export const onRestoreRow = (view: { frame: () => string }): boolean => /^(?:│ | )❯ Restore from a backup\.\.\. ›/m.test(view.frame());
+
+/**
+ * Moves an app on Home onto the Restore page with real keys, ready for the next key: `4` into Settings (`enterArea`), `j` down to its Restore row
+ * (the last row, so `j` clamps there and is harmless to repeat), and one Enter. The tree is rendered again after the page shows, so its keys count.
+ */
+export async function enterRestore(
+  view: { stdin: { write: (data: string) => void }; frame: () => string; rerender: (tree: ReactElement) => void }, tree: ReactElement,
+): Promise<void> {
+  await enterArea(view, tree, "4");
+  await pressUntil(view.stdin, "j", () => { expect(onRestoreRow(view)).toBe(true); });
+  await press(view.stdin, ENTER);
+  await vi.waitFor(() => { expect(onRestore(view)).toBe(true); });
+  view.rerender(tree);
 }

@@ -118,7 +118,7 @@ describe("homeHintItems", () => {
   });
 
   it("uses each key once, because the line is keyed by it, and only keys that have a drop rank", () => {
-    for (const items of [homeHintItems(true), homeHintItems(true, true), homeHintItems(false), areaHintItems(true), areaHintItems(false), setupHintItems(true, true), setupHintItems(true, false), setupHintItems(false, false), confirmHintItems(true), confirmHintItems(false)]) {
+    for (const items of [homeHintItems(true), homeHintItems(true, true), homeHintItems(false), areaHintItems(true), areaHintItems(false), setupHintItems(true, true), setupHintItems(true, false), setupHintItems(true, false, true), setupHintItems(false, false), confirmHintItems(true), confirmHintItems(false)]) {
       const keys = items.map((item) => item.keys);
       expect(new Set(keys).size).toBe(keys.length);
       for (const key of keys) expect(HINT_DROP_ORDER).toContain(key);
@@ -131,6 +131,12 @@ describe("setupHintItems", () => {
     expect(hintText(setupHintItems(true, true))).toBe(" space toggle · ? details · enter save · ↑↓ jk move · q quit");
     expect(hintText(setupHintItems(true, false))).toBe(" space toggle · ? details · enter save · ↑↓ jk move · esc back");
     expect(hintText(setupHintItems(false, false))).toBe(" ctrl+c quit");
+  });
+
+  it("lists, on Settings' row that opens the Restore page, only the keys that work there: enter open, ? details, move, and esc back (no space, no save)", () => {
+    expect(hintText(setupHintItems(true, false, true))).toBe(" enter open · ? details · ↑↓ jk move · esc back");
+    expect(hintText(setupHintItems(false, false, true))).toBe(" ctrl+c quit");
+    expect(hintText(fitHints(setupHintItems(true, false, true), 30))).toBe(" enter open · esc back"); // The moves go first, then `?`: the way in and the way back stay.
   });
 
   it("drops ? before esc, esc before space, and space before enter and q, and keeps the line whole at 80 columns", () => {

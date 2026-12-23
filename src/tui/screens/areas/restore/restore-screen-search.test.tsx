@@ -111,8 +111,8 @@ describe("RestoreScreen, the folder search", () => {
     expect(view.lines().slice(0, 8)).toEqual([
       "╭─ Restore · b.jbk ─────────────────────────────────────────── 0 of 4 checked ─╮",
       "│ Check the projects to restore. A file already there is never replaced.       │",
-      // A long folder is cut from its start, so the counts and the mark stay.
-      "│ ❯ [ ] …e/me/Projects/personal/bga-sample-project: 3 sessions, 1.5 KB (found) │",
+      // A long moved row keeps the old folder's last segment and `as`, then the end of the new folder, so the counts and the mark stay too.
+      "│ ❯ [ ] …/bga-sample-project as …ga-sample-project: 3 sessions, 1.5 KB (found) │",
       "│   [ ] …/vault as /home/me/Projects/personal/vault: 1 session, 1.5 KB (found) │",
       "│   [ ] /old/lib: 1 session, 1.5 KB, 3 folders found                           │",
       "│   [ ] /work/app: 2 sessions, 1.5 KB                                          │",
@@ -122,6 +122,14 @@ describe("RestoreScreen, the folder search", () => {
     expect(view.lines().at(-1)).toBe(" space check · e folder · esc back · ↑↓ jk move");
     expect(view.folderExists).toHaveBeenCalledWith(NEW_VAULT);
     expect(secretShown(view)).toBe(false);
+  });
+
+  it("keeps the old folder's last segment and `as` in a moved row at 60 columns, and cuts as any row one whose new folder would keep under two cells", async () => {
+    const view = await drawSearched({ width: 60 });
+    expect(view.lines().slice(2, 4)).toEqual([
+      "│ ❯ [ ] …al/bga-sample-project: 3 sessions, 1.5 KB (found) │",
+      "│   [ ] …/vault as …sonal/vault: 1 session, 1.5 KB (found) │",
+    ]);
   });
 
   it("cancels on Escape: the list opens as it was, nothing found, and `f` asks again", async () => {
@@ -177,7 +185,7 @@ describe("RestoreScreen, the folders found in the folder dialog", () => {
   it("opens on the suggested folder, and checking a suggested row keeps it", async () => {
     const view = await drawSearched();
     await press(view.stdin, " ");
-    await vi.waitFor(() => { expect(view.lines()[2]).toMatch(/^│ ❯ \[x\] .*bga-sample-project: 3 sessions, 1\.5 KB \(found\) │$/); });
+    await vi.waitFor(() => { expect(view.lines()[2]).toBe("│ ❯ [x] …/bga-sample-project as …ga-sample-project: 3 sessions, 1.5 KB (found) │"); });
     view.settle();
     await press(view.stdin, "e");
     await vi.waitFor(() => { expect(view.frame()).toContain(`❯ ${NEW_BGA}`); });

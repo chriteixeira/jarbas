@@ -51,7 +51,7 @@ export interface RestoreScreenProps {
   progress?: string;
   /** True while another owner has taken the keys in the same tick. Read at the top of every key. */
   blocked?: () => boolean;
-  /** Escape on the first step: back to Home. */
+  /** Escape on the first step: back to Settings, which opened it. */
   onClose: () => void;
 }
 
@@ -160,12 +160,12 @@ function choiceLabel(choice: FolderChoice): string {
 }
 
 /**
- * The Restore area: restores the projects the user picks from a Jarbas backup file, in four steps, each a page of the same shape (a green panel with
+ * The Restore page, opened from Settings: restores the projects the user picks from a Jarbas backup file, in four steps, each a page of the same shape (a green panel with
  * the title, the line that says what to do, and the rows; the lines under it; the status line; the hints): the path of the file, the password (never
  * drawn), the list of the backup's projects, and what the restore did. When a project's folder is not on this machine the list first asks whether to
  * look for the folders (`f` asks again). On the list Space or Enter checks a project, `e` opens its folder dialog, and the Restore button under the
  * list asks, then restores the checked ones. The scan, the search, and the restore run busy, and Escape (the shell's) cancels them. Escape goes back
- * one step, and Home from the first. The password and the scan live only in this page's state, so leaving it forgets both. It is mounted only while
+ * one step, and to Settings from the first. The password and the scan live only in this page's state, so leaving it forgets both. It is mounted only while
  * it is the screen.
  */
 export function RestoreScreen({ backup, run, home, height, width, active, progress, blocked, onClose }: RestoreScreenProps) {

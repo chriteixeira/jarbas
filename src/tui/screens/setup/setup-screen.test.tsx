@@ -95,7 +95,7 @@ describe("SetupScreen", () => {
     expect(draw({ width: 39, height: 25 }).lines().filter((line) => /[╭│╰]/.test(line))).toEqual([]);
   });
 
-  it("draws Settings, at 80 by 24, with the title, the CLIs and Options panels, the one description line of the focused option directly above the hints, and the freed lines left empty", () => {
+  it("draws Settings, at 80 by 24, with the title, the CLIs, Options, and Backup panels, the one description line of the focused option directly above the hints, and the freed lines left empty", () => {
     expect(draw({ first: false }).lines()).toEqual([
       " Settings",
       "",
@@ -113,13 +113,16 @@ describe("SetupScreen", () => {
       "│   [x] Sync on start                                                          │",
       "│   [x] Check for updates                                                      │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
-      "", "", "", "", "", "",
+      "╭─ Backup ─────────────────────────────────────────────────────────────────────╮",
+      "│   Restore from a backup... ›                                                 │",
+      "╰──────────────────────────────────────────────────────────────────────────────╯",
+      "", "", "",
       " Lists your Claude Code sessions and runs claude --version at start.",
       " space toggle · ? details · enter save · ↑↓ jk move · esc back",
     ]);
   });
 
-  it("draws Settings unframed, with the headings and the new mark, one line short of the panels (17), and below 40 columns", () => {
+  it("draws Settings unframed, with the headings, the Backup part, and the new mark, one line short of the panels (20), and below 40 columns", () => {
     const unframed = [
       " Settings",
       "",
@@ -136,10 +139,13 @@ describe("SetupScreen", () => {
       "   [ ] Show usage limits",
       "   [x] Sync on start",
       "   [x] Check for updates",
+      "",
+      " Backup",
+      "   Restore from a backup... ›",
     ];
-    expect(draw({ first: false, height: 17 }).lines().slice(0, 15)).toEqual(unframed);
-    expect(draw({ first: false, height: 24, width: 39 }).lines().slice(0, 15)).toEqual(unframed.map((line) => (line.includes("OpenCode") ? "   [ ] OpenCode  experimental  (not fo…" : line)));
-    expect(draw({ first: false, height: 18 }).lines()[2]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
+    expect(draw({ first: false, height: 20 }).lines().slice(0, 18)).toEqual(unframed);
+    expect(draw({ first: false, height: 24, width: 39 }).lines().slice(0, 18)).toEqual(unframed.map((line) => (line.includes("OpenCode") ? "   [ ] OpenCode  experimental  (not fo…" : line)));
+    expect(draw({ first: false, height: 21 }).lines()[2]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
   });
 
   it("has the welcome block pinned, and no art, no welcome block, and the title Settings, when it is opened from Home", () => {

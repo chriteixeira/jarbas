@@ -5,7 +5,7 @@ This page says exactly what Jarbas reads, where it reads it, what it keeps, and 
 ## Your choice comes first
 
 - Jarbas starts or reads nothing for a CLI until you save the Setup screen. The one exception is `jarbas backup`, which you run yourself (see Backup below).
-- After that, an action runs only when its CLI and its feature are both checked. The Restore area is the one exception: it writes into Claude Code's session folder when you type a backup file and its password there and confirm, and it looks for project folders under your home when you answer Yes to its question, whatever is checked (see Backup below).
+- After that, an action runs only when its CLI and its feature are both checked. The Restore page in Settings is the one exception: it writes into Claude Code's session folder when you type a backup file and its password there and confirm, and it looks for project folders under your home when you answer Yes to its question, whatever is checked (see Backup below).
   - Sync needs the CLI and Read sessions.
   - The MCP servers screen needs the CLI and Read MCP servers.
   - The Skills screen needs the CLI and Read skills.
@@ -233,7 +233,7 @@ The OpenCode check runs the same version check first. If OpenCode is older than 
 
 ## Backup (experimental)
 
-`jarbas backup create <file>` and `jarbas backup restore <file>`, and the Restore area of the UI, and only these, copy your session transcripts. They run only when you type them, never by themselves. The commands need no saved setup; the Restore area, like every area, opens from Home, so only after you saved the Setup screen, and it needs no option there.
+`jarbas backup create <file>` and `jarbas backup restore <file>`, and the Restore page of the UI, and only these, copy your session transcripts. They run only when you type them, never by themselves. The commands need no saved setup; the Restore page opens from Settings (Backup, `Restore from a backup...`), which the first-start Setup screen does not show, so only after you saved the Setup screen, and it needs no option there.
 
 - `create` copies the session folders of Claude Code, Codex, and OpenCode, and Jarbas's catalog and config, into the one file you name, and nowhere else. It only reads those folders.
 - It never copies credentials (`~/.claude/.credentials.json`, `~/.codex/auth.json`, OpenCode's `auth.json`), `~/.claude.json`, settings, plugins, caches, or logs. Links are never followed.
@@ -241,14 +241,14 @@ The OpenCode check runs the same version check first. If OpenCode is older than 
 - `create` prints only counts and sizes per CLI and the file's size and name, never a path, a title, or file contents. `jarbas backup verify <file>` checks the file and prints the same.
 - `jarbas backup list <file>` and `jarbas backup restore <file>` print the folder of each project, its number of sessions or files, and sizes, never a session ID, a title, or file contents.
 - `jarbas backup restore` writes into Claude Code's session folder (`~/.claude`) only the projects you name, and only files that are not there: it never changes or replaces a file, and never writes through a link. With `--as`, it changes the folder named in those sessions to the new one.
-- The Restore area does what `backup list` and `backup restore` do, for the projects you check: it shows the same folders, counts, and sizes, and the backup file's name, never a session ID, a title, or file contents. The password is typed there, shown as one `*` per character, kept only while the area is open, and forgotten when you leave it. After reading the backup it checks whether each project's folder exists on this machine. It writes nothing before you confirm (the Restore button under the projects asks first), and it never starts a sync. `backup list`, `backup create`, and the area name, in one line, the stores whose files are in the backup but cannot be restored yet, and nothing else about them.
-- When a project's folder is not on this machine, the Restore area asks whether to look for the project folders. Only after you answer Yes, each time (the answer is never remembered; `f` on the list asks again), it reads folder names under your home folder, at most 4 levels deep: it never opens a file, never follows a link, skips hidden folders, `Library`, `node_modules`, `Desktop`, `Documents`, `Downloads`, `Pictures`, `Music`, `Movies`, `Applications`, and `Public`, and does not go inside a folder that holds `.git`. It stops after 20 000 folders, and Escape stops it at once. The folders it finds are shown in the area and kept nowhere: nothing is stored, logged, or sent.
-- In the area's folder dialog, Tab completes the folder you type: it lists the names of the folders in that one folder, only when you press Tab.
+- The Restore page does what `backup list` and `backup restore` do, for the projects you check: it shows the same folders, counts, and sizes, and the backup file's name, never a session ID, a title, or file contents. The password is typed there, shown as one `*` per character, kept only while the page is open, and forgotten when you leave it. After reading the backup it checks whether each project's folder exists on this machine. It writes nothing before you confirm (the Restore button under the projects asks first), and it never starts a sync. `backup list`, `backup create`, and the page name, in one line, the stores whose files are in the backup but cannot be restored yet, and nothing else about them.
+- When a project's folder is not on this machine, the Restore page asks whether to look for the project folders. Only after you answer Yes, each time (the answer is never remembered; `f` on the list asks again), it reads folder names under your home folder, at most 4 levels deep: it never opens a file, never follows a link, skips hidden folders, `Library`, `node_modules`, `Desktop`, `Documents`, `Downloads`, `Pictures`, `Music`, `Movies`, `Applications`, and `Public`, and does not go inside a folder that holds `.git`. It stops after 20 000 folders, and Escape stops it at once. The folders it finds are shown on the page and kept nowhere: nothing is stored, logged, or sent.
+- In the page's folder dialog, Tab completes the folder you type: it lists the names of the folders in that one folder, only when you press Tab.
 - They start no program and make no network request.
 
 ## What Jarbas never does
 
-- It never copies conversations, prompts, previews, secrets, or tokens, except the transcripts `jarbas backup create` copies into your encrypted file and `jarbas backup restore` or the Restore area copy back (see above).
+- It never copies conversations, prompts, previews, secrets, or tokens, except the transcripts `jarbas backup create` copies into your encrypted file and `jarbas backup restore` or the Restore page copy back (see above).
 - It never edits a native CLI's config or skills.
 - It never runs a server or a background daemon, and it leaves no port open.
 - It makes no network request of its own except the update check above.

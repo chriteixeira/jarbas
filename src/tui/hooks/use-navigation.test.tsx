@@ -28,6 +28,8 @@ interface Options {
   withAccount?: readonly Provider[];
   /** The account results the store already holds. */
   stored?: Partial<Record<AccountProvider, AccountResult>>;
+  /** True before the first save: the saved choice is undefined. */
+  unsaved?: boolean;
 }
 
 /**
@@ -43,7 +45,7 @@ function draw(options: Options = {}) {
   function Host() {
     const navigation = useNavigation({
       start: { screen, agent },
-      saved: { get: () => SAVED },
+      saved: { get: () => (options.unsaved === true ? undefined : SAVED) },
       overview: {
         reads: (saved, provider) => { log.push(`overview.reads:${provider}:${String(saved === SAVED)}`); return reads; },
         hasAccount: (saved, provider): provider is AccountProvider => saved === SAVED && withAccount.includes(provider),
@@ -233,6 +235,29 @@ describe("useNavigation, openArea", () => {
     view.nav().openArea("sessions");
     view.nav().openArea("sessions");
     expect(view.log.filter((line) => line.startsWith("reads.readRunning"))).toHaveLength(1);
+  });
+});
+
+describe("useNavigation, openRestore", () => {
+  it("from Settings shows the Restore page, which reads nothing, and back to Settings clears the Setup screen's notice and starts no update check", () => {
+    const view = draw({ screen: "settings" });
+    view.nav().openRestore();
+    expect(view.nav().getScreen()).toBe("restore");
+    view.nav().goTo("settings");
+    expect(view.log).toEqual([
+      "clear.promptNotice", "probe.leave:settings@restore", "probe.enter:restore@restore",
+      "clear.setupNotice", "clear.promptNotice", "probe.leave:restore@settings", "probe.enter:settings@settings",
+    ]);
+  });
+
+  it("is refused while the shell is busy, and before the first save (nothing may run then): the screen stays, nothing starts", () => {
+    for (const options of [{ busy: true }, { unsaved: true }]) {
+      const view = draw({ screen: "settings", ...options });
+      view.nav().openRestore();
+      expect(view.log, JSON.stringify(options)).toEqual([]);
+      expect(view.nav().getScreen()).toBe("settings");
+      view.unmount();
+    }
   });
 });
 

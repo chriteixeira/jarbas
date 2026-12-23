@@ -189,7 +189,14 @@ export const areaLine = (view: { lines: () => string[] }, label: string): string
 
 /** The Setup screen (the first start, or Home's Settings) is the screen: an option with its checkbox is drawn, which Home and the list never have. */
 export const onSetup = (view: { lines: () => string[] }): boolean => view.lines().some((line) => /^(?:│ | )[❯ ] \[[x ]\] \S/.test(line));
-/** Proof that the Setup screen takes keys: `j` moves the focus down and clamps at the last option (Check for updates), so it is harmless to repeat. */
+/**
+ * Proof that the Setup screen takes keys: `j` moves the focus down to the last option (Check for updates). On the first start it clamps there; on
+ * Settings the Restore row is below it, so a `j` that went one too far is undone with `k`. Both are harmless to repeat, and the focus ends on the option.
+ */
 export async function setupLive(view: { stdin: { write: (data: string) => void }; lines: () => string[] }): Promise<void> {
-  await pressUntil(view.stdin, "j", () => { expect(view.lines().find((line) => /^(?:│ | )❯ /.test(line))).toContain("Check for updates"); });
+  await vi.waitFor(() => {
+    const focus = view.lines().find((line) => /^(?:│ | )❯ /.test(line)) ?? "";
+    if (!focus.includes("Check for updates")) view.stdin.write(focus.includes("Restore from a backup") ? "k" : "j");
+    expect(focus).toContain("Check for updates");
+  }, { timeout: 3000, interval: 50 });
 }

@@ -135,7 +135,7 @@ export function afterRestore(from: ProjectsStep, result: RestoreResult): Project
   return { kind: "result", back: from, summary: result.summary, failure: restoreText(result.failure), top: 0 };
 }
 
-/** Escape: one step back, or undefined from the first step (Home). The password and the scan are dropped on the way back. */
+/** Escape: one step back, or undefined from the first step (back to Settings). The password and the scan are dropped on the way back. */
 export function stepBack(step: RestoreStep): RestoreStep | undefined {
   switch (step.kind) {
     case "file": return undefined;
@@ -255,13 +255,37 @@ function rowNote(pick: ProjectPick, missing: boolean, found: number): { lead: st
   return { lead: RESTORE_TEXTS.noteLead, note: found > 0 ? RESTORE_TEXTS.foldersFound(found) : RESTORE_TEXTS.folderNotFound, quiet: false };
 }
 
-/** The folder part is cut from its start first, so the counts and the note stay readable. */
+/** Cells the new folder keeps at least when a moved row is cut: the ellipsis and one character. Below that the whole folder part is cut as any row's. */
+const MIN_NEW_CELLS = 2;
+
+/**
+ * `old as new` in `room` cells: the old folder is cut from its start first, down to its last segment after an ellipsis (`…/bga`), then the new one
+ * from its start, so the project's name, `as`, and the end of the new folder stay. Undefined when the new folder would keep less than `MIN_NEW_CELLS`.
+ */
+function movedWithin(folder: string, target: string, room: number): string | undefined {
+  const old = printable(folder);
+  const next = printable(target);
+  const whole = BACKUP_TEXTS.restore.moved(old, next);
+  if (cellWidth(whole) <= room) return whole;
+  const between = cellWidth(BACKUP_TEXTS.restore.moved("", ""));
+  const keep = Math.min(cellWidth(old), cellWidth(old.slice(old.lastIndexOf("/"))) + 1);
+  const oldCells = Math.max(keep, room - between - cellWidth(next));
+  const newCells = room - between - oldCells;
+  return newCells < MIN_NEW_CELLS ? undefined : BACKUP_TEXTS.restore.moved(fitStart(old, oldCells), fitStart(next, newCells));
+}
+
+/**
+ * The folder part is cut from its start first, so the counts and the note stay readable. A row with another folder (`old as new`) is cut by
+ * `movedWithin`, so both folders' ends and `as` stay, as long as the new folder keeps a little room.
+ */
 export function rowText(project: BackupProject, pick: ProjectPick, missing: boolean, found: number, width: number): RowText {
   const { lead, note, quiet } = rowNote(pick, missing, found);
   const tail = cellWidth(lead + note);
   const where = restoredWhere(project.folder, pick.target ?? project.folder, printable);
   const line = (folder: string): string => BACKUP_TEXTS.list.project(folder, project.sessions, formatSize(project.bytes));
   const rest = cellWidth(line("")) + tail;
+  const moved = pick.target !== undefined && pick.target !== project.folder && rest < width ? movedWithin(project.folder, pick.target, width - rest) : undefined;
+  if (moved !== undefined) return { main: line(moved) + lead, note, quiet };
   const counts = rest < width ? line(fitStart(where, width - rest)) : fit(line(where), Math.max(0, width - tail), false);
   return { main: counts + lead, note, quiet };
 }
