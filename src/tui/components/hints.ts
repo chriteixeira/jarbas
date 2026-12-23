@@ -35,11 +35,11 @@ export const HINT_SEPARATOR = " · ";
  * The keys in the order they are dropped when the line is too narrow: the first is the first to go,
  * the last (`q`, and `ctrl+c` while busy) the last. The movement hint is shortened first, then `r`,
  * `s`, and `a` go, and only then the movement hint (so movement stays visible at 80 columns), then
- * `←→` (choose, in a confirm dialog), `?` (details, on Home and Setup), `e` (another folder, in Restore), `o`, `esc` (`esc home` or `esc clear`, so the way back to Home stays visible), `/`, `space` (Setup), and `enter`. In the menu `1-9` goes before its movement hint. An item is ranked by
+ * `←→` (choose, in a confirm dialog), `?` (details, on Home and Setup), `f` (find folders, in Restore), `tab` (complete a folder, in Restore), `e` (another folder, in Restore), `o`, `esc` (`esc home` or `esc clear`, so the way back to Home stays visible), `/`, `space` (Setup), and `enter`. In the menu `1-9` goes before its movement hint. An item is ranked by
  * its short keys when it has them, because it is dropped only after it has been shortened (`↑↓ jk` in
  * the list and the menu, `↑↓` while searching). A key that is not listed is never dropped before a listed one.
  */
-export const HINT_DROP_ORDER: readonly string[] = ["r", "s", "a", "1-9", "↑↓ jk", "↑↓", "←→", "?", "e", "o", "esc", "/", "space", "enter", "q", "ctrl+c"];
+export const HINT_DROP_ORDER: readonly string[] = ["r", "s", "a", "1-9", "↑↓ jk", "↑↓", "←→", "?", "f", "tab", "e", "o", "esc", "/", "space", "enter", "q", "ctrl+c"];
 
 const MOVE_LIST: HintItem = { keys: "↑↓ jk pgup pgdn g/G", shortKeys: "↑↓ jk", label: "move" };
 /** While searching letters are text, so only the arrows and the page keys move the selection. */
@@ -161,26 +161,34 @@ export function confirmHintItems(active: boolean, back = "home"): HintItem[] {
   ];
 }
 
-/** What the Restore page shows: a field to type into (`enter` then does what `enter` says), the list of projects (empty or not), or the result (`scroll` when it is taller than its window). */
+/**
+ * What the Restore page shows: a field to type into (`enter` then does what `enter` says, and `complete` names Tab when it completes a folder), the
+ * lines of the folder dialog (`enter` chooses), the list of projects (empty or not; `find` names `f` while it asks to look for the folders), or the
+ * result (`scroll` when it is taller than its window).
+ */
 export type RestoreHintState =
-  | { kind: "input"; enter: string }
-  | { kind: "projects"; selectable: boolean; /** True while the selection is on the Restore row under the projects. */ button: boolean }
+  | { kind: "input"; enter: string; complete?: string }
+  | { kind: "choices"; enter: string }
+  | { kind: "projects"; selectable: boolean; /** True while the selection is on the Restore button under the projects. */ button: boolean; find?: string }
   | { kind: "result"; scroll: boolean };
+
+const MOVE: HintItem = { keys: "↑↓ jk", label: "move" };
 
 /**
  * The hints of the Restore page. While a pass runs (the shell is busy) Escape cancels it and is the one key listed. Escape goes back one step everywhere, so
- * it is always listed with `back`. A field takes Enter; on a project the list checks with Space (Enter does the same, and is not listed) and picks another
- * folder with `e`; on the Restore row Enter restores the checked ones (Space does too, and is not listed).
+ * it is always listed with `back`. A field takes Enter (and Tab in the typed folder); the folder dialog's lines move and Enter chooses; on a project the
+ * list checks with Space (Enter does the same, and is not listed), picks another folder with `e`, and asks to look for the folders with `f` while that
+ * is offered; on the Restore button Enter restores the checked ones (Space does too, and is not listed).
  */
 export function restoreHintItems(active: boolean, state: RestoreHintState): HintItem[] {
   if (!active) return busyHintItems(true);
   const back: HintItem = { keys: "esc", label: "back" };
-  if (state.kind === "input") return [{ keys: "enter", label: state.enter }, back];
+  if (state.kind === "input") return [{ keys: "enter", label: state.enter }, ...(state.complete === undefined ? [] : [{ keys: "tab", label: state.complete }]), back];
+  if (state.kind === "choices") return [{ keys: "enter", label: state.enter }, back, MOVE];
   if (state.kind === "result") return [back, ...(state.scroll ? [{ keys: "↑↓ jk", label: "scroll" }] : [])];
   if (!state.selectable) return [back];
-  const move: HintItem = { keys: "↑↓ jk", label: "move" };
-  if (state.button) return [{ keys: "enter", label: "restore" }, back, move];
-  return [{ keys: "space", label: "check" }, { keys: "e", label: "folder" }, back, move];
+  if (state.button) return [{ keys: "enter", label: "restore" }, back, MOVE];
+  return [{ keys: "space", label: "check" }, { keys: "e", label: "folder" }, ...(state.find === undefined ? [] : [{ keys: "f", label: state.find }]), back, MOVE];
 }
 
 /** The hints of an agent's overview: its lines are not selectable, so Escape back to Home, and `r` when it reads the account again (`refresh`). */

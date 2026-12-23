@@ -185,6 +185,11 @@ const texts: [string, string][] = [
   // The disclaimer: each sentence is a line of the Restore area (the CLI prints them as one line), measured with the longest names the stores have.
   ["BACKUP_TEXTS.disclaimer.holds(Codex, OpenCode and Jarbas)", BACKUP_TEXTS.disclaimer.holds("Codex, OpenCode and Jarbas")],
   ["BACKUP_TEXTS.disclaimer.only(Claude Code)", BACKUP_TEXTS.disclaimer.only("Claude Code")],
+  // The short form on the Restore area's status line: each sentence alone (the line is cut at the width; `texts.test.ts` pins what stays whole at 80).
+  ["BACKUP_TEXTS.status.only(Claude Code)", BACKUP_TEXTS.status.only("Claude Code")],
+  ["BACKUP_TEXTS.status.also(Codex, OpenCode, Jarbas)", BACKUP_TEXTS.status.also("Codex, OpenCode, Jarbas")],
+  ["BACKUP_TEXTS.status.none(Codex, OpenCode, Jarbas)", BACKUP_TEXTS.status.none("Codex, OpenCode, Jarbas")],
+  ["BACKUP_TEXTS.status.noFolder(99999)", BACKUP_TEXTS.status.noFolder(99999)],
   ["BACKUP_TEXTS.restore.moved(x, y)", BACKUP_TEXTS.restore.moved("x", "y")],
   ["BACKUP_TEXTS.restore.project(x, 99999, 999.9 MB, 99999) with skipped(99999)", BACKUP_TEXTS.restore.project("x", 99999, "999.9 MB", 99999) + BACKUP_TEXTS.restore.skipped(99999)],
   ["BACKUP_TEXTS.restore.skipped(99999)", BACKUP_TEXTS.restore.skipped(99999)],
@@ -193,9 +198,12 @@ const texts: [string, string][] = [
   // The Restore area: every fixed line, the lines with a number measured with a count no backup reaches, and the confirm dialog's card lines (checked below at 66).
   ...Object.entries(RESTORE_TEXTS).filter(([, text]) => typeof text === "string").map(([name, text]): [string, string] => [`RESTORE_TEXTS.${name}`, String(text)]),
   ...Object.entries(RESTORE_TEXTS.enter).map(([name, text]): [string, string] => [`RESTORE_TEXTS.enter.${name}`, text]),
-  ["RESTORE_TEXTS.forProject(x)", RESTORE_TEXTS.forProject("x")],
   ["RESTORE_TEXTS.button(99999)", RESTORE_TEXTS.button(99999)],
-  ["RESTORE_TEXTS.buttonIdle with its note", RESTORE_TEXTS.buttonIdle + RESTORE_TEXTS.buttonIdleNote],
+  ["RESTORE_TEXTS.foldersFound(20)", RESTORE_TEXTS.foldersFound(20)],
+  ["RESTORE_TEXTS.search.heading(1)", RESTORE_TEXTS.search.heading(1)],
+  ["RESTORE_TEXTS.search.heading(99999)", RESTORE_TEXTS.search.heading(99999)],
+  ...RESTORE_TEXTS.search.lines.map((line, index): [string, string] => [`RESTORE_TEXTS.search.lines.${index}`, line]),
+  ["RESTORE_TEXTS.search.question", RESTORE_TEXTS.search.question],
   ["RESTORE_TEXTS.checked(99999, 99999)", RESTORE_TEXTS.checked(99999, 99999)],
   ["RESTORE_TEXTS.confirm.heading(99999)", RESTORE_TEXTS.confirm.heading(99999)],
   ...RESTORE_TEXTS.confirm.lines.map((line, index): [string, string] => [`RESTORE_TEXTS.confirm.lines.${index}`, line]),
@@ -269,8 +277,9 @@ describe("fixed status texts", () => {
     }
   });
 
-  it("fits the Restore confirm dialog's heading, lines, and question in the card at 80 columns, with no em dash", () => {
-    for (const line of [RESTORE_TEXTS.confirm.heading(99999), ...RESTORE_TEXTS.confirm.lines, RESTORE_TEXTS.confirm.question]) {
+  it("fits the Restore confirm dialog's and search question's heading, lines, and question in the card at 80 columns, with no em dash", () => {
+    const search = RESTORE_TEXTS.search;
+    for (const line of [RESTORE_TEXTS.confirm.heading(99999), ...RESTORE_TEXTS.confirm.lines, RESTORE_TEXTS.confirm.question, search.heading(1), search.heading(99999), ...search.lines, search.question]) {
       expect(line.length, line).toBeLessThanOrEqual(CARD_TEXT_MAX);
       expect(line, line).not.toContain("\u2014");
     }

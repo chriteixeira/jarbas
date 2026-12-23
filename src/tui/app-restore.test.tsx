@@ -4,7 +4,7 @@ import { App } from "./app.js";
 import { CTRL_C, ENTER, ESCAPE, FIRST_START, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, cleanupUntilExit, enterArea, press, pressUntil, renderUntilExit, settleLoop } from "../../test/tui-fixtures.js";
 import { NO_TERMINALS } from "../../test/terminal-fixtures.js";
 import { drawApp, onHome, onSetup, setupLive } from "../../test/home-app-fixtures.js";
-import { APP, SECRET, TWO, fakeBackup, restored, scanWith, secretShown, summaryOf, typeFile } from "../../test/restore-fixtures.js";
+import { APP, SECRET, TWO, asking, fakeBackup, restored, scanWith, secretShown, summaryOf, typeFile } from "../../test/restore-fixtures.js";
 import { BACKUP_TEXTS } from "../backup/texts.js";
 import { RESTORE_TEXTS } from "./screens/areas/restore/restore-texts.js";
 
@@ -42,15 +42,34 @@ describe("App, the Restore area", () => {
     expect(onHome(view)).toBe(false); // The Escape cancelled the read; it did not go back.
     view.settle();
     await scanWith(view, { ok: true, scan: TWO });
-    await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.pick); });
+    await vi.waitFor(() => { expect(asking(view)).toBe(true); });
     expect(view.folderExists.mock.calls).toEqual([["/work/app"], ["/old/place"]]);
     expect(secretShown(view)).toBe(false);
+  });
+
+  it("looks for the folders with the injected search only after Yes, and the shell's Escape cancels it", async () => {
+    const view = await drawRestoreArea();
+    await typeFile(view);
+    await scanWith(view, { ok: true, scan: TWO });
+    await vi.waitFor(() => { expect(asking(view)).toBe(true); });
+    expect(view.findFolders).not.toHaveBeenCalled();
+    view.settle();
+    await press(view.stdin, ENTER);
+    await vi.waitFor(() => { expect(view.searches).toHaveLength(1); });
+    expect(view.searches[0]?.names).toEqual(["place"]);
+    await press(view.stdin, ESCAPE);
+    await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.pick); });
+    expect(view.searches[0]?.signal.aborted).toBe(true);
+    expect(onHome(view)).toBe(false); // The Escape cancelled the search; it did not go back.
   });
 
   it("forgets the password and the scan when the area is left: it opens again on an empty file step", async () => {
     const view = await drawRestoreArea();
     await typeFile(view);
     await scanWith(view, { ok: true, scan: TWO });
+    await vi.waitFor(() => { expect(asking(view)).toBe(true); });
+    view.settle();
+    await press(view.stdin, "n");
     await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.pick); });
     view.settle();
     for (const step of [RESTORE_TEXTS.askPassword, RESTORE_TEXTS.askFile]) {
@@ -75,6 +94,8 @@ describe("App, the Restore area", () => {
     expect(fake.scan).not.toHaveBeenCalled();
     expect(fake.restore).not.toHaveBeenCalled();
     expect(fake.folderExists).not.toHaveBeenCalled();
+    expect(fake.findFolders).not.toHaveBeenCalled();
+    expect(fake.listFolders).not.toHaveBeenCalled();
   });
 });
 
@@ -94,6 +115,9 @@ describe("App, quit during a restore", () => {
     const drawn = { ...view, scans: fake.scans, settle: (): void => { view.rerender(tree); } };
     await typeFile(drawn);
     await scanWith(drawn, { ok: true, scan: TWO });
+    await vi.waitFor(() => { expect(asking(view)).toBe(true); });
+    view.rerender(tree);
+    await press(view.stdin, "n");
     await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.pick); });
     view.rerender(tree);
     await press(view.stdin, " ", "j", "j", ENTER);

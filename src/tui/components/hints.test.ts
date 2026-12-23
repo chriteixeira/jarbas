@@ -341,12 +341,18 @@ describe("fitHints", () => {
 });
 
 describe("restoreHintItems", () => {
-  it("lists Enter and Escape back in a field, with what Enter does there", () => {
+  it("lists Enter and Escape back in a field, with what Enter does there, and Tab where it completes a folder", () => {
     expect(hintText(restoreHintItems(true, { kind: "input", enter: "next" }))).toBe(" enter next · esc back");
+    expect(hintText(restoreHintItems(true, { kind: "input", enter: "use folder", complete: "complete" }))).toBe(" enter use folder · tab complete · esc back");
   });
 
-  it("lists check, another folder, back, and move on a project, restore, back, and move on the Restore row, and only back when the backup has no project to restore", () => {
+  it("lists Enter, back, and move on the lines of the folder dialog", () => {
+    expect(hintText(restoreHintItems(true, { kind: "choices", enter: "choose" }))).toBe(" enter choose · esc back · ↑↓ jk move");
+  });
+
+  it("lists check, another folder, back, and move on a project, restore, back, and move on the Restore button, and only back when the backup has no project to restore", () => {
     expect(hintText(restoreHintItems(true, { kind: "projects", selectable: true, button: false }))).toBe(" space check · e folder · esc back · ↑↓ jk move");
+    expect(hintText(restoreHintItems(true, { kind: "projects", selectable: true, button: false, find: "find folders" }))).toBe(" space check · e folder · f find folders · esc back · ↑↓ jk move");
     expect(hintText(restoreHintItems(true, { kind: "projects", selectable: true, button: true }))).toBe(" enter restore · esc back · ↑↓ jk move");
     expect(hintText(restoreHintItems(true, { kind: "projects", selectable: false, button: false }))).toBe(" esc back");
   });
@@ -357,15 +363,16 @@ describe("restoreHintItems", () => {
   });
 
   it("lists only Escape to cancel while a pass runs, on every step", () => {
-    for (const state of [{ kind: "input", enter: "read" }, { kind: "projects", selectable: true, button: false }, { kind: "projects", selectable: true, button: true }, { kind: "result", scroll: true }] as const) {
+    for (const state of [{ kind: "input", enter: "read" }, { kind: "choices", enter: "choose" }, { kind: "projects", selectable: true, button: false }, { kind: "projects", selectable: true, button: true }, { kind: "result", scroll: true }] as const) {
       expect(hintText(restoreHintItems(false, state))).toBe(" esc cancel");
     }
   });
 
-  it("uses each key once and only keys that have a drop rank, drops e before esc and esc before space and enter, and fits the list's line at 80 columns", () => {
+  it("uses each key once and only keys that have a drop rank, drops f, tab, and e before esc and esc before space and enter, and fits the list's line at 80 columns", () => {
     const states = [
-      { kind: "input", enter: "next" }, { kind: "projects", selectable: true, button: false }, { kind: "projects", selectable: true, button: true },
-      { kind: "projects", selectable: false, button: false }, { kind: "result", scroll: true },
+      { kind: "input", enter: "next" }, { kind: "input", enter: "use folder", complete: "complete" }, { kind: "choices", enter: "choose" },
+      { kind: "projects", selectable: true, button: false }, { kind: "projects", selectable: true, button: false, find: "find folders" },
+      { kind: "projects", selectable: true, button: true }, { kind: "projects", selectable: false, button: false }, { kind: "result", scroll: true },
     ] as const;
     for (const state of states) {
       const keys = restoreHintItems(true, state).map((item) => item.keys);
@@ -373,6 +380,8 @@ describe("restoreHintItems", () => {
       for (const key of keys) expect(HINT_DROP_ORDER).toContain(key);
     }
     const rank = (key: string): number => HINT_DROP_ORDER.indexOf(key);
+    expect(rank("f")).toBeLessThan(rank("e"));
+    expect(rank("tab")).toBeLessThan(rank("esc"));
     expect(rank("e")).toBeLessThan(rank("esc"));
     expect(rank("esc")).toBeLessThan(rank("space"));
     expect(rank("space")).toBeLessThan(rank("enter"));
@@ -383,5 +392,9 @@ describe("restoreHintItems", () => {
     const buttonItems = restoreHintItems(true, { kind: "projects", selectable: true, button: true });
     expect(fitHints(buttonItems, 80)).toEqual(buttonItems);
     expect(hintText(fitHints(buttonItems, 25))).toBe(" enter restore · esc back");
+    const findItems = restoreHintItems(true, { kind: "projects", selectable: true, button: false, find: "find folders" });
+    expect(hintText(fitHints(findItems, 80))).toBe(" space check · e folder · f find folders · esc back · ↑↓ jk move");
+    expect(hintText(fitHints(findItems, 52))).toBe(" space check · e folder · f find folders · esc back");
+    expect(hintText(fitHints(findItems, 40))).toBe(" space check · e folder · esc back");
   });
 });

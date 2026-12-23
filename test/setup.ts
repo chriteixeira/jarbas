@@ -1,6 +1,7 @@
 import { afterEach, expect, vi } from "vitest";
 import { readConfigFile } from "../src/inventory/mcp/config-file.js";
 import { realSkillFiles } from "../src/inventory/skills/skills-files.js";
+import { listFolder } from "../src/backup/folder-names.js";
 import { spawnVersion } from "../src/inventory/spawn.js";
 import { spawnOsascript, spawnOsascriptSelect } from "../src/launch/osascript-spawn.js";
 import { spawnNative } from "../src/launch/spawn.js";
@@ -152,6 +153,14 @@ vi.mock("../src/inventory/skills/skills-files.js", () => ({
   },
 }));
 
+// And for the Restore area's folder search and folder completion: the one module that lists a folder for them is replaced, so a test that forgets
+// to inject a fake listing fails before any real folder (the home folder above all) is listed.
+vi.mock("../src/backup/folder-names.js", () => ({
+  listFolder: vi.fn(() => {
+    throw new Error("Tests must inject a fake folder listing: a real folder is never listed.");
+  }),
+}));
+
 // And for the update check: the one module that makes a network request (the npm registry) is replaced, so a test that forgets to inject a
 // fake registry fails before any request leaves the machine.
 vi.mock("../src/update/registry-fetch.js", async (importOriginal) => ({
@@ -198,6 +207,7 @@ afterEach(() => {
   expect(vi.mocked(readConfigFile), "a test reached the real config file read").not.toHaveBeenCalled();
   expect(vi.mocked(realSkillFiles.list), "a test reached the real skill folder listing").not.toHaveBeenCalled();
   expect(vi.mocked(realSkillFiles.kind), "a test reached the real skill path check").not.toHaveBeenCalled();
+  expect(vi.mocked(listFolder), "a test reached the real folder listing").not.toHaveBeenCalled();
   expect(vi.mocked(fetchLatest), "a test reached the real npm registry request").not.toHaveBeenCalled();
   expect(networkFetches, "a test reached the network through the real fetch").not.toHaveBeenCalled();
 });

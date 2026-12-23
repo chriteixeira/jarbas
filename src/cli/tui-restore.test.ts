@@ -6,6 +6,7 @@ import type { SeededProjects } from "../../test/backup-fixtures.js";
 import { CliHarness } from "../../test/cli-harness.js";
 import { claudeProjectKey } from "../providers/claude/restore.js";
 import type { TuiProps } from "../tui/app.js";
+import type { ListFolder } from "../backup/folder-names.js";
 import type { TuiResult } from "../tui/screens/sessions/result.js";
 
 /**
@@ -32,9 +33,9 @@ describe("jarbas tui, the Restore area's backup operations", () => {
     await harness.teardown();
   });
 
-  async function props(): Promise<TuiProps> {
+  async function props(listFolder?: ListFolder): Promise<TuiProps> {
     const runTui = vi.fn<(given: TuiProps) => Promise<TuiResult | undefined>>(async () => undefined);
-    await harness.program({ runTui, isTerminal: () => true, backupScrypt: FAST_SCRYPT }).parseAsync(["node", "jarbas", "tui"]);
+    await harness.program({ runTui, isTerminal: () => true, backupScrypt: FAST_SCRYPT, listFolder }).parseAsync(["node", "jarbas", "tui"]);
     const given = runTui.mock.calls[0]?.[0];
     if (!given) throw new Error("the screen was not started");
     return given;
@@ -84,5 +85,20 @@ describe("jarbas tui, the Restore area's backup operations", () => {
     expect(await backup.folderExists(seeded.app)).toBe(true);
     expect(await backup.folderExists(file)).toBe(false);
     expect(await backup.folderExists(path.join(folder.root, "missing"))).toBe(false);
+  });
+
+  it("looks for folders below the injected home with the real search, by name, past hidden and skipped folders and projects, and lists one folder for Tab", async () => {
+    // test/setup.ts replaces the listing for every other test; this one passes the real one, over the harness's fake home only.
+    const real = (await vi.importActual<typeof import("../backup/folder-names.js")>("../backup/folder-names.js")).listFolder;
+    const listed: string[] = [];
+    const { backup } = await props(async (folder) => { listed.push(folder); return real(folder); });
+    for (const relative of ["code/app", "code/app/.git", "code/app/nested/app", ".hidden/app", "Documents/app", "a/b/c/d/app", "code/other"]) {
+      await fs.mkdir(path.join(harness.home, ...relative.split("/")), { recursive: true });
+    }
+    const found = await backup.findFolders(["app"], new AbortController().signal);
+    expect(found).toEqual(new Map([["app", [path.join(harness.home, "code", "app")]]]));
+    expect(listed.every((folder) => folder === harness.home || folder.startsWith(`${harness.home}${path.sep}`))).toBe(true);
+    expect(await backup.listFolders(path.join(harness.home, "code"))).toEqual(["app", "other"]);
+    expect(await backup.listFolders(path.join(harness.home, "missing"))).toEqual([]);
   });
 });

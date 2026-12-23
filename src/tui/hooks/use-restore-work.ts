@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { useBusy } from "./use-busy.js";
 
-/** The two passes of a restore, each its own busy state. */
-type RestoreWorkKind = "scanning" | "restoring";
+/** The passes of a restore (the scan, the folder search, the restore), each its own busy state. */
+type RestoreWorkKind = "scanning" | "searching" | "restoring";
 
 /** Runs one pass busy, with the signal that Escape and quit abort. Undefined when it could not start (the shell is busy) or Jarbas quit meanwhile. */
 export type RunRestoreWork = <T>(kind: RestoreWorkKind, work: (signal: AbortSignal) => Promise<T>) => Promise<T | undefined>;
@@ -20,7 +20,7 @@ interface Running {
 }
 
 /**
- * The scan and the restore of the Restore area, one at a time, with the shell busy for as long as each runs. Escape (`cancel`) aborts the pass, which
+ * The scan, the folder search, and the restore of the Restore area, one at a time, with the shell busy for as long as each runs. Escape (`cancel`) aborts the pass, which
  * then ends by itself: the shell stays busy until it has, so the page shows what was placed before the stop. Quit (`stop`) aborts it and waits for it to end,
  * so no temporary file is left in a store. Unmounting aborts it too.
  */

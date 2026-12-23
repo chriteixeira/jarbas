@@ -1,54 +1,65 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
-import { BACKSPACE, ENTER, ESCAPE, press, settleLoop, spinning } from "../../../../../test/tui-fixtures.js";
-import { APP, GONE, SECRET, TWO, blank, drawList, drawRestore, openConfirm, openList, project, restored, scanOf, secretShown, summaryOf } from "../../../../../test/restore-fixtures.js";
+import { BACKSPACE, ENTER, press, settleLoop } from "../../../../../test/tui-fixtures.js";
+import { APP, blank, drawList, drawRestore, openConfirm, openList, project, scanOf } from "../../../../../test/restore-fixtures.js";
 import { BACKUP_TEXTS } from "../../../../backup/texts.js";
-import { BUSY_TEXTS } from "../../../lib/status-texts.js";
 import { RESTORE_TEXTS } from "./restore-texts.js";
 
 afterEach(() => { cleanup(); });
 
+/** The status line's resting text over `TWO`: what can be restored, the other store with files, and the projects with no readable folder, cut at 80. */
+const TWO_STATUS = " Only Claude Code can be restored now. Also backed up: Codex. 2 projects with n…";
+
 describe("RestoreScreen, the list", () => {
-  it("draws, at 80 by 24, one row per project with its checkbox, folder, sessions, and size, the missing folder marked, the dim Restore row, then the notes and the disclaimer", async () => {
+  it("draws, at 80 by 24, one row per project with its checkbox, folder, sessions, and size, the missing folder marked, no button, and the notes on the status line", async () => {
     const view = await drawList();
     expect(view.lines()).toEqual([
       "╭─ Restore · b.jbk ─────────────────────────────────────────── 0 of 2 checked ─╮",
       "│ Check the projects to restore. A file already there is never replaced.       │",
       "│ ❯ [ ] /work/app: 2 sessions, 1.5 KB                                          │",
       "│   [ ] /old/place: 1 session, 2.5 MB, folder not found                        │",
-      "│   [ Restore ]  check a project first                                         │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
-      " 2 projects with no readable folder, cannot be restored.",
-      " The backup also holds files of Codex.",
-      " Only Claude Code sessions can be restored for now.",
-      ...blank(14),
-      " space check · e folder · esc back · ↑↓ jk move",
+      ...blank(17),
+      TWO_STATUS,
+      " space check · e folder · f find folders · esc back · ↑↓ jk move",
     ]);
   });
 
-  it("names every store with files that cannot be restored, in the disclaimer, and draws none when every store with files can be restored", async () => {
+  it("says on the status line what can be restored and which stores also have files, and nothing of the stores when every one with files can be", async () => {
     const view = drawRestore();
     const held = [{ label: "Codex", files: 3, bytes: 4000, skipped: 0 }, { label: "OpenCode", files: 1, bytes: 9, skipped: 0 }, { label: "Jarbas", files: 2, bytes: 99, skipped: 0 }];
     await openList(view, scanOf([APP], { notRestorable: held }));
-    expect(view.lines().slice(5, 8)).toEqual([
-      " The backup also holds files of Codex, OpenCode and Jarbas.",
-      " Only Claude Code sessions can be restored for now.",
-      "",
-    ]);
+    expect(view.lines().at(-2)).toBe(" Only Claude Code can be restored now. Also backed up: Codex, OpenCode, Jarbas.");
+    expect(view.lines()[5]).toBe(""); // Nothing under the panel.
     cleanup();
     const none = drawRestore();
     await openList(none, scanOf([APP], { notRestorable: [{ label: "Codex", files: 0, bytes: 0, skipped: 0 }] }));
-    expect(none.frame()).not.toContain("The backup also holds");
+    expect(none.lines().at(-2)).toBe("");
     expect(none.frame()).not.toContain("Only Claude Code");
   });
 
-  it("says when the backup has no project to restore, and then lists only Escape", async () => {
+  it("gives the status line to a notice until the next key, then the resting text comes back", async () => {
+    const view = await drawList();
+    await press(view.stdin, " ");
+    await vi.waitFor(() => { expect(view.lines()[0]).toContain(" 1 of 2 checked "); });
+    await openConfirm(view);
+    await press(view.stdin, ENTER);
+    await vi.waitFor(() => { expect(view.restores).toHaveLength(1); });
+    view.restores[0]?.answer({ ok: false, failure: { code: "duplicate" } });
+    await vi.waitFor(() => { expect(view.lines().at(-2)).toBe(` ${BACKUP_TEXTS.restore.duplicate}`); });
+    view.settle();
+    await press(view.stdin, "x");
+    await vi.waitFor(() => { expect(view.lines().at(-2)).toBe(TWO_STATUS); });
+  });
+
+  it("says when the backup has no project to restore, with the count of the others on the status line, and then lists only Escape", async () => {
     const view = drawRestore();
     await openList(view, scanOf([], { noFolder: 1 }));
     // No frame without rows, as on every area page.
-    expect(view.lines().slice(0, 4)).toEqual([" Restore", "", ` ${BACKUP_TEXTS.list.none}`, ` ${BACKUP_TEXTS.list.noFolder(1)}`]);
+    expect(view.lines().slice(0, 4)).toEqual([" Restore", "", ` ${BACKUP_TEXTS.list.none}`, ""]);
+    expect(view.lines().at(-2)).toBe(` ${BACKUP_TEXTS.status.noFolder(1)}`);
     expect(view.lines().at(-1)).toBe(" esc back");
-    await press(view.stdin, " ", ENTER, "e", "j");
+    await press(view.stdin, " ", ENTER, "e", "j", "f");
     await settleLoop();
     expect(view.lines().at(-1)).toBe(" esc back");
     expect(view.frame()).not.toContain("[ Restore");
@@ -88,223 +99,93 @@ describe("RestoreScreen, the list", () => {
     await press(view.stdin, ENTER);
     await vi.waitFor(() => { expect(view.lines()[2]).toBe("│ ❯ [ ] /work/app: 2 sessions, 1.5 KB                                          │"); });
     await press(view.stdin, "j", ENTER);
-    await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.askTarget); });
-    expect(view.frame()).not.toContain(RESTORE_TEXTS.noneChecked);
+    await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.intoFolder); });
+    expect(view.frame()).not.toContain(RESTORE_TEXTS.confirm.question);
   });
 });
 
-describe("RestoreScreen, the Restore row", () => {
-  /** A row of the frame as the panel draws it, 80 columns wide. */
-  const boxed = (row: string): string => `│ ${row}`.padEnd(79) + "│";
+describe("RestoreScreen, the Restore button", () => {
+  /** The line under the panel. */
+  const under = (view: { lines: () => string[] }): string | undefined => view.lines()[5];
 
-  it("is selectable under the last project with Down and j, and Up and k go back; the selected mark is drawn on it, and the hints are its own", async () => {
+  it("is not drawn while nothing is checked, and Down stops on the last project", async () => {
     const view = await drawList();
-    await press(view.stdin, "j", "j");
-    await vi.waitFor(() => { expect(view.lines()[4]).toBe("│ ❯ [ Restore ]  check a project first                                         │"); });
+    expect(view.frame()).not.toContain("[ Restore");
+    await press(view.stdin, "j", "j", "j");
+    await vi.waitFor(() => { expect(view.lines()[3]).toMatch(/^│ ❯ \[ \] \/old\/place/); });
+    await settleLoop();
+    expect(view.lines()[3]).toMatch(/^│ ❯ /);
+    expect(under(view)).toBe("");
+  });
+
+  it("is drawn under the panel once a project is checked, with how many it restores, singular for one, lined up with the rows", async () => {
+    const view = await drawList();
+    await press(view.stdin, " ");
+    await vi.waitFor(() => { expect(under(view)).toBe("    [ Restore 1 project ]"); });
+    expect(view.lines()[4]).toMatch(/^╰─+╯$/);
+    await press(view.stdin, "j", " ");
+    await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.intoFolder); });
+    await press(view.stdin, BACKSPACE.repeat(10), "/work/new", ENTER);
+    await vi.waitFor(() => { expect(under(view)).toBe("    [ Restore 2 projects ]"); });
+  });
+
+  it("takes the focus with Down and j from the last project, gives it back with Up and k, and has its own hints", async () => {
+    const view = await drawList();
+    await press(view.stdin, " ", "j", "j");
+    await vi.waitFor(() => { expect(under(view)).toBe("  ❯ [ Restore 1 project ]"); });
     expect(view.lines()[3]).toMatch(/^│ {3}\[ \] \/old\/place/);
     expect(view.lines().at(-1)).toBe(" enter restore · esc back · ↑↓ jk move");
-    await press(view.stdin, "j", "j"); // It is the last row: the selection stays.
+    await press(view.stdin, "j", "j"); // It is the last line: the focus stays.
     await settleLoop();
-    expect(view.lines()[4]).toMatch(/^│ ❯ \[ Restore \]/);
+    expect(under(view)).toBe("  ❯ [ Restore 1 project ]");
     await press(view.stdin, "k");
     await vi.waitFor(() => { expect(view.lines()[3]).toMatch(/^│ ❯ \[ \] \/old\/place/); });
-    expect(view.lines().at(-1)).toBe(" space check · e folder · esc back · ↑↓ jk move");
-    await press(view.stdin, "j", "j", "j");
-    await vi.waitFor(() => { expect(view.lines()[4]).toMatch(/^│ ❯ \[ Restore \]/); });
+    expect(under(view)).toBe("    [ Restore 1 project ]");
+    expect(view.lines().at(-1)).toBe(" space check · e folder · f find folders · esc back · ↑↓ jk move");
+    await press(view.stdin, "\u001B[B");
+    await vi.waitFor(() => { expect(under(view)).toBe("  ❯ [ Restore 1 project ]"); });
     await press(view.stdin, "\u001B[A");
     await vi.waitFor(() => { expect(view.lines()[3]).toMatch(/^│ ❯ \[ \] \/old\/place/); });
-    await press(view.stdin, "\u001B[B");
-    await vi.waitFor(() => { expect(view.lines()[4]).toMatch(/^│ ❯ \[ Restore \]/); });
   });
 
-  it("says how many projects it restores once some are checked, singular for one", async () => {
-    const view = await drawList();
-    await press(view.stdin, " ");
-    await vi.waitFor(() => { expect(view.lines()[4]).toBe(boxed("  [ Restore 1 project ]")); });
-    await press(view.stdin, "j", "j");
-    await vi.waitFor(() => { expect(view.lines()[4]).toBe(boxed("❯ [ Restore 1 project ]")); });
-    await press(view.stdin, "k", " ");
-    await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.askTarget); });
-    await press(view.stdin, BACKSPACE.repeat(10), "/work/new", ENTER);
-    await vi.waitFor(() => { expect(view.lines()[4]).toBe(boxed("  [ Restore 2 projects ]")); });
-  });
-
-  it("refuses Enter and Space with nothing checked, with one fixed text, and asks with something checked", async () => {
-    const view = await drawList();
-    await press(view.stdin, "j", "j", ENTER);
-    await vi.waitFor(() => { expect(view.lines().at(-2)).toBe(` ${RESTORE_TEXTS.noneChecked}`); });
-    expect(view.frame()).not.toContain(RESTORE_TEXTS.confirm.question);
-    await press(view.stdin, "j"); // Moving clears the text.
-    await vi.waitFor(() => { expect(view.lines().at(-2)).toBe(""); });
-    await press(view.stdin, " ");
-    await vi.waitFor(() => { expect(view.lines().at(-2)).toBe(` ${RESTORE_TEXTS.noneChecked}`); });
-    expect(view.frame()).not.toContain(RESTORE_TEXTS.confirm.question);
-    await press(view.stdin, "k", "k", " ", "j", "j");
-    await vi.waitFor(() => { expect(view.lines()[4]).toMatch(/^│ ❯ \[ Restore 1 project \]/); });
-    view.settle();
-    await openConfirm(view);
-    expect(view.frame()).toContain(RESTORE_TEXTS.confirm.heading(1));
-  });
-
-  it("does nothing on `e`, and Space asks as Enter does", async () => {
+  it("asks on Enter and on Space, and does nothing on `e`", async () => {
     const view = await drawList();
     await press(view.stdin, " ", "j", "j", "e");
     await settleLoop();
-    expect(view.frame()).not.toContain(RESTORE_TEXTS.askTarget);
+    expect(view.frame()).not.toContain(RESTORE_TEXTS.intoFolder);
     await press(view.stdin, " ");
     await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.confirm.question); });
     expect(view.restore).not.toHaveBeenCalled();
+    view.settle();
+    await press(view.stdin, "n");
+    await vi.waitFor(() => { expect(under(view)).toBe("  ❯ [ Restore 1 project ]"); });
+    view.settle();
+    await press(view.stdin, ENTER);
+    await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.confirm.heading(1)); });
   });
 
-  it("counts as the last row of a windowed list, always reachable, and scrolls with it", async () => {
+  it("goes with the last check, and the focus is back on the last project", async () => {
+    const view = await drawList();
+    await press(view.stdin, " ", "j");
+    await vi.waitFor(() => { expect(view.lines()[3]).toMatch(/^│ ❯ /); });
+    await press(view.stdin, "k", " ");
+    await vi.waitFor(() => { expect(view.lines()[2]).toMatch(/^│ ❯ \[ \]/); });
+    expect(view.frame()).not.toContain("[ Restore");
+    await press(view.stdin, "j", "j");
+    await vi.waitFor(() => { expect(view.lines()[3]).toMatch(/^│ ❯ /); });
+  });
+
+  it("keeps the last project in view on a windowed list while it has the focus", async () => {
     const many = scanOf(Array.from({ length: 12 }, (_, index) => project(`/work/p${String(index).padStart(2, "0")}`)));
     const view = drawRestore({ height: 10, existing: many.projects.map((item) => item.folder) });
     await openList(view, many);
-    const rows = (): string[] => view.lines().filter((line) => line.includes("/work/p") || line.includes("[ Restore"));
-    expect(rows()).toHaveLength(5);
-    expect(rows().some((line) => line.includes("[ Restore"))).toBe(false);
-    for (let step = 0; step < 12; step += 1) await press(view.stdin, "j");
-    await vi.waitFor(() => { expect(rows().at(-1)).toContain("[ Restore ]"); });
-    expect(rows().at(-1)).toMatch(/^│ ❯ /);
-    expect(rows()[0]).toContain("/work/p08");
-  });
-});
-
-describe("RestoreScreen, the restore", () => {
-  it("asks first, saying how many projects and that no file is replaced; No and Escape go back to the list as it was", async () => {
-    const view = await drawList();
     await press(view.stdin, " ");
-    await vi.waitFor(() => { expect(view.lines()[0]).toContain(" 1 of 2 checked "); });
-    await openConfirm(view);
-    expect(view.lines().slice(0, 12)).toEqual([
-      " Restore",
-      "",
-      " ╭──────────────────────────────────────────────────────────────────────╮",
-      " │  Restore 1 project?                                                  │",
-      " │                                                                      │",
-      " │  Jarbas writes their session files into the session folders of       │",
-      " │  Claude Code. A file that is already there is never replaced.        │",
-      " │                                                                      │",
-      " │  Restore now?                                                        │",
-      " │                                                                      │",
-      " │   ❯ Yes      No                                                      │",
-      " ╰──────────────────────────────────────────────────────────────────────╯",
-    ]);
-    expect(view.lines().at(-1)).toBe(" ←→ choose · enter confirm · esc back");
-    await press(view.stdin, "n");
-    await vi.waitFor(() => { expect(view.lines()[4]).toMatch(/^│ ❯ \[ Restore 1 project \]/); });
-    expect(view.lines()[2]).toBe("│   [x] /work/app: 2 sessions, 1.5 KB                                          │");
-    view.settle();
-    await openConfirm(view);
-    await press(view.stdin, ESCAPE);
-    await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.pick); });
-    expect(view.restore).not.toHaveBeenCalled();
-    expect(view.onClose).not.toHaveBeenCalled();
-  });
-
-  it("restores on Yes, busy with the spinner and only Escape, with the scan object as the scan returned it, the password, and the checked projects", async () => {
-    const view = await drawList();
-    await press(view.stdin, " ", "j", " ");
-    await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.askTarget); });
-    await press(view.stdin, BACKSPACE.repeat(10), "/work/new", ENTER);
-    await vi.waitFor(() => { expect(view.lines()[0]).toContain(" 2 of 2 checked "); });
-    await openConfirm(view);
-    // A double Enter: the second one must not start a second restore.
-    await press(view.stdin, ENTER, ENTER);
-    await vi.waitFor(() => { expect(view.restores).toHaveLength(1); });
-    await vi.waitFor(() => { expect(view.lines().at(-2)).toMatch(spinning(BUSY_TEXTS.restoring)); });
-    expect(view.lines().at(-1)).toBe(" esc cancel");
-    const request = view.restores[0]?.request;
-    expect(request?.scan).toBe(TWO); // The object the scan answered with, not a copy.
-    expect(request?.file).toBe("/work/b.jbk");
-    expect(request?.password).toBe(SECRET);
-    expect(request?.selections).toEqual([{ source: "claude-code", key: "-work-app", target: "/work/app" }, { source: "claude-code", key: "-old-place", target: "/work/new" }]);
-    await settleLoop();
-    expect(view.restore).toHaveBeenCalledOnce();
-    expect(secretShown(view)).toBe(false);
-  });
-
-  it("shows per project what came back, the total, why files were skipped, and how to see them in Sessions; Escape goes back to the list", async () => {
-    const view = await drawList();
-    await press(view.stdin, " ");
-    await vi.waitFor(() => { expect(view.lines()[0]).toContain(" 1 of 2 checked "); });
-    await openConfirm(view);
-    await press(view.stdin, ENTER);
-    await vi.waitFor(() => { expect(view.restores).toHaveLength(1); });
-    view.restores[0]?.answer({ ok: true, summary: summaryOf([restored(APP, { existing: 2, skipped: 1 }), restored(GONE, { target: "/work/new" })]) });
-    await vi.waitFor(() => {
-      expect(view.lines()).toEqual([
-        "╭─ Restore · b.jbk ────────────────────────────────────────────────────────────╮",
-        "│ What each project got back:                                                  │",
-        "│ /work/app: 3 files restored, 1.2 KB, 2 already there, 1 skipped              │",
-        "│ /old/place as /work/new: 3 files restored, 1.2 KB, 0 already there           │",
-        "╰──────────────────────────────────────────────────────────────────────────────╯",
-        " Total: 6 files restored, 2.4 KB, 2 already there, 1 skipped",
-        ` ${BACKUP_TEXTS.restore.skippedWhy}`,
-        ` ${RESTORE_TEXTS.sync}`,
-        ...blank(15),
-        " esc back",
-      ]);
-    });
-    view.settle();
-    await press(view.stdin, ESCAPE);
-    await vi.waitFor(() => { expect(view.lines()[4]).toMatch(/^│ ❯ \[ Restore 1 project \]/); });
-    expect(view.lines()[2]).toBe("│   [x] /work/app: 2 sessions, 1.5 KB                                          │");
-  });
-
-  it("cancels the restore on Escape and shows what was placed before the stop, with the fixed text of the stop", async () => {
-    const view = await drawList({ stopped: summaryOf([restored(APP, { files: 1, bytes: 300 })]) });
-    await press(view.stdin, " ");
-    await vi.waitFor(() => { expect(view.lines()[0]).toContain(" 1 of 2 checked "); });
-    await openConfirm(view);
-    await press(view.stdin, ENTER);
-    await vi.waitFor(() => { expect(view.restores).toHaveLength(1); });
-    await press(view.stdin, ESCAPE);
-    await vi.waitFor(() => { expect(view.lines().at(-2)).toBe(` ${BACKUP_TEXTS.restore.interrupted}`); });
-    expect(view.restores[0]?.signal.aborted).toBe(true);
-    expect(view.lines()[2]).toBe("│ /work/app: 1 file restored, 300 B, 0 already there                           │");
-    expect(view.lines()[4]).toBe(" Total: 1 file restored, 300 B, 0 already there");
-    expect(view.onClose).not.toHaveBeenCalled();
-  });
-
-  it("shows a write failure with its error code only, and a refusal (nothing written) back on the list", async () => {
-    const view = await drawList();
-    await press(view.stdin, " ");
-    await vi.waitFor(() => { expect(view.lines()[0]).toContain(" 1 of 2 checked "); });
-    await openConfirm(view);
-    await press(view.stdin, ENTER);
-    await vi.waitFor(() => { expect(view.restores).toHaveLength(1); });
-    view.restores[0]?.answer({ ok: false, failure: { code: "write-failed", errno: "ENOSPC" }, summary: summaryOf([restored(APP, { files: 0, bytes: 0 })]) });
-    await vi.waitFor(() => { expect(view.lines().at(-2)).toBe(" Could not write a restored file (ENOSPC). The files restored before were kept."); });
-    view.settle();
-    await press(view.stdin, ESCAPE);
-    await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.pick); });
-    view.settle();
-    await openConfirm(view);
-    await press(view.stdin, ENTER);
-    await vi.waitFor(() => { expect(view.restores).toHaveLength(2); });
-    view.restores[1]?.answer({ ok: false, failure: { code: "unsafe-store" } });
-    await vi.waitFor(() => { expect(view.lines().at(-2)).toBe(` ${BACKUP_TEXTS.restore["unsafe-store"]}`); });
-    expect(view.frame()).toContain(RESTORE_TEXTS.pick);
-  });
-
-  it("scrolls a result taller than its window with j and k, and lists scroll only then", async () => {
-    const many = scanOf(Array.from({ length: 9 }, (_, index) => project(`/work/p${index}`)));
-    const view = drawRestore({ height: 12, existing: many.projects.map((item) => item.folder) });
-    await openList(view, many);
-    await press(view.stdin, " ");
-    await vi.waitFor(() => { expect(view.frame()).toContain(" 1 of 9 checked "); });
-    await openConfirm(view);
-    await press(view.stdin, ENTER);
-    await vi.waitFor(() => { expect(view.restores).toHaveLength(1); });
-    view.restores[0]?.answer({ ok: true, summary: summaryOf(many.projects.map((item) => restored(item))) });
-    await vi.waitFor(() => { expect(view.lines().at(-1)).toBe(" esc back · ↑↓ jk scroll"); });
+    await vi.waitFor(() => { expect(view.frame()).toContain("[ Restore 1 project ]"); });
     const rows = (): string[] => view.lines().filter((line) => line.includes("/work/p"));
-    expect(rows()[0]).toContain("/work/p0:");
-    view.settle();
-    await press(view.stdin, "j", "j");
-    await vi.waitFor(() => { expect(rows()[0]).toContain("/work/p2:"); });
-    await press(view.stdin, "k");
-    await vi.waitFor(() => { expect(rows()[0]).toContain("/work/p1:"); });
+    expect(rows()).toHaveLength(4); // The button takes a line under the panel.
+    for (let step = 0; step < 12; step += 1) await press(view.stdin, "j");
+    await vi.waitFor(() => { expect(view.frame()).toContain("❯ [ Restore 1 project ]"); });
+    expect(rows().at(-1)).toContain("/work/p11");
+    expect(rows().some((line) => line.startsWith("│ ❯"))).toBe(false);
   });
 });

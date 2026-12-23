@@ -14,6 +14,7 @@ import type { UpdateCheck } from "../update/check.js";
 import type { AnnounceOptions } from "./hooks/use-new-options.js";
 import type { BackupScan, ScanResult } from "../backup/scan.js";
 import type { RestoreResult, RestoreSelection } from "../backup/restore.js";
+import type { FoundFolders } from "../backup/find-folders.js";
 
 /** What the screen shows: the catalog entries and the notices from the sync that loaded them. */
 export interface TuiData {
@@ -33,7 +34,7 @@ export interface RestoreRequest {
 }
 
 /**
- * The Restore area's reads and writes, by injection. Each never rejects, and the two passes end soon after their signal is aborted. Only the
+ * The Restore area's reads and writes, by injection. Each never rejects, and the passes end soon after their signal is aborted. Only the
  * user starts them, on that page, after the first save: the password is typed there and passed to each call, never kept here.
  */
 export interface BackupRestore {
@@ -45,6 +46,13 @@ export interface BackupRestore {
   restore: (request: RestoreRequest, signal: AbortSignal) => Promise<RestoreResult>;
   /** True when `folder` is a folder on this machine. False on any failure. */
   folderExists: (folder: string) => Promise<boolean>;
+  /**
+   * Looks under the home folder for folders with these names (`findFolders`): folder names only, a few levels deep, never a skipped or hidden
+   * folder. Only after the user answers Yes to the page's question, each time. An aborted search found nothing.
+   */
+  findFolders: (names: readonly string[], signal: AbortSignal) => Promise<FoundFolders>;
+  /** The names of the folders in one folder, for Tab in the typed folder only. None when it cannot be listed. */
+  listFolders: (parent: string) => Promise<readonly string[]>;
 }
 
 export interface TuiProps extends TuiData {

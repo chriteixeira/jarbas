@@ -37,6 +37,8 @@ export const NO_BACKUP: TuiProps["backup"] = {
   scan: async () => ({ ok: false, failure: { code: "read-failed", read: { code: "invalid" } } }),
   restore: async () => ({ ok: false, failure: { code: "unknown-project" } }),
   folderExists: async () => false,
+  findFolders: async () => new Map(),
+  listFolders: async () => [],
 };
 
 /**

@@ -5,7 +5,7 @@ export const MAX_CARD_WIDTH = 72;
 /** Below this width the card has no border and its lines are cut to the width: the border would leave no room for the text. */
 export const MIN_FRAMED_WIDTH = 40;
 /** Columns kept clear of the card: the indent at its left and one at its right. */
-const CARD_MARGIN = 2;
+export const CARD_MARGIN = 2;
 
 /** What a confirm dialog has to show: the number of explanation lines, and whether there is a failure notice. */
 interface DialogSize {

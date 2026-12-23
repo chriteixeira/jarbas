@@ -3,9 +3,10 @@ import { cellWidth } from "../../../../text.js";
 import { BACKUP_TEXTS } from "../../../../backup/texts.js";
 import { project, restored, scanOf, summaryOf } from "../../../../../test/restore-fixtures.js";
 import {
-  afterRestore, afterScanFailure, asked, backupFile, checkedCount, onButton, openField, projectsStep, rowText, selectionsOf, stepBack, targetFolder, toggled, withTarget,
+  afterRestore, afterScanFailure, asked, backupFile, canSearch, checkedCount, chosen, folderBack, folderChoices, onButton, openFolder, projectsStep, rowText,
+  selectableCount, selectionsOf, stepBack, targetFolder, toggled, withTarget,
 } from "./restore-steps.js";
-import type { PasswordStep, ProjectsStep } from "./restore-steps.js";
+import type { FolderDialog, PasswordStep, ProjectsStep } from "./restore-steps.js";
 import { RESTORE_TEXTS } from "./restore-texts.js";
 
 const PLACES = { cwd: "/work", home: "/home/me" };
@@ -13,8 +14,15 @@ const PASSWORD_STEP: PasswordStep = { kind: "password", typed: "b.jbk", file: "/
 const APP = project("/work/app");
 const GONE = project("/old/place", { sessions: 1 });
 
+/** The list over APP and GONE, with the question closed (as after No). */
 function list(missing: boolean[] = [false, true]): ProjectsStep {
-  return projectsStep(PASSWORD_STEP, scanOf([APP, GONE]), missing);
+  return { ...projectsStep(PASSWORD_STEP, scanOf([APP, GONE]), missing), dialog: undefined };
+}
+
+/** The folder dialog the step has open. */
+function folderDialog(step: ProjectsStep): FolderDialog {
+  if (step.dialog?.kind !== "folder") throw new Error("no folder dialog");
+  return step.dialog;
 }
 
 describe("backupFile", () => {
@@ -23,6 +31,7 @@ describe("backupFile", () => {
     ["a relative path, from the folder Jarbas runs in", "backups/b.jbk", "/work/backups/b.jbk"],
     ["a path from home", "~/b.jbk", "/home/me/b.jbk"],
     ["home itself", "~", "/home/me"],
+    ["a path from home with a second slash, still under home", "~//b.jbk", "/home/me/b.jbk"],
     ["a path with spaces around it (a paste)", "  /data/b.jbk  ", "/data/b.jbk"],
     ["a path with dots in it, made plain", "/data/x/../b.jbk", "/data/b.jbk"],
     ["nothing", "", undefined],
@@ -36,6 +45,8 @@ describe("targetFolder", () => {
   it.each([
     ["an absolute folder, its trailing slash dropped", "/work/new/", "/work/new"],
     ["a folder from home", "~/new", "/home/me/new"],
+    ["a folder from home, its trailing slash dropped (Tab leaves one)", "~/new/", "/home/me/new"],
+    ["a folder from home with a second slash, still under home", "~//etc", "/home/me/etc"],
     ["a relative folder, refused", "new", undefined],
     ["a `~user` folder, refused", "~other/new", undefined],
     ["nothing", "", undefined],
@@ -84,13 +95,24 @@ describe("stepBack", () => {
 });
 
 describe("the list", () => {
-  it("starts with nothing checked, the first row selected, and keeps the scan object itself", () => {
+  it("starts with nothing checked or found, the first row selected, keeps the scan object itself, and asks first when a folder is not here", () => {
     const scan = scanOf([APP, GONE]);
     const step = projectsStep(PASSWORD_STEP, scan, [false, true]);
     expect(step.scan).toBe(scan);
     expect(step.picks).toEqual([{ checked: false }, { checked: false }]);
+    expect(step.found).toEqual([[], []]);
+    expect(step.searched).toBe(false);
     expect(step.password).toBe("typed-password");
     expect(checkedCount(step)).toBe(0);
+    expect(step.dialog).toEqual({ kind: "ask" });
+    expect(projectsStep(PASSWORD_STEP, scan, [false, false]).dialog).toBeUndefined();
+  });
+
+  it("offers to look for the folders while a row needs one and no search has ended", () => {
+    expect(canSearch(list())).toBe(true);
+    expect(canSearch({ ...list(), searched: true })).toBe(false);
+    expect(canSearch(list([false, false]))).toBe(false);
+    expect(canSearch({ ...list(), picks: [{ checked: false }, { checked: false, target: "/work/new" }] })).toBe(false);
   });
 
   it("checks and unchecks a row whose folder is here", () => {
@@ -99,28 +121,55 @@ describe("the list", () => {
     expect(toggled(checked).picks[0]).toEqual({ checked: false });
   });
 
-  it("opens the field for a row whose folder is not here and has no other folder, holding its folder, and checks it only once a folder is accepted", () => {
+  it("opens the folder dialog, on its typed line, for a row whose folder is not here with nothing found, and checks it only once a folder is accepted", () => {
     const opened = toggled({ ...list(), selected: 1 });
     expect(opened.picks[1]).toEqual({ checked: false });
-    expect(opened.field).toEqual({ index: 1, value: "/old/place", check: true });
-    const accepted = withTarget(opened, opened.field ?? { index: 1, value: "", check: true }, "/work/new");
+    expect(opened.dialog).toEqual({ kind: "folder", index: 1, check: true, choice: 0, top: 0, field: { value: "/old/place" } });
+    const accepted = withTarget(opened, folderDialog(opened), "/work/new");
     expect(accepted.picks[1]).toEqual({ checked: true, target: "/work/new" });
-    expect(accepted.field).toBeUndefined();
+    expect(accepted.dialog).toBeUndefined();
     expect(toggled({ ...accepted, selected: 1 }).picks[1]).toEqual({ checked: false, target: "/work/new" });
   });
 
-  it("checks a row whose folder is not here once it has another folder, without the field", () => {
+  it("checks a row whose folder is not here once it has another folder, without the dialog", () => {
     const step = { ...list(), selected: 1, picks: [{ checked: false }, { checked: false, target: "/work/new" }] };
     expect(toggled(step).picks[1]).toEqual({ checked: true, target: "/work/new" });
-    expect(toggled(step).field).toBeUndefined();
+    expect(toggled(step).dialog).toBeUndefined();
   });
 
-  it("opens the field with `e` for any row, with its other folder when it has one, and leaves the check as it is", () => {
-    expect(openField(list(), false).field).toEqual({ index: 0, value: "/work/app", check: false });
+  it("lists in the folder dialog the folders found, keeping the original folder when it is here, and the typed line last", () => {
+    const step = { ...list(), found: [[], ["/home/me/a/place", "/home/me/b/place"]] };
+    expect(folderChoices(step, 0)).toEqual([{ kind: "keep" }, { kind: "type" }]);
+    expect(folderChoices(step, 1)).toEqual([{ kind: "found", folder: "/home/me/a/place" }, { kind: "found", folder: "/home/me/b/place" }, { kind: "type" }]);
+  });
+
+  it("opens the folder dialog with `e` for any row, on the line of its folder as it is now, and leaves the check as it is", () => {
+    expect(openFolder(list(), false).dialog).toEqual({ kind: "folder", index: 0, check: false, choice: 0, top: 0 });
+    const found = { ...list(), selected: 1, found: [[], ["/home/me/a/place", "/home/me/b/place"]], picks: [{ checked: false }, { checked: true, target: "/home/me/b/place" }] };
+    expect(folderDialog(openFolder(found, false)).choice).toBe(1);
     const step = { ...list(), picks: [{ checked: true, target: "/work/elsewhere" }, { checked: false }] };
-    const opened = openField(step, false);
-    expect(opened.field?.value).toBe("/work/elsewhere");
-    expect(withTarget(opened, { index: 0, value: "", check: false }, "/work/app").picks[0]).toEqual({ checked: true, target: undefined });
+    const opened = openFolder(step, false);
+    expect(folderDialog(opened).choice).toBe(1);
+    expect(withTarget(opened, folderDialog(opened), "/work/app").picks[0]).toEqual({ checked: true, target: undefined });
+  });
+
+  it("takes a found folder or the original one at once on Enter, given by the user, and opens the typed line, holding the folder as it is now, on the last", () => {
+    const step = { ...list(), selected: 1, found: [[], ["/home/me/a/place"]], picks: [{ checked: false }, { checked: false, target: "/home/me/a/place", found: true }] };
+    const opened = openFolder(step, true);
+    expect(chosen(opened, folderDialog(opened)).picks[1]).toEqual({ checked: true, target: "/home/me/a/place" });
+    const keep = openFolder(list(), false);
+    expect(chosen({ ...keep, picks: [{ checked: false, target: "/x" }, { checked: false }] }, folderDialog(keep)).picks[0]).toEqual({ checked: false, target: undefined });
+    const typed = chosen(opened, { ...folderDialog(opened), choice: 1 });
+    expect(typed.dialog).toEqual({ ...folderDialog(opened), choice: 1, field: { value: "/home/me/a/place" } });
+  });
+
+  it("goes back on Escape from the typed line to the lines, and from the lines (or a typed line that is the only line) out with nothing changed", () => {
+    const step = { ...list(), found: [[], ["/home/me/a/place"]] };
+    const opened = folderDialog(openFolder({ ...step, selected: 1 }, false));
+    expect(folderBack(step, { ...opened, field: { value: "x" } }).dialog).toEqual(opened);
+    expect(folderBack(step, opened).dialog).toBeUndefined();
+    const only = folderDialog(openFolder({ ...list(), selected: 1 }, true));
+    expect(folderBack(list(), only).dialog).toBeUndefined();
   });
 
   it("asks the restore for each checked project by store and name, into its own folder or the other one", () => {
@@ -130,27 +179,44 @@ describe("the list", () => {
   });
 });
 
-describe("the Restore row", () => {
-  it("is the selection one past the last project, and asks to confirm only with something checked", () => {
-    expect(onButton(list())).toBe(false);
-    expect(onButton({ ...list(), selected: 1 })).toBe(false);
-    expect(onButton({ ...list(), selected: 2 })).toBe(true);
-    expect(asked(list())).toEqual({ ...list(), notice: RESTORE_TEXTS.noneChecked });
+describe("the Restore button", () => {
+  it("is there only while a project is checked, as the selection one past the last project, and asks to confirm only with something checked", () => {
     const checked = { ...list(), picks: [{ checked: true }, { checked: false }] };
-    expect(asked({ ...checked, notice: "old" })).toEqual({ ...checked, confirming: true, notice: undefined });
+    expect(selectableCount(list())).toBe(2);
+    expect(selectableCount(checked)).toBe(3);
+    expect(onButton({ ...list(), selected: 2 })).toBe(false);
+    expect(onButton({ ...checked, selected: 1 })).toBe(false);
+    expect(onButton({ ...checked, selected: 2 })).toBe(true);
+    expect(asked(list())).toEqual({ ...list(), notice: RESTORE_TEXTS.noneChecked });
+    expect(asked({ ...checked, notice: "old" })).toEqual({ ...checked, dialog: { kind: "confirm" }, notice: undefined });
+  });
+
+  it("gives the focus back to the last project when the last check goes by any path", () => {
+    const checked = { ...list(), picks: [{ checked: true }, { checked: false }], selected: 2 };
+    const unchecked = toggled({ ...checked, selected: 0 });
+    expect(unchecked.selected).toBe(0);
+    // A selection left on the button while the check goes (no key does this today; the state stays valid).
+    const left = withTarget({ ...checked, picks: [{ checked: false }, { checked: false }] }, { kind: "folder", index: 1, check: false, choice: 0, top: 0 }, "/work/new");
+    expect(left.selected).toBe(1);
   });
 });
 
 describe("rowText", () => {
   it("says the folder, its sessions and size, and that a missing folder is not here until it has another folder", () => {
-    expect(rowText(APP, { checked: false }, false, 70)).toEqual({ main: "/work/app: 2 sessions, 1.5 KB", note: "" });
-    expect(rowText(GONE, { checked: false }, true, 70)).toEqual({ main: "/old/place: 1 session, 1.5 KB, ", note: RESTORE_TEXTS.folderNotFound });
-    expect(rowText(GONE, { checked: true, target: "/work/new" }, true, 70)).toEqual({ main: "/old/place as /work/new: 1 session, 1.5 KB", note: "" });
+    expect(rowText(APP, { checked: false }, false, 0, 70)).toEqual({ main: "/work/app: 2 sessions, 1.5 KB", note: "", quiet: false });
+    expect(rowText(GONE, { checked: false }, true, 0, 70)).toEqual({ main: "/old/place: 1 session, 1.5 KB, ", note: RESTORE_TEXTS.folderNotFound, quiet: false });
+    expect(rowText(GONE, { checked: true, target: "/work/new" }, true, 0, 70)).toEqual({ main: "/old/place as /work/new: 1 session, 1.5 KB", note: "", quiet: false });
+  });
+
+  it("says how many folders were found while none is the row's folder, and marks, quietly, a folder Jarbas found", () => {
+    expect(rowText(GONE, { checked: false }, true, 3, 70)).toEqual({ main: "/old/place: 1 session, 1.5 KB, ", note: "3 folders found", quiet: false });
+    expect(rowText(GONE, { checked: false }, true, 1, 70).note).toBe("1 folder found");
+    expect(rowText(GONE, { checked: false, target: "/n/place", found: true }, true, 1, 70)).toEqual({ main: "/old/place as /n/place: 1 session, 1.5 KB ", note: "(found)", quiet: true });
   });
 
   it("cuts the folder from its start when the row is too narrow, so the counts and the note stay, and never draws a control character", () => {
     const long = project(`/very/long/${"x".repeat(60)}/end\u001B[31m`);
-    const text = rowText(long, { checked: false }, true, 60);
+    const text = rowText(long, { checked: false }, true, 0, 60);
     expect(cellWidth(text.main + text.note)).toBe(60);
     expect(text.main).toMatch(/^….*end�\[31m: 2 sessions, 1\.5 KB, $/);
     expect(text.note).toBe(RESTORE_TEXTS.folderNotFound);

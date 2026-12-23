@@ -28,6 +28,7 @@ import type { TuiProps } from "../tui/app.js";
 import type { TuiResult } from "../tui/screens/sessions/result.js";
 import type { FetchLatest } from "../update/registry-fetch.js";
 import type { ScryptParams } from "../backup/frame.js";
+import type { ListFolder } from "../backup/folder-names.js";
 import { terminalPassword } from "./password-prompt.js";
 import type { AskPassword } from "./password-prompt.js";
 
@@ -102,6 +103,8 @@ export interface CliDeps extends CatalogDeps {
   backupScrypt?: ScryptParams;
   /** Overrides the backup's chunk size in bytes (tests pass a small one). */
   backupChunkSize?: number;
+  /** Lists one folder (names and types only) for the Restore area's folder search and completion. Defaults to the real listing; tests inject the real one over a temporary home. */
+  listFolder?: ListFolder;
 }
 
 export interface CliContext {

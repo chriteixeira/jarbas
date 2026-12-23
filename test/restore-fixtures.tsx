@@ -4,6 +4,7 @@ import { render } from "ink-testing-library";
 import { expect, vi } from "vitest";
 import type { RestoreResult, RestoreSummary, ProjectRestore } from "../src/backup/restore.js";
 import type { BackupProject, BackupScan, ScanResult } from "../src/backup/scan.js";
+import type { FoundFolders } from "../src/backup/find-folders.js";
 import type { BackupRestore, RestoreRequest } from "../src/tui/app-types.js";
 import { useBusy } from "../src/tui/hooks/use-busy.js";
 import { useRestoreWork } from "../src/tui/hooks/use-restore-work.js";
@@ -44,19 +45,35 @@ interface PendingScan {
   answer: (result: ScanResult) => void;
 }
 
+interface PendingSearch {
+  names: readonly string[];
+  signal: AbortSignal;
+  answer: (found: FoundFolders) => void;
+}
+
 interface PendingRestore {
   request: RestoreRequest;
   signal: AbortSignal;
   answer: (result: RestoreResult) => void;
 }
 
+/** What `fakeBackup` is given: the folders that exist, the folder names in each folder Tab lists, and how a stopped restore answers. */
+interface FakeBackupOptions {
+  existing?: string[];
+  folders?: Record<string, string[]>;
+  stopped?: RestoreSummary;
+  holdOnAbort?: boolean;
+}
+
 /**
- * The Restore area's operations, driven by the test: a scan or a restore waits until the test answers it (`scans[n].answer`). An aborted scan answers
- * `interrupted` at once; an aborted restore answers `interrupted` with `stopped` as its summary, as the real one does, unless `holdOnAbort`: it then
- * waits for the test, as a restore still removing its temporary file would. `existing` are the folders that exist.
+ * The Restore area's operations, driven by the test: a scan, a folder search, or a restore waits until the test answers it (`scans[n].answer`). An
+ * aborted scan answers `interrupted` at once, an aborted search nothing found; an aborted restore answers `interrupted` with `stopped` as its summary,
+ * as the real one does, unless `holdOnAbort`: it then waits for the test, as a restore still removing its temporary file would. `existing` are the
+ * folders that exist, and `folders` the folder names Tab finds in a folder (none in any other).
  */
-export function fakeBackup({ existing = [], stopped, holdOnAbort = false }: { existing?: string[]; stopped?: RestoreSummary; holdOnAbort?: boolean } = {}) {
+export function fakeBackup({ existing = [], folders = {}, stopped, holdOnAbort = false }: FakeBackupOptions = {}) {
   const scans: PendingScan[] = [];
+  const searches: PendingSearch[] = [];
   const restores: PendingRestore[] = [];
   const scan = vi.fn<BackupRestore["scan"]>((file, password, signal) => new Promise((resolve) => {
     scans.push({ file, password, signal, answer: resolve });
@@ -67,8 +84,13 @@ export function fakeBackup({ existing = [], stopped, holdOnAbort = false }: { ex
     if (!holdOnAbort) signal.addEventListener("abort", () => { resolve({ ok: false, failure: { code: "interrupted" }, summary: stopped ?? summaryOf([]) }); }, { once: true });
   }));
   const folderExists = vi.fn<BackupRestore["folderExists"]>(async (folder) => existing.includes(folder));
-  const backup: BackupRestore = { cwd: CWD, scan, restore, folderExists };
-  return { backup, scan, restore, folderExists, scans, restores };
+  const findFolders = vi.fn<BackupRestore["findFolders"]>((names, signal) => new Promise((resolve) => {
+    searches.push({ names, signal, answer: resolve });
+    signal.addEventListener("abort", () => { resolve(new Map()); }, { once: true });
+  }));
+  const listFolders = vi.fn<BackupRestore["listFolders"]>(async (parent) => folders[parent] ?? []);
+  const backup: BackupRestore = { cwd: CWD, scan, restore, folderExists, findFolders, listFolders };
+  return { backup, scan, restore, folderExists, findFolders, listFolders, scans, searches, restores };
 }
 
 interface HostProps {
@@ -93,8 +115,8 @@ function Host({ backup, height, width, onClose }: HostProps) {
 }
 
 /** The Restore page alone, over `fakeBackup`, 80 by 24 unless given. `settle` renders again so a page that just changed takes keys. */
-export function drawRestore({ height = 24, width = 80, existing, stopped }: { height?: number; width?: number; existing?: string[]; stopped?: RestoreSummary } = {}) {
-  const fake = fakeBackup({ existing, stopped });
+export function drawRestore({ height = 24, width = 80, ...options }: { height?: number; width?: number } & Omit<FakeBackupOptions, "holdOnAbort"> = {}) {
+  const fake = fakeBackup(options);
   const onClose = vi.fn();
   const tree = <Host backup={fake.backup} height={height} width={width} onClose={onClose} />;
   const view = render(tree);
@@ -126,14 +148,37 @@ export async function scanWith(view: Drawn, result: ScanResult): Promise<void> {
   view.scans.at(-1)?.answer(result);
 }
 
-/** From the start: the file, the password, and a scan with `scan`; waits for the list and leaves it ready for keys. */
-export async function openList(view: Drawn, scan: BackupScan): Promise<void> {
+/** True while the question whether to look for the folders is drawn (its question may be cut on a narrow page, its Yes is not). */
+export const asking = (view: { frame: () => string }): boolean => view.frame().includes(RESTORE_TEXTS.search.question) || /❯ Yes +No/.test(view.frame());
+
+/**
+ * From the start: the file, the password, and a scan with `scan`; waits for the list and leaves it ready for keys. When a folder is not on this
+ * machine the question whether to look for the folders comes first: it is answered No, unless `ask` leaves it open, ready for keys.
+ */
+export async function openList(view: Drawn, scan: BackupScan, { ask = false }: { ask?: boolean } = {}): Promise<void> {
   await typeFile(view);
   await scanWith(view, { ok: true, scan });
   // The line under the title is cut on a narrow page and not drawn for an empty list: the read has ended and the password step is gone.
   await vi.waitFor(() => {
     expect(view.frame()).not.toContain(BUSY_TEXTS.scanning);
     expect(view.frame()).not.toContain(RESTORE_TEXTS.askPassword);
+  });
+  view.settle();
+  if (ask || !asking(view)) return;
+  await press(view.stdin, "n");
+  await vi.waitFor(() => { expect(asking(view)).toBe(false); });
+  view.settle();
+}
+
+/** From the open question: Yes, then the search answered with `found` (name to folders); waits for the list, ready for keys. */
+export async function searchWith(view: Drawn & { searches: { answer: (found: FoundFolders) => void }[] }, found: Record<string, string[]>): Promise<void> {
+  const before = view.searches.length;
+  await press(view.stdin, "y");
+  await vi.waitFor(() => { expect(view.searches.length).toBe(before + 1); });
+  view.searches.at(-1)?.answer(new Map(Object.entries(found)));
+  await vi.waitFor(() => {
+    expect(view.frame()).not.toContain(BUSY_TEXTS.searching);
+    expect(asking(view)).toBe(false);
   });
   view.settle();
 }
@@ -157,7 +202,7 @@ export async function drawList(options: Parameters<typeof drawRestore>[0] = {}) 
   return view;
 }
 
-/** From the list: moves down to the Restore row, presses Enter on it, and waits for the confirm dialog, ready for keys. */
+/** From the list: moves down to the Restore button, presses Enter on it, and waits for the confirm dialog, ready for keys. */
 export async function openConfirm(view: Drawn): Promise<void> {
   await pressUntil(view.stdin, "j", () => { expect(view.frame()).toMatch(/❯ \[ Restore/); });
   view.settle();

@@ -75,8 +75,8 @@ describe("useBusy, the shell's one busy state", () => {
     await vi.waitFor(() => { expect(view.lastFrame()).toBe(`opening|${BUSY.opening.text}|no-cancel`); });
   });
 
-  it("draws each kind with its own text, and only the decision on a running session and the two passes of a restore as cancellable", async () => {
-    const cancellable: Record<BusyKind, boolean> = { syncing: false, opening: false, saving: false, looking: true, scanning: true, restoring: true };
+  it("draws each kind with its own text, and only the decision on a running session and the passes of a restore as cancellable", async () => {
+    const cancellable: Record<BusyKind, boolean> = { syncing: false, opening: false, saving: false, looking: true, scanning: true, searching: true, restoring: true };
     for (const kind of Object.keys(cancellable) as BusyKind[]) {
       const view = draw(kind);
       await vi.waitFor(() => { expect(view.lastFrame(), kind).toBe(`${kind}|${BUSY[kind].text}|${cancellable[kind] ? "cancel" : "no-cancel"}`); });

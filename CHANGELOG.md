@@ -8,7 +8,7 @@ All notable changes to Jarbas are listed here. The format follows [Keep a Change
 
 - `jarbas backup create <file>` and `jarbas backup verify <file>` (experimental): copy your Claude Code, Codex, and OpenCode sessions, without credentials, into one file encrypted with your password, and check it.
 - `jarbas backup list <file>` and `jarbas backup restore <file> --project <folder>` (experimental): see the Claude Code projects in a backup, and put back the ones you name, also into another folder with `--as`. Restore only adds files that are missing and never changes one that is there. `backup create` and `backup list` end with one line saying that only Claude Code sessions can be restored for now, when the backup holds files of other stores.
-- Restore, a new area on Home (5, experimental): type the path of a backup file and its password, check the Claude Code projects to put back (Space or Enter), pick another folder for one that moved, and restore them from the Restore row under the list after you confirm. The same rules as `jarbas backup restore`; Escape stops it and keeps what was restored.
+- Restore, a new area on Home (5, experimental): type the path of a backup file and its password, check the Claude Code projects to put back (Space or Enter), and restore them with the Restore button under the list after you confirm. For a project that moved, Jarbas can look for its folder under your home after you say Yes (folder names only, 4 levels, never hidden or personal folders such as Documents), or you pick or type another one (Tab completes it). The same rules as `jarbas backup restore`; Escape stops it and keeps what was restored.
 
 ### Changed
 

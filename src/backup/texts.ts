@@ -52,6 +52,16 @@ export const BACKUP_TEXTS = {
     holds: (names: string) => `The backup also holds files of ${names}.`,
     only: (names: string) => `Only ${names} sessions can be restored for now.`,
   },
+  /**
+   * The short form of the disclaimer and of the count with no readable folder, as one line for the Restore area's status line. The restorable stores
+   * come first, so the part that matters most is whole at 80 columns.
+   */
+  status: {
+    only: (names: string) => `Only ${names} can be restored now.`,
+    also: (names: string) => `Also backed up: ${names}.`,
+    none: (names: string) => `Backed up, not restorable yet: ${names}.`,
+    noFolder: (projects: number) => `${counted(projects, "project")} with no readable folder.`,
+  },
   written: (size: string, name: string) => `Backup written: ${size}, ${name}`,
   verified: (size: string, name: string) => `Backup verified, every file checks: ${size}, ${name}`,
   scanStopped: "Stopped. Nothing was restored.",
@@ -145,9 +155,16 @@ function projectNotes(scan: BackupScan): string[] {
   return lines;
 }
 
-/** The lines under the projects in the Restore area: the notes, then the disclaimer as two sentences, each on a line (one line does not fit 80 columns). */
-export function scanNotes(scan: BackupScan): string[] {
-  return [...projectNotes(scan), ...disclaimerSentences(heldLabels(scan), scan.restorable)];
+/**
+ * The Restore area's status line for a scan: what can be restored and which other stores have files in the backup, then how many projects have no
+ * readable folder. Empty when there is nothing to say.
+ */
+export function scanStatus(scan: BackupScan): string {
+  const held = heldLabels(scan);
+  const stores = held.length === 0 ? [] : scan.restorable.length === 0
+    ? [BACKUP_TEXTS.status.none(held.join(", "))]
+    : [BACKUP_TEXTS.status.only(joinNames(scan.restorable)), BACKUP_TEXTS.status.also(held.join(", "))];
+  return [...stores, ...(scan.noFolder > 0 ? [BACKUP_TEXTS.status.noFolder(scan.noFolder)] : [])].join(" ");
 }
 
 /** What `backup list` prints: a line per project, then the notes and the disclaimer as one line. */

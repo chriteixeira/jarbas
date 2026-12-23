@@ -45,6 +45,8 @@ import type { BackupRestore } from "../tui/app-types.js";
 import { scanBackup } from "../backup/scan.js";
 import { restoreBackup } from "../backup/restore.js";
 import { isFolder } from "../backup/restore-files.js";
+import { findFolders, folderNamesIn } from "../backup/find-folders.js";
+import { listFolder } from "../backup/folder-names.js";
 import { providerRestoreSources } from "../providers/restore.js";
 import type { SyncOutcome } from "../tui/screens/home/sync-line.js";
 import type { ScopeStart } from "../tui/screens/sessions/scope.js";
@@ -233,16 +235,20 @@ function createAccounts(context: CliContext, command: Command, home: string): Ac
 }
 
 /**
- * The Restore area's two passes over a backup file and its folder check, the same code as `jarbas backup list` and `restore`: the stores are the
+ * The Restore area's passes over a backup file and its folder checks, the same code as `jarbas backup list` and `restore`: the stores are the
  * ones under `home` that have restore rules (Claude Code). Nothing runs until the user types a file and a password on that page; the password
- * comes with each call and is kept nowhere.
+ * comes with each call and is kept nowhere. The folder search lists folders below `home` only after the user says Yes on that page, and the
+ * folder completion lists one folder only when Tab is pressed; both read names only.
  */
 function createBackupRestore(context: CliContext, home: string): BackupRestore {
+  const list = context.deps.listFolder ?? listFolder;
   return {
     cwd: context.cwd,
     scan: (file, password, signal) => scanBackup({ file, password, sources: providerRestoreSources(home), signal }),
     restore: (request, signal) => restoreBackup({ ...request, sources: providerRestoreSources(home), signal }),
     folderExists: isFolder,
+    findFolders: (names, signal) => findFolders({ home, names, signal, list }),
+    listFolders: (parent) => folderNamesIn(list, parent),
   };
 }
 

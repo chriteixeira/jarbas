@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import { BUSY_TEXTS } from "../lib/status-texts.js";
 
-/** The slow work that makes the shell busy: the sync, an open, a save, the decision on a running session, and the two passes of a restore. */
-export type BusyKind = "syncing" | "opening" | "saving" | "looking" | "scanning" | "restoring";
+/** The slow work that makes the shell busy: the sync, an open, a save, the decision on a running session, and the passes of a restore. */
+export type BusyKind = "syncing" | "opening" | "saving" | "looking" | "scanning" | "searching" | "restoring";
 
 /**
- * What each busy state shows with the spinner, and whether Escape cancels it. The decision on a running session and the two passes of a restore can be
+ * What each busy state shows with the spinner, and whether Escape cancels it. The decision on a running session and the passes of a restore can be
  * cancelled: a restore keeps the files it placed and removes the one it was writing.
  */
 export const BUSY: Record<BusyKind, { text: string; cancellable: boolean }> = {
@@ -14,6 +14,7 @@ export const BUSY: Record<BusyKind, { text: string; cancellable: boolean }> = {
   saving: { text: BUSY_TEXTS.saving, cancellable: false },
   looking: { text: BUSY_TEXTS.looking, cancellable: true },
   scanning: { text: BUSY_TEXTS.scanning, cancellable: true },
+  searching: { text: BUSY_TEXTS.searching, cancellable: true },
   restoring: { text: BUSY_TEXTS.restoring, cancellable: true },
 };
 

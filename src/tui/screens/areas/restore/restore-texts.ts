@@ -1,3 +1,4 @@
+import { FIND_LIMITS } from "../../../../backup/find-folders.js";
 import { BACKUP_TEXTS } from "../../../../backup/texts.js";
 import type { DialogOption } from "../../../components/confirm-dialog.js";
 
@@ -12,25 +13,41 @@ export const RESTORE_TEXTS = {
   title: "Restore",
   askFile: "Path of the backup file (from this folder, or ~/ for your home):",
   askPassword: BACKUP_TEXTS.askExisting.trimEnd(),
-  askTarget: "Restore this project into another folder (absolute, or ~/):",
-  /** The project whose folder is being picked, under the field. */
-  forProject: (folder: string) => `Project: ${folder}`,
+  /** The folder dialog of one project, under its original folder: the lines to pick from, and the last one, which becomes the typed folder. */
+  intoFolder: "Restore this project into:",
+  keepOriginal: "Keep the original folder",
+  typeAnother: "Type another folder",
   noFile: "Type the path of the backup file.",
   badTarget: "Type the absolute path of a folder that exists on this machine.",
   pick: "Check the projects to restore. A file already there is never replaced.",
   checked: (checked: number, total: number) => `${checked} of ${total} checked`,
   /** After a project whose folder is not on this machine and that has no other folder yet. */
   folderNotFound: "folder not found",
+  /** After a project whose folder is not here, with several folders found and none plainly the best (or one, no longer its folder). */
+  foldersFound: (count: number) => `${count} ${count === 1 ? "folder" : "folders"} found`,
+  /** After the folder of a project when Jarbas found it (the search, or the move of another project), not the user. */
+  foundMark: "(found)",
   /** Between a row's counts and its note: drawn in the row's own colour, not the note's. */
   noteLead: ", ",
-  /** The row under the projects that restores the checked ones: with the count when something is checked, else dim with what to do first. */
+  /** The button under the list that restores the checked ones, there only while a project is checked. */
   button: (count: number) => `[ Restore ${projects(count)} ]`,
-  buttonIdle: "[ Restore ]",
-  buttonIdleNote: "  check a project first",
   noneChecked: "Check at least one project first.",
   results: "What each project got back:",
   sync: "To see them in Sessions, press r on Home to sync (needs Read sessions).",
-  enter: { file: "next", password: "read", target: "use folder" },
+  enter: { file: "next", password: "read", target: "use folder", choose: "choose" },
+  /** The hint of `f` on the list, and of Tab in the typed folder. */
+  find: "find folders",
+  complete: "complete",
+  /** The question after the scan, when the folder of a project is not on this machine. Nothing is listed before Yes. */
+  search: {
+    heading: (count: number) => (count === 1 ? "The folder of 1 project is not on this machine." : `The folders of ${projects(count)} are not on this machine.`),
+    lines: [
+      `Jarbas reads folder names under your home, ${FIND_LIMITS.depth} levels deep, and`,
+      "keeps nothing. It skips hidden folders, Library, node_modules,",
+      "Desktop, Documents, Downloads, Pictures, Music, and Movies.",
+    ],
+    question: "Look for the project folders on this machine?",
+  },
   confirm: {
     heading: (count: number) => `Restore ${projects(count)}?`,
     lines: [
