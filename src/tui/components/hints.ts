@@ -165,11 +165,11 @@ export function confirmHintItems(active: boolean, back = "home"): HintItem[] {
 }
 
 /**
- * What the Restore page shows: a field to type into (`enter` then does what `enter` says, and `complete` names Tab when it completes a folder), the
+ * What a backup page (Create or Restore) shows: a field to type into (`enter` then does what `enter` says, and `complete` names Tab when it completes a folder), the
  * lines of the folder dialog (`enter` chooses), the list of projects (empty or not; `find` names `f` while it asks to look for the folders), or the
  * result (`scroll` when it is taller than its window).
  */
-export type RestoreHintState =
+export type BackupHintState =
   | { kind: "input"; enter: string; complete?: string }
   | { kind: "choices"; enter: string }
   | { kind: "projects"; selectable: boolean; /** True while the selection is on the Restore button under the projects. */ button: boolean; find?: string }
@@ -178,12 +178,12 @@ export type RestoreHintState =
 const MOVE: HintItem = { keys: "↑↓ jk", label: "move" };
 
 /**
- * The hints of the Restore page. While a pass runs (the shell is busy) Escape cancels it and is the one key listed. Escape goes back one step everywhere, so
+ * The hints of the backup pages (Create and Restore). While a pass runs (the shell is busy) Escape cancels it and is the one key listed. Escape goes back one step everywhere, so
  * it is always listed with `back`. A field takes Enter (and Tab in the typed folder); the folder dialog's lines move and Enter chooses; on a project the
  * list checks with Space (Enter does the same, and is not listed), picks another folder with `e`, and asks to look for the folders with `f` while that
  * is offered; on the Restore button Enter restores the checked ones (Space does too, and is not listed).
  */
-export function restoreHintItems(active: boolean, state: RestoreHintState): HintItem[] {
+export function backupHintItems(active: boolean, state: BackupHintState): HintItem[] {
   if (!active) return busyHintItems(true);
   const back: HintItem = { keys: "esc", label: "back" };
   if (state.kind === "input") return [{ keys: "enter", label: state.enter }, ...(state.complete === undefined ? [] : [{ keys: "tab", label: state.complete }]), back];

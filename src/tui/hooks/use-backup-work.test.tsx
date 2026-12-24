@@ -4,11 +4,11 @@ import { Text } from "ink";
 import { cleanup, render } from "ink-testing-library";
 import { settleLoop } from "../../../test/tui-fixtures.js";
 import { BUSY, useBusy } from "./use-busy.js";
-import { useRestoreWork } from "./use-restore-work.js";
+import { useBackupWork } from "./use-backup-work.js";
 
 afterEach(() => { cleanup(); });
 
-type Work = ReturnType<typeof useRestoreWork>;
+type Work = ReturnType<typeof useBackupWork>;
 type Busy = ReturnType<typeof useBusy>;
 
 /** The hook over the shell's busy state, drawing the busy kind. `quit()` sets the quit flag as `App` does. */
@@ -17,7 +17,7 @@ function draw() {
   function Host() {
     const busy = useBusy(undefined);
     const quitting = useRef(false);
-    const work = useRestoreWork({ busy, quitting });
+    const work = useBackupWork({ busy, quitting });
     api.work = work;
     api.busy = busy;
     api.quit = () => { quitting.current = true; };
@@ -40,7 +40,7 @@ function pass<T>(aborted: T) {
   return { work, end: (value: T) => { end(value); }, signal: () => signal };
 }
 
-describe("useRestoreWork", () => {
+describe("useBackupWork", () => {
   it("runs a pass busy with its own kind from the same tick, gives back what it returned, and frees the shell after", async () => {
     const view = draw();
     const scan = pass("stopped");

@@ -7,7 +7,7 @@ import type { BackupProject, BackupScan, ScanResult } from "../src/backup/scan.j
 import type { FoundFolders } from "../src/backup/find-folders.js";
 import type { BackupRestore, RestoreRequest } from "../src/tui/app-types.js";
 import { useBusy } from "../src/tui/hooks/use-busy.js";
-import { useRestoreWork } from "../src/tui/hooks/use-restore-work.js";
+import { useBackupWork } from "../src/tui/hooks/use-backup-work.js";
 import { RestoreScreen } from "../src/tui/screens/areas/restore/restore-screen.js";
 import { RESTORE_TEXTS } from "../src/tui/screens/areas/restore/restore-texts.js";
 import { BUSY_TEXTS } from "../src/tui/lib/status-texts.js";
@@ -105,7 +105,7 @@ interface HostProps {
 function Host({ backup, height, width, onClose }: HostProps) {
   const busy = useBusy(undefined);
   const quitting = useRef(false);
-  const work = useRestoreWork({ busy, quitting });
+  const work = useBackupWork({ busy, quitting });
   useInput((_input, key) => { if (key.escape) work.cancel(); });
   return (
     <RestoreScreen

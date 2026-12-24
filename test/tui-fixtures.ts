@@ -42,15 +42,27 @@ export const NO_BACKUP: TuiProps["backup"] = {
 };
 
 /**
- * The probes of an app that reports nothing: the version checks end at once, an area answers `not-checked`, an account read reports nothing, and the
- * backup operations of the Restore area do nothing. Most tests never open an area.
+ * The Create page's operations for a test that never opens it: the checks refuse, and the write writes nothing. A test of that page passes its own fakes.
  */
-export const NO_PROBES: Pick<TuiProps, "versions" | "mcp" | "skills" | "accounts" | "backup"> = {
+export const NO_BACKUP_CREATE: TuiProps["backupCreate"] = {
+  cwd: "/work",
+  now: () => new Date(Date.UTC(2026, 11, 24, 12)),
+  check: async () => ({ code: "no-folder" }),
+  create: async () => ({ ok: false, failure: { code: "no-folder" } }),
+  restorable: ["Claude Code"],
+};
+
+/**
+ * The probes of an app that reports nothing: the version checks end at once, an area answers `not-checked`, an account read reports nothing, and the
+ * backup operations of the Create and Restore pages do nothing. Most tests never open an area.
+ */
+export const NO_PROBES: Pick<TuiProps, "versions" | "mcp" | "skills" | "accounts" | "backup" | "backupCreate"> = {
   versions: async () => undefined,
   mcp: async () => ({ state: "not-checked" }),
   skills: async () => ({ state: "not-checked" }),
   accounts: async () => undefined,
   backup: NO_BACKUP,
+  backupCreate: NO_BACKUP_CREATE,
 };
 
 /** A busy status line: any frame of the spinner, then `text`, after the one-column indent. */

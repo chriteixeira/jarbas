@@ -114,15 +114,16 @@ describe("SetupScreen", () => {
       "│   [x] Check for updates                                                      │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       "╭─ Backup ─────────────────────────────────────────────────────────────────────╮",
+      "│   Create a backup ›                                                          │",
       "│   Restore from a backup ›                                                    │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
-      "", "", "",
+      "", "",
       " Lists your Claude Code sessions and runs claude --version at start.",
       " space toggle · ? details · enter save · ↑↓ jk move · esc back",
     ]);
   });
 
-  it("draws Settings unframed, with the headings, the Backup part, and the new mark, one line short of the panels (20), and below 40 columns", () => {
+  it("draws Settings unframed, with the headings, the Backup part, and the new mark, one line short of the panels (21), and below 40 columns", () => {
     const unframed = [
       " Settings",
       "",
@@ -141,11 +142,12 @@ describe("SetupScreen", () => {
       "   [x] Check for updates",
       "",
       " Backup",
+      "   Create a backup ›",
       "   Restore from a backup ›",
     ];
-    expect(draw({ first: false, height: 20 }).lines().slice(0, 18)).toEqual(unframed);
-    expect(draw({ first: false, height: 24, width: 39 }).lines().slice(0, 18)).toEqual(unframed.map((line) => (line.includes("OpenCode") ? "   [ ] OpenCode  experimental  (not fo…" : line)));
-    expect(draw({ first: false, height: 21 }).lines()[2]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
+    expect(draw({ first: false, height: 21 }).lines().slice(0, 19)).toEqual(unframed);
+    expect(draw({ first: false, height: 24, width: 39 }).lines().slice(0, 19)).toEqual(unframed.map((line) => (line.includes("OpenCode") ? "   [ ] OpenCode  experimental  (not fo…" : line)));
+    expect(draw({ first: false, height: 22 }).lines()[2]).toBe("╭─ CLIs ───────────────────────────────────────────────────────────────────────╮");
   });
 
   it("has the welcome block pinned, and no art, no welcome block, and the title Settings, when it is opened from Home", () => {

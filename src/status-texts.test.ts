@@ -16,7 +16,7 @@ import { CARD_TEXT_MAX, NO_CLI_TEXT, TURN_ON_TEXTS } from "./tui/components/turn
 import { ALREADY_RUNNING_OPTIONS, ALREADY_RUNNING_TEXT } from "./tui/screens/sessions/running-texts.js";
 import { JUMP_LABEL } from "./tui/screens/sessions/open-targets.js";
 import { EMPTY_TEXTS } from "./tui/screens/sessions/empty-texts.js";
-import { RESTORE_ROW, SETUP_ITEMS, SETUP_TEXTS } from "./tui/screens/setup/setup-items.js";
+import { CREATE_ROW, RESTORE_ROW, SETUP_ITEMS, SETUP_TEXTS } from "./tui/screens/setup/setup-items.js";
 import { TYPE_TEXTS, mcpTexts } from "./tui/screens/areas/mcp/mcp-texts.js";
 import { skillTexts } from "./tui/screens/areas/skills/skills-texts.js";
 import { SYNC_TEXTS } from "./tui/screens/home/sync-line.js";
@@ -40,6 +40,7 @@ import { LIMIT_LINE_TEXTS, limitWarning } from "./tui/lib/limits.js";
 import { rowSegments, tableShape } from "./tui/screens/home/cli-table.js";
 import { BACKUP_TEXTS } from "./backup/texts.js";
 import { RESTORE_TEXTS } from "./tui/screens/areas/restore/restore-texts.js";
+import { CREATE_TEXTS } from "./tui/screens/areas/create/create-texts.js";
 
 /**
  * The status line is one line of the terminal, and the screen is meant to work at 80 columns. A longer
@@ -208,10 +209,16 @@ const texts: [string, string][] = [
   ["RESTORE_TEXTS.confirm.heading(99999)", RESTORE_TEXTS.confirm.heading(99999)],
   ...RESTORE_TEXTS.confirm.lines.map((line, index): [string, string] => [`RESTORE_TEXTS.confirm.lines.${index}`, line]),
   ["RESTORE_TEXTS.confirm.question", RESTORE_TEXTS.confirm.question],
+  // The Create page: every fixed line, and the confirm dialog's card lines (checked below at 66).
+  ...Object.entries(CREATE_TEXTS).filter(([, text]) => typeof text === "string").map(([name, text]): [string, string] => [`CREATE_TEXTS.${name}`, String(text)]),
+  ...Object.entries(CREATE_TEXTS.enter).map(([name, text]): [string, string] => [`CREATE_TEXTS.enter.${name}`, text]),
+  ["CREATE_TEXTS.confirm.heading", CREATE_TEXTS.confirm.heading],
+  ...CREATE_TEXTS.confirm.lines.map((line, index): [string, string] => [`CREATE_TEXTS.confirm.lines.${index}`, line]),
+  ["CREATE_TEXTS.confirm.question", CREATE_TEXTS.confirm.question],
 ];
 
 /** The exported text tables, by name: the check below walks every string and function in them. */
-const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, EMPTY_TEXTS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, ALREADY_RUNNING_TEXT, UPDATE_TEXTS, OVERVIEW_TEXTS, LIMIT_LINE_TEXTS, BACKUP_TEXTS, RESTORE_TEXTS };
+const TABLES = { REFUSALS, OPEN_TEXTS, ITERM_TEXTS, TMUX_TEXTS, STATUS, EMPTY_TEXTS, SYNC_ERROR_TEXTS, MCP_TEXTS, SKILLS_TEXTS, SYNC_TEXTS, SETUP_TEXTS, TURN_ON_TEXTS, NO_CLI_TEXT, ALREADY_RUNNING_TEXT, UPDATE_TEXTS, OVERVIEW_TEXTS, LIMIT_LINE_TEXTS, BACKUP_TEXTS, RESTORE_TEXTS, CREATE_TEXTS };
 
 /** The path of every string and function in a table, such as `OPEN_TEXTS.sessionGone.codex` or `TMUX_TEXTS.opened`. */
 function textPaths(prefix: string, value: unknown): string[] {
@@ -277,9 +284,13 @@ describe("fixed status texts", () => {
     }
   });
 
-  it("fits the Restore confirm dialog's and search question's heading, lines, and question in the card at 80 columns, with no em dash", () => {
+  it("fits the Restore confirm dialog's and search question's, and the Create confirm dialog's, heading, lines, and question in the card at 80 columns, with no em dash", () => {
     const search = RESTORE_TEXTS.search;
-    for (const line of [RESTORE_TEXTS.confirm.heading(99999), ...RESTORE_TEXTS.confirm.lines, RESTORE_TEXTS.confirm.question, search.heading(1), search.heading(99999), ...search.lines, search.question]) {
+    const create = CREATE_TEXTS.confirm;
+    for (const line of [
+      RESTORE_TEXTS.confirm.heading(99999), ...RESTORE_TEXTS.confirm.lines, RESTORE_TEXTS.confirm.question, search.heading(1), search.heading(99999), ...search.lines, search.question,
+      create.heading, ...create.lines, create.question,
+    ]) {
       expect(line.length, line).toBeLessThanOrEqual(CARD_TEXT_MAX);
       expect(line, line).not.toContain("\u2014");
     }
@@ -317,6 +328,7 @@ describe("fixed status texts", () => {
     /** Every item with a text: its name, and its short and details lines. */
     const items = [
       ...SETUP_ITEMS.map((item) => ({ name: item.kind === "cli" ? `cli ${item.provider}` : item.kind === "feature" ? `feature ${item.feature}` : item.kind, texts: item.texts })),
+      { name: "settings create", texts: CREATE_ROW.texts },
       { name: "settings restore", texts: RESTORE_ROW.texts },
       ...AREAS.map((area) => ({ name: `area ${area.id}`, texts: area.texts })),
       ...AGENTS.map((provider) => ({ name: `agent ${provider}`, texts: agentTexts(provider) })),
@@ -324,9 +336,9 @@ describe("fixed status texts", () => {
       ...mcpRows,
     ];
 
-    it("has a text for every CLI of the catalog, the five features, Sync on start, Check for updates, Settings' Restore row, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
+    it("has a text for every CLI of the catalog, the five features, Sync on start, Check for updates, Settings' Create and Restore rows, every area, and every set of skill sources, and every MCP type with and without the switch, in the order the screens draw them", () => {
       expect(items.map((item) => item.name)).toEqual([
-        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "feature running", "feature limits", "sync-on-start", "check-updates", "settings restore", "area sessions", "area mcp", "area skills", "area settings",
+        "cli claude-code", "cli codex", "cli opencode", "feature sync", "feature mcp", "feature skills", "feature running", "feature limits", "sync-on-start", "check-updates", "settings create", "settings restore", "area sessions", "area mcp", "area skills", "area settings",
         "agent claude-code", "agent codex", "agent opencode",
         ...rows.map(({ name }) => name),
         ...mcpRows.map(({ name }) => name),

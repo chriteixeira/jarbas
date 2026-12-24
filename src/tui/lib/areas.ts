@@ -4,10 +4,10 @@ import type { ItemTexts } from "../components/description.js";
 export type AreaId = "sessions" | "mcp" | "skills" | "settings";
 
 /**
- * The screen the app shows: Home, the screen of one area, the Restore page (opened from Settings, never from Home), or the overview of one agent
- * (`agent`: which one `useNavigation` keeps beside it).
+ * The screen the app shows: Home, the screen of one area, the Create and Restore pages of a backup (opened from Settings, never from Home), or the
+ * overview of one agent (`agent`: which one `useNavigation` keeps beside it).
  */
-export type Screen = "home" | AreaId | "restore" | "agent";
+export type Screen = "home" | AreaId | "create" | "restore" | "agent";
 
 /** One area of Home: a screen the user can open, with the number that opens it directly, and its texts for the description bar and the details view. */
 export interface Area {
@@ -90,8 +90,9 @@ export const AREAS: readonly Area[] = [
         "",
         "Unchecking stops future runs. It does not delete anything from the catalog.",
         "",
-        "Under Backup, Restore from a backup opens the Restore page, to put back",
-        "Claude Code projects from a file that `jarbas backup create` wrote.",
+        "Under Backup, Create a backup writes your CLI sessions into a new file",
+        "encrypted with a password, as `jarbas backup create` does. Restore from a",
+        "backup puts back Claude Code projects from such a file.",
       ],
     },
   },

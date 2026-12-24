@@ -1,20 +1,17 @@
 import path from "node:path";
 import { useRef } from "react";
-import { Box, Text, useInput } from "ink";
+import { Text, useInput } from "ink";
 import type { Key } from "ink";
 import type { BackupRestore } from "../../../app-types.js";
 import { longEnoughPassword, BACKUP_TEXTS, projectLine, scanStatus, totalLines } from "../../../../backup/texts.js";
-import { cellWidth, fit, printable } from "../../../../text.js";
+import { cellWidth, printable } from "../../../../text.js";
 import { ACCENT_COLOR } from "../../../components/accent.js";
 import { ConfirmDialog } from "../../../components/confirm-dialog.js";
-import { restoreHintItems } from "../../../components/hints.js";
-import type { RestoreHintState } from "../../../components/hints.js";
-import { PANEL_FRAME_WIDTH, Panel } from "../../../components/panel.js";
+import { backupHintItems } from "../../../components/hints.js";
+import type { BackupHintState } from "../../../components/hints.js";
 import { ROW_MARK_WIDTH, RowMark } from "../../../components/row-mark.js";
-import { ScreenFooter } from "../../../components/screen-footer.js";
-import { TextField } from "../../../components/text-field.js";
 import { useLatest } from "../../../hooks/use-latest.js";
-import type { RunRestoreWork } from "../../../hooks/use-restore-work.js";
+import type { RunBackupWork } from "../../../hooks/use-backup-work.js";
 import { INDENT } from "../../../lib/indent.js";
 import { NOT_FOUND_COLOR } from "../../../lib/row.js";
 import { moveSelection } from "../../../lib/selection.js";
@@ -22,6 +19,7 @@ import { editTyped } from "../../../lib/typed-text.js";
 import { scrollTop } from "../../../lib/window.js";
 import { areaLayout } from "../area-layout.js";
 import type { AreaLayout } from "../area-layout.js";
+import { StepPage, fieldRow, innerWidth, pageMargin } from "../step-page.js";
 import { completedFolder, completionPlace } from "./folder-completion.js";
 import { FolderDialog } from "./folder-dialog.js";
 import { folderDialogLayout } from "./folder-dialog-layout.js";
@@ -39,8 +37,8 @@ import { CONFIRM_OPTIONS, RESTORE_TEXTS } from "./restore-texts.js";
 export interface RestoreScreenProps {
   /** The scan, the restore, the folder check, the folder search, and the folder listing, injected. */
   backup: BackupRestore;
-  /** Runs a pass busy, with the signal Escape and quit abort (`useRestoreWork`). */
-  run: RunRestoreWork;
+  /** Runs a pass busy, with the signal Escape and quit abort (`useBackupWork`). */
+  run: RunBackupWork;
   /** The home folder, for a path typed with `~/`. */
   home: string;
   height: number;
@@ -55,9 +53,6 @@ export interface RestoreScreenProps {
   onClose: () => void;
 }
 
-/** The details the footer would draw: this page has none. */
-const NO_DETAILS = { geometry: undefined, scroll: 0 };
-
 /**
  * What one step draws in the shared page: the line above the rows, how many rows, the lines under the panel, the Restore button's count when it is
  * there, the failure, the status line's resting text, the right of the border, and the hints.
@@ -71,7 +66,7 @@ interface PageShape {
   resting?: string;
   right?: string;
   detail?: string;
-  hint: RestoreHintState;
+  hint: BackupHintState;
 }
 
 const fileName = (file: string): string => printable(path.basename(file));
@@ -101,9 +96,6 @@ function shapeOf(step: RestoreStep): PageShape {
     };
   }
 }
-
-/** Columns a row has inside the panel, or inside the page's indent when there is no frame. */
-const innerWidth = (layout: AreaLayout, width: number): number => Math.max(0, layout.framed ? width - PANEL_FRAME_WIDTH : width - 2 * cellWidth(INDENT));
 
 /** One row of the list: the mark of the selected one, the checkbox, the folder with its sessions and size, and the note on its folder. */
 function projectRow(step: ProjectsStep, index: number, room: number, margin: string) {
@@ -146,11 +138,6 @@ function resultRows(step: ResultStep, layout: AreaLayout, margin: string) {
   return step.summary.projects.slice(top, top + layout.rows).map((project, offset) => (
     <Text key={top + offset} wrap="truncate">{margin}{projectLine(project, printable)}</Text>
   ));
-}
-
-/** The one field of an input step: the file, or the password (masked). */
-function fieldRow(step: FileStep | PasswordStep, layout: AreaLayout, width: number, margin: string) {
-  return <TextField key="field" prefix={margin} value={step.value} masked={step.kind === "password"} width={cellWidth(margin) + innerWidth(layout, width)} />;
 }
 
 /** A line of the folder dialog as it reads. */
@@ -399,42 +386,29 @@ export function RestoreScreen({ backup, run, home, height, width, active, progre
   if (step.kind === "projects" && step.dialog?.kind === "folder") {
     const dialog = step.dialog;
     const choices = folderChoices(step, dialog.index);
-    const hint: RestoreHintState = dialog.field === undefined
+    const hint: BackupHintState = dialog.field === undefined
       ? { kind: "choices", enter: RESTORE_TEXTS.enter.choose }
       : { kind: "input", enter: RESTORE_TEXTS.enter.target, complete: RESTORE_TEXTS.complete };
     return (
       <FolderDialog
         title={RESTORE_TEXTS.title} folder={printable(step.scan.projects[dialog.index]?.folder ?? "")} intro={RESTORE_TEXTS.intoFolder} lines={choices.map(choiceLabel)}
         selected={dialog.field === undefined ? dialog.choice : choices.length - 1} top={dialog.top} field={dialog.field?.value} notice={dialog.field?.notice}
-        hints={restoreHintItems(active, hint)} height={height} width={width}
+        hints={backupHintItems(active, hint)} height={height} width={width}
       />
     );
   }
 
-  const margin = layout.framed ? "" : INDENT;
-  const header = layout.header && <Text key="header" dimColor wrap="truncate">{margin}{shape.header}</Text>;
+  const margin = pageMargin(layout);
   const rows = step.kind === "result"
     ? resultRows(step, layout, margin)
     : step.kind === "projects"
       ? projectRows(step, layout, width, margin)
-      : layout.rows > 0 ? [fieldRow(step, layout, width, margin)] : [];
-  const resting = shape.resting === undefined ? undefined : { label: RESTORE_TEXTS.title, texts: { short: shape.resting, details: [] } };
+      : layout.rows > 0 ? [fieldRow(step.value, step.kind === "password", layout, width)] : [];
   return (
-    <Box flexDirection="column" width={width} height={Math.max(0, height)}>
-      {layout.framed
-        ? <Panel title={RESTORE_TEXTS.title} detail={shape.detail} right={shape.right} width={width} rows={Number(layout.header) + layout.rows} framed color={ACCENT_COLOR}>{header}{rows}</Panel>
-        : <>
-          {layout.title && <Text bold wrap="truncate">{INDENT}{RESTORE_TEXTS.title}</Text>}
-          {layout.gap && <Text> </Text>}
-          {header}
-          {rows}
-        </>}
-      {shape.button !== undefined && layout.states > 0 && restoreButton(shape.button, step.kind === "projects" && onButton(step), layout.framed)}
-      {shape.states.slice(0, layout.states).map((line, index) => (
-        <Text key={index} wrap="truncate">{INDENT}{fit(line, Math.max(0, width - cellWidth(INDENT)), false)}</Text>
-      ))}
-      <Box flexGrow={1} />
-      <ScreenFooter details={NO_DETAILS} item={resting} width={width} bar={layout.bar} hints={layout.hints} items={restoreHintItems(active, shape.hint)} notice={shape.notice} progress={progress} />
-    </Box>
+    <StepPage
+      title={RESTORE_TEXTS.title} detail={shape.detail} right={shape.right} layout={layout} height={height} width={width} header={shape.header} rows={rows}
+      under={shape.button !== undefined && layout.states > 0 && restoreButton(shape.button, step.kind === "projects" && onButton(step), layout.framed)}
+      states={shape.states} resting={shape.resting} hints={backupHintItems(active, shape.hint)} notice={shape.notice} progress={progress}
+    />
   );
 }

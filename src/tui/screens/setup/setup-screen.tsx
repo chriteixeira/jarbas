@@ -14,7 +14,7 @@ import { Panel } from "../../components/panel.js";
 import { RowMark } from "../../components/row-mark.js";
 import { ScreenFooter } from "../../components/screen-footer.js";
 import { moveSelection } from "../../lib/selection.js";
-import { SETUP_ITEMS, SETUP_TEXTS, settingsRows, welcomeLines } from "./setup-items.js";
+import { SETUP_ITEMS, SETUP_TEXTS, isAction, settingsRows, welcomeLines } from "./setup-items.js";
 import type { SettingsAction, SettingsRow, SetupItem } from "./setup-items.js";
 import { setupLayout } from "./setup-layout.js";
 import { useDetails } from "../../hooks/use-details.js";
@@ -39,7 +39,7 @@ export interface SetupScreenProps {
   version?: string;
   /** False while the shell is busy (the save runs): the screen then ignores keys. */
   active: boolean;
-  /** True while the Restore page, opened from here, is shown: the screen draws nothing and takes no key, and keeps its choices and selection for the way back. */
+  /** True while the Create or the Restore page, opened from here, is shown: the screen draws nothing and takes no key, and keeps its choices and selection for the way back. */
   hidden?: boolean;
   /** True while another owner has taken the keys in the same tick (the shell sets a ref when it leaves this screen or starts the save). Read at the top of every key. */
   blocked?: () => boolean;
@@ -51,7 +51,9 @@ export interface SetupScreenProps {
   onSave: (draft: SetupDraft) => void;
   /** Escape, from Home's Settings: back without saving. Never called on the first start. */
   onLeave: () => void;
-  /** Enter on the Backup part's row: open the Restore page. Never called on the first start, which has no such row. */
+  /** Enter on the Backup part's Create row: open the Create page. Never called on the first start, which has no such row. */
+  onOpenCreate: () => void;
+  /** Enter on the Backup part's Restore row: open the Restore page. Never called on the first start, which has no such row. */
   onOpenRestore: () => void;
   /** `q`, on the first start only: quit Jarbas, saving nothing. Ctrl+C is the shell's, in App. */
   onQuit: () => void;
@@ -112,13 +114,13 @@ function OptionLine({ item, checked, selected, found, margin }: { item: SetupIte
  * The Setup screen: what Jarbas may do. Two lists, the CLIs to use and the options (the features to turn on, Sync on start, and Check for updates), each in a green panel titled with its name (`CLIs`,
  * `Options`) when there is room for all, else under headings (see `setupLayout`), as one list for the keys (up, down, `j`, `k`),
  * with checkboxes (space toggles; a checked box is green). Enter saves, `?` opens the details of the focused row, and Escape (from Home) or `q` (first start) leave (see the props). Nothing is
- * written until Enter. On Settings a third part, Backup, holds one row with no checkbox: Enter there opens the Restore page (and saves nothing; Space
- * does nothing). It is mounted fresh every time it opens from Home, so an Escape without saving shows the saved choice again next time; while the
- * Restore page is shown it stays mounted, hidden, so the choices not saved yet and the selection are there on the way back. Every line is one
+ * written until Enter. On Settings a third part, Backup, holds two rows with no checkbox: Enter there opens the Create or the Restore page (and saves
+ * nothing; Space does nothing). It is mounted fresh every time it opens from Home, so an Escape without saving shows the saved choice again next time;
+ * while one of those pages is shown it stays mounted, hidden, so the choices not saved yet and the selection are there on the way back. Every line is one
  * line of the width, cut and never wrapped; on the first start it has the art header and a welcome block above the lists, and the art goes first when the
  * screen is short. The description bar is dropped before an option line is, and the details open as a popup in its place (see `setupLayout`).
  */
-export function SetupScreen({ initial, installed, first, height, width, version = JARBAS_VERSION, active, hidden = false, blocked, notice, progress, onSave, onLeave, onOpenRestore, onQuit }: SetupScreenProps) {
+export function SetupScreen({ initial, installed, first, height, width, version = JARBAS_VERSION, active, hidden = false, blocked, notice, progress, onSave, onLeave, onOpenCreate, onOpenRestore, onQuit }: SetupScreenProps) {
   const rows = settingsRows(first);
   const [draft, getDraft, setDraft] = useLatest(initial);
   const [selected, getSelected, setSelected] = useLatest(0);
@@ -129,15 +131,17 @@ export function SetupScreen({ initial, installed, first, height, width, version 
     setSelected(moveSelection(getSelected(), delta, rows.length));
   }
 
-  /** Space: toggles an option's box. The row that opens a page has none, so Space does nothing there. */
+  /** Space: toggles an option's box. A row that opens a page has none, so Space does nothing there. */
   function toggle(): void {
     const row = rows[getSelected()];
-    if (row && row.kind !== "restore") setDraft(toggled(row, getDraft(), CLI_ORDER));
+    if (row && !isAction(row)) setDraft(toggled(row, getDraft(), CLI_ORDER));
   }
 
-  /** Enter: opens the Restore page on its row, and saves on every other row. */
+  /** Enter: opens the Create or the Restore page on its row, and saves on every other row. */
   function enter(): void {
-    if (rows[getSelected()]?.kind === "restore") onOpenRestore();
+    const kind = rows[getSelected()]?.kind;
+    if (kind === "create") onOpenCreate();
+    else if (kind === "restore") onOpenRestore();
     else onSave(getDraft());
   }
 
@@ -163,7 +167,7 @@ export function SetupScreen({ initial, installed, first, height, width, version 
   // With the popup open it takes the place of the description bar, and what is left of the height is laid out as usual: the art goes first.
   const layout = setupLayout(height - details.popupRows, width, lists, details.bar, first && details.popupRows === 0 ? { version } : undefined);
   const margin = layout.framed ? "" : INDENT;
-  const line = (row: SettingsRow, index: number) => (row.kind === "restore"
+  const line = (row: SettingsRow, index: number) => (isAction(row)
     ? <ActionLine key={index} row={row} selected={index === selected} margin={margin} />
     : <OptionLine key={index} item={row} checked={isChecked(row, draft)} selected={index === selected} found={row.kind !== "cli" || installed.has(row.provider)} margin={margin} />);
   const top = scrollTop(0, selected, layout.itemRows, rows.length);
@@ -211,7 +215,7 @@ export function SetupScreen({ initial, installed, first, height, width, version 
         )
         : rows.slice(top, top + layout.itemRows).map((row, index) => line(row, top + index))}
       <Box flexGrow={1} />
-      <ScreenFooter details={details} item={focused} width={width} bar={layout.bar} hints={layout.hints} items={setupHintItems(active, first, focused?.kind === "restore")} notice={notice} progress={progress} />
+      <ScreenFooter details={details} item={focused} width={width} bar={layout.bar} hints={layout.hints} items={setupHintItems(active, first, focused !== undefined && isAction(focused))} notice={notice} progress={progress} />
     </Box>
   );
 }

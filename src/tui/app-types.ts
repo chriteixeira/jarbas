@@ -15,6 +15,7 @@ import type { AnnounceOptions } from "./hooks/use-new-options.js";
 import type { BackupScan, ScanResult } from "../backup/scan.js";
 import type { RestoreResult, RestoreSelection } from "../backup/restore.js";
 import type { FoundFolders } from "../backup/find-folders.js";
+import type { CreateFailure, CreateResult } from "../backup/create.js";
 
 /** What the screen shows: the catalog entries and the notices from the sync that loaded them. */
 export interface TuiData {
@@ -53,6 +54,24 @@ export interface BackupRestore {
   findFolders: (names: readonly string[], signal: AbortSignal) => Promise<FoundFolders>;
   /** The names of the folders in one folder, for Tab in the typed folder only. None when it cannot be listed. */
   listFolders: (parent: string) => Promise<readonly string[]>;
+}
+
+/**
+ * The Create page's checks and write of a new backup file, by injection: the same sources, home, and parameters as `jarbas backup create`. Each never
+ * rejects, and the write ends soon after its signal is aborted (nothing is written, its partial file removed). Only the user starts them, on that page,
+ * after the first save: the password is typed there and passed to the write, never kept here.
+ */
+export interface BackupCreate {
+  /** The folder Jarbas runs in: a backup file typed as a relative path starts from it. */
+  cwd: string;
+  /** Today, for the name the file step starts with. */
+  now: () => Date;
+  /** The refusals that need no password (`checkBackup`): the file exists, a `.partial` beside it, no such folder, inside a folder backed up, nothing to back up. */
+  check: (file: string) => Promise<CreateFailure | undefined>;
+  /** Writes the backup file (`createBackup`). */
+  create: (file: string, password: string, signal: AbortSignal) => Promise<CreateResult>;
+  /** The labels of the stores a restore can put back, for the disclaimer of a new backup. */
+  restorable: readonly string[];
 }
 
 export interface TuiProps extends TuiData {
@@ -136,6 +155,8 @@ export interface TuiProps extends TuiData {
   jump?: RunningJump;
   /** The Restore area's scan and restore of a backup file, and the folder check of its projects. Nothing calls them but that page. */
   backup: BackupRestore;
+  /** The Create page's checks and write of a new backup file. Nothing calls them but that page. */
+  backupCreate: BackupCreate;
   /** Rows to draw. Defaults to the terminal height; tests pass a small number. */
   height?: number;
   /** Columns to draw. Defaults to the terminal width; tests pass a number. */

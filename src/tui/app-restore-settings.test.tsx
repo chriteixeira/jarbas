@@ -21,7 +21,7 @@ describe("App, the Restore page reached from Settings", () => {
     await vi.waitFor(() => { expect(onRestoreRow(view)).toBe(true); });
     view.rerender(view.tree);
     await press(view.stdin, "k"); // Positive marker: Settings takes keys, so the Escape that left the page did not also leave Settings.
-    await vi.waitFor(() => { expect(focus(view)).toContain("Check for updates"); });
+    await vi.waitFor(() => { expect(focus(view)).toContain("Create a backup"); });
     expect(onHome(view)).toBe(false);
     await press(view.stdin, ESCAPE);
     await vi.waitFor(() => { expect(onHome(view)).toBe(true); });

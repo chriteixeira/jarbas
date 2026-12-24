@@ -1,33 +1,34 @@
 import { useEffect, useRef } from "react";
 import type { useBusy } from "./use-busy.js";
 
-/** The passes of a restore (the scan, the folder search, the restore), each its own busy state. */
-type RestoreWorkKind = "scanning" | "searching" | "restoring";
+/** The passes of the backup pages (the Restore page's scan, folder search, and restore; the Create page's write), each its own busy state. */
+type BackupWorkKind = "scanning" | "searching" | "restoring" | "writing";
 
 /** Runs one pass busy, with the signal that Escape and quit abort. Undefined when it could not start (the shell is busy) or Jarbas quit meanwhile. */
-export type RunRestoreWork = <T>(kind: RestoreWorkKind, work: (signal: AbortSignal) => Promise<T>) => Promise<T | undefined>;
+export type RunBackupWork = <T>(kind: BackupWorkKind, work: (signal: AbortSignal) => Promise<T>) => Promise<T | undefined>;
 
-interface RestoreWorkArgs {
+interface BackupWorkArgs {
   busy: Pick<ReturnType<typeof useBusy>, "begin" | "end">;
   /** Set on quit, never cleared. */
   quitting: { readonly current: boolean };
 }
 
-/** The pass that runs: its controller, and the promise that settles once it has ended (its temporary file removed). */
+/** The pass that runs: its controller, and the promise that settles once it has ended (its temporary or partial file removed). */
 interface Running {
   controller: AbortController;
   ended: Promise<unknown>;
 }
 
 /**
- * The scan, the folder search, and the restore of the Restore area, one at a time, with the shell busy for as long as each runs. Escape (`cancel`) aborts the pass, which
- * then ends by itself: the shell stays busy until it has, so the page shows what was placed before the stop. Quit (`stop`) aborts it and waits for it to end,
- * so no temporary file is left in a store. Unmounting aborts it too.
+ * The passes of the backup pages (the Restore page's scan, folder search, and restore, and the Create page's write), one at a time, with the shell busy for as
+ * long as each runs. Escape (`cancel`) aborts the pass, which then ends by itself: the shell stays busy until it has, so the page shows what was placed before
+ * the stop. Quit (`stop`) aborts it and waits for it to end, so no temporary file is left in a store and no partial backup file beside the new one. Unmounting
+ * aborts it too.
  */
-export function useRestoreWork({ busy, quitting }: RestoreWorkArgs) {
+export function useBackupWork({ busy, quitting }: BackupWorkArgs) {
   const running = useRef<Running | undefined>(undefined);
 
-  const run: RunRestoreWork = async (kind, work) => {
+  const run: RunBackupWork = async (kind, work) => {
     if (quitting.current || !busy.begin(kind)) return undefined;
     const controller = new AbortController();
     const ended = work(controller.signal);

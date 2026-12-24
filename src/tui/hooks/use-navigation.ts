@@ -14,7 +14,7 @@ import type { useUpdateCheck } from "./use-update-check.js";
 interface NavigationArgs {
   /** Where Jarbas starts: the Setup screen (`settings`) on the first start, Home otherwise, and the agent an overview shows until another is opened. */
   start: { screen: Screen; agent: Provider };
-  /** The saved choice, which decides what an overview reads, and whether the Restore page may open (only after the first save). */
+  /** The saved choice, which decides what an overview reads, and whether the Create and Restore pages may open (only after the first save). */
   saved: { get: () => SetupChoice | undefined };
   /** What an agent's overview may read under the saved choice (`overviewReads`, `overviewHasAccount`). Passed in: they live in `screens/`, which a hook may not import. */
   overview: {
@@ -101,12 +101,12 @@ export function useNavigation({ start, saved, overview, shell, clear, reads }: N
   }
 
   /**
-   * Settings' Enter on its Restore row: the Restore page. Off while the shell is busy, and before the first save (the first-start Setup screen has no
-   * such row, and nothing may run before the save).
+   * Settings' Enter on a row of its Backup part: the Create or the Restore page. Off while the shell is busy, and before the first save (the first-start
+   * Setup screen has no such row, and nothing may run before the save).
    */
-  function openRestore(): void {
+  function openBackupPage(page: "create" | "restore"): void {
     if (busy.isBusy() || saved.get() === undefined) return;
-    goTo("restore");
+    goTo(page);
   }
 
   /** Home's Enter on an agent row: that agent's overview. Off while the shell is busy, like an area. */
@@ -115,5 +115,8 @@ export function useNavigation({ start, saved, overview, shell, clear, reads }: N
     show({ screen: "agent", agent: provider });
   }
 
-  return { screen: place.screen, getScreen, agent: place.agent, getAgent, goTo, openArea, openAgent, openRestore };
+  return {
+    screen: place.screen, getScreen, agent: place.agent, getAgent, goTo, openArea, openAgent,
+    openCreate: (): void => { openBackupPage("create"); }, openRestore: (): void => { openBackupPage("restore"); },
+  };
 }

@@ -1,8 +1,8 @@
-import path from "node:path";
 import type { RestoreResult, RestoreSelection, RestoreSummary } from "../../../../backup/restore.js";
 import type { BackupProject, BackupScan, ScanFailure } from "../../../../backup/scan.js";
 import { BACKUP_TEXTS, formatSize, restoreText, restoredWhere, scanText } from "../../../../backup/texts.js";
 import { cellWidth, fit, fitStart, printable } from "../../../../text.js";
+import { typedPath } from "../../../lib/typed-path.js";
 import { needsFolder } from "./restore-found.js";
 import { RESTORE_TEXTS } from "./restore-texts.js";
 
@@ -90,17 +90,6 @@ export const FIRST_STEP: FileStep = { kind: "file", value: "" };
 interface Places {
   cwd: string;
   home: string;
-}
-
-/** A typed path as an absolute one: `~` and `~/` start at home, an absolute path stays, and a relative one starts at `cwd` (when given). */
-function typedPath(typed: string, home: string, cwd?: string): string | undefined {
-  const text = typed.trim();
-  if (text === "") return undefined;
-  if (text === "~") return home;
-  // `join` keeps `~//x` under home; `resolve` then drops a trailing slash (Tab leaves one), so a folder has one spelling.
-  if (text.startsWith("~/")) return path.resolve(path.join(home, text.slice(2)));
-  if (path.isAbsolute(text)) return path.resolve(text);
-  return cwd === undefined ? undefined : path.resolve(cwd, text);
 }
 
 /** The backup file a typed path names, or undefined when nothing was typed. */

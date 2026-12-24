@@ -16,9 +16,9 @@ export type SetupItem =
   | { kind: "sync-on-start"; label: string; texts: ItemTexts }
   | { kind: "check-updates"; label: string; texts: ItemTexts };
 
-/** A row of Settings that opens a page instead of holding a choice: the Restore page. It has no checkbox and is never saved. */
+/** A row of Settings that opens a page instead of holding a choice: the Create or the Restore page of a backup. It has no checkbox and is never saved. */
 export interface SettingsAction {
-  kind: "restore";
+  kind: "create" | "restore";
   label: string;
   texts: ItemTexts;
 }
@@ -47,8 +47,9 @@ export const SETUP_TEXTS = {
   clis: "CLIs",
   options: "Options",
   notFound: "(not found)",
-  /** The part under the options, on Settings only, and its one row: it opens the Restore page, so it has no checkbox. */
+  /** The part under the options, on Settings only, and its two rows: they open the Create and the Restore pages, so they have no checkbox. */
   backup: "Backup",
+  create: "Create a backup",
   restore: "Restore from a backup",
   /** After the label of a row that opens a page. */
   opens: "›",
@@ -290,6 +291,27 @@ export const SETUP_ITEMS: readonly SetupItem[] = [
   { kind: "check-updates", label: OPTION_LABELS.checkUpdates, texts: CHECK_UPDATES_TEXTS },
 ];
 
+const CREATE_ROW_TEXTS: ItemTexts = {
+  short: "Write your CLI sessions into one new file encrypted with a password.",
+  details: [
+    "Writes a new backup file: the session folders of the coding agent CLIs",
+    "(Claude Code, Codex, OpenCode) and Jarbas's catalog and config, in one file",
+    "encrypted with a password you type twice. Never credentials, settings,",
+    "plugins, caches, or logs. For now only Claude Code sessions can be restored",
+    "from it.",
+    "",
+    "Type the path of the new file (it starts with a name for today in your",
+    "home folder). It must not exist yet, and it cannot go inside a folder that",
+    "is backed up. Close the CLIs first: their databases may be mid-write.",
+    "",
+    "A lost password cannot be recovered: nobody can open the backup without",
+    "it. The password is never stored or shown, and is forgotten when you leave",
+    "this page. Escape stops the write, and then nothing is written.",
+    "",
+    "The same is available from the command line: `jarbas backup create`.",
+  ],
+};
+
 const RESTORE_ROW_TEXTS: ItemTexts = {
   short: "Put back Claude Code projects from a backup file. Never replaces a file.",
   details: [
@@ -319,14 +341,20 @@ const RESTORE_ROW_TEXTS: ItemTexts = {
   ],
 };
 
+/** The row under Backup that opens the Create page. */
+export const CREATE_ROW: SettingsAction = { kind: "create", label: SETUP_TEXTS.create, texts: CREATE_ROW_TEXTS };
+
 /** The row under Backup that opens the Restore page. */
 export const RESTORE_ROW: SettingsAction = { kind: "restore", label: SETUP_TEXTS.restore, texts: RESTORE_ROW_TEXTS };
 
-const SETTINGS_ROWS: readonly SettingsRow[] = [...SETUP_ITEMS, RESTORE_ROW];
+const SETTINGS_ROWS: readonly SettingsRow[] = [...SETUP_ITEMS, CREATE_ROW, RESTORE_ROW];
+
+/** True for a row that opens a page (it has no checkbox). */
+export const isAction = (row: SettingsRow): row is SettingsAction => row.kind === "create" || row.kind === "restore";
 
 /**
- * The rows of the Setup screen, in the order the selection moves through them: the options, then, on Settings only, the Backup part's row. On the
- * first start nothing may run before the save, so the row that opens the Restore page is not there.
+ * The rows of the Setup screen, in the order the selection moves through them: the options, then, on Settings only, the Backup part's rows. On the
+ * first start nothing may run before the save, so the rows that open the Create and Restore pages are not there.
  */
 export function settingsRows(first: boolean): readonly SettingsRow[] {
   return first ? SETUP_ITEMS : SETTINGS_ROWS;

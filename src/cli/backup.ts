@@ -2,14 +2,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Command } from "commander";
 import { checkBackup, createBackup } from "../backup/create.js";
-import type { BackupSummary, CreateFailure } from "../backup/create.js";
+import type { BackupSummary } from "../backup/create.js";
 import { verifyBackup } from "../backup/verify.js";
 import { jarbasBackupSource } from "../backup/jarbas-source.js";
 import type { BackupSource } from "../backup/source.js";
 import { scanBackup } from "../backup/scan.js";
 import type { BackupProject, BackupScan } from "../backup/scan.js";
 import { dropTrailingSlash, restoreBackup } from "../backup/restore.js";
-import { BACKUP_TEXTS, disclaimerLines, formatSize, listLines, longEnoughPassword, readText, restoreLines, restoreText, scanText, sourceLine, withCode } from "../backup/texts.js";
+import { BACKUP_TEXTS, createText, createdLines, formatSize, listLines, longEnoughPassword, readText, restoreLines, restoreText, scanText, sourceLine } from "../backup/texts.js";
 import { isFolder } from "../backup/restore-files.js";
 import { providerBackupSources } from "../providers/backup.js";
 import { providerRestoreSources } from "../providers/restore.js";
@@ -23,16 +23,15 @@ function summaryLines(summary: BackupSummary, ...last: string[]): string {
   return `${[...summary.sources.map(sourceLine), ...last].join("\n")}\n`;
 }
 
-/** Every folder `backup` copies from: each provider's, then Jarbas's own. */
-function backupSources(home: string): BackupSource[] {
+/** Every folder `backup` copies from: each provider's, then Jarbas's own. The CLI and the TUI's Create page both back up these. */
+export function backupSources(home: string): BackupSource[] {
   return [...providerBackupSources(home), jarbasBackupSource(home)];
 }
 
-/** The disclaimer of a new backup: the stores that have files but no restore rules, and which can be restored. No line when every store with files can be. */
-function disclaimerOf(sources: readonly BackupSource[], summary: BackupSummary, home: string): string[] {
+/** The labels of the stores a restore can put back (each with restore rules), for the disclaimer of a new backup. */
+export function restorableLabels(home: string): string[] {
   const restorable = new Set(providerRestoreSources(home).map((source) => source.id));
-  const held = sources.filter((source, index) => !restorable.has(source.id) && (summary.sources[index]?.files ?? 0) > 0).map((source) => source.label);
-  return disclaimerLines(held, sources.filter((source) => restorable.has(source.id)).map((source) => source.label));
+  return backupSources(home).filter((source) => restorable.has(source.id)).map((source) => source.label);
 }
 
 /** The first line of the password file, its line ending dropped. Any failure is one fixed text, never the path. */
@@ -79,8 +78,6 @@ async function existingPassword(context: CliContext, opts: PasswordOptions): Pro
   return longEnough(await ask(context, BACKUP_TEXTS.askExisting));
 }
 
-const createText = (failure: CreateFailure): string => withCode(BACKUP_TEXTS.create[failure.code], "errno" in failure ? failure.errno : undefined);
-
 async function create(context: CliContext, input: string, opts: PasswordOptions): Promise<void> {
   const file = path.resolve(context.cwd, input);
   const sources = backupSources(context.home);
@@ -94,8 +91,7 @@ async function create(context: CliContext, input: string, opts: PasswordOptions)
       scrypt: context.deps.backupScrypt, chunkSize: context.deps.backupChunkSize, signal,
     });
     if (!result.ok) throw new Error(createText(result.failure));
-    const written = BACKUP_TEXTS.written(formatSize(result.summary.archiveBytes), terminalSafe(path.basename(file)));
-    context.write(summaryLines(result.summary, written, ...disclaimerOf(sources, result.summary, context.home)));
+    context.write(`${createdLines(result.summary, terminalSafe(path.basename(file)), restorableLabels(context.home)).join("\n")}\n`);
   });
 }
 

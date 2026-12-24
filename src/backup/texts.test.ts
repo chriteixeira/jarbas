@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { disclaimerLines, disclaimerSentences, listLines, scanStatus } from "./texts.js";
+import { createText, createdLines, createdSentences, disclaimerLines, disclaimerSentences, listLines, scanStatus } from "./texts.js";
+import type { BackupSummary } from "./create.js";
 import type { BackupScan } from "./scan.js";
 
 const held = (...labels: string[]) => labels.map((label) => ({ label, files: 1, bytes: 10, skipped: 0 }));
@@ -28,6 +29,31 @@ describe("the disclaimer", () => {
   it("skips the stores with no files, and is one line in `backup list`", () => {
     const given = scan({ notRestorable: [...held("Codex"), { label: "OpenCode", files: 0, bytes: 0, skipped: 0 }] });
     expect(listLines(given, (folder) => folder)).toEqual(["No project in this backup can be restored.", "The backup also holds files of Codex. Only Claude Code sessions can be restored for now."]);
+  });
+});
+
+describe("a new backup's lines, shared by `backup create` and the Create page", () => {
+  const store = (label: string, files: number) => ({ label, files, bytes: files * 1000, skipped: 0 });
+  const summary = (codex: number, jarbas: number): BackupSummary => ({ sources: [store("Claude Code", 2), store("Codex", codex), store("OpenCode", 0), store("Jarbas", jarbas)], archiveBytes: 1500 });
+
+  it("names the stores with files that cannot be restored, and every one that can, matched by label", () => {
+    expect(createdSentences(summary(3, 1), ["Claude Code"])).toEqual(["The backup also holds files of Codex and Jarbas.", "Only Claude Code sessions can be restored for now."]);
+    expect(createdSentences(summary(0, 0), ["Claude Code"])).toEqual([]);
+    expect(createdSentences(summary(3, 0), [])).toEqual(["The backup also holds files of Claude Code and Codex."]);
+  });
+
+  it("prints a line per store, the written line with the name given, and the disclaimer as one line, or none", () => {
+    expect(createdLines(summary(3, 0), "b.jbk", ["Claude Code"])).toEqual([
+      "Claude Code: 2 files, 2.0 KB", "Codex: 3 files, 3.0 KB", "OpenCode: no files", "Jarbas: no files", "Backup written: 1.5 KB, b.jbk",
+      "The backup also holds files of Codex. Only Claude Code sessions can be restored for now.",
+    ]);
+    expect(createdLines(summary(0, 0), "b.jbk", ["Claude Code"]).at(-1)).toBe("Backup written: 1.5 KB, b.jbk");
+  });
+
+  it("gives a refusal or failure its fixed text, with the system code where the text has a place for one", () => {
+    expect(createText({ code: "exists" })).toBe("The backup file already exists. Choose another name.");
+    expect(createText({ code: "write-failed", errno: "ENOSPC" })).toBe("Could not write the backup file (ENOSPC). No backup was written.");
+    expect(createText({ code: "read-failed" })).toBe("Could not read a session file. No backup was written.");
   });
 });
 

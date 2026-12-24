@@ -15,6 +15,8 @@ export const BUSY_TEXTS = {
   scanning: "Reading the backup...",
   searching: "Looking for the folders...",
   restoring: "Restoring...",
+  // The write of a new backup file (the Create page).
+  writing: "Writing the backup...",
 } as const;
 
 /** The texts a sync leaves on the status line. */
@@ -42,6 +44,7 @@ export const STATUS_TEXTS = {
   scanning: BUSY_TEXTS.scanning,
   searching: BUSY_TEXTS.searching,
   restoring: BUSY_TEXTS.restoring,
+  writing: BUSY_TEXTS.writing,
   cancelled: RUNNING_DECISION_TEXTS.cancelled,
   reloadFailed: SYNC_RESULT_TEXTS.reloadFailed,
   noNewTab: "No new-tab target is available here.",

@@ -1,5 +1,5 @@
 import type { ReadFailure } from "./archive.js";
-import type { CreateFailure, SourceSummary } from "./create.js";
+import type { BackupSummary, CreateFailure, SourceSummary } from "./create.js";
 import type { ProjectRestore, RestoreFailure, RestoreSummary } from "./restore.js";
 import type { BackupScan, ScanFailure } from "./scan.js";
 
@@ -12,7 +12,7 @@ const errnoSuffix = (errno: string | undefined): string => (errno === undefined 
 const counted = (count: number, word: string): string => `${count} ${count === 1 ? word : `${word}s`}`;
 
 /**
- * Every text of `jarbas backup` and of the Restore area. Counts, sizes, the backup file's name, and system error codes only: never a
+ * Every text of `jarbas backup` and of the Create and Restore pages. Counts, sizes, the backup file's name, and system error codes only: never a
  * session id, a file or folder name from a store, a title, or file contents. `list` and `restore` also show project folders, made safe
  * for the terminal by the caller.
  */
@@ -47,7 +47,7 @@ export const BACKUP_TEXTS = {
     checksum: "A file in the backup does not match its checksum.",
     invalid: "The backup holds data this Jarbas cannot read.",
   } satisfies Record<ReadFailure["code"], string | ((code: string) => string)>,
-  /** Said once after a backup is made and once on a backup's list: files of some stores are kept, but only the others can be restored. */
+  /** Said once after a backup is made (the CLI and the Create page) and once on a backup's list: files of some stores are kept, but only the others can be restored. */
   disclaimer: {
     holds: (names: string) => `The backup also holds files of ${names}.`,
     only: (names: string) => `Only ${names} sessions can be restored for now.`,
@@ -119,6 +119,8 @@ export const withCode = (text: string | ((code: string) => string), errno: strin
 
 export const readText = (failure: ReadFailure): string => withCode(BACKUP_TEXTS.read[failure.code], failure.errno);
 
+export const createText = (failure: CreateFailure): string => withCode(BACKUP_TEXTS.create[failure.code], "errno" in failure ? failure.errno : undefined);
+
 export const scanText = (failure: ScanFailure): string => (failure.code === "interrupted" ? BACKUP_TEXTS.scanStopped : readText(failure.read));
 
 export function restoreText(failure: RestoreFailure): string {
@@ -143,6 +145,26 @@ export function disclaimerSentences(held: readonly string[], restorable: readonl
 export function disclaimerLines(held: readonly string[], restorable: readonly string[]): string[] {
   const sentences = disclaimerSentences(held, restorable);
   return sentences.length === 0 ? [] : [sentences.join(" ")];
+}
+
+/** The stores a new backup's disclaimer names: those with files and no restore rules, and those that can be restored (`restorable`, their labels). */
+function createdStores(summary: BackupSummary, restorable: readonly string[]): { held: string[]; restorable: string[] } {
+  return {
+    held: summary.sources.filter((source) => !restorable.includes(source.label) && source.files > 0).map((source) => source.label),
+    restorable: summary.sources.filter((source) => restorable.includes(source.label)).map((source) => source.label),
+  };
+}
+
+/** The disclaimer of a new backup as sentences, for the Create page. None when every store with files can be restored. */
+export function createdSentences(summary: BackupSummary, restorable: readonly string[]): string[] {
+  const stores = createdStores(summary, restorable);
+  return disclaimerSentences(stores.held, stores.restorable);
+}
+
+/** What `backup create` prints: a line per store, the line with the file's size and name (`name`, made safe by the caller), and the disclaimer as one line. */
+export function createdLines(summary: BackupSummary, name: string, restorable: readonly string[]): string[] {
+  const stores = createdStores(summary, restorable);
+  return [...summary.sources.map(sourceLine), BACKUP_TEXTS.written(formatSize(summary.archiveBytes), name), ...disclaimerLines(stores.held, stores.restorable)];
 }
 
 /** The labels of the stores of a scan that have files and cannot be restored. */

@@ -41,7 +41,9 @@ import { createRunningRead } from "../providers/running.js";
 import type { RunningRead } from "../providers/running.js";
 import { canonicalIfExists } from "../storage/paths.js";
 import type { TuiData } from "../tui/app.js";
-import type { BackupRestore } from "../tui/app-types.js";
+import type { BackupCreate, BackupRestore } from "../tui/app-types.js";
+import { checkBackup, createBackup } from "../backup/create.js";
+import { errnoOf } from "../backup/archive.js";
 import { scanBackup } from "../backup/scan.js";
 import { restoreBackup } from "../backup/restore.js";
 import { isFolder } from "../backup/restore-files.js";
@@ -53,6 +55,7 @@ import type { ScopeStart } from "../tui/screens/sessions/scope.js";
 import { runTui } from "../tui/run.js";
 import type { CliContext } from "./context.js";
 import { runSync } from "./sync.js";
+import { backupSources, restorableLabels } from "./backup.js";
 import { readUpdateCache, updateFileFor, writeUpdateCache } from "../update/cache.js";
 import { checkForUpdate, updateCheckAllowed } from "../update/check.js";
 import type { UpdateCheck } from "../update/check.js";
@@ -252,6 +255,25 @@ function createBackupRestore(context: CliContext, home: string): BackupRestore {
   };
 }
 
+/**
+ * The Create page's checks and write, the same code, sources, and parameters as `jarbas backup create`: every store under `home` and Jarbas's own
+ * catalog and config. Nothing runs until the user types a file on that page (the checks), and a password twice and confirms (the write); the password
+ * comes with the call and is kept nowhere. A write that throws (a file that went away after it was placed) is a fixed failure with its system code.
+ */
+function createBackupCreate(context: CliContext, home: string): BackupCreate {
+  const sources = backupSources(home);
+  const now = (): Date => context.deps.now?.() ?? new Date();
+  return {
+    cwd: context.cwd,
+    now,
+    check: (file) => checkBackup(file, sources),
+    create: (file, password, signal) => createBackup({
+      file, sources, home, password, now, platform: context.platform, scrypt: context.deps.backupScrypt, chunkSize: context.deps.backupChunkSize, signal,
+    }).catch((error: unknown) => ({ ok: false as const, failure: { code: "write-failed" as const, errno: errnoOf(error) } })),
+    restorable: restorableLabels(home),
+  };
+}
+
 /** The CLIs found on PATH, for the Setup screen's `(not found)` and its defaults. Nothing is started: this is the lister's `detect()`. */
 async function detectInstalled(context: CliContext): Promise<Set<Provider>> {
   const timeoutMs = context.deps.detectTimeoutMs ?? DETECT_TIMEOUT_MS;
@@ -343,7 +365,7 @@ export function registerTui(program: Command, context: CliContext): void {
       const result = await (context.deps.runTui ?? runTui)({
         ...initial, setup, newOptions: saved.state === "saved" ? saved.newOptions : [], announce, syncOnMount: saved.state === "saved", syncOnStart: saved.syncOnStart, checkUpdates: saved.checkUpdates, updates: createUpdates(context, command), running: createRunning(context, command), jump: createJump(context, command, reach.tmux, reach.iterm), installed, saveSetup, reload: load, open: createOpener(launcher), prepare: createPreparer(launcher), scope, home,
         versions: createVersions(context, command), mcp: createMcp(context, command, home), skills: createSkills(context, command, home), accounts: createAccounts(context, command, home),
-        backup: createBackupRestore(context, home), terminals,
+        backup: createBackupRestore(context, home), backupCreate: createBackupCreate(context, home), terminals,
       });
       // "Here, quit Jarbas after": the screen is already gone. The same spawn module and signal guard
       // run the native CLI, then Jarbas exits with its code and prints nothing of its own.

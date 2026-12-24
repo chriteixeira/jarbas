@@ -14,7 +14,7 @@ import type { AccountProvider } from "../src/providers/account.js";
 import { App } from "../src/tui/app.js";
 import type { TuiData, TuiProps } from "../src/tui/app.js";
 import { terminalsFor } from "./terminal-fixtures.js";
-import { NO_BACKUP, SAVED_SETUP, enterArea, entry, pressUntil } from "./tui-fixtures.js";
+import { NO_BACKUP, NO_BACKUP_CREATE, SAVED_SETUP, enterArea, entry, pressUntil } from "./tui-fixtures.js";
 
 export const FOLDER = "/home/me/project/jarbas";
 
@@ -114,7 +114,7 @@ export function drawApp({ tmux = { available: false, reason: "not inside tmux" }
     <App
       {...SAVED_SETUP} entries={[]} notices={[]} reload={reload} open={open} prepare={prepare}
       terminals={terminalsFor(tmux, iterm, { tmux: openTmux, iterm: openIterm })}
-      versions={versions.probe} mcp={mcp.probe} skills={skills.probe} accounts={accounts.read} backup={NO_BACKUP} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }} {...props}
+      versions={versions.probe} mcp={mcp.probe} skills={skills.probe} accounts={accounts.read} backup={NO_BACKUP} backupCreate={NO_BACKUP_CREATE} height={24} width={80} timeZone="UTC" home="/home/me" scope={{ folder: FOLDER, mode: "path" }} {...props}
     />
   );
   const view = render(tree);
@@ -191,12 +191,12 @@ export const areaLine = (view: { lines: () => string[] }, label: string): string
 export const onSetup = (view: { lines: () => string[] }): boolean => view.lines().some((line) => /^(?:│ | )[❯ ] \[[x ]\] \S/.test(line));
 /**
  * Proof that the Setup screen takes keys: `j` moves the focus down to the last option (Check for updates). On the first start it clamps there; on
- * Settings the Restore row is below it, so a `j` that went one too far is undone with `k`. Both are harmless to repeat, and the focus ends on the option.
+ * Settings the Backup part's rows are below it, so a `j` that went too far is undone with `k`. Both are harmless to repeat, and the focus ends on the option.
  */
 export async function setupLive(view: { stdin: { write: (data: string) => void }; lines: () => string[] }): Promise<void> {
   await vi.waitFor(() => {
     const focus = view.lines().find((line) => /^(?:│ | )❯ /.test(line)) ?? "";
-    if (!focus.includes("Check for updates")) view.stdin.write(focus.includes("Restore from a backup") ? "k" : "j");
+    if (!focus.includes("Check for updates")) view.stdin.write(focus.includes("Restore from a backup") || focus.includes("Create a backup") ? "k" : "j");
     expect(focus).toContain("Check for updates");
   }, { timeout: 3000, interval: 50 });
 }

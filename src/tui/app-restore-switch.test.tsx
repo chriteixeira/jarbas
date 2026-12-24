@@ -36,7 +36,7 @@ describe("App, a key in the same tick as a switch between Settings and the Resto
     await vi.waitFor(() => { expect(onRestoreRow(view)).toBe(true); });
     view.rerender(view.tree);
     await press(view.stdin, "k"); // Positive marker: Settings takes keys, and the Enter before it did nothing there.
-    await vi.waitFor(() => { expect(view.lines().find((line) => /^(?:│ | )❯ /.test(line))).toContain("Check for updates"); });
+    await vi.waitFor(() => { expect(view.lines().find((line) => /^(?:│ | )❯ /.test(line))).toContain("Create a backup"); });
     expect(onRestore(view)).toBe(false);
     expect(saveSetup).not.toHaveBeenCalled();
   });
