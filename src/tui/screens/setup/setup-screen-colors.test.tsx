@@ -42,8 +42,8 @@ describe("the framed Settings page colours", () => {
 
   it("draws the Backup part's row with no checkbox, its label plain, and the mark that says it opens a page dim, so it reads without colour too", () => {
     const line = lineWith(lines, "Restore from a backup");
-    expect(strip(line)).toBe(`│   Restore from a backup... ›${" ".repeat(49)}│`);
-    expect(line).toContain(`Restore from a backup...${DIM} ›${ESC}[22m`);
+    expect(strip(line)).toBe(`│   Restore from a backup ›${" ".repeat(52)}│`);
+    expect(line).toContain(`Restore from a backup${DIM} ›${ESC}[22m`);
     expect(strip(line)).not.toMatch(/\[[x ]\]/);
   });
 

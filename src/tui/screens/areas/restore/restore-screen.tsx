@@ -51,7 +51,7 @@ export interface RestoreScreenProps {
   progress?: string;
   /** True while another owner has taken the keys in the same tick. Read at the top of every key. */
   blocked?: () => boolean;
-  /** Escape on the first step: back to Settings, which opened it. */
+  /** Escape on the file step or on the project list: back to Settings, which opened it. */
   onClose: () => void;
 }
 
@@ -165,7 +165,7 @@ function choiceLabel(choice: FolderChoice): string {
  * drawn), the list of the backup's projects, and what the restore did. When a project's folder is not on this machine the list first asks whether to
  * look for the folders (`f` asks again). On the list Space or Enter checks a project, `e` opens its folder dialog, and the Restore button under the
  * list asks, then restores the checked ones. The scan, the search, and the restore run busy, and Escape (the shell's) cancels them. Escape goes back
- * one step, and to Settings from the first. The password and the scan live only in this page's state, so leaving it forgets both. It is mounted only while
+ * from the password and the result, and to Settings from the file step and from the list. The password and the scan live only in this page's state, so leaving it forgets both. It is mounted only while
  * it is the screen.
  */
 export function RestoreScreen({ backup, run, home, height, width, active, progress, blocked, onClose }: RestoreScreenProps) {

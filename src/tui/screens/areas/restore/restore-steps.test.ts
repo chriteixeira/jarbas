@@ -86,10 +86,10 @@ describe("afterRestore", () => {
 });
 
 describe("stepBack", () => {
-  it("goes from the file to Home, and from each other step one step back, dropping the password and the scan", () => {
+  it("leaves the page from the file and from the list, and goes one step back from the password and the result", () => {
     expect(stepBack({ kind: "file", value: "x" })).toBeUndefined();
     expect(stepBack(PASSWORD_STEP)).toEqual({ kind: "file", value: "b.jbk" });
-    expect(stepBack(list())).toEqual({ kind: "password", typed: "b.jbk", file: "/work/b.jbk", value: "" });
+    expect(stepBack(list())).toBeUndefined();
     expect(stepBack({ kind: "result", back: { ...list(), notice: "old" }, summary: summaryOf([]), top: 0 })).toEqual(list());
   });
 });

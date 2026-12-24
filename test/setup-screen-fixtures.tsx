@@ -34,6 +34,6 @@ export const restoreRow = (view: { lines: () => string[] }): string => {
 /** Settings over fakes with the selection moved down onto the Restore row (the last row, so `j` clamps there and is harmless to repeat). */
 export async function drawOnRestoreRow(props: Partial<SetupScreenProps> = {}) {
   const view = draw({ first: false, ...props });
-  await pressUntil(view.stdin, "j", () => { expect(restoreRow(view)).toBe("❯ Restore from a backup... ›"); });
+  await pressUntil(view.stdin, "j", () => { expect(restoreRow(view)).toBe("❯ Restore from a backup ›"); });
   return view;
 }

@@ -125,13 +125,12 @@ describe("RestoreScreen, the file and the password", () => {
     expect(secretShown(view)).toBe(false);
   });
 
-  it("checks each project's folder once, after the scan, and goes back to the password, empty, on Escape from the list", async () => {
+  it("checks each project's folder once, after the scan, and leaves the page on Escape from the list", async () => {
     const view = drawRestore({ existing: ["/work/app"] });
     await openList(view, scanOf([project("/work/app"), project("/old/place")]));
     expect(view.folderExists.mock.calls).toEqual([["/work/app"], ["/old/place"]]);
     await press(view.stdin, ESCAPE);
-    await vi.waitFor(() => { expect(view.lines()[1]).toContain(RESTORE_TEXTS.askPassword); });
-    expect(view.lines()[2]).toBe("│ _                                                                            │");
+    await vi.waitFor(() => { expect(view.onClose).toHaveBeenCalledTimes(1); });
     await settleLoop();
     expect(view.folderExists).toHaveBeenCalledTimes(2);
     expect(secretShown(view)).toBe(false);

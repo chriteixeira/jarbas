@@ -233,7 +233,7 @@ The OpenCode check runs the same version check first. If OpenCode is older than 
 
 ## Backup (experimental)
 
-`jarbas backup create <file>` and `jarbas backup restore <file>`, and the Restore page of the UI, and only these, copy your session transcripts. They run only when you type them, never by themselves. The commands need no saved setup; the Restore page opens from Settings (Backup, `Restore from a backup...`), which the first-start Setup screen does not show, so only after you saved the Setup screen, and it needs no option there.
+`jarbas backup create <file>` and `jarbas backup restore <file>`, and the Restore page of the UI, and only these, copy your session transcripts. They run only when you type them, never by themselves. The commands need no saved setup; the Restore page opens from Settings (Backup, `Restore from a backup`), which the first-start Setup screen does not show, so only after you saved the Setup screen, and it needs no option there.
 
 - `create` copies the session folders of Claude Code, Codex, and OpenCode, and Jarbas's catalog and config, into the one file you name, and nowhere else. It only reads those folders.
 - It never copies credentials (`~/.claude/.credentials.json`, `~/.codex/auth.json`, OpenCode's `auth.json`), `~/.claude.json`, settings, plugins, caches, or logs. Links are never followed.

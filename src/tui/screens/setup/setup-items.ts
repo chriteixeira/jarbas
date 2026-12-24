@@ -49,7 +49,7 @@ export const SETUP_TEXTS = {
   notFound: "(not found)",
   /** The part under the options, on Settings only, and its one row: it opens the Restore page, so it has no checkbox. */
   backup: "Backup",
-  restore: "Restore from a backup...",
+  restore: "Restore from a backup",
   /** After the label of a row that opens a page. */
   opens: "›",
   saveFailed: "The setup could not be saved: the config file could not be used.",

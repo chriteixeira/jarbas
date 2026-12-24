@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "ink-testing-library";
 import { App } from "./app.js";
-import { CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, cleanupUntilExit, press, pressUntil, renderUntilExit, settleLoop } from "../../test/tui-fixtures.js";
+import { CTRL_C, ENTER, ESCAPE, GLOBAL_SCOPE, NO_PROBES, SAVED_SETUP, cleanupUntilExit, press, renderUntilExit, settleLoop } from "../../test/tui-fixtures.js";
 import { NO_TERMINALS } from "../../test/terminal-fixtures.js";
 import { drawApp } from "../../test/home-app-fixtures.js";
 import { APP, SECRET, TWO, asking, enterRestore, fakeBackup, onRestore, onRestoreRow, restored, scanWith, secretShown, summaryOf, typeFile } from "../../test/restore-fixtures.js";
@@ -61,10 +61,7 @@ describe("App, the Restore page", () => {
     await press(view.stdin, "n");
     await vi.waitFor(() => { expect(view.frame()).toContain(RESTORE_TEXTS.pick); });
     view.settle();
-    for (const step of [RESTORE_TEXTS.askPassword, RESTORE_TEXTS.askFile]) {
-      await pressUntil(view.stdin, ESCAPE, () => { expect(view.frame()).toContain(step); });
-    }
-    await press(view.stdin, ESCAPE); // Once: a second Escape would leave Settings too.
+    await press(view.stdin, ESCAPE); // Once, from the list: a second Escape would leave Settings too.
     await vi.waitFor(() => { expect(onRestoreRow(view)).toBe(true); });
     view.settle();
     await press(view.stdin, ENTER);

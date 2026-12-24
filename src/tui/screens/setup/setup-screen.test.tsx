@@ -114,7 +114,7 @@ describe("SetupScreen", () => {
       "│   [x] Check for updates                                                      │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       "╭─ Backup ─────────────────────────────────────────────────────────────────────╮",
-      "│   Restore from a backup... ›                                                 │",
+      "│   Restore from a backup ›                                                    │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       "", "", "",
       " Lists your Claude Code sessions and runs claude --version at start.",
@@ -141,7 +141,7 @@ describe("SetupScreen", () => {
       "   [x] Check for updates",
       "",
       " Backup",
-      "   Restore from a backup... ›",
+      "   Restore from a backup ›",
     ];
     expect(draw({ first: false, height: 20 }).lines().slice(0, 18)).toEqual(unframed);
     expect(draw({ first: false, height: 24, width: 39 }).lines().slice(0, 18)).toEqual(unframed.map((line) => (line.includes("OpenCode") ? "   [ ] OpenCode  experimental  (not fo…" : line)));

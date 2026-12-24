@@ -216,7 +216,7 @@ export async function openConfirm(view: Drawn): Promise<void> {
 export const onRestore = (view: { frame: () => string }): boolean => view.frame().includes(RESTORE_TEXTS.askFile);
 
 /** Settings' Restore row is selected: the row's line starts with the selection mark. */
-export const onRestoreRow = (view: { frame: () => string }): boolean => /^(?:│ | )❯ Restore from a backup\.\.\. ›/m.test(view.frame());
+export const onRestoreRow = (view: { frame: () => string }): boolean => /^(?:│ | )❯ Restore from a backup ›/m.test(view.frame());
 
 /**
  * Moves an app on Home onto the Restore page with real keys, ready for the next key: `4` into Settings (`enterArea`), `j` down to its Restore row

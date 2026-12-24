@@ -90,7 +90,7 @@ export const AREAS: readonly Area[] = [
         "",
         "Unchecking stops future runs. It does not delete anything from the catalog.",
         "",
-        "Under Backup, Restore from a backup... opens the Restore page, to put back",
+        "Under Backup, Restore from a backup opens the Restore page, to put back",
         "Claude Code projects from a file that `jarbas backup create` wrote.",
       ],
     },

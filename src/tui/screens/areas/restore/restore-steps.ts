@@ -135,12 +135,12 @@ export function afterRestore(from: ProjectsStep, result: RestoreResult): Project
   return { kind: "result", back: from, summary: result.summary, failure: restoreText(result.failure), top: 0 };
 }
 
-/** Escape: one step back, or undefined from the first step (back to Settings). The password and the scan are dropped on the way back. */
+/** Escape: undefined from the file step and from the list (the page is left, back to Settings, which forgets the password and the scan); the password goes back to the file, the result to the list. */
 export function stepBack(step: RestoreStep): RestoreStep | undefined {
   switch (step.kind) {
     case "file": return undefined;
     case "password": return { kind: "file", value: step.typed };
-    case "projects": return { kind: "password", typed: step.typed, file: step.file, value: "" };
+    case "projects": return undefined;
     case "result": return { ...step.back, notice: undefined };
   }
 }

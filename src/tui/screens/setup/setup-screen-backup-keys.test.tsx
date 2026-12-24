@@ -10,14 +10,14 @@ describe("SetupScreen, the keys of the Backup part's row", () => {
   it("moves onto the row from the last option and off it again, with the arrows and j and k, and the bar and hints follow", async () => {
     const view = await drawOnRestoreRow();
     await press(view.stdin, "j", ARROW_DOWN); // The last row: the selection stays.
-    expect(restoreRow(view)).toBe("❯ Restore from a backup... ›");
+    expect(restoreRow(view)).toBe("❯ Restore from a backup ›");
     await press(view.stdin, "k");
     await vi.waitFor(() => { expect(opt(view, "Check for updates")).toBe("❯ [x] Check for updates"); });
-    expect(restoreRow(view)).toBe("  Restore from a backup... ›");
+    expect(restoreRow(view)).toBe("  Restore from a backup ›");
     expect(view.lines().at(-2)).toBe(" Asks the npm registry, at most once an hour, if a newer Jarbas is out.");
     expect(view.lines().at(-1)).toBe(" space toggle · ? details · enter save · ↑↓ jk move · esc back");
     await press(view.stdin, ARROW_DOWN);
-    await vi.waitFor(() => { expect(restoreRow(view)).toBe("❯ Restore from a backup... ›"); });
+    await vi.waitFor(() => { expect(restoreRow(view)).toBe("❯ Restore from a backup ›"); });
     await press(view.stdin, ARROW_UP);
     await vi.waitFor(() => { expect(opt(view, "Check for updates")).toBe("❯ [x] Check for updates"); });
   });
@@ -44,7 +44,7 @@ describe("SetupScreen, the keys of the Backup part's row", () => {
   it("opens its details on ?, which say what the Restore page does and name the commands that do the same", async () => {
     const view = await drawOnRestoreRow({ height: 40 });
     await press(view.stdin, "?");
-    await vi.waitFor(() => { expect(view.lines().some((line) => /^╭─ Restore from a backup\.\.\. ─+╮$/.test(line))).toBe(true); });
+    await vi.waitFor(() => { expect(view.lines().some((line) => /^╭─ Restore from a backup ─+╮$/.test(line))).toBe(true); });
     const text = view.lines().join("\n");
     expect(text).toContain("│ Restores the projects you pick from a file that jarbas backup create wrote.");
     expect(text).toContain("The same is available from the command line: jarbas backup list shows");
@@ -59,13 +59,13 @@ describe("SetupScreen, the keys of the Backup part's row", () => {
     const view = draw({ first: false });
     await press(view.stdin, " "); // Claude Code off, not saved.
     await vi.waitFor(() => { expect(opt(view, "Claude Code")).toBe("❯ [ ] Claude Code"); });
-    await pressUntil(view.stdin, "j", () => { expect(restoreRow(view)).toBe("❯ Restore from a backup... ›"); });
+    await pressUntil(view.stdin, "j", () => { expect(restoreRow(view)).toBe("❯ Restore from a backup ›"); });
     const props = { initial: DEFAULTS, installed: new Set(["claude-code", "codex"] as const), first: false, height: 24, width: 80, version: "0.0.0", active: true, onSave: view.onSave, onLeave: view.onLeave, onOpenRestore: view.onOpenRestore, onQuit: view.onQuit };
     view.rerender(<SetupScreen {...props} hidden />);
     await vi.waitFor(() => { expect(view.lastFrame()).toBe(""); });
     await press(view.stdin, "k", " ", ENTER, KITTY.escape);
     view.rerender(<SetupScreen {...props} />);
-    await vi.waitFor(() => { expect(restoreRow(view)).toBe("❯ Restore from a backup... ›"); });
+    await vi.waitFor(() => { expect(restoreRow(view)).toBe("❯ Restore from a backup ›"); });
     expect(opt(view, "Claude Code")).toBe("  [ ] Claude Code");
     expect(view.onSave).not.toHaveBeenCalled();
     expect(view.onOpenRestore).not.toHaveBeenCalled();

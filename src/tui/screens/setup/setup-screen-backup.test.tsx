@@ -12,7 +12,7 @@ describe("SetupScreen, the Backup part of Settings", () => {
     const view = await drawOnRestoreRow();
     expect(view.lines().slice(16)).toEqual([
       "╭─ Backup ─────────────────────────────────────────────────────────────────────╮",
-      "│ ❯ Restore from a backup... ›                                                 │",
+      "│ ❯ Restore from a backup ›                                                    │",
       "╰──────────────────────────────────────────────────────────────────────────────╯",
       "", "", "",
       " Put back Claude Code projects from a backup file. Never replaces a file.",
@@ -35,7 +35,7 @@ describe("SetupScreen, the Backup part of Settings", () => {
 
   it("cuts the row and the hints to a narrow width, and keeps the way in and the way back", async () => {
     const view = await drawOnRestoreRow({ width: 30 });
-    expect(view.lines().find((line) => line.includes("Restore"))).toBe(" ❯ Restore from a backup... ›");
+    expect(view.lines().find((line) => line.includes("Restore"))).toBe(" ❯ Restore from a backup ›");
     expect(view.lines().at(-1)).toBe(" enter open · esc back");
     for (const line of view.lines()) expect(cellWidth(line)).toBeLessThanOrEqual(30);
     const tight = draw({ first: false, width: 20 });
@@ -45,13 +45,13 @@ describe("SetupScreen, the Backup part of Settings", () => {
   it("shows the row in the window that follows the selection when the terminal is too short for every row, with no heading", async () => {
     const view = draw({ first: false, height: 6 });
     expect(view.lines().join("\n")).not.toContain("Restore");
-    await pressUntil(view.stdin, "j", () => { expect(view.lines()[4]).toBe(" ❯ Restore from a backup... ›"); });
+    await pressUntil(view.stdin, "j", () => { expect(view.lines()[4]).toBe(" ❯ Restore from a backup ›"); });
     expect(view.lines().slice(0, 5)).toEqual([
       "   [ ] Show running sessions",
       "   [ ] Show usage limits",
       "   [x] Sync on start",
       "   [x] Check for updates",
-      " ❯ Restore from a backup... ›",
+      " ❯ Restore from a backup ›",
     ]);
     expect(view.lines().at(-1)).toBe(" enter open · ? details · ↑↓ jk move · esc back");
     expect(view.lines().join("\n")).not.toContain("Backup");
